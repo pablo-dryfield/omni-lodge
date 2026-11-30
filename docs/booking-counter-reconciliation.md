@@ -16,6 +16,8 @@ The booking-table trigger captures inserts, deletes and relevant changes, includ
 
 Each scope retains the earliest pre-change snapshot for each touched booking until processed. The bounded worker compares saved booked counts to that pre-change source projection, using the existing CounterRegistry calculation. Matching baselines, including finalized counters, update automatically. Already-current counters are a no-op. Pre-existing drift, duplicate counters and attendance conflicts remain visible for manual review. Activation does not blindly rewrite historical counters.
 
+Restricted Database Workspace writers keep their existing booking-write permissions. The installed capture trigger alone uses definer authority to write the internal queue, with a fixed catalog search path and schema-qualified dependencies. PUBLIC execution of both helper functions is revoked; source writers receive neither direct queue writes nor callable privileged functions. Integration coverage checks that temporary objects cannot redirect capture.
+
 The worker locks counters before queue rows, anchors scopes that have no queue row yet, and uses lock/statement timeouts. Repeated workers are idempotent. A change arriving during reconciliation remains queued for the next run. Failures retry up to five times and remain available to the comparison panel; a later source change makes a scope eligible again. No counter is created automatically for a date without one.
 
 The three live Control Panel settings are:

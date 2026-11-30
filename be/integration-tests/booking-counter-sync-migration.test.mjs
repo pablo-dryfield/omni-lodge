@@ -55,6 +55,26 @@ test('booking metric changes are captured atomically with the earliest baseline 
     await client.query(`INSERT INTO bookings (id,experience_date,product_id,status) VALUES (2,'2026-11-23',28,'confirmed')`);
     await client.query('ROLLBACK TO SAVEPOINT source_rollback');
     assert.equal((await read()).length, 2, 'rolled-back bookings do not leave orphan queue changes');
+    const writer = `${schema}_writer`;
+    await client.query(`CREATE ROLE "${writer}" NOLOGIN;
+      GRANT USAGE ON SCHEMA "${schema}" TO "${writer}";
+      GRANT SELECT, INSERT, UPDATE ON bookings TO "${writer}";
+      SET LOCAL ROLE "${writer}";
+      CREATE TEMP TABLE booking_counter_sync_queue (untrusted_data text);
+      INSERT INTO bookings (id,experience_date,product_id,status,party_size_total)
+        VALUES (3,'2026-11-25',28,'confirmed',2);
+      UPDATE bookings SET party_size_total=3 WHERE id=3`);
+    assert.equal((await client.query('SELECT count(*)::int AS n FROM pg_temp.booking_counter_sync_queue')).rows[0].n, 0,
+      'temporary objects cannot redirect privileged source capture');
+    await client.query('DROP TABLE pg_temp.booking_counter_sync_queue; RESET ROLE');
+    assert.ok((await read()).some(row => row.day === '2026-11-25'), 'restricted booking writes still capture source changes');
+    const privileges = (await client.query(`SELECT
+      has_table_privilege($1, 'booking_counter_sync_queue', 'INSERT') AS queue_insert,
+      has_function_privilege($1, $2, 'EXECUTE') AS capture_execute,
+      has_function_privilege($1, $3, 'EXECUTE') AS enqueue_execute`,
+    [writer, `${schema}.capture_booking_counter_change()`, `${schema}.enqueue_booking_counter_sync(date,integer,bigint,jsonb)`])).rows[0];
+    assert.deepEqual(privileges, { queue_insert: false, capture_execute: false, enqueue_execute: false },
+      'source writers cannot forge queue entries or directly call privileged capture functions');
     await client.query('SAVEPOINT rollback_guard');
     await assert.rejects(down({ context }), /source changes are pending/);
     await client.query('ROLLBACK TO SAVEPOINT rollback_guard');
