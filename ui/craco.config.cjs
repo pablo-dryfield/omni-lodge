@@ -1,6 +1,12 @@
+const { DefinePlugin } = require('webpack');
+const { getBookingOcrAssetPath } = require('./scripts/prepare-booking-ocr.cjs');
+
 const cracoConfig = {
   webpack: {
     configure: (webpackConfig) => {
+      webpackConfig.plugins = [...(webpackConfig.plugins || []), new DefinePlugin({
+        __BOOKING_OCR_ASSET_ROOT__: JSON.stringify(getBookingOcrAssetPath()),
+      })];
       const sourceMapLoaderExclude = /node_modules[\\/](?:fast-equals|sql-formatter)[\\/]/;
 
       // Some dependencies publish maps referencing source files absent from

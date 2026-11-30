@@ -109,6 +109,7 @@ import type { Counter } from '../types/counters/Counter';
 import axiosInstance from '../utils/axiosInstance';
 import CounterAddonRefundVerificationPanel from '../components/counters/CounterAddonRefundVerification';
 import BookingBarcodeScanner, { type BookingScanResult } from '../components/counters/BookingBarcodeScanner';
+import { bookingScanWarning, lookupBookingTicket, parseBookingTicketCode, type BookingScanKind } from '../utils/bookingTicketLookup';
 import ReservationSearch from '../components/counters/ReservationSearch';
 import { counterAddonRefund, type CounterAddonRefundResult, type CounterAddonRefundVerification } from '../api/counterAddonRefunds';
 import type { ServerResponse } from '../types/general/ServerResponse';
@@ -2165,7 +2166,7 @@ const Counters = (props: GenericPageProps) => {
   const bookingScannerContainerRef = useRef<HTMLDivElement | null>(null);
   const [scannedBookingId, setScannedBookingId] = useState<number | null>(null);
   const [bookingScanNotice, setBookingScanNotice] = useState<{
-    kind: 'checked_in' | 'not_found';
+    kind: Exclude<BookingScanKind, 'found'>;
     bookingId: string;
   } | null>(null);
   const [onlineReservationsView, setOnlineReservationsView] = useState<'remaining' | 'checked_in'>('remaining');
@@ -5331,24 +5332,37 @@ useEffect(() => {
   }, []);
 
   const handleScannedBooking = useCallback((code: string) => {
-    const bookingId = Number(code);
-    setOnlineReservationsSearch(code);
-    setScannedBookingId(bookingId);
-    const match = onlineReservationsScoped.find((order) => getOrderBookingId(order) === bookingId);
+    const lookup = lookupBookingTicket(onlineReservationsScoped, code);
+    setOnlineReservationsSearch(lookup.searchValue);
+    // A failed/ambiguous scan must not leave the preceding ticket selected.
+    setScannedBookingId(lookup.kind === 'found' ? lookup.bookingId : 0);
+    if (lookup.kind !== 'found') {
+      const result = { kind: lookup.kind, bookingId: lookup.searchValue };
+      setBookingScannerResult(result);
+      setBookingScanNotice(result);
+      return;
+    }
+    const match = onlineReservationsScoped.find((order) => getOrderBookingId(order) === lookup.bookingId);
     if (!match || (!hasOrderRemainingCheckIn(match) && !hasOrderAnyAttendance(match))) {
-      setBookingScannerResult({ kind: 'not_found', bookingId: code });
-      setBookingScanNotice({ kind: 'not_found', bookingId: code });
+      setBookingScannerResult({ kind: 'not_found', bookingId: lookup.searchValue });
+      setBookingScanNotice({ kind: 'not_found', bookingId: lookup.searchValue });
       return;
     }
     if (!hasOrderRemainingCheckIn(match)) {
-      setBookingScannerResult({ kind: 'checked_in', bookingId: code });
-      setBookingScanNotice({ kind: 'checked_in', bookingId: code });
+      setBookingScannerResult({ kind: 'checked_in', bookingId: lookup.searchValue });
+      setBookingScanNotice({ kind: 'checked_in', bookingId: lookup.searchValue });
       return;
     }
-    setBookingScannerResult({ kind: 'found', bookingId: code });
+    setBookingScannerResult({ kind: 'found', bookingId: lookup.searchValue });
     setBookingScanNotice(null);
     // Keep the camera and current scroll position steady for continuous scanning.
   }, [onlineReservationsScoped]);
+
+  const handlePendingGygTicket = useCallback((code: string) => {
+    setOnlineReservationsSearch(code);
+    setScannedBookingId(0);
+    setBookingScannerResult(null);
+  }, []);
 
   const onlineReservationsFiltered = useMemo(() => {
     const searchNeedle = onlineReservationsSearch.trim().toLowerCase();
@@ -7752,7 +7766,8 @@ useEffect(() => {
                     <Typography variant="body2">Loading online reservations...</Typography>
                   </Stack>
                 ) : onlineReservationsFiltered.length === 0 ? (
-                  (onlineReservationsSearch.trim() || onlineReservationsScoped.length > 0) ? (
+                  (onlineReservationsSearch.trim() || onlineReservationsScoped.length > 0)
+                    && !(bookingScannerOpen && !bookingScannerResult && parseBookingTicketCode(onlineReservationsSearch)?.kind === 'getyourguide_ticket') ? (
                     <Alert severity="info">
                       {onlineReservationsSearch.trim()
                         ? 'No matching reservations in this view.'
@@ -9109,6 +9124,8 @@ type SummaryRowOptions = {
             <Box ref={bookingScannerContainerRef}>
               <BookingBarcodeScanner
                 onScan={handleScannedBooking}
+                onPendingTicket={handlePendingGygTicket}
+                knownGygReferences={onlineReservationsScoped.filter(order => order.platform === 'getyourguide').map(order => order.platformBookingId)}
                 onClose={() => setBookingScannerOpen(false)}
                 result={bookingScannerResult}
                 disabled={onlineReservationsLoading || onlineReservationsSyncing || syncingPendingAttendance || Boolean(bookingScanNotice)}
@@ -9585,7 +9602,7 @@ type SummaryRowOptions = {
                 color: bookingScanNotice?.kind === 'checked_in' ? 'error.main' : 'warning.dark',
               }}>Scan paused</Typography>
               <Typography id="booking-scan-notice-title" component="h2" variant="h5" fontWeight={800}>
-                {bookingScanNotice?.kind === 'checked_in' ? 'Already checked in' : 'No booking found'}
+                {bookingScanWarning(bookingScanNotice?.kind ?? 'not_found').title}
               </Typography>
             </Box>
           </Stack>
@@ -9593,17 +9610,13 @@ type SummaryRowOptions = {
         <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
           <Box id="booking-scan-notice-description">
             <Typography sx={{ p: 2, mb: 2, bgcolor: 'action.hover', borderRadius: 2, fontWeight: 800, overflowWrap: 'anywhere' }}>
-              Booking #{bookingScanNotice?.bookingId}
+              {bookingScanNotice?.kind === 'unmapped_ticket' ? 'GetYourGuide ticket QR' : `Booking ${bookingScanNotice?.bookingId}`}
             </Typography>
             <Typography fontWeight={700} sx={{ mb: 1 }}>
-              {bookingScanNotice?.kind === 'checked_in'
-                ? 'This booking has already been checked in. Verify it with the team before admitting anyone again.'
-                : 'This booking could not be found in the current counter. Verify the ticket before admitting the customer.'}
+              {bookingScanWarning(bookingScanNotice?.kind ?? 'not_found').message}
             </Typography>
             <Typography color="text.secondary">
-              {bookingScanNotice?.kind === 'checked_in'
-                ? 'You can manually open Checked In to review the booking and confirm who has already entered.'
-                : 'Check the booking reference, experience date, product, and selected channels.'}
+              {bookingScanWarning(bookingScanNotice?.kind ?? 'not_found').help}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
               No check-in was recorded by this scan. The selected reservation view has not changed.

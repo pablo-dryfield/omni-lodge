@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { CheckCircleOutline, Close, Refresh, WarningAmber } from '@mui/icons-material';
 import type { BookingBarcodeReader } from '../../utils/bookingBarcodeProtocol';
+import { parseBookingTicketCode, type BookingScanKind } from '../../utils/bookingTicketLookup';
 
 export type BookingScanResult = {
   bookingId: string;
-  kind: 'found' | 'checked_in' | 'not_found';
+  kind: BookingScanKind;
 };
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   onClose: () => void;
   result: BookingScanResult | null;
   disabled?: boolean;
+  knownGygReferences?: readonly string[];
+  onPendingTicket?: (code: string) => void;
 };
 
 const cameraErrorMessage = (error: unknown): string => {
@@ -31,7 +34,7 @@ const cameraErrorMessage = (error: unknown): string => {
 };
 
 /** Inline, continuous scanning. Keep the camera live while staff use the results. */
-const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false }: Props) => {
+const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false, knownGygReferences = [], onPendingTicket }: Props) => {
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const [status, setStatus] = useState<'starting' | 'scanning' | 'error'>('starting');
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +43,10 @@ const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false }: Pr
   const [attempt, setAttempt] = useState(0);
   const streamRef = useRef<MediaStream | null>(null);
   const onScanRef = useRef(onScan);
+  const knownGygReferencesRef = useRef(new Set<string>());
+  knownGygReferencesRef.current = new Set(knownGygReferences.map(reference => reference.trim().toUpperCase()));
+  const onPendingTicketRef = useRef(onPendingTicket);
+  onPendingTicketRef.current = onPendingTicket;
   onScanRef.current = onScan;
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
@@ -93,7 +100,16 @@ const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false }: Pr
         // in the browser; no image upload or external camera app is involved.
         const { createBookingBarcodeReader } = await import('../../utils/createBookingBarcodeReader');
         if (cancelled) return;
-        reader = createBookingBarcodeReader();
+        reader = createBookingBarcodeReader({
+          onPendingTicket: code => {
+            if (cancelled || disabledRef.current) return;
+            lastBarcodeRef.current = null;
+            onPendingTicketRef.current?.(code);
+          },
+          onTextStatus: message => { if (!cancelled) setHint(message); },
+          isKnownGygReference: reference => knownGygReferencesRef.current.has(reference),
+          isPaused: () => cancelled || disabledRef.current,
+        });
         await reader.ready;
         if (cancelled) { stop(); return; }
         stream = await navigator.mediaDevices.getUserMedia({
@@ -135,12 +151,12 @@ const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false }: Pr
           }
           if (result) {
             const code = result.getText().trim();
-            const bookingId = Number(code);
-            if (!/^\d+$/.test(code) || !Number.isSafeInteger(bookingId) || bookingId <= 0) {
-              setHint('Use the booking barcode from the OmniLodge confirmation email.');
+            const ticket = parseBookingTicketCode(code);
+            if (!ticket) {
+              setHint('Use an OmniLodge, Viator or GetYourGuide booking ticket.');
               return;
             }
-            const normalizedCode = String(bookingId);
+            const normalizedCode = ticket.code;
             const now = performance.now();
             const previous = lastBarcodeRef.current;
             // A ticket held in view should update search once, not repeatedly
@@ -189,7 +205,7 @@ const BookingBarcodeScanner = ({ onScan, onClose, result, disabled = false }: Pr
 
   const previewLive = status === 'scanning' && !paused;
   const resultLabel = result
-    ? `Last scan: #${result.bookingId}${result.kind === 'checked_in' ? ' already checked in' : result.kind === 'not_found' ? ' not found' : ' selected'}`
+    ? `Last scan: ${result.kind === 'unmapped_ticket' ? 'GetYourGuide booking reference needed' : `${result.bookingId}${result.kind === 'checked_in' ? ' already checked in' : result.kind === 'not_found' ? ' not found' : result.kind === 'ambiguous' ? ' multiple matches' : ' selected'}`}`
     : null;
   const overlayControlSx = {
     color: '#fff', width: 44, height: 44, bgcolor: 'rgba(8,13,22,.8)',
