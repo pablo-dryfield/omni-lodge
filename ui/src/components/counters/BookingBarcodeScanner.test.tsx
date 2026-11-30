@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import BookingBarcodeScanner from './BookingBarcodeScanner';
+import type { BookingTicketReaderOptions } from '../../utils/bookingTicketReader';
 
 const mockDecode = jest.fn();
 const mockReader = { ready: Promise.resolve(), decode: jest.fn(), close: jest.fn() };
+let mockReaderOptions: BookingTicketReaderOptions | undefined;
 jest.mock('../../utils/createBookingBarcodeReader', () => ({
-  createBookingBarcodeReader: () => mockReader,
+  createBookingBarcodeReader: (options: BookingTicketReaderOptions) => { mockReaderOptions = options; return mockReader; },
 }));
 jest.mock('../../utils/bookingBarcodeCapture', () => ({
   scanBookingBarcodeVideo: (...args: unknown[]) => mockDecode(...args),
@@ -29,6 +31,7 @@ const scan = (code: string) => act(() => decode({ getText: () => code }, undefin
 beforeEach(() => {
   jest.clearAllMocks();
   mockReader.ready = Promise.resolve();
+  mockReaderOptions = undefined;
   tracks.length = 0;
   now = 1000;
   jest.spyOn(performance, 'now').mockImplementation(() => now);
@@ -97,7 +100,42 @@ it('does not accept an unrelated or invalid barcode as a booking ID', async () =
   ['https://example.com/41001', '0', '-1', '1.5', '9007199254740992'].forEach(scan);
   expect(props.onScan).not.toHaveBeenCalled();
   scan('0041001');
-  expect(props.onScan).toHaveBeenCalledWith('41001');
+  expect(props.onScan).toHaveBeenCalledWith('0041001');
+});
+
+it('continues through Viator and GetYourGuide codes and suppresses a held ticket', async () => {
+  const onScan = jest.fn();
+  render(<BookingBarcodeScanner onScan={onScan} onClose={jest.fn()} result={null} />);
+  await waitFor(() => expect(mockDecode).toHaveBeenCalled());
+  scan('1234567890');
+  scan(' br-1234567890 ');
+  scan('gyga1234bcde');
+  now += 500;
+  scan('GYGA1234BCDE');
+  scan('ABCDEFGHIJKLMNOPQRSTUVWXYZ123456-ABCDE');
+  expect(onScan.mock.calls).toEqual([
+    ['1234567890'], ['BR-1234567890'], ['GYGA1234BCDE'], ['ABCDEFGHIJKLMNOPQRSTUVWXYZ123456-ABCDE'],
+  ]);
+  expect(getUserMedia).toHaveBeenCalledTimes(1);
+  expect(controls.stop).not.toHaveBeenCalled();
+});
+
+it('uses the latest counter references for OCR and clears the previous scan when reading a new GYG ticket', async () => {
+  const onScan = jest.fn(), onPendingTicket = jest.fn();
+  const props = { onScan, onPendingTicket, onClose: jest.fn(), result: null };
+  const view = render(<BookingBarcodeScanner {...props} knownGygReferences={['GYGA1234BCDE']} />);
+  await waitFor(() => expect(mockDecode).toHaveBeenCalled());
+  expect(mockReaderOptions?.isKnownGygReference('GYGA1234BCDE')).toBe(true);
+  scan('42');
+  act(() => mockReaderOptions?.onPendingTicket('ABCDEFGHIJKLMNOPQRSTUVWXYZ123456-ABCDE'));
+  expect(onPendingTicket).toHaveBeenCalledWith('ABCDEFGHIJKLMNOPQRSTUVWXYZ123456-ABCDE');
+  scan('42'); expect(onScan).toHaveBeenCalledTimes(2);
+  act(() => mockReaderOptions?.onTextStatus('Reading the GYG reference'));
+  expect(screen.getByText('Reading the GYG reference')).toBeInTheDocument();
+  view.rerender(<BookingBarcodeScanner {...props} knownGygReferences={['GYGB1234BCDE']} />);
+  expect(mockReaderOptions?.isKnownGygReference('GYGA1234BCDE')).toBe(false);
+  expect(mockReaderOptions?.isKnownGygReference('GYGB1234BCDE')).toBe(true);
+  expect(getUserMedia).toHaveBeenCalledTimes(1);
 });
 
 it('offers only the close control during scanning, even when the camera supports a flash', async () => {

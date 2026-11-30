@@ -20,7 +20,7 @@ self.onmessage = async (event: MessageEvent<BookingBarcodeRequest>) => {
   try {
     await ready;
     const results = await readBarcodes(new ImageData(new Uint8ClampedArray(buffer), width, height), BOOKING_BARCODE_OPTIONS);
-    reply({ type: 'result', id, codes: results.filter(result => result.isValid && result.format === 'Code128').map(result => result.text) });
+    reply({ type: 'result', id, codes: results.filter(result => result.isValid && (result.format === 'Code128' || result.format === 'QRCode')).map(result => result.text) });
   } catch {
     reply({ type: 'error', message: 'The barcode reader was interrupted. Please try again.' });
   }

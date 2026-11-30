@@ -13,7 +13,7 @@ export type BookingBarcodeReader = {
 // Code 128's mandatory checksum remains enabled. Require agreement between at
 // least two scan lines, and never return damaged/invalid symbols as bookings.
 export const BOOKING_BARCODE_OPTIONS = {
-  formats: ['Code128' as const],
+  formats: ['Code128' as const, 'QRCode' as const],
   tryHarder: true,
   tryRotate: true,
   tryInvert: true,
