@@ -1,9 +1,17 @@
-jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn() }));
+jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn(), applyBulkBookingCounterReconciliation: jest.fn() }));
 jest.mock('../../controllers/pendingExternalRefundController.js', () => ({ getPendingExternalRefunds: (_req: any, res: any) => res.status(200).json({ data: [] }) }));
 import express from 'express';
 import request from 'supertest';
 import type { RequestHandler, Response } from 'express';
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest.js';
+
+jest.mock('../../middleware/authorizationMiddleware.js', () => ({
+  ...jest.requireActual('../../middleware/authorizationMiddleware.js'),
+  authorizeModuleAction: (module: string, action: string) => (req: AuthenticatedRequest, res: Response, next: () => void) => {
+    if (module === 'booking-management' && action === 'update' && req.header('x-test-update') === 'yes') return next();
+    return res.status(403).json({ message: 'Module action denied' });
+  },
+}));
 
 jest.mock('../../controllers/localBookingActionController.js', () => new Proxy({ __esModule: true }, {
   get: (_target, key) => key === '__esModule' ? true : (_req: unknown, res: Response) => res.sendStatus(204),
@@ -42,10 +50,21 @@ jest.mock('../../controllers/bookingSanityController.js', () => {
 
 import router from '../bookingRoutes.js';
 import * as sanityController from '../../controllers/bookingSanityController.js';
+import { applyBulkBookingCounterReconciliation } from '../../controllers/bookingCounterReconciliationController.js';
 
 const app = express();
 app.use(express.json());
 app.use('/bookings', router);
+
+it('guards bulk reconciliation with authentication and management authorization before the handler', async () => {
+  (applyBulkBookingCounterReconciliation as jest.Mock).mockImplementation((_req: unknown, res: Response) => res.sendStatus(204));
+  expect((await request(app).post('/bookings/counter-reconciliation/bulk')).status).toBe(401);
+  expect((await request(app).post('/bookings/counter-reconciliation/bulk').set('x-test-role', 'guide')).status).toBe(403);
+  expect(applyBulkBookingCounterReconciliation).not.toHaveBeenCalled();
+  expect((await request(app).post('/bookings/counter-reconciliation/bulk').set('x-test-role', 'owner')).status).toBe(403);
+  expect((await request(app).post('/bookings/counter-reconciliation/bulk').set('x-test-role', 'owner').set('x-test-update', 'yes')).status).toBe(204);
+  expect(applyBulkBookingCounterReconciliation).toHaveBeenCalledTimes(1);
+});
 
 const endpoints = [
   ['get', '/omni'],

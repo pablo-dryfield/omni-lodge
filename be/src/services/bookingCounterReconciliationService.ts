@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import dayjs from 'dayjs';
 import sequelize from '../config/database.js';
@@ -216,7 +216,7 @@ async function markProcessed(q: QueueRow | undefined, transaction: Transaction) 
   { replacements: { date: q.scope_date, productId: q.product_id }, transaction });
 }
 async function apply(counter: Counter, metrics: CounterChannelMetric[], row: ReconciliationRow, actorId: number | null,
-  reason: string, transaction: Transaction, sources: Sources) {
+  reason: string, transaction: Transaction, sources: Sources, batchId?: string) {
   const before = metricCells(metrics);
   const result = await CounterRegistryService.upsertMetrics(counter.id, before, actorId ?? counter.createdBy, undefined,
     transaction, { preserveAttendance: true, sources: { ...sources, counter, metrics, bookings: activeBookings(sources.bookings) } });
@@ -226,12 +226,10 @@ async function apply(counter: Counter, metrics: CounterChannelMetric[], row: Rec
   await AuditLog.create({ actorId, action: actorId == null ? 'automatic' : 'manual', entity: 'counter-booking-reconciliation',
     entityId: String(counter.id), metaJson: { reason, date: counter.date, productId: counter.productId,
       savedGuests: row.savedGuests, currentGuests: row.currentGuests, changes: row.changes,
-      fingerprint: row.fingerprint, mode: actorId == null ? 'automatic' : 'manual' } }, { transaction });
+      fingerprint: row.fingerprint, mode: actorId == null ? 'automatic' : 'manual', ...(batchId ? { batchId } : {}) } }, { transaction });
 }
 
-export async function reconcileCounter(counterId: number, expected: string, reason: string, actorId: number, allowed: number[] | null) {
-  return sequelize.transaction(async transaction => {
-    await sequelize.query("SET LOCAL lock_timeout = '3s'; SET LOCAL statement_timeout = '15s'", { transaction });
+async function prepareReconciliation(counterId: number, expected: string, allowed: number[] | null, transaction: Transaction) {
     const initial = await Counter.findByPk(counterId, { transaction });
     if (!initial || initial.productId == null) throw new HttpError(404, 'Counter with an assigned product not found.');
     const product = await Product.findByPk(initial.productId, { transaction });
@@ -245,10 +243,46 @@ export async function reconcileCounter(counterId: number, expected: string, reas
     const row = await preview(counter, metrics, { ...sources, bookings }, transaction);
     if (row.fingerprint !== expected) throw new HttpError(409, 'The comparison changed. Refresh and review the new counts.');
     if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));
-    if (row.changes.length) await apply(counter, metrics, row, actorId, reason, transaction, { ...sources, bookings });
-    await markProcessed(queue, transaction);
-    return { counterId, changed: row.changes.length > 0 };
+    return { counter, metrics, row, queue, sources: { ...sources, bookings } };
+}
+
+export type CounterReconciliationSelection = { counterId: number; fingerprint: string };
+
+// Every selected counter is locked and revalidated before the first metric write.
+// One stale preview, attendance conflict or denied product rolls back the entire batch.
+export async function reconcileCounters(items: CounterReconciliationSelection[], reason: string, actorId: number,
+  allowed: number[] | null, limit: number) {
+  if (!Array.isArray(items) || !items.length || items.length > limit) throw new HttpError(400, `Select between 1 and ${limit} counters.`);
+  if (!Number.isSafeInteger(actorId) || actorId < 1 || typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 1000) {
+    throw new HttpError(400, 'A valid session and a reason between 5 and 1,000 characters are required.');
+  }
+  if (items.some(item => !item || !Number.isSafeInteger(item.counterId) || item.counterId < 1
+    || typeof item.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(item.fingerprint))
+    || new Set(items.map(item => item.counterId)).size !== items.length) {
+    throw new HttpError(400, 'Select distinct counters with valid preview fingerprints.');
+  }
+  const batchId = randomUUID();
+  return sequelize.transaction(async transaction => {
+    await sequelize.query("SET LOCAL lock_timeout = '3s'; SET LOCAL statement_timeout = '15s'", { transaction });
+    const prepared = [];
+    for (const item of [...items].sort((a, b) => a.counterId - b.counterId)) {
+      try { prepared.push(await prepareReconciliation(item.counterId, item.fingerprint, allowed, transaction)); }
+      catch (error) {
+        if (error instanceof HttpError) throw new HttpError(error.status, `Counter #${item.counterId}: ${error.message} No selected counters were reconciled.`);
+        throw error;
+      }
+    }
+    for (const item of prepared) {
+      if (item.row.changes.length) await apply(item.counter, item.metrics, item.row, actorId, reason.trim(), transaction, item.sources, batchId);
+      await markProcessed(item.queue, transaction);
+    }
+    return { batchId, reconciled: prepared.filter(item => item.row.changes.length).length,
+      counters: prepared.map(item => ({ counterId: item.counter.id, changed: item.row.changes.length > 0 })) };
   });
+}
+
+export async function reconcileCounter(counterId: number, expected: string, reason: string, actorId: number, allowed: number[] | null) {
+  return (await reconcileCounters([{ counterId, fingerprint: expected }], reason, actorId, allowed, 1)).counters[0];
 }
 
 export async function processCounterSourceChange(date: string, productId: number): Promise<void> {

@@ -30,6 +30,11 @@ export type ConfigDefinition = {
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   {
+    key: 'COUNTER_RECONCILIATION_BULK_LIMIT', label: 'Maximum counters per manual reconciliation batch', category: 'Counters',
+    description: 'Maximum selected count differences reviewed and reconciled in one atomic request. All selected previews must still match and pass product-scope and attendance checks; any failure rolls back the batch. Applies on the next request without restart.',
+    valueType: 'number', defaultValue: 100, validation: { required: true, integer: true, min: 1, max: 200 }, impact: 'high',
+  },
+  {
     key: 'COUNTER_BOOKING_SYNC_ENABLED', label: 'Automatically update counters after booking changes', category: 'Counters',
     description: 'Refresh booked counts, including finalized counters, after cancellations, amendments and add-on refunds. Preserves attendance, cash and Walk-Ins. Pre-existing differences and attendance conflicts require manual review in Bookings Summary or Channel Numbers. Does not rebuild historical counters on activation. Changes apply on the next scheduler tick.',
     valueType: 'boolean', defaultValue: true, impact: 'high',

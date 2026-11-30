@@ -3708,8 +3708,14 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
                 ))
                 .reduce((sum, entry) => sum + entry.amount, 0),
             );
+        // Review credits and other ordinary earnings may move between date
+        // segments after settlement. The closed-ledger comparison below flags
+        // that staff row for audited reconciliation, while net paid amounts
+        // still cap settlement intents. Only actual takeover salaries need
+        // this cross-staff overpayment guard.
         if (
           input.sourceKey === "compensation_component"
+          && hasTakeoverSalaryAllocation
           && convertMajorUnitsToMinor(personallySettledAmount) > convertMajorUnitsToMinor(amount)
         ) {
           throw new HttpError(

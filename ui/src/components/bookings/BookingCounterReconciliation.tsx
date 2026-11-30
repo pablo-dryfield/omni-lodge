@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Accordion, Alert, Badge, Button, Collapse, Group, Loader, Modal, Pagination, Paper, ScrollArea,
+import { Accordion, Alert, Badge, Button, Checkbox, Collapse, Group, Loader, Modal, Pagination, Paper, ScrollArea,
   Select, SimpleGrid, Stack, Table, Text, Textarea, Title } from '@mantine/core';
 import { IconArrowsExchange, IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
-import { applyCounterReconciliation, fetchCounterReconciliation, type CounterReconciliationChange,
+import { applyCounterReconciliation, applyBulkCounterReconciliation, fetchCounterReconciliation, type CounterReconciliationChange,
   type CounterReconciliationReport, type CounterReconciliationRow } from '../../api/bookingCounterReconciliation';
 
 type Props = { startDate: string; endDate: string; productTypeIds: number[]; enabled?: boolean;
@@ -11,6 +11,8 @@ type Props = { startDate: string; endDate: string; productTypeIds: number[]; ena
 const labels = { matched: 'Matching', difference: 'Saved counts changed', missing_counter: 'No counter yet', review: 'Review attendance / source' };
 const colors = { matched: 'teal', difference: 'orange', missing_counter: 'blue', review: 'red' };
 const signed = (n: number) => n > 0 ? `+${n}` : String(n);
+const selectable = (row: CounterReconciliationRow) => row.status === 'difference'
+  && row.counterId !== null && !!row.fingerprint && row.warnings.length === 0;
 function errorText(error: unknown): string {
   const e = error as { response?: { data?: { message?: string } }; message?: string };
   return e.response?.data?.message ?? e.message ?? 'Unable to load the comparison.';
@@ -34,6 +36,9 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
   const [page, setPage] = useState(1), [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<CounterReconciliationRow | null>(null);
   const [reason, setReason] = useState(''), [saving, setSaving] = useState(false), [saveError, setSaveError] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [bulkPreview, setBulkPreview] = useState<CounterReconciliationRow[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const selection = productTypeIds.join(',');
   const validBasis = dateField === 'experience_date';
   const lastSignature = useRef<string | null>(null);
@@ -42,6 +47,7 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
   const reload = useCallback(() => setRefresh(n => n + 1), []);
   useEffect(() => {
     setSelected(null); setPage(1); setData(null); lastSignature.current = null;
+    setSelectedKeys([]); setBulkPreview(null); setNotice(null);
   }, [startDate, endDate, selection, validBasis]);
   useEffect(() => {
     if (!enabled || !validBasis) return;
@@ -67,6 +73,13 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
   const rows = useMemo(() => (data?.rows ?? []).filter(r => filter === 'all' || (filter === 'issues'
     ? r.status !== 'matched' || r.syncError : r.status === filter)), [data, filter]);
   const pageCount = Math.max(1, Math.ceil(rows.length / 8));
+  const eligible = rows.filter(selectable);
+  const selectedRows = eligible.filter(row => selectedKeys.includes(row.key));
+  const bulkLimit = data?.bulkLimit ?? 100;
+  useEffect(() => {
+    const valid = new Set(data?.canReconcile ? data.rows.filter(selectable).map(row => row.key) : []);
+    setSelectedKeys(keys => keys.filter(key => valid.has(key)));
+  }, [data]);
   useEffect(() => { setPage(p => Math.min(p, pageCount)); }, [pageCount]);
   const openPreview = (row: CounterReconciliationRow) => { setSelected(row); setReason(''); setSaveError(null); };
   const apply = async () => {
@@ -74,6 +87,17 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
     setSaving(true); setSaveError(null);
     try { await applyCounterReconciliation(selected, reason.trim()); setSelected(null); lastSignature.current = null; reload(); callbackRef.current?.(); }
     catch (e) { setSaveError(errorText(e)); }
+    finally { setSaving(false); }
+  };
+  const applyBulk = async () => {
+    if (!bulkPreview) return;
+    setSaving(true); setSaveError(null); setNotice(null);
+    try {
+      const result = await applyBulkCounterReconciliation(bulkPreview, reason.trim());
+      setBulkPreview(null); setSelectedKeys([]); lastSignature.current = null;
+      setNotice(`Reconciled ${result.reconciled} counter(s). Each change is recorded in the reconciliation history.`);
+      reload(); callbackRef.current?.();
+    } catch (e) { setSaveError(errorText(e)); }
     finally { setSaving(false); }
   };
   if (!enabled) return null;
@@ -99,6 +123,7 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
         {data.autoSync.enabled ? `Automatic updates: every ${data.autoSync.intervalMinutes} minute(s).` : 'Automatic updates are paused. Changes remain queued for later processing.'}
       </Text>}
       {error && <Alert color="red" title="Comparison unavailable">{error}</Alert>}
+      {notice && <Alert color="teal">{notice}</Alert>}
       {!data && loading && <Text ta="center" size="sm" c="dimmed">Comparing bookings with saved counters…</Text>}
       {t && <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs">
         {[['Current bookings + counter-only guests', t.currentGuests], ['Saved Channel Numbers', t.savedGuests],
@@ -112,13 +137,30 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
       <Collapse in={expanded}><Stack gap="sm">
         <Text size="xs" c="dimmed">Current counts combine current active bookings with recorded counter-only guests, including eligible free tickets. Cocktails replace a normal guest; photos and other extras do not add people. A date without a counter is shown separately. Differences on different dates are never hidden by a net total of zero.</Text>
         <Group justify="space-between"><Select aria-label="Reconciliation filter" value={filter} w={{ base: '100%', sm: 300 }} styles={{ input: { textAlign: 'center' } }}
-          onChange={value => { setFilter(value); setPage(1); }} allowDeselect={false}
+          onChange={value => { setFilter(value); setPage(1); setSelectedKeys([]); }} allowDeselect={false}
           data={[{ value: 'issues', label: 'Differences & missing counters' }, { value: 'difference', label: 'Count differences' },
             { value: 'review', label: 'Needs review' }, { value: 'missing_counter', label: 'No counter yet' }, { value: 'all', label: 'All dates with data' }]} />
           <Text size="xs" c="dimmed">{rows.length} results · Checked {data ? new Date(data.checkedAt).toLocaleTimeString() : '—'}</Text></Group>
+        {data?.canReconcile && !error && <Paper withBorder p="sm" radius="md"><Stack gap="xs">
+          <Group justify="space-between" align="center">
+            <Checkbox label="Select all eligible differences" checked={eligible.length > 0 && selectedRows.length === eligible.length}
+              indeterminate={selectedRows.length > 0 && selectedRows.length < eligible.length} disabled={loading || !eligible.length}
+              onChange={e => setSelectedKeys(e.currentTarget.checked ? eligible.map(row => row.key) : [])} />
+            <Group gap="xs"><Text size="sm">{selectedRows.length} selected</Text>
+              {!!selectedRows.length && <Button size="xs" variant="subtle" onClick={() => setSelectedKeys([])}>Clear selection</Button>}
+              <Button size="xs" disabled={loading || !selectedRows.length || selectedRows.length > bulkLimit}
+                onClick={() => { setBulkPreview(selectedRows); setReason(''); setSaveError(null); }}>Preview selected</Button></Group>
+          </Group>
+          <Text size="xs" c="dimmed" ta="center">Selection includes every page in this filtered view. Missing counters and rows needing review are excluded.</Text>
+          {selectedRows.length > bulkLimit && <Alert color="orange">Select up to {bulkLimit} counters per batch. Narrow the filter or deselect some counters.</Alert>}
+        </Stack></Paper>}
         {!rows.length && data && <Text ta="center" c="dimmed" py="md">No differences in this view.</Text>}
         <Accordion variant="separated" radius="md">
-          {rows.slice((page - 1) * 8, page * 8).map(row => <Accordion.Item key={row.key} value={row.key}>
+          {rows.slice((page - 1) * 8, page * 8).map(row => <Group key={row.key} wrap="nowrap" gap="xs" align="flex-start">
+            {data?.canReconcile && <Checkbox mt={17} aria-label={`Select ${row.date} ${row.product} counter ${row.counterId ?? 'missing'}`}
+              disabled={loading || !selectable(row)} checked={selectedKeys.includes(row.key)}
+              onChange={e => { const checked = e.currentTarget.checked; setSelectedKeys(keys => checked ? [...keys, row.key] : keys.filter(key => key !== row.key)); }} />}
+            <Accordion.Item value={row.key} style={{ flex: 1, minWidth: 0 }}>
             <Accordion.Control><Group justify="space-between" wrap="wrap" gap="xs">
               <Stack gap={2}><Text size="sm" fw={600}>{row.date} · {row.product}</Text>
                 <Text size="xs" c="dimmed">Current {row.currentGuests} · Saved {row.savedGuests} · Difference {signed(row.difference)}</Text></Stack>
@@ -137,7 +179,7 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
                 {data?.canReconcile && !error && !loading && row.status === 'difference' && <Button size="xs" onClick={() => openPreview(row)}>Preview reconciliation</Button>}
               </Group>
             </Stack></Accordion.Panel>
-          </Accordion.Item>)}
+          </Accordion.Item></Group>)}
         </Accordion>
         {pageCount > 1 && <Group justify="center"><Pagination value={page} total={pageCount} onChange={setPage} /></Group>}
         {!!data?.history.length && <Accordion variant="contained"><Accordion.Item value="history"><Accordion.Control>Recent reconciliation history</Accordion.Control>
@@ -156,6 +198,20 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
         {saveError && <Alert color="red">{saveError}<Button mt="xs" size="xs" variant="light" onClick={() => { setSelected(null); reload(); }}>Refresh comparison</Button></Alert>}
         <Group justify="center"><Button variant="default" disabled={saving} onClick={() => setSelected(null)}>Cancel</Button>
           <Button loading={saving} disabled={reason.trim().length < 5} onClick={() => void apply()}>Reconcile counter</Button></Group>
+      </Stack>}
+    </Modal>
+    <Modal opened={!!bulkPreview} onClose={() => { if (!saving) setBulkPreview(null); }} title="Review selected counter reconciliations" centered size="xl" closeOnClickOutside={!saving} closeOnEscape={!saving}>
+      {bulkPreview && <Stack>
+        <Text ta="center" fw={600}>{bulkPreview.length} selected counter(s)</Text>
+        <Text size="sm" ta="center">All selected counters are applied together. If any comparison has changed or needs review, none are reconciled. Attendance, cash, Walk-Ins and payments are preserved.</Text>
+        <ScrollArea.Autosize mah="min(40vh, 360px)" type="auto"><Accordion variant="separated" styles={{ label: { textAlign: 'center' } }}>{bulkPreview.map(row => <Accordion.Item key={row.key} value={row.key}>
+          <Accordion.Control>{row.date} · {row.product} · #{row.counterId} · Saved {row.savedGuests} → Current {row.currentGuests}</Accordion.Control>
+          <Accordion.Panel><Changes changes={row.changes} /></Accordion.Panel>
+        </Accordion.Item>)}</Accordion></ScrollArea.Autosize>
+        <Textarea label="Reason for bulk reconciliation" required minRows={2} maxLength={1000} value={reason} onChange={e => setReason(e.currentTarget.value)} />
+        {saveError && <Alert color="red">{saveError}<Button mt="xs" size="xs" variant="light" onClick={() => { setBulkPreview(null); setSelectedKeys([]); reload(); }}>Refresh comparison</Button></Alert>}
+        <Group justify="center"><Button variant="default" disabled={saving} onClick={() => setBulkPreview(null)}>Cancel</Button>
+          <Button loading={saving} disabled={reason.trim().length < 5 || bulkPreview.length > bulkLimit} onClick={() => void applyBulk()}>Reconcile selected counters</Button></Group>
       </Stack>}
     </Modal>
   </Paper>;
