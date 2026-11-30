@@ -375,3 +375,34 @@ describe('CounterRegistryService.updateCounterMetadata', () => {
     expect(mockLockCounterReservations).not.toHaveBeenCalled();
   });
 });
+
+
+describe('read-only booked-count projection', () => {
+  it('removes stale refunded cocktails, preserves attendance/cash/Walk-Ins, and makes no writes', async () => {
+    jest.clearAllMocks();
+    const counter = { id: 1, date: '2026-11-28', productId: 28, notes: null, createdBy: 8 };
+    const cell = (kind: string, tallyType: string, qty: number, addonId: number | null = null, channelId = 2) => ({
+      counterId: 1, kind, tallyType, qty, addonId, channelId, period: tallyType === 'attended' ? null : 'before_cutoff',
+    });
+    const saved = [cell('people','booked',11),cell('people','attended',11),cell('addon','booked',8,1),
+      cell('cash_payment','attended',330,null,5),cell('people','attended',3,null,5)];
+    const result = await CounterRegistryService.upsertMetrics(1, saved as never, 8, undefined, {} as never, {
+      previewOnly: true, preserveAttendance: true, sources: {
+        counter, metrics: saved,
+        channels: [{id:2,name:'Viator',paymentMethod:{name:'Online'}},{id:5,name:'Walk-In',paymentMethod:{name:'Cash'}}],
+        addons: [{id:1,name:'Cocktails'}],
+        bookings: [{id:77,platform:'viator',channelId:2,status:'confirmed',partySizeTotal:11,attendedTotal:11,
+          guestEmail:'fixture@example.test',sourceReceivedAt:new Date('2026-11-27T18:00Z'),
+          addonsSnapshot:{extras:{cocktails:0}},attendedAddonsSnapshot:{extras:{cocktails:0}}}],
+      } as never,
+    });
+    expect(result.metrics.find(m=>m.channelId===2 && m.kind==='people' && m.tallyType==='attended')?.qty).toBe(11);
+    expect(result.metrics.find(m=>m.channelId===2 && m.kind==='addon' && m.tallyType==='booked')?.qty).toBe(0);
+    expect(result.metrics.find(m=>m.channelId===5 && m.kind==='cash_payment')?.qty).toBe(330);
+    expect(result.metrics.find(m=>m.channelId===5 && m.kind==='people' && m.tallyType==='attended')?.qty).toBe(3);
+    expect(mockMetricBulkCreate).not.toHaveBeenCalled();
+    expect(mockMetricFindAll).not.toHaveBeenCalled();
+    expect(mockBookingFindAll).not.toHaveBeenCalled();
+    expect(mockReconcileCounterInventory).not.toHaveBeenCalled();
+  });
+});

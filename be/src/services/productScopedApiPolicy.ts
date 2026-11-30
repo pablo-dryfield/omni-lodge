@@ -16,6 +16,11 @@ export function productScopedApiRoute(method: string, path: string): ScopedApiRo
   // Product-scoped users receive no company-wide partner administration rights.
   if (/^\/api\/partners(?:\/|$)/.test(path)) return { resource: 'partners', passthrough: true };
   const read = method === 'GET';
+  if ((read && path === '/api/bookings/counter-reconciliation') ||
+    (method === 'POST' && /^\/api\/bookings\/counter-reconciliation\/[1-9]\d*$/.test(path))) {
+    if (!read && !Number.isSafeInteger(Number(path.split('/').at(-1)))) return null;
+    return { resource: 'counter-reconciliation', module: 'booking-management', passthrough: true, action: read ? 'view' : 'update' };
+  }
   if (read && path === '/api/bookings/pending-external-refunds') {
     return { resource: 'pending-external-refunds', module: 'booking-management', passthrough: true };
   }

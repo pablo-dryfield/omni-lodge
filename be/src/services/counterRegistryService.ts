@@ -106,6 +106,20 @@ export type MetricInput = {
   qty: number;
 };
 
+export type CounterMetricProjectionSources = {
+  counter: Counter;
+  channels: Array<Channel & { paymentMethod?: PaymentMethod | null }>;
+  addons: Addon[];
+  bookings: Booking[];
+  metrics: CounterChannelMetric[];
+};
+
+type CounterMetricProjectionOptions = {
+  previewOnly?: boolean;
+  preserveAttendance?: boolean;
+  sources?: CounterMetricProjectionSources;
+};
+
 type CounterContext = {
   counter: Counter;
   channels: ChannelConfig[];
@@ -950,16 +964,17 @@ export default class CounterRegistryService {
     actorUserId: number,
     notesOverride?: string | null,
     outerTransaction?: Transaction,
+    options: CounterMetricProjectionOptions = {},
   ): Promise<{ metrics: MetricCell[]; derivedSummary: CounterSummary }> {
     if (!outerTransaction) {
-      return sequelize.transaction(transaction => this.upsertMetrics(counterId, rows, actorUserId, notesOverride, transaction));
+      return sequelize.transaction(transaction => this.upsertMetrics(counterId, rows, actorUserId, notesOverride, transaction, options));
     }
-    const counter = await this.loadCounterById(counterId, outerTransaction);
+    const counter = options.sources?.counter ?? await this.loadCounterById(counterId, outerTransaction);
     if (!counter) {
       throw new HttpError(404, 'Counter not found');
     }
 
-    const [channelRecords, addonRecords] = await Promise.all([
+    const [channelRecords, addonRecords] = options.sources ? [options.sources.channels, options.sources.addons] : await Promise.all([
       Channel.findAll({
         include: [{ model: PaymentMethod, as: 'paymentMethod' }],
         attributes: ['id', 'name', 'paymentMethodId'],
@@ -991,7 +1006,7 @@ export default class CounterRegistryService {
     const onlineChannelIdSet = new Set<number>(Array.from(onlineChannelIdByPlatform.values()));
     const registeredChannelIds = new Set(channelRecords.map(channel => Number(channel.id)));
     const preservesManualAttendance =
-      counter.date >= '2025-10-01' && counter.date < COUNTER_SUMMARY_ATTENDANCE_NOSHOW_FROM_DATE;
+      options.preserveAttendance || (counter.date >= '2025-10-01' && counter.date < COUNTER_SUMMARY_ATTENDANCE_NOSHOW_FROM_DATE);
 
     const addonConfigs = addonRecords.map((addon, index) =>
       toAddonConfig({
@@ -1012,7 +1027,7 @@ export default class CounterRegistryService {
     const attendedPeopleByChannel = new Map<number, number>();
     const attendedAddonByChannel = new Map<string, number>();
     if (counter.productId) {
-      const bookings = await Booking.findAll({
+      const bookings = options.sources?.bookings ?? await Booking.findAll({
         transaction: outerTransaction,
         where: {
           experienceDate: counter.date,
@@ -1157,7 +1172,7 @@ export default class CounterRegistryService {
     }
 
     const persistMetrics = async (transaction: Transaction) => {
-      const existingMetrics = await CounterChannelMetric.findAll({
+      const existingMetrics = options.sources?.metrics ?? await CounterChannelMetric.findAll({
         where: { counterId },
         transaction,
       });
@@ -1311,7 +1326,7 @@ export default class CounterRegistryService {
         });
       }
 
-      if (walkInChannelIdSet.size > 0) {
+      if (!options.preserveAttendance && walkInChannelIdSet.size > 0) {
         const resolveMetricQty = (
           channelId: number,
           kind: MetricKind,
@@ -1378,6 +1393,10 @@ export default class CounterRegistryService {
             ensureAfterCutoffMetric(channelId, 'addon', addonId);
           });
         });
+      }
+
+      if (options.previewOnly) {
+        return Array.from(incomingByKey.values()).filter(row => row.qty > 0).map(row => ({ ...row, counterId }));
       }
 
       const rowsToCreate: NormalizedMetric[] = [];
@@ -1467,7 +1486,13 @@ export default class CounterRegistryService {
     };
     const job = await persistMetrics(outerTransaction);
 
-    const context = await this.buildContext(counter);
+    const context = options.preserveAttendance || options.previewOnly ? {
+      channels: channelRecords.map((channel, sortOrder): ChannelConfig => ({
+        id: channel.id, name: channel.name, sortOrder, paymentMethodId: channel.paymentMethodId ?? null,
+        paymentMethodName: channel.paymentMethod?.name ?? null, cashPrice: null,
+        cashPaymentEligible: false, walkInTicketPrices: [],
+      })), addons: addonConfigs,
+    } : await this.buildContext(counter);
     const metrics = createMetricGrid({
       counterId: counter.id,
       channels: context.channels,

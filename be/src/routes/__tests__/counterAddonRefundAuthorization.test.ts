@@ -1,3 +1,4 @@
+jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn() }));
 jest.mock('../../middleware/authorizationMiddleware.js', () => ({
   ...jest.requireActual('../../middleware/authorizationMiddleware.js'),
   authorizeModuleAction: (_module: string, _action: string) => (req: any, res: any, next: () => void) =>

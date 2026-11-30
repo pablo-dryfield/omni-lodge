@@ -1,3 +1,4 @@
+import BookingCounterReconciliation from '../bookings/BookingCounterReconciliation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
@@ -1702,6 +1703,10 @@ const ChannelNumbersSummary = () => {
           )}
         </Stack>
       </Paper>
+
+      <BookingCounterReconciliation startDate={channelUrlState.startDate} endDate={channelUrlState.endDate}
+        productTypeIds={(selectedProductTypeIds.length ? selectedProductTypeIds : availableProductTypeIds).map(Number)} enabled={productTypeOptions.length > 0}
+        onDataChanged={() => { void fetchBootstrap().then(applyBootstrapResponse); }} />
 
       <Paper withBorder p="md" pos="relative">
         <LoadingOverlay visible={loading} zIndex={5} />
