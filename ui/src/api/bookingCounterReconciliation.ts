@@ -10,6 +10,7 @@ export type CounterReconciliationRow = {
   changes: CounterReconciliationChange[]; warnings: string[]; fingerprint: string | null; syncError: string | null;
 };
 export type CounterReconciliationReport = {
+  bulkLimit?: number;
   coverageWarnings?: string[];
   autoSync?: { enabled: boolean; intervalMinutes: number };
   start: string; end: string; checkedAt: string; rows: CounterReconciliationRow[]; canReconcile: boolean;
@@ -25,4 +26,10 @@ export async function fetchCounterReconciliation(startDate: string, endDate: str
 }
 export async function applyCounterReconciliation(row: CounterReconciliationRow, reason: string) {
   return axiosInstance.post(`/bookings/counter-reconciliation/${row.counterId}`, { fingerprint: row.fingerprint, reason });
+}
+
+export async function applyBulkCounterReconciliation(rows: CounterReconciliationRow[], reason: string) {
+  return (await axiosInstance.post<{ reconciled: number; batchId: string }>('/bookings/counter-reconciliation/bulk', {
+    items: rows.map(row => ({ counterId: row.counterId, fingerprint: row.fingerprint })), reason,
+  })).data;
 }

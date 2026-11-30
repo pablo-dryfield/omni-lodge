@@ -1,10 +1,11 @@
-jest.mock('../../services/bookingCounterReconciliationService.js', () => ({ reconciliationReport: jest.fn(), reconcileCounter: jest.fn(), validateReconciliationRange: jest.fn() }));
+jest.mock('../../services/bookingCounterReconciliationService.js', () => ({ reconciliationReport: jest.fn(), reconcileCounter: jest.fn(), reconcileCounters: jest.fn(), validateReconciliationRange: jest.fn() }));
 jest.mock('../../services/productScopeService.js', () => ({ getAllowedProductTypeIds: jest.fn() }));
 jest.mock('../../middleware/authorizationMiddleware.js', () => ({ hasModuleActionPermission: jest.fn() }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({ __esModule: true, default: { error: jest.fn() } }));
-import { getBookingCounterReconciliation, applyBookingCounterReconciliation } from '../bookingCounterReconciliationController.js';
-import { reconciliationReport, reconcileCounter, validateReconciliationRange } from '../../services/bookingCounterReconciliationService.js';
+import { getBookingCounterReconciliation, applyBookingCounterReconciliation, applyBulkBookingCounterReconciliation } from '../bookingCounterReconciliationController.js';
+import { reconciliationReport, reconcileCounter, reconcileCounters, validateReconciliationRange } from '../../services/bookingCounterReconciliationService.js';
+import { getConfigValue } from '../../services/configService.js';
 import { getAllowedProductTypeIds } from '../../services/productScopeService.js';
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
 
@@ -42,4 +43,10 @@ it('passes the authenticated actor and scope into manual reconciliation', async 
   const res = response();
   await applyBookingCounterReconciliation({ params: { counterId: '1030' }, body: { fingerprint: 'a'.repeat(64), reason: 'Confirmed refund' }, authContext: { id: 8 } } as never, res as never);
   expect(reconcileCounter).toHaveBeenCalledWith(1030, 'a'.repeat(64), 'Confirmed refund', 8, [3]);
+});
+it('uses the live batch limit and authenticated scope and actor rather than client-supplied values', async () => {
+  (getConfigValue as jest.Mock).mockReturnValue(25);
+  const res = response(), items = [{ counterId: 1030, fingerprint: 'a'.repeat(64) }];
+  await applyBulkBookingCounterReconciliation({ body: { items, reason: 'Reviewed source', actorId: 99, allowed: null }, authContext: { id: 8 } } as never, res as never);
+  expect(reconcileCounters).toHaveBeenCalledWith(items, 'Reviewed source', 8, [3], 25);
 });

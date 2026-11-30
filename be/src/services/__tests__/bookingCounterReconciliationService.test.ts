@@ -17,7 +17,9 @@ import Channel from '../../models/Channel.js';
 import Addon from '../../models/Addon.js';
 import AuditLog from '../../models/AuditLog.js';
 import CounterRegistryService from '../counterRegistryService.js';
-import { bookedDifferences, attendanceConflicts, channelGuestTotal, validateReconciliationRange, processCounterSourceChange, reconcileCounter } from '../bookingCounterReconciliationService.js';
+import { bookedDifferences, attendanceConflicts, channelGuestTotal, validateReconciliationRange, processCounterSourceChange, reconcileCounter, reconcileCounters } from '../bookingCounterReconciliationService.js';
+import { createHash } from 'node:crypto';
+import { buildMetricKey } from '../counterMetricUtils.js';
 import type { MetricCell } from '../counterMetricUtils.js';
 
 const metric = (qty: number, patch: Partial<MetricCell> = {}): MetricCell => ({ counterId: 1, channelId: 2,
@@ -99,5 +101,48 @@ describe('durable automatic counter updates', () => {
     (Product.findByPk as jest.Mock).mockResolvedValue({ productTypeId: 1 });
     await expect(reconcileCounter(1, 'a'.repeat(64), 'Reviewed source', 8, [3])).rejects.toThrow('outside your product scope');
     expect(AuditLog.create).not.toHaveBeenCalled();
+  });
+  const setupBulk = async () => {
+    const counters = [counter, { ...counter, id: 2, date: '2026-11-22', productId: 29, update: jest.fn() }];
+    (Counter.findByPk as jest.Mock).mockImplementation(async id => counters.find(c => c.id === id));
+    (Counter.findAll as jest.Mock).mockImplementation(async ({ where }) => counters.filter(c => c.date === where.date));
+    const Product = (await import('../../models/Product.js')).default;
+    (Product.findByPk as jest.Mock).mockResolvedValue({ productTypeId: 1 });
+    (CounterChannelMetric.findAll as jest.Mock).mockImplementation(async ({ where }) => [metric(2, { counterId: where.counterId })]);
+    return counters.map(c => ({ counterId: c.id, fingerprint: createHash('sha256')
+      .update(JSON.stringify([c.id, c.date, c.productId, c.status, c.notes, [[buildMetricKey(metric(2, { counterId: c.id })), 2]], []])).digest('hex') }));
+  };
+  it('reconciles multiple reviewed counters in one transaction with a shared audit batch identity', async () => {
+    const items = await setupBulk();
+    const result = await reconcileCounters([...items].reverse(), 'Reviewed external refunds', 8, [1], 100);
+    expect(result.reconciled).toBe(2);
+    expect(result.counters.map(c => c.counterId)).toEqual([1, 2]);
+    expect(sequelize.transaction).toHaveBeenCalledTimes(1);
+    expect(AuditLog.create).toHaveBeenCalledTimes(2);
+    for (const [audit, options] of (AuditLog.create as jest.Mock).mock.calls) {
+      expect(audit).toMatchObject({ actorId: 8, metaJson: { batchId: result.batchId, reason: 'Reviewed external refunds' } });
+      expect(options.transaction).toBe(tx);
+    }
+  });
+  it('validates every selected preview before the first metric write', async () => {
+    const items = await setupBulk(); items[1].fingerprint = '0'.repeat(64);
+    await expect(reconcileCounters(items, 'Reviewed external refunds', 8, [1], 100)).rejects.toThrow('Counter #2');
+    expect(AuditLog.create).not.toHaveBeenCalled();
+    expect((CounterRegistryService.upsertMetrics as jest.Mock).mock.calls.every(c => c[5].previewOnly)).toBe(true);
+  });
+  it('rejects a later out-of-scope counter without applying earlier valid counters', async () => {
+    const items = await setupBulk();
+    const Product = (await import('../../models/Product.js')).default;
+    (Product.findByPk as jest.Mock).mockImplementation(async id => ({ productTypeId: id === 28 ? 1 : 3 }));
+    await expect(reconcileCounters(items, 'Reviewed external refunds', 8, [1], 100)).rejects.toThrow('outside your product scope');
+    expect(AuditLog.create).not.toHaveBeenCalled();
+    expect((CounterRegistryService.upsertMetrics as jest.Mock).mock.calls.every(c => c[5].previewOnly)).toBe(true);
+  });
+  it('rejects duplicate, excessive or invalid selections before opening a transaction', async () => {
+    const items = await setupBulk();
+    for (const list of [[items[0], items[0]], items, [], [{ counterId: 1, fingerprint: 'invalid' }]]) {
+      await expect(reconcileCounters(list, 'Reviewed sources', 8, null, 1)).rejects.toThrow();
+    }
+    expect(sequelize.transaction).not.toHaveBeenCalled();
   });
 });

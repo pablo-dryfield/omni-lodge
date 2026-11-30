@@ -2,10 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import BookingCounterReconciliation from './BookingCounterReconciliation';
-import { fetchCounterReconciliation, applyCounterReconciliation, type CounterReconciliationReport } from '../../api/bookingCounterReconciliation';
-jest.mock('../../api/bookingCounterReconciliation', () => ({ fetchCounterReconciliation: jest.fn(), applyCounterReconciliation: jest.fn() }));
+import { fetchCounterReconciliation, applyCounterReconciliation, applyBulkCounterReconciliation, type CounterReconciliationReport } from '../../api/bookingCounterReconciliation';
+jest.mock('../../api/bookingCounterReconciliation', () => ({ fetchCounterReconciliation: jest.fn(), applyCounterReconciliation: jest.fn(), applyBulkCounterReconciliation: jest.fn() }));
 const fetchReport = fetchCounterReconciliation as jest.Mock;
 const applyReport = applyCounterReconciliation as jest.Mock;
+const applyBulk = applyBulkCounterReconciliation as jest.Mock;
 const fixture: CounterReconciliationReport = {
   start: '2026-11-01', end: '2026-11-30', checkedAt: '2026-11-30T20:00:00Z', canReconcile: true,
   totals: { savedGuests: 553, currentGuests: 549, bookingGuests: 545, difference: 4, differences: 1, missingCounters: 1, reviewRequired: 0 }, history: [],
@@ -23,6 +24,7 @@ beforeEach(() => {
   Object.defineProperty(global, 'ResizeObserver', { writable: true, value: jest.fn().mockImplementation(() => ({ observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn() })) });
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
   fetchReport.mockResolvedValue(fixture); applyReport.mockResolvedValue({});
+  applyBulk.mockResolvedValue({ reconciled: 10, batchId: 'batch-1' });
 });
 const show = (props: Partial<React.ComponentProps<typeof BookingCounterReconciliation>> = {}) => render(<MantineProvider><MemoryRouter>
   <BookingCounterReconciliation startDate="2026-11-01" endDate="2026-11-30" productTypeIds={[1, 2]} {...props} />
@@ -75,4 +77,49 @@ it('refreshes the surrounding report when a later comparison contains changed so
   fireEvent.click(screen.getByRole('button',{name:'Refresh'}));
   await screen.findByText('552');
   expect(changed).toHaveBeenCalledTimes(1);
+});
+
+const bulkFixture = () => ({ ...fixture, rows: [
+  ...Array.from({ length: 10 }, (_, i) => ({ ...fixture.rows[0], key: `counter-${i + 1}`, counterId: i + 1, date: `2026-11-${String(i + 1).padStart(2, '0')}` })),
+  fixture.rows[1], { ...fixture.rows[0], key: 'review', counterId: 99, status: 'review' as const, warnings: ['Review attendance first.'] },
+] });
+it('selects eligible differences across all pages, excludes review rows and requires a reason before submitting', async () => {
+  const report = bulkFixture(), changed = jest.fn(); fetchReport.mockResolvedValue(report); show({ onDataChanged: changed });
+  await screen.findByText('553'); fireEvent.click(screen.getByRole('button', { name: 'View differences' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all eligible differences' }));
+  expect(screen.getByText('10 selected')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
+  expect(screen.getByRole('checkbox', { name: 'Select 2026-11-09 Pub Crawl counter 9' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: /counter 99$/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview selected' }));
+  const submit = await screen.findByRole('button', { name: 'Reconcile selected counters' });
+  expect(submit).toBeDisabled(); expect(applyBulk).not.toHaveBeenCalled();
+  fireEvent.change(await screen.findByLabelText(/Reason for bulk reconciliation/), { target: { value: 'Reviewed all source refunds' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect(applyBulk).toHaveBeenCalledWith(report.rows.slice(0, 10), 'Reviewed all source refunds');
+});
+it('keeps a failed batch visible with its error and does not report partial success', async () => {
+  applyBulk.mockRejectedValue({ response: { data: { message: 'Counter #2: comparison changed. No selected counters were reconciled.' } } });
+  const changed=jest.fn(); show({ onDataChanged:changed }); await screen.findByText('553');
+  fireEvent.click(screen.getByRole('button', { name: 'View differences' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all eligible differences' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview selected' }));
+  fireEvent.change(await screen.findByLabelText(/Reason for bulk reconciliation/), { target: { value: 'Reviewed sources' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reconcile selected counters' }));
+  await screen.findByText(/Counter #2: comparison changed/); expect(changed).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
+it('respects the configured batch size', async () => {
+  fetchReport.mockResolvedValue({ ...bulkFixture(), bulkLimit: 2 }); show(); await screen.findByText('553');
+  fireEvent.click(screen.getByRole('button', { name: 'View differences' }));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all eligible differences' }));
+  expect(screen.getByRole('button', { name: 'Preview selected' })).toBeDisabled();
+  expect(screen.getByText(/Select up to 2 counters per batch/)).toBeInTheDocument();
+});
+it('does not expose selection or mutation controls to viewers', async () => {
+  fetchReport.mockResolvedValue({ ...fixture, canReconcile: false }); show(); await screen.findByText('553');
+  fireEvent.click(screen.getByRole('button', { name: 'View differences' }));
+  expect(screen.queryByRole('checkbox', { name: 'Select all eligible differences' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Preview selected' })).not.toBeInTheDocument();
 });

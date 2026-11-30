@@ -421,6 +421,9 @@ jobs:
       - name: Verify booking counter source capture and safe rollback
         run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs
 
+      - name: Verify review payout drift stays reconcilable without rewriting payments
+        run: PAYOUT_REPORT_TEST_DATABASE=omnilodge_ci node --test integration-tests/payout-review-reconciliation.test.mjs
+
       - name: Run migrations again
         run: npm run migrate:runtime
 

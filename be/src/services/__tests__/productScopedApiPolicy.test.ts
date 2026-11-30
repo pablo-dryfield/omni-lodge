@@ -116,6 +116,9 @@ it('allows booking-bound email tools, but not bulk ingestion, backfills or globa
 it('allows scoped counter comparison only through the reviewed controller and valid manual endpoint', () => {
   expect(productScopedApiRoute('GET', '/api/bookings/counter-reconciliation')).toMatchObject({ module: 'booking-management', action: 'view', passthrough: true });
   expect(productScopedApiRoute('POST', '/api/bookings/counter-reconciliation/1030')).toMatchObject({ action: 'update', passthrough: true });
+  expect(productScopedApiRoute('POST', '/api/bookings/counter-reconciliation/bulk')).toMatchObject({ action: 'update', passthrough: true });
+  expect(productScopedApiRoute('GET', '/api/bookings/counter-reconciliation/bulk')).toBeNull();
+  expect(productScopedApiRoute('DELETE', '/api/bookings/counter-reconciliation/bulk')).toBeNull();
   for (const id of ['0','-1','1.2','9007199254740992']) expect(productScopedApiRoute('POST', `/api/bookings/counter-reconciliation/${id}`)).toBeNull();
   expect(productScopedApiRoute('DELETE', '/api/bookings/counter-reconciliation/1030')).toBeNull();
 });
