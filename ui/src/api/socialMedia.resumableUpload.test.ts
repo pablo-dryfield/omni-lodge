@@ -117,6 +117,20 @@ describe("Social Media resumable asset upload", () => {
     expect(onProgress).toHaveBeenLastCalledWith({ loaded: file.size, total: file.size, percent: 100 });
   });
 
+  it.each(['photo.JPG', 'phone.HEIC'])('uploads phone photo %s with a usable MIME type and matching receipt', async name => {
+    const photo = new File(['photo'], name);
+    const mimeType = name.endsWith('JPG') ? 'image/jpeg' : 'image/heic';
+    mockPost.mockResolvedValueOnce({ data: session }).mockResolvedValueOnce({ data: { item } });
+    mockDriveUpload.mockResolvedValueOnce({ id: 'photo-file' });
+    await uploadSocialMediaAsset({ id: 42, assetType: 'final_image', file: photo });
+    expect(mockPost).toHaveBeenNthCalledWith(1, '/social-media/content/42/assets/resumable-session', {
+      assetType: 'final_image', originalName: name, mimeType, sizeBytes: photo.size,
+    });
+    expect(mockPost).toHaveBeenNthCalledWith(2, '/social-media/content/42/assets/resumable-complete', expect.objectContaining({
+      assetType: 'final_image', originalName: name, mimeType, driveFileId: 'photo-file', uploadToken: session.uploadToken,
+    }));
+  });
+
   it("retries token reconciliation while the completed Drive file becomes visible", async () => {
     mockPost
       .mockResolvedValueOnce({ data: session })

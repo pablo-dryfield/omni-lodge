@@ -43,7 +43,6 @@ import {
   IconFile,
   IconFolder,
   IconLayoutKanban,
-  IconMovie,
   IconPhoto,
   IconPlus,
   IconRefresh,
@@ -83,6 +82,7 @@ import {
   useUploadSocialMediaAsset,
 } from "../api/socialMedia";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
+import { FINAL_SOCIAL_MEDIA_ACCEPT, finalSocialMediaAssetKind, hasRequiredSocialMediaAssets } from '../utils/socialMediaProductionMedia';
 import SocialMediaAttribution, { socialMediaPersonName } from "../components/socialMedia/SocialMediaAttribution";
 import SocialMediaIdeaViewModal from "../components/socialMedia/SocialMediaIdeaViewModal";
 import { PAGE_SLUGS } from "../constants/pageSlugs";
@@ -979,10 +979,11 @@ const SocialMediaContentBoard = () => {
     }
   };
 
-  const uploadFiles = async (kind: SocialMediaAssetKind, files: File[]) => {
+  const uploadFiles = async (group: SocialMediaAssetKind | 'final_media', files: File[]) => {
     if (!workflowItem || files.length === 0) return;
     setWorkflowError(null);
     for (const file of files) {
+      const kind = group === 'final_media' ? finalSocialMediaAssetKind(file) : group;
       const key = `${kind}:${file.name}:${file.lastModified}`;
       try {
         setUploadProgress((current) => ({ ...current, [key]: 0 }));
@@ -1152,14 +1153,13 @@ const SocialMediaContentBoard = () => {
   const assetGroups = useMemo(() => {
     const assets = workflowItem?.assets ?? [];
     return {
-      final_video: assets.filter((asset) => asset.kind === "final_video"),
+      final_media: assets.filter((asset) => asset.kind === "final_video" || asset.kind === "final_image"),
       raw_material: assets.filter((asset) => asset.kind === "raw_material"),
       project_file: assets.filter((asset) => asset.kind === "project_file"),
     };
   }, [workflowItem?.assets]);
-  const hasEveryRequiredAsset = assetGroups.final_video.length > 0
-    && assetGroups.raw_material.length > 0
-    && assetGroups.project_file.length > 0;
+  const needsVideoFiles = assetGroups.final_media.some(asset => asset.kind === 'final_video');
+  const hasEveryRequiredAsset = hasRequiredSocialMediaAssets((workflowItem?.assets ?? []).map(asset => asset.kind));
   const uploadInProgress = Object.keys(uploadProgress).length > 0 || uploadAssetMutation.isPending;
   const thumbnailPending = uploadThumbnailMutation.isPending || removeThumbnailMutation.isPending;
   const readyTransitionPending = readyMutation.isPending || folderCheckMutation.isPending;
@@ -1726,23 +1726,22 @@ const SocialMediaContentBoard = () => {
                   <Paper withBorder radius="lg" p="md">
                     <Stack gap="sm">
                       <Group justify="space-between">
-                        <Text fw={750}>Final video</Text>
-                        <Badge color={assetGroups.final_video.length ? "green" : "red"} variant="light">
-                          {assetGroups.final_video.length ? "Ready" : "Required"}
+                        <Text fw={750}>Final photos &amp; videos</Text>
+                        <Badge color={assetGroups.final_media.length ? "green" : "red"} variant="light">
+                          {assetGroups.final_media.length || "Required"}
                         </Badge>
                       </Group>
-                      {assetGroups.final_video.map((asset) => (
+                      <Text size="xs" c="dimmed">Photo-only posts need only final photos. Video and mixed posts also need raw material and project files.</Text>
+                      {assetGroups.final_media.map((asset) => (
                         <AssetRow key={asset.id} asset={asset} disabled={deleteAssetMutation.isPending} onRemove={() => void removeAsset(asset)} />
                       ))}
-                      {assetGroups.final_video.length === 0 ? (
-                        <FileButton accept="video/*,.mkv,.avi" onChange={(file) => file && void uploadFiles("final_video", [file])}>
-                          {(props) => (
-                            <Button {...props} variant="light" leftSection={<IconMovie size={16} />} disabled={uploadInProgress}>
-                              Upload video
-                            </Button>
-                          )}
-                        </FileButton>
-                      ) : null}
+                      <FileButton multiple accept={FINAL_SOCIAL_MEDIA_ACCEPT} inputProps={{ 'aria-label': 'Choose final photos or videos' }} onChange={(files) => files && void uploadFiles('final_media', files)}>
+                        {(props) => (
+                          <Button {...props} variant="light" leftSection={<IconUpload size={16} />} disabled={uploadInProgress}>
+                            Add photos or videos
+                          </Button>
+                        )}
+                      </FileButton>
                     </Stack>
                   </Paper>
 
@@ -1750,8 +1749,8 @@ const SocialMediaContentBoard = () => {
                     <Stack gap="sm">
                       <Group justify="space-between">
                         <Text fw={750}>Raw material</Text>
-                        <Badge color={assetGroups.raw_material.length ? "green" : "red"} variant="light">
-                          {assetGroups.raw_material.length || "Required"}
+                        <Badge color={assetGroups.raw_material.length ? 'green' : needsVideoFiles ? 'red' : 'gray'} variant="light">
+                          {assetGroups.raw_material.length || (needsVideoFiles ? 'Required' : 'Optional')}
                         </Badge>
                       </Group>
                       {assetGroups.raw_material.map((asset) => (
@@ -1771,8 +1770,8 @@ const SocialMediaContentBoard = () => {
                     <Stack gap="sm">
                       <Group justify="space-between">
                         <Text fw={750}>Project files</Text>
-                        <Badge color={assetGroups.project_file.length ? "green" : "red"} variant="light">
-                          {assetGroups.project_file.length || "Required"}
+                        <Badge color={assetGroups.project_file.length ? 'green' : needsVideoFiles ? 'red' : 'gray'} variant="light">
+                          {assetGroups.project_file.length || (needsVideoFiles ? 'Required' : 'Optional')}
                         </Badge>
                       </Group>
                       {assetGroups.project_file.map((asset) => (

@@ -11,6 +11,7 @@ export type SocialMediaContentStatus = (typeof SOCIAL_MEDIA_CONTENT_STATUSES)[nu
 
 export const SOCIAL_MEDIA_ASSET_KINDS = [
   "final_video",
+  "final_image",
   "raw_material",
   "project_file",
 ] as const;

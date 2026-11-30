@@ -12,6 +12,7 @@ jest.mock('../../models/SocialMediaContentAsset.js', () => ({
   __esModule: true,
   SOCIAL_MEDIA_CONTENT_ASSET_KINDS: [
     'final_video',
+    'final_image',
     'raw_material',
     'project_file',
   ],
@@ -431,6 +432,11 @@ describe('Social Media production workflow controller', () => {
       driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1',
     });
     mockFindRecoverableUploads.mockResolvedValue([]);
+    mockCreateAsset.mockReset().mockResolvedValue({ id: 91 });
+    mockFindAsset.mockReset().mockResolvedValue(null);
+    mockFindAssets.mockReset().mockResolvedValue([
+      { kind: 'final_video' }, { kind: 'raw_material' }, { kind: 'project_file' },
+    ]);
     mockSerializeContent.mockImplementation((content: Record<string, unknown>) => ({
       id: content.id,
       status: content.status,
@@ -1061,7 +1067,7 @@ describe('Social Media production workflow controller', () => {
     },
   );
 
-  it('maps the final-video unique index race to 409 and cleans up the Drive upload', async () => {
+  it('maps a duplicate Drive-file constraint to 409 and cleans up the failed upload', async () => {
     const content = buildContent({
       status: 'in_production',
       driveProjectFolderId: 'folder-1',
@@ -1094,7 +1100,7 @@ describe('Social Media production workflow controller', () => {
     expect(mockDeleteAssetFromDrive).toHaveBeenCalledWith('drive-final-race');
     expect(response.status).toHaveBeenCalledWith(409);
     expect(response.json).toHaveBeenCalledWith({
-      message: 'A final video is already uploaded. Remove it before uploading a replacement.',
+      message: 'This file is already registered. Refresh the production files before trying again.',
     });
   });
 
@@ -1140,9 +1146,8 @@ describe('Social Media production workflow controller', () => {
       destroy: jest.fn().mockResolvedValue(undefined),
     };
     mockFindByPk.mockResolvedValue(content);
-    mockFindAsset
-      .mockResolvedValueOnce(asset)
-      .mockResolvedValueOnce(null);
+    mockFindAsset.mockResolvedValue(asset);
+    mockFindAssets.mockResolvedValue([{ kind: 'raw_material' }, { kind: 'project_file' }]);
     mockLoadContent.mockResolvedValue(content);
     const response = createResponse();
 
@@ -1151,9 +1156,10 @@ describe('Social Media production workflow controller', () => {
       authContext: { id: 7 },
     } as unknown as AuthenticatedRequest, response);
 
-    expect(mockFindAsset).toHaveBeenNthCalledWith(2, {
-      where: { contentId: 41, kind: 'final_video' },
+    expect(mockFindAssets).toHaveBeenCalledWith({
+      where: { contentId: 41 }, attributes: ['kind'],
       transaction,
+      lock: 'SHARE',
     });
     expect(content.update).toHaveBeenCalledWith({
       status: 'in_production',
@@ -1177,9 +1183,10 @@ describe('Social Media production workflow controller', () => {
       destroy: jest.fn().mockResolvedValue(undefined),
     };
     mockFindByPk.mockResolvedValue(content);
-    mockFindAsset
-      .mockResolvedValueOnce(asset)
-      .mockResolvedValueOnce({ id: 92, kind: 'raw_material' });
+    mockFindAsset.mockResolvedValue(asset);
+    mockFindAssets.mockResolvedValue([
+      { kind: 'final_video' }, { kind: 'raw_material' }, { kind: 'project_file' },
+    ]);
     mockLoadContent.mockResolvedValue(content);
     const response = createResponse();
 
@@ -1232,7 +1239,7 @@ describe('Social Media production workflow controller', () => {
     expect(response.status).toHaveBeenCalledWith(500);
   });
 
-  it('requires every production asset kind before moving to Ready', async () => {
+  it('requires editing files for video content before moving to Ready', async () => {
     const incomplete = buildContent({
       status: 'in_production',
       driveProjectFolderId: 'folder-1',
@@ -1285,6 +1292,112 @@ describe('Social Media production workflow controller', () => {
       updatedBy: 7,
     }), { transaction });
     expect(completeResponse.status).toHaveBeenCalledWith(200);
+  });
+
+  it.each([
+    [['final_image'], 200],
+    [['final_image', 'final_image'], 200],
+    [['final_image', 'final_video'], 400],
+    [['final_video', 'raw_material'], 400],
+    [['final_image', 'final_video', 'raw_material', 'project_file'], 200],
+    [['raw_material', 'project_file'], 400],
+    [[], 400],
+  ])('checks photo-only and video production requirements for %j', async (kinds, expectedStatus) => {
+    const content = buildContent({ status: 'in_production', driveProjectFolderId: 'folder-1',
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content); mockLoadContent.mockResolvedValue(content);
+    mockFindAssets.mockResolvedValue((kinds as string[]).map(kind => ({ kind })));
+    const response = createResponse();
+    await markSocialMediaReady({ params: { id: '41' }, authContext: { id: 7 } } as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(expectedStatus);
+    if (expectedStatus === 200) expect(content.status).toBe('ready');
+    else expect(content.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['final_image', ['final_video', 'raw_material', 'project_file'], 'ready'],
+    ['final_video', ['final_image'], 'ready'],
+    ['raw_material', ['final_image'], 'ready'],
+    ['raw_material', ['final_video', 'project_file'], 'in_production'],
+    ['project_file', ['final_video', 'raw_material'], 'in_production'],
+    ['final_image', [], 'in_production'],
+  ])('rechecks readiness after removing %s with %j remaining', async (kind, remaining, expectedStatus) => {
+    const content = buildContent({ status: 'ready', driveProjectFolderId: 'folder-1', readyAt: new Date(),
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content); mockLoadContent.mockResolvedValue(content);
+    mockFindAsset.mockResolvedValue({ kind, driveFileId: 'removed-file', destroy: jest.fn() });
+    mockFindAssets.mockResolvedValue((remaining as string[]).map(kind => ({ kind })));
+    const response = createResponse();
+    await removeSocialMediaAsset({ params: { id: '41', assetId: '91' }, authContext: { id: 7 } } as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(content.status).toBe(expectedStatus);
+  });
+
+  it.each(['in_production', 'ready'])('uploads final photos to %s content', async status => {
+    const content = buildContent({ status, driveProjectFolderId: 'folder-1',
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content); mockLoadContent.mockResolvedValue(content);
+    mockFindAssets.mockResolvedValue([{ kind: 'final_image' }]);
+    mockStoreAsset.mockResolvedValue({ driveFileId: 'photo-1', originalName: 'photo.jpg',
+      webViewUrl: 'https://drive.google.com/file/d/photo-1/view', mimeType: 'image/jpeg', sizeBytes: 64 });
+    const response = createResponse();
+    await uploadSocialMediaAsset({ params: { id: '41' }, body: { assetType: 'final_image' },
+      authContext: { id: 7, roleSlug: 'assistant-manager' }, file: {
+        path: 'missing-test-photo.jpg', originalname: 'photo.jpg', mimetype: 'image/jpeg', size: 64,
+      } } as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(mockCreateAsset).toHaveBeenCalledWith(expect.objectContaining({ kind: 'final_image', uploadedBy: 7 }), { transaction });
+    expect(content.status).toBe(status);
+  });
+
+  it.each([
+    ['photo.jpg', 'image/jpeg', 201], ['photo.PNG', 'image/png', 201],
+    ['phone.HEIC', 'application/octet-stream', 201], ['photo.avif', 'image/avif', 201],
+    ['photo.svg', 'image/svg+xml', 400], ['photo.jpg', 'text/html', 400], ['data.pdf', 'application/pdf', 400],
+  ])('validates a final-photo resumable session for %s (%s)', async (originalName, mimeType, expectedStatus) => {
+    const content = buildContent({ status: 'in_production', driveProjectFolderId: 'folder-1',
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content);
+    mockInitiateUpload.mockResolvedValue({ uploadUrl: 'https://www.googleapis.com/upload/session', uploadToken: 'receipt' });
+    const response = createResponse();
+    await initiateSocialMediaAssetUpload({ params: { id: '41' }, authContext: { id: 7 }, body: {
+      assetType: 'final_image', originalName, mimeType, sizeBytes: 64,
+    } } as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(expectedStatus);
+    if (expectedStatus === 400) expect(mockInitiateUpload).not.toHaveBeenCalled();
+  });
+
+  it('returns a ready photo post to production if a video is added without editing files', async () => {
+    const content = buildContent({ status: 'ready', readyAt: new Date(), driveProjectFolderId: 'folder-1',
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content); mockLoadContent.mockResolvedValue(content);
+    mockFindAssets.mockResolvedValue([{ kind: 'final_image' }, { kind: 'final_video' }]);
+    mockFinalizeUpload.mockResolvedValue({ driveFileId: 'new-video', originalName: 'video.mp4',
+      webViewUrl: 'https://drive.google.com/file/d/new-video/view', mimeType: 'video/mp4', sizeBytes: 64 });
+    const response = createResponse();
+    await finalizeSocialMediaAssetUpload({ params: { id: '41' }, authContext: { id: 7 }, body: {
+      assetType: 'final_video', originalName: 'video.mp4', mimeType: 'video/mp4', sizeBytes: 64,
+      driveFileId: 'new-video', uploadToken: 'receipt',
+    } } as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(content.status).toBe('in_production'); expect(content.readyAt).toBeNull();
+  });
+
+  it.each(['in_production', 'ready'])('registers a verified final photo for %s content without requiring a video', async status => {
+    const content = buildContent({ status, driveProjectFolderId: 'folder-1',
+      driveProjectUrl: 'https://drive.google.com/drive/folders/folder-1' });
+    mockFindByPk.mockResolvedValue(content); mockLoadContent.mockResolvedValue(content);
+    mockFindAssets.mockResolvedValue([{ kind: 'final_image' }]);
+    mockFinalizeUpload.mockResolvedValue({ driveFileId: 'new-photo', originalName: 'photo.jpg',
+      webViewUrl: 'https://drive.google.com/file/d/new-photo/view', mimeType: 'image/jpeg', sizeBytes: 64 });
+    const response = createResponse();
+    await finalizeSocialMediaAssetUpload({ params: { id: '41' }, authContext: { id: 7 }, body: {
+      assetType: 'final_image', originalName: 'photo.jpg', mimeType: 'image/jpeg', sizeBytes: 64,
+      driveFileId: 'new-photo', uploadToken: 'photo-receipt',
+    } } as AuthenticatedRequest, response);
+    expect(mockFinalizeUpload).toHaveBeenCalledWith(expect.objectContaining({ kind: 'final_image', uploadToken: 'photo-receipt' }));
+    expect(mockCreateAsset).toHaveBeenCalledWith(expect.objectContaining({ kind: 'final_image', driveFileId: 'new-photo' }), { transaction });
+    expect(response.status).toHaveBeenCalledWith(200); expect(content.status).toBe(status);
   });
 
   it.each(['in_production', 'ready'] as const)(
