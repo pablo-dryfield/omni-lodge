@@ -1,3 +1,4 @@
+import BookingCounterReconciliation from './BookingCounterReconciliation';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionIcon,
@@ -690,6 +691,11 @@ const BookingsSummaryWorkspace = ({
           }}
         />
       </Stack>
+
+      <BookingCounterReconciliation startDate={range.start.format('YYYY-MM-DD')} endDate={range.end.format('YYYY-MM-DD')}
+        productTypeIds={productTypeIds ? productTypeIds.split(',').map(Number) : []} dateField={filters.summaryDateField}
+        enabled={productTypeSelectionReady && modulePermissions.ready && modulePermissions.canView}
+        refreshToken={internalReloadToken} onDataChanged={() => setInternalReloadToken(token => token + 1)} />
 
       {errorMessage && (
         <Alert color="red" title="Failed to load Booking Summary">

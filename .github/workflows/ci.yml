@@ -418,6 +418,9 @@ jobs:
       - name: Verify final photos, mixed media and safe migration rollback
         run: node --import tsx --test integration-tests/social-media-final-photos.test.mjs
 
+      - name: Verify booking counter source capture and safe rollback
+        run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs
+
       - name: Run migrations again
         run: npm run migrate:runtime
 

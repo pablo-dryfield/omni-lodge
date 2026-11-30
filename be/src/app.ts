@@ -98,6 +98,7 @@ import marketingRoutes from './routes/marketingRoutes.js';
 import affiliateRoutes from './routes/affiliateRoutes.js';
 import partnerRoutes from './routes/partnerRoutes.js';
 import partnerSalesRoutes from './routes/partnerSalesRoutes.js';
+import { startBookingCounterReconciliationJob } from './jobs/bookingCounterReconciliation.cron.js';
 import { startPartnerJob } from './jobs/partners.cron.js';
 import { ensurePartnerAccessControl } from './services/partners/partnerAccessSeed.js';
 import performanceRoutes from './routes/performanceRoutes.js';
@@ -223,6 +224,7 @@ const startApplicationBackgroundJobs = (): void => {
   startStorefrontAbandonedCartJob();
   startBookingStripeFeeSyncJob();
   startPartnerJob();
+  startBookingCounterReconciliationJob();
   startWhatsAppRetentionJob();
   startWhatsAppWebhookQueueJob();
   startErrorMonitoringRetentionJob();

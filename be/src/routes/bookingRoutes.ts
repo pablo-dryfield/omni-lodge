@@ -54,10 +54,14 @@ import { listBookingsWithSummary } from '../controllers/bookingSummaryController
 import { bookingPaymentDetails, bookingPaymentEvents } from '../controllers/bookingPaymentController.js';
 import { previewLocalBookingAction, amendLocalBooking, cancelLocalBooking, getBookingAmendProducts } from '../controllers/localBookingActionController.js';
 
+import { getBookingCounterReconciliation, applyBookingCounterReconciliation } from '../controllers/bookingCounterReconciliationController.js';
+
 const router = Router();
 
 router.get(['/', ''], authMiddleware, listBookingsWithSummary);
 router.get('/pending-external-refunds', authMiddleware, requireRoles(MANAGER_ROLES), authorizeModuleAction('booking-management', 'view'), getPendingExternalRefunds);
+router.get('/counter-reconciliation', authMiddleware, authorizeModuleAction('booking-management', 'view'), getBookingCounterReconciliation);
+router.post('/counter-reconciliation/:counterId', authMiddleware, requireRoles(MANAGER_ROLES), authorizeModuleAction('booking-management', 'update'), applyBookingCounterReconciliation);
 router.get('/emails', authMiddleware, listBookingEmails);
 router.get('/emails/mailbox', authMiddleware, listBookingMailboxEmails);
 router.get('/emails/tshirt-availability', authMiddleware, getBookingEmailTshirtAvailability);

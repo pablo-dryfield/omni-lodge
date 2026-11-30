@@ -29,6 +29,21 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  {
+    key: 'COUNTER_BOOKING_SYNC_ENABLED', label: 'Automatically update counters after booking changes', category: 'Counters',
+    description: 'Refresh booked counts, including finalized counters, after cancellations, amendments and add-on refunds. Preserves attendance, cash and Walk-Ins. Pre-existing differences and attendance conflicts require manual review in Bookings Summary or Channel Numbers. Does not rebuild historical counters on activation. Changes apply on the next scheduler tick.',
+    valueType: 'boolean', defaultValue: true, impact: 'high',
+  },
+  {
+    key: 'COUNTER_BOOKING_SYNC_INTERVAL_MINUTES', label: 'Booking counter synchronization interval (minutes)', category: 'Counters',
+    description: 'Minimum time between automatic synchronization runs. Pending source changes are stored transactionally. Changes apply on the next scheduler tick without restart.',
+    valueType: 'number', defaultValue: 1, validation: { required: true, integer: true, min: 1, max: 1440 }, impact: 'medium',
+  },
+  {
+    key: 'COUNTER_BOOKING_SYNC_BATCH_SIZE', label: 'Booking counter synchronization batch size', category: 'Counters',
+    description: 'Maximum date/product scopes processed per run, bounded to 45 seconds. Failed scopes retry up to five times and remain visible for manual review; another source change makes them eligible again.',
+    valueType: 'number', defaultValue: 25, validation: { required: true, integer: true, min: 1, max: 100 }, impact: 'medium',
+  },
   ...WEBSITE_ENQUIRY_CONFIG,
   ...partnerConfigDefinitions,
   {

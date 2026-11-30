@@ -12,6 +12,8 @@ import type {
 } from '../../types/channelNumbers/ChannelNumbersSummary';
 import ChannelNumbersSummary from './ChannelNumbersSummary';
 
+jest.mock('../bookings/BookingCounterReconciliation', () => () => null);
+
 const mockDispatch = jest.fn();
 
 jest.mock('../../api/channelNumbers', () => ({
