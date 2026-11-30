@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { completedPhotoMimeMatches } from './socialMediaProductionMedia.js';
 import path from 'path';
 import type { drive_v3 } from 'googleapis';
 import {
@@ -18,6 +19,7 @@ export const SOCIAL_MEDIA_RESUMABLE_CHUNK_SIZE_BYTES = 8 * 1024 * 1024;
 
 const ASSET_FOLDER_NAMES: Record<SocialMediaContentAssetKind, string> = {
   final_video: 'Final Video',
+  final_image: 'Final Photos',
   raw_material: 'Raw Material',
   project_file: 'Project Files',
 };
@@ -191,6 +193,7 @@ const completedDriveFileMimeMatches = (
   const expectedMimeType = normalizeMimeType(params.mimeType);
   const actualMimeType = fileMimeType ?? 'application/octet-stream';
   if (actualMimeType === expectedMimeType) return true;
+  if (completedPhotoMimeMatches(params.originalName, expectedMimeType, actualMimeType)) return true;
   if (params.kind !== 'project_file') return false;
 
   const extension = path.extname(

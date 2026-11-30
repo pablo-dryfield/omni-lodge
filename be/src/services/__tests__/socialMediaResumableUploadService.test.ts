@@ -122,6 +122,37 @@ describe('Social Media resumable Drive uploads', () => {
     }));
   });
 
+  it('creates a private final-photo upload in its own Drive folder', async () => {
+    request.mockResolvedValue({ headers: { location: 'https://www.googleapis.com/upload/photo-session' } });
+    await initiateSocialMediaResumableUpload({ ...common, kind: 'final_image', originalName: 'photo.jpg', mimeType: 'image/jpeg' });
+    expect(ensureGoogleDriveChildFolder).toHaveBeenCalledWith(expect.anything(), 'Final Photos', 'project-folder');
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      appProperties: expect.objectContaining({ omniSocialAssetKind: 'final_image' }),
+    }) }));
+  });
+
+  it.each([
+    ['final_image', 'photo.jpg', 'image/jpg', 'image/jpeg'],
+    ['final_image', 'phone.HEIC', 'application/octet-stream', 'image/heic'],
+    ['final_image', 'photo.png', 'application/octet-stream', 'image/png'],
+    ['raw_material', 'phone.heif', 'image/heif', 'image/heic'],
+  ] as const)('verifies a photo receipt for %s / %s with a compatible Drive MIME type', async (kind, originalName, mimeType, actual) => {
+    const photo = { ...common, kind, originalName, mimeType };
+    filesGet.mockResolvedValue({ data: { id: 'photo', mimeType: actual, size: String(photo.sizeBytes),
+      parents: ['raw-folder'], trashed: false, appProperties: {
+        omniSocialContentId: '41', omniSocialAssetKind: kind, omniSocialUploadToken: 'receipt',
+        omniSocialMetadataHash: buildMetadataHash(photo as typeof common),
+      } } });
+    await expect(finalizeSocialMediaResumableUpload({ ...photo, driveFileId: 'photo', uploadToken: 'receipt' }))
+      .resolves.toMatchObject({ driveFileId: 'photo', mimeType });
+    filesGet.mockResolvedValue({ data: { id: 'photo', mimeType: actual, size: String(photo.sizeBytes),
+      parents: ['raw-folder'], trashed: false, appProperties: {
+        omniSocialContentId: '99', omniSocialAssetKind: kind, omniSocialUploadToken: 'receipt',
+        omniSocialMetadataHash: buildMetadataHash(photo as typeof common),
+      } } });
+    await expect(finalizeSocialMediaResumableUpload({ ...photo, driveFileId: 'photo', uploadToken: 'receipt' })).rejects.toThrow();
+  });
+
   it('accepts a trusted referrer origin and otherwise uses a safe canonical fallback', () => {
     expect(resolveTrustedSocialMediaUploadOrigin(
       undefined,

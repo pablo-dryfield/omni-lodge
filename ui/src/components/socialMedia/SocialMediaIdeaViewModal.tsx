@@ -53,6 +53,7 @@ const STATUS_PRESENTATION: Record<SocialMediaContentStatus, { label: string; col
 
 const ASSET_KIND_LABELS: Record<SocialMediaContentAsset["kind"], string> = {
   final_video: "Final video",
+  final_image: "Final photo",
   raw_material: "Raw material",
   project_file: "Project file",
 };

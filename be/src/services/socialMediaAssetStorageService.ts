@@ -18,6 +18,7 @@ const CONTENT_ID_APP_PROPERTY = 'omniLodgeSocialMediaContentId';
 
 const ASSET_FOLDER_NAMES: Record<SocialMediaContentAssetKind, string> = {
   final_video: 'Final Video',
+  final_image: 'Final Photos',
   raw_material: 'Raw Material',
   project_file: 'Project Files',
 };

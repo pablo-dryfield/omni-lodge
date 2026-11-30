@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import axiosInstance from "../utils/axiosInstance";
+import { socialMediaFileMimeType } from '../utils/socialMediaProductionMedia';
 import {
   isResumableDriveUploadCompletionUncertainError,
   uploadFileToResumableDriveSession,
@@ -362,7 +363,7 @@ export const uploadSocialMediaAsset = async ({
   file,
   onProgress,
 }: UploadSocialMediaAssetInput): Promise<SocialMediaContentItem> => {
-  const mimeType = file.type || "application/octet-stream";
+  const mimeType = socialMediaFileMimeType(file);
   const sessionResponse = await axiosInstance.post<SocialMediaResumableSessionResponse>(
     `/social-media/content/${id}/assets/resumable-session`,
     {

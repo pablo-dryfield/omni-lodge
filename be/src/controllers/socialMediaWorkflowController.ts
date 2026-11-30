@@ -40,12 +40,8 @@ import {
 } from '../services/socialMediaResumableUploadService.js';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import logger from '../utils/logger.js';
+import { isSupportedFinalPhoto, missingSocialMediaProductionAssets } from '../services/socialMediaProductionMedia.js';
 
-const REQUIRED_ASSET_KINDS = new Set<SocialMediaContentAssetKind>([
-  'final_video',
-  'raw_material',
-  'project_file',
-]);
 const BLOCKED_UPLOAD_EXTENSIONS = new Set([
   '.bat', '.cmd', '.com', '.cpl', '.exe', '.hta', '.html', '.htm', '.js', '.jse',
   '.msi', '.msp', '.pif', '.ps1', '.scr', '.svg', '.vbs', '.vbe', '.wsf',
@@ -53,7 +49,7 @@ const BLOCKED_UPLOAD_EXTENSIONS = new Set([
 const FINAL_VIDEO_EXTENSIONS = new Set([
   '.avi', '.m4v', '.mkv', '.mov', '.mp4', '.mpeg', '.mpg', '.webm',
 ]);
-const FINAL_VIDEO_UNIQUE_INDEX = 'social_media_content_assets_one_final_video_uq';
+const ASSET_UNIQUE_INDEX = 'social_media_content_assets_drive_file_id_uq';
 const FOLDER_RECOVERABLE_STATUSES = new Set<SocialMediaContent['status']>([
   'planned',
   'in_production',
@@ -201,17 +197,14 @@ const assertProductionAssetsEditable = (
   }
 };
 
-const isFinalVideoUniqueConflict = (error: unknown): boolean => {
+const isAssetUniqueConflict = (error: unknown): boolean => {
   if (!(error instanceof UniqueConstraintError)) return false;
   const databaseError = error as UniqueConstraintError & {
     parent?: { constraint?: string };
     original?: { constraint?: string };
   };
   const constraint = databaseError.parent?.constraint ?? databaseError.original?.constraint;
-  // Some Sequelize dialect/test adapters omit the originating constraint. A
-  // unique error while inserting a final video is still safest to present as
-  // the single-final-video conflict instead of leaking a database error.
-  return !constraint || constraint === FINAL_VIDEO_UNIQUE_INDEX;
+  return !constraint || constraint === ASSET_UNIQUE_INDEX;
 };
 
 const loadLockedContent = async (
@@ -498,6 +491,9 @@ const validateAssetFile = (
   if (BLOCKED_UPLOAD_EXTENSIONS.has(extension)) {
     throw new SocialMediaWorkflowError('That file type is not allowed in Social Media projects.');
   }
+  if (kind === 'final_image' && !isSupportedFinalPhoto(file.originalname, file.mimetype)) {
+    throw new SocialMediaWorkflowError('The final photo must be a supported image file.');
+  }
   if (
     kind === 'final_video'
     && !file.mimetype.toLowerCase().startsWith('video/')
@@ -536,6 +532,9 @@ const parseAssetUploadMetadata = (body: unknown): AssetUploadMetadata => {
   if (sizeBytes > 2 * 1024 * 1024 * 1024) {
     throw new SocialMediaWorkflowError('Social Media files cannot be larger than 2 GB.');
   }
+  if (kind === 'final_image' && !isSupportedFinalPhoto(originalName, mimeType)) {
+    throw new SocialMediaWorkflowError('The final photo must be a supported image file.');
+  }
   const extension = path.extname(originalName).toLowerCase();
   if (BLOCKED_UPLOAD_EXTENSIONS.has(extension)) {
     throw new SocialMediaWorkflowError('That file type is not allowed in Social Media projects.');
@@ -555,22 +554,23 @@ const parseAssetUploadMetadata = (body: unknown): AssetUploadMetadata => {
   };
 };
 
-const assertFinalVideoAvailable = async (
-  contentId: number,
-  kind: SocialMediaContentAssetKind,
+const updateAfterProductionAssetChange = async (
+  content: SocialMediaContent,
+  actorId: number,
   transaction: Transaction,
 ): Promise<void> => {
-  if (kind !== 'final_video') return;
-  const existingFinal = await SocialMediaContentAsset.findOne({
-    where: { contentId, kind: 'final_video' },
-    transaction,
-  });
-  if (existingFinal) {
-    throw new SocialMediaWorkflowError(
-      'A final video is already uploaded. Remove it before uploading a replacement.',
-      409,
-    );
+  let losesReadyRequirement = false;
+  if (content.status === 'ready') {
+    const assets = await SocialMediaContentAsset.findAll({
+      where: { contentId: content.id }, attributes: ['kind'], transaction,
+      lock: transaction.LOCK.SHARE,
+    });
+    losesReadyRequirement = missingSocialMediaProductionAssets(assets.map(asset => asset.kind)).length > 0;
   }
+  await content.update({
+    ...(losesReadyRequirement ? { status: 'in_production', readyAt: null } : {}),
+    updatedBy: actorId,
+  }, { transaction });
 };
 
 const assertRegisteredAssetMatches = (
@@ -642,7 +642,6 @@ export const initiateSocialMediaAssetUpload = async (
       const recoverable = unregisteredRecoveries[0];
       if (recoverable) {
         assertProductionAssetsEditable(content, 'receive production assets');
-        await assertFinalVideoAvailable(contentId, metadata.kind, transaction);
         await SocialMediaContentAsset.create({
           contentId,
           kind: metadata.kind,
@@ -653,7 +652,7 @@ export const initiateSocialMediaAssetUpload = async (
           webViewUrl: recoverable.webViewUrl,
           uploadedBy: actorId,
         }, { transaction });
-        await content.update({ updatedBy: actorId }, { transaction });
+        await updateAfterProductionAssetChange(content, actorId, transaction);
         return { folderGuard, upload: null, recovered: true };
       }
 
@@ -665,7 +664,6 @@ export const initiateSocialMediaAssetUpload = async (
         return { folderGuard, upload: null, recovered: true };
       }
 
-      await assertFinalVideoAvailable(contentId, metadata.kind, transaction);
       const upload = await initiateSocialMediaResumableUpload({
         contentId,
         title: content.title,
@@ -759,7 +757,6 @@ export const finalizeSocialMediaAssetUpload = async (
         }
         driveFileIdToClean = stored.driveFileId;
         assertProductionAssetsEditable(content, 'receive production assets');
-        await assertFinalVideoAvailable(contentId, metadata.kind, transaction);
         await SocialMediaContentAsset.create({
           contentId,
           kind: metadata.kind,
@@ -770,14 +767,14 @@ export const finalizeSocialMediaAssetUpload = async (
           webViewUrl: stored.webViewUrl,
           uploadedBy: actorId,
         }, { transaction });
-        await content.update({ updatedBy: actorId }, { transaction });
+        await updateAfterProductionAssetChange(content, actorId, transaction);
         return guard;
       });
       throwWhenFolderWasReset(folderGuard);
     } catch (error) {
-      if (metadata.kind === 'final_video' && isFinalVideoUniqueConflict(error)) {
+      if (isAssetUniqueConflict(error)) {
         throw new SocialMediaWorkflowError(
-          'A final video is already uploaded. Remove it before uploading a replacement.',
+          'This file is already registered. Refresh the production files before trying again.',
           409,
         );
       }
@@ -829,18 +826,6 @@ export const uploadSocialMediaAsset = async (
         if (!content.driveProjectFolderId || !content.driveProjectUrl) {
           throw new SocialMediaWorkflowError('Create the Drive project folder before uploading assets.');
         }
-        if (kind === 'final_video') {
-          const existingFinal = await SocialMediaContentAsset.findOne({
-            where: { contentId, kind: 'final_video' },
-            transaction,
-          });
-          if (existingFinal) {
-            throw new SocialMediaWorkflowError(
-              'A final video is already uploaded. Remove it before uploading a replacement.',
-              409,
-            );
-          }
-        }
 
         // Keep the parent row lock through the streamed upload and metadata
         // insert so Ready cannot race past an in-flight upload.
@@ -865,14 +850,14 @@ export const uploadSocialMediaAsset = async (
           webViewUrl: stored.webViewUrl,
           uploadedBy: actorId,
         }, { transaction });
-        await content.update({ updatedBy: actorId }, { transaction });
+        await updateAfterProductionAssetChange(content, actorId, transaction);
         return guard;
       });
       throwWhenFolderWasReset(folderGuard);
     } catch (error) {
-      if (kind === 'final_video' && isFinalVideoUniqueConflict(error)) {
+      if (isAssetUniqueConflict(error)) {
         throw new SocialMediaWorkflowError(
-          'A final video is already uploaded. Remove it before uploading a replacement.',
+          'This file is already registered. Refresh the production files before trying again.',
           409,
         );
       }
@@ -932,19 +917,7 @@ export const removeSocialMediaAsset = async (
       // inconsistency is an unreferenced orphan, never a DB row pointing to a
       // file that has already disappeared.
       await asset.destroy({ transaction });
-      const remainingSameKind = content.status === 'ready' && REQUIRED_ASSET_KINDS.has(asset.kind)
-        ? await SocialMediaContentAsset.findOne({
-          where: { contentId, kind: asset.kind },
-          transaction,
-        })
-        : null;
-      const losesReadyRequirement = content.status === 'ready'
-        && REQUIRED_ASSET_KINDS.has(asset.kind)
-        && !remainingSameKind;
-      await content.update({
-        ...(losesReadyRequirement ? { status: 'in_production', readyAt: null } : {}),
-        updatedBy: actorId,
-      }, { transaction });
+      await updateAfterProductionAssetChange(content, actorId, transaction);
       return guard;
     });
     throwWhenFolderWasReset(folderGuard);
@@ -989,11 +962,10 @@ export const markSocialMediaReady = async (
         transaction,
         lock: transaction.LOCK.SHARE,
       });
-      const availableKinds = new Set(assets.map((asset) => asset.kind));
-      const missing = Array.from(REQUIRED_ASSET_KINDS).filter((kind) => !availableKinds.has(kind));
+      const missing = missingSocialMediaProductionAssets(assets.map(asset => asset.kind));
       if (missing.length > 0) {
         throw new SocialMediaWorkflowError(
-          `Upload ${missing.map((kind) => kind.replace('_', ' ')).join(', ')} before marking this content ready.`,
+          `Upload ${missing.join(', ')} before marking this content ready.`,
         );
       }
       await content.update({
