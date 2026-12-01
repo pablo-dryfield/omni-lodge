@@ -53,3 +53,11 @@ it('falls back safely for old metric-only and malformed-snapshot counters', () =
   const result = build([{ id: 1, date: '2026-01-01', metrics: [metric(100)], notes: '-- CASH-SNAPSHOT START -- {broken -- CASH-SNAPSHOT END --' }], [], new Map([['1|5', 1]]));
   expect(result).toMatchObject({ cashPaymentsTotal: 100, cashGuestsTotal: 1, walkInTicketBreakdown: [] });
 });
+
+it('ignores malformed legacy snapshot rows without preventing the whole report from loading', () => {
+  const result = build([{ id: 1, date: '2026-11-01', metrics: [metric(100)], notes: note([
+    null, 'invalid', { name: 'Invalid method', paymentMethodName: 7, currencies: [row(3, 300)] },
+    { key: 12, name: 99, currencies: [null, row(1, 100)] },
+  ]) }]);
+  expect(result).toMatchObject({ cashPaymentsTotal: 100, cashGuestsTotal: 1, walkInTicketBreakdown: [{ ticketType: '99', guests: 1 }] });
+});

@@ -68,13 +68,17 @@ export function buildBookingCounterCashInsights(params: {
       explicitChannels.add(channelId);
       let guests = 0;
       for (const ticket of entry.tickets) {
+        if (!ticket || typeof ticket !== 'object') continue;
         // These are receipts for online bookings already included in the booking guest total.
-        if (ticket.key?.startsWith('booking-cash:') || !isReceivedWalkInCash(ticket)) continue;
+        if ((typeof ticket.key === 'string' && ticket.key.startsWith('booking-cash:'))
+          || (ticket.paymentMethodName !== undefined && typeof ticket.paymentMethodName !== 'string')
+          || !isReceivedWalkInCash(ticket)) continue;
         for (const row of Array.isArray(ticket.currencies) ? ticket.currencies : []) {
+          if (!row || typeof row !== 'object') continue;
           if (money(row.cash) <= 0) continue;
           const count = quantity(row.people);
           guests += count;
-          addTicket({ ticketType: ticket.name?.trim() || 'Walk-in', currency: currency(row.currency), guests: count, amount: money(row.cash) });
+          addTicket({ ticketType: String(ticket.name ?? '').trim() || 'Walk-in', currency: currency(row.currency), guests: count, amount: money(row.cash) });
         }
       }
       snapshotGuests.set(channelId, guests);
