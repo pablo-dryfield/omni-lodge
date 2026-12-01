@@ -246,4 +246,23 @@ describe('getChannelNumbersTrendBundle', () => {
       expect(result.previousYearMetadata.products.find(product => product.id === id)?.addonKeys).toEqual(['cocktails']);
     }
   });
+
+  it('retains the product type for historical counters that predate catalog creation', async () => {
+    productFindAll.mockResolvedValue([{ id: 22, name: 'Pub Crawl', productTypeId: 2,
+      createdAt: new Date('2025-10-01T00:00:00Z'), status: true },
+      { id: 101, name: 'Viator', productTypeId: 2, createdAt: new Date('2025-10-01T00:00:00Z'), status: false }]);
+    counterFindAll.mockResolvedValue([{ id: 1, date: '2024-12-01', productId: null }]);
+    const result = await getChannelNumbersTrendBundle({ referenceDate: '2025-01-31' });
+    expect(result.previous.entries[0]).toMatchObject({ productId: 22, attended: 4 });
+    expect(result.previousYearMetadata.products).toContainEqual(expect.objectContaining({ id: 22, productTypeId: 2 }));
+  });
+
+  it('provides whole-year product metadata even when the displayed summary range ends earlier', async () => {
+    productFindAll.mockResolvedValue([{ id: 32, name: 'NYE Pub Crawl', productTypeId: 2,
+      createdAt: new Date('2025-12-20T00:00:00Z'), status: true }]);
+    counterFindAll.mockResolvedValue([{ id: 2, date: '2025-12-31', productId: 32 }]);
+    const result = await getChannelNumbersTrendBundle({ referenceDate: '2025-11-30' });
+    expect(result.currentYearMetadata.products).toContainEqual(expect.objectContaining({ id: 32, productTypeId: 2 }));
+    expect(result.current.entries.some(entry => entry.productId === 32)).toBe(true);
+  });
 });

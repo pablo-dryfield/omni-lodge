@@ -16,6 +16,9 @@ import Channel from '../models/Channel.js';
 import ChannelCommission from '../models/ChannelCommission.js';
 import Counter from '../models/Counter.js';
 import CounterChannelMetric from '../models/CounterChannelMetric.js';
+import CounterProduct from '../models/CounterProduct.js';
+import { buildBookingCounterCashInsights, type CashCounter, type LegacyCashTicket } from '../services/bookingCounterCashInsights.js';
+import { LEGACY_COUNTER_CUTOFF } from '../services/legacyCounterTickets.js';
 import StaffFreeEntry from '../models/StaffFreeEntry.js';
 import { getStaffFreeCounterMetrics } from '../services/staffFreeCounterMetricsService.js';
 import { getStaffFreePolicy } from '../services/staffFreeEntryService.js';
@@ -2150,13 +2153,6 @@ const CASH_SNAPSHOT_END = '-- CASH-SNAPSHOT END --';
 const FREE_SNAPSHOT_START = '-- FREE-SNAPSHOT START --';
 const FREE_SNAPSHOT_END = '-- FREE-SNAPSHOT END --';
 
-type WalkInTicketBreakdownRow = {
-  ticketType: string;
-  currency: string;
-  guests: number;
-  amount: number;
-};
-
 const stripSnapshotBlocksFromNote = (note: string): string => {
   const stripBlock = (input: string, startToken: string, endToken: string): string => {
     const escapedStart = startToken.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
@@ -2242,76 +2238,6 @@ const extractFreeTicketsFromNote = (note: string | null | undefined): number => 
     return 1;
   }
   return total;
-};
-
-const sanitizeCashCurrency = (value: unknown): string => {
-  const normalized = String(value ?? '').trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : 'PLN';
-};
-
-const extractWalkInTicketBreakdownFromNote = (note: string | null | undefined): WalkInTicketBreakdownRow[] => {
-  if (!note || typeof note !== 'string') {
-    return [];
-  }
-  const startIndex = note.indexOf(CASH_SNAPSHOT_START);
-  if (startIndex === -1) {
-    return [];
-  }
-  const endIndex = note.indexOf(CASH_SNAPSHOT_END, startIndex + CASH_SNAPSHOT_START.length);
-  if (endIndex === -1) {
-    return [];
-  }
-  const snapshotRaw = note.slice(startIndex + CASH_SNAPSHOT_START.length, endIndex).trim();
-  if (!snapshotRaw) {
-    return [];
-  }
-
-  try {
-    const parsed = JSON.parse(snapshotRaw) as {
-      channels?: Record<
-        string,
-        {
-          tickets?: Array<{
-            name?: unknown;
-            currencies?: Array<{
-              currency?: unknown;
-              people?: unknown;
-              cash?: unknown;
-            }>;
-          }>;
-        }
-      >;
-    };
-    const channels = parsed && typeof parsed === 'object' ? parsed.channels : null;
-    if (!channels || typeof channels !== 'object') {
-      return [];
-    }
-
-    const rows: WalkInTicketBreakdownRow[] = [];
-    Object.values(channels).forEach((channelValue) => {
-      const tickets = Array.isArray(channelValue?.tickets) ? channelValue.tickets : [];
-      tickets.forEach((ticketCandidate) => {
-        const ticketType = String(ticketCandidate?.name ?? '').trim() || 'Walk-in';
-        const currencies = Array.isArray(ticketCandidate?.currencies) ? ticketCandidate.currencies : [];
-        currencies.forEach((currencyCandidate) => {
-          const amount = roundCurrency(Math.max(0, parseMoneyLikeNumber(currencyCandidate?.cash)));
-          if (!Number.isFinite(amount) || amount <= 0) {
-            return;
-          }
-          const guests = Math.max(0, Math.round(parseMoneyLikeNumber(currencyCandidate?.people)));
-          rows.push({
-            ticketType,
-            currency: sanitizeCashCurrency(currencyCandidate?.currency),
-            guests,
-            amount,
-          });
-        });
-      });
-    });
-    return rows;
-  } catch {
-    return [];
-  }
 };
 
 const resolveCounterDateWhere = (start: string | null, end: string | null): WhereOptions => {
@@ -2500,10 +2426,23 @@ export const listBookings = async (req: AuthenticatedRequest, res: Response): Pr
       };
     });
 
+    const counterWhere = resolveCounterDateWhere(start, end);
+    if (allowedProductTypeIds !== null || effectiveProductTypeIds.length > 0) {
+      const scopedProducts = await Product.findAll({
+        where: { productTypeId: { [Op.in]: effectiveProductTypeIds } },
+        attributes: ['id', 'name'],
+      });
+      const branches: WhereOptions[] = [{ productId: { [Op.in]: scopedProducts.map(product => Number(product.id)) } }];
+      // Counters from the original Pub Crawl ledger predate the experience FK.
+      if (scopedProducts.some(product => product.name.trim().toLowerCase() === 'pub crawl')) {
+        branches.push({ productId: null, date: { [Op.lt]: LEGACY_COUNTER_CUTOFF } });
+      }
+      Object.assign(counterWhere, { [Op.and]: [{ [Op.or]: branches }] });
+    }
     const counters =
       start || end
         ? await Counter.findAll({
-            where: resolveCounterDateWhere(start, end),
+            where: counterWhere,
             attributes: ['id', 'date', 'notes', 'productId'],
             include: [
               {
@@ -2522,29 +2461,9 @@ export const listBookings = async (req: AuthenticatedRequest, res: Response): Pr
           })
         : [];
 
-    type CashByChannelRow = { channelId: number | null; channelName: string; amount: number };
-    type CashEntryRow = {
-      counterId: number;
-      counterDate: string;
-      channelId: number | null;
-      channelName: string;
-      amount: number;
-    };
     type FreeTicketEntryRow = { counterId: number; counterDate: string; count: number; note: string };
-    type WalkInTicketBreakdownEntry = {
-      ticketType: string;
-      currency: string;
-      guests: number;
-      amount: number;
-    };
-
-    let cashPaymentsTotal = 0;
-    let cashGuestsTotal = 0;
     let freeTicketsTotal = 0;
-    const cashByChannelMap = new Map<string, CashByChannelRow>();
-    const cashEntries: CashEntryRow[] = [];
     const freeTicketEntries: FreeTicketEntryRow[] = [];
-    const walkInTicketBreakdownMap = new Map<string, WalkInTicketBreakdownEntry>();
     const cashGuestMetricByCounterChannel = new Map<string, number>();
 
     if (counters.length > 0) {
@@ -2603,67 +2522,30 @@ export const listBookings = async (req: AuthenticatedRequest, res: Response): Pr
           note,
         });
       }
-      const walkInRows = extractWalkInTicketBreakdownFromNote(note);
-      walkInRows.forEach((row) => {
-        const key = `${row.ticketType.toLowerCase()}|${row.currency}`;
-        const existing = walkInTicketBreakdownMap.get(key) ?? {
-          ticketType: row.ticketType,
-          currency: row.currency,
-          guests: 0,
-          amount: 0,
-        };
-        existing.guests += Math.max(0, Math.round(Number(row.guests) || 0));
-        existing.amount = roundCurrency(existing.amount + Math.max(0, Number(row.amount) || 0));
-        walkInTicketBreakdownMap.set(key, existing);
-      });
-
-      const metrics = (counter as unknown as { metrics?: CounterChannelMetric[] }).metrics ?? [];
-      metrics.forEach((metric) => {
-        const amount = roundCurrency(parseMoneyLikeNumber(metric.qty));
-        if (!Number.isFinite(amount) || amount <= 0) {
-          return;
-        }
-        const metricPlain = metric.get({ plain: true }) as {
-          channelId?: number;
-          channel?: { id?: number; name?: string } | null;
-        };
-        const channelId = Number.isFinite(Number(metricPlain.channelId)) ? Number(metricPlain.channelId) : null;
-        const channelName =
-          (metricPlain.channel?.name && String(metricPlain.channel.name).trim()) ||
-          (channelId ? `Channel ${channelId}` : 'Unknown channel');
-        const channelKey = `${channelId ?? 'unknown'}|${channelName}`;
-
-        const channelBucket = cashByChannelMap.get(channelKey) ?? {
-          channelId,
-          channelName,
-          amount: 0,
-        };
-        channelBucket.amount = roundCurrency(channelBucket.amount + amount);
-        cashByChannelMap.set(channelKey, channelBucket);
-
-        cashEntries.push({
-          counterId: counter.id,
-          counterDate,
-          channelId,
-          channelName,
-          amount,
-        });
-        const guestMetricKey = `${counter.id}|${channelId ?? 'unknown'}`;
-        cashGuestsTotal += cashGuestMetricByCounterChannel.get(guestMetricKey) ?? 0;
-        cashPaymentsTotal = roundCurrency(cashPaymentsTotal + amount);
-      });
     });
 
-    const cashByChannel = Array.from(cashByChannelMap.values())
-      .map((entry) => ({ ...entry, amount: roundCurrency(entry.amount) }))
-      .sort((a, b) => b.amount - a.amount || a.channelName.localeCompare(b.channelName));
-    const walkInTicketBreakdown = Array.from(walkInTicketBreakdownMap.values())
-      .map((entry) => ({
-        ...entry,
-        guests: Math.max(0, Math.round(entry.guests)),
-        amount: roundCurrency(entry.amount),
-      }))
-      .sort((a, b) => b.amount - a.amount || a.ticketType.localeCompare(b.ticketType) || a.currency.localeCompare(b.currency));
+    const legacyCounterIds = counters.filter(counter => counter.date < LEGACY_COUNTER_CUTOFF).map(counter => counter.id);
+    const [legacyRows, legacyChannels] = legacyCounterIds.length ? await Promise.all([
+      CounterProduct.findAll({
+        where: { counterId: { [Op.in]: legacyCounterIds }, total: { [Op.gt]: 0 } },
+        attributes: ['counterId', 'quantity', 'total'],
+        include: [{ model: Product, as: 'counterProductProductId', attributes: ['name'], required: true }],
+      }),
+      Channel.findAll({ attributes: ['id', 'name'] }),
+    ]) : [[], []];
+    const legacyTickets: LegacyCashTicket[] = legacyRows.map(row => {
+      const plain = row.get({ plain: true }) as unknown as LegacyCashTicket & { counterProductProductId?: { name?: string } };
+      return { counterId: Number(plain.counterId), quantity: plain.quantity, total: plain.total, productName: plain.counterProductProductId?.name ?? '' };
+    });
+    const cashInsights = buildBookingCounterCashInsights({
+      counters: counters.map(counter => ({
+        id: counter.id, date: counter.date, notes: counter.notes,
+        metrics: (counter.metrics ?? []).map(metric => metric.get({ plain: true })) as CashCounter['metrics'],
+      })),
+      legacyTickets,
+      channels: legacyChannels.map(channel => ({ id: channel.id, name: channel.name })),
+      fallbackGuests: cashGuestMetricByCounterChannel,
+    });
 
     const costInsights = await costInsightsPromise;
 
@@ -2680,11 +2562,7 @@ export const listBookings = async (req: AuthenticatedRequest, res: Response): Pr
       })),
       counterInsights: {
         currency: 'PLN',
-        cashPaymentsTotal: roundCurrency(cashPaymentsTotal),
-        cashGuestsTotal: Math.max(0, Math.round(cashGuestsTotal)),
-        cashByChannel,
-        walkInTicketBreakdown,
-        cashEntries,
+        ...cashInsights,
         freeTicketsTotal,
         freeTicketEntries,
       },

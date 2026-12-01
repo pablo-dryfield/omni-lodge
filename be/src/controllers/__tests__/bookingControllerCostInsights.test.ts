@@ -9,13 +9,14 @@ jest.mock('../../models/Booking.js', () => ({
 jest.mock('../../models/BookingEmail.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/BookingEvent.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/EmailTemplate.js', () => ({ __esModule: true, default: {} }));
-jest.mock('../../models/Channel.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/Channel.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/ChannelCommission.js', () => ({
   __esModule: true,
   default: { findAll: jest.fn() },
 }));
 jest.mock('../../models/Guest.js', () => ({ __esModule: true, default: {} }));
-jest.mock('../../models/Product.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
+jest.mock('../../models/CounterProduct.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/ProductAlias.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/ProductAddon.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/StorefrontOrder.js', () => ({ __esModule: true, default: {} }));
@@ -125,6 +126,9 @@ jest.mock('../../utils/logger.js', () => ({
 import Booking from '../../models/Booking.js';
 import Addon from '../../models/Addon.js';
 import Counter from '../../models/Counter.js';
+import CounterProduct from '../../models/CounterProduct.js';
+import Product from '../../models/Product.js';
+import Channel from '../../models/Channel.js';
 import CounterChannelMetric from '../../models/CounterChannelMetric.js';
 import StaffFreeEntry from '../../models/StaffFreeEntry.js';
 import { getStaffFreeCounterMetrics } from '../../services/staffFreeCounterMetricsService.js';
@@ -170,6 +174,9 @@ describe('listBookings costInsights', () => {
     bookingFindAll.mockResolvedValue([]);
     addonFindAll.mockResolvedValue([]);
     counterFindAll.mockResolvedValue([]);
+    (CounterProduct.findAll as jest.Mock).mockResolvedValue([]);
+    (Product.findAll as jest.Mock).mockResolvedValue([]);
+    (Channel.findAll as jest.Mock).mockResolvedValue([]);
     (CounterChannelMetric.findAll as jest.Mock).mockResolvedValue([]);
     (StaffFreeEntry.findAll as jest.Mock).mockResolvedValue([]);
     allowedProductTypes.mockResolvedValue(null);
@@ -280,6 +287,40 @@ describe('listBookings costInsights', () => {
       products: [],
       orders: [],
     });
+  });
+
+  it('includes the old paid cash ledger in the response with drill-down entries', async () => {
+    counterFindAll.mockResolvedValue([{ id: 1, date: '2025-03-01', productId: null, metrics: [] }]);
+    (CounterProduct.findAll as jest.Mock).mockResolvedValue([{ get: () => ({ counterId: 1, quantity: 3, total: '300.00', counterProductProductId: { name: 'Boys Walk-In - Cash' } }) }]);
+    (Channel.findAll as jest.Mock).mockResolvedValue([{ id: 5, name: 'Walk-In' }]);
+    const res = makeResponse();
+    await listBookings(makeRequest({ pickupFrom: '2025-01-01', pickupTo: '2025-12-31' }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ counterInsights: expect.objectContaining({
+      cashGuestsTotal: 3, cashPaymentsTotal: 300,
+      cashEntries: [{ counterId: 1, counterDate: '2025-03-01', channelId: 5, channelName: 'Walk-In', amount: 300 }],
+    }) }));
+  });
+
+  it.each([[1, 'Pub Crawl', true], [2, 'Food Tour', false]])('scopes counter insights to product type %i, retaining null legacy counters only for Pub Crawl', async (productTypeId, name, legacyAllowed) => {
+    (Product.findAll as jest.Mock).mockResolvedValue([{ id: 28, name }]);
+    const res = makeResponse();
+    await listBookings(makeRequest({ pickupFrom: '2025-01-01', pickupTo: '2025-12-31', productTypeIds: String(productTypeId) }), res);
+    expect(Product.findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { productTypeId: { [Op.in]: [productTypeId] } } }));
+    const options = counterFindAll.mock.calls[0][0];
+    expect(options.where.date).toEqual({ [Op.between]: ['2025-01-01', '2025-12-31'] });
+    const branches = options.where[Op.and][0][Op.or];
+    expect(branches).toContainEqual({ productId: { [Op.in]: [28] } });
+    expect(branches.some((branch: { productId?: unknown }) => branch.productId === null)).toBe(legacyAllowed);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('does not widen an empty permitted product intersection to all counter products', async () => {
+    allowedProductTypes.mockResolvedValue([2]);
+    const res = makeResponse();
+    await listBookings(makeRequest({ pickupFrom: '2025-01-01', pickupTo: '2025-12-31', productTypeIds: '1' }), res);
+    expect(Product.findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { productTypeId: { [Op.in]: [] } } }));
+    expect(counterFindAll.mock.calls[0][0].where[Op.and][0][Op.or]).toEqual([{ productId: { [Op.in]: [] } }]);
   });
 
   it.each([[19, 3], [20, 0], [21, 0]])('counts eligible Staff Free visits at %i qualifying customers while preserving customer freebies', async (qualifyingCustomers, includedCount) => {

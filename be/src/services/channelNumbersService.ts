@@ -38,13 +38,14 @@ const CHANNEL_ORDER = [
 ];
 
 import { isReceivedWalkInCash, receivedCashByCurrency, type WalkInPaymentMetadata } from './walkInPaymentUtils.js';
+import { LEGACY_COUNTER_CUTOFF, isLegacyCashProduct, resolveLegacyChannelSlug } from './legacyCounterTickets.js';
 
 const CASH_SNAPSHOT_START = '-- CASH-SNAPSHOT START --';
 const CASH_SNAPSHOT_END = '-- CASH-SNAPSHOT END --';
 const FREE_SNAPSHOT_START = '-- FREE-SNAPSHOT START --';
 const FREE_SNAPSHOT_END = '-- FREE-SNAPSHOT END --';
 const WALK_IN_CHANNEL_SLUG = 'walk-in';
-const LEGACY_COUNTER_START = dayjs('2025-10-01');
+const LEGACY_COUNTER_START = dayjs(LEGACY_COUNTER_CUTOFF);
 
 type LegacyCounterProductRow = {
   counterId: number;
@@ -174,24 +175,6 @@ const isLegacyCounterDate = (value: string): boolean =>
 
 const isLegacyCocktailProduct = (name: string): boolean =>
   name.toLowerCase().includes('cocktail');
-
-const isLegacyCashProduct = (name: string): boolean =>
-  name.toLowerCase().includes('cash');
-
-const resolveLegacyChannelSlug = (productName: string): string => {
-  const normalized = productName.toLowerCase();
-  if (normalized.includes('fareharbor')) return toChannelSlug('Fareharbor');
-  if (normalized.includes('viator')) return toChannelSlug('Viator');
-  if (normalized.includes('getyourguide')) return toChannelSlug('GetYourGuide');
-  if (normalized.includes('ecwid')) return toChannelSlug('Ecwid');
-  if (normalized.includes('topdeck')) return toChannelSlug('TopDeck');
-  if (normalized.includes('atlantis')) return toChannelSlug('Hostel Atlantis');
-  if (normalized.includes('xperience')) return toChannelSlug('XperiencePoland');
-  if (normalized.includes('free tour')) return toChannelSlug('FreeTour');
-  if (normalized.includes('airbnb')) return toChannelSlug('Airbnb');
-  if (normalized.includes('walk-in') || normalized.includes('walk in')) return toChannelSlug('Walk-In');
-  return toChannelSlug('Walk-In');
-};
 
 const buildLegacyTicketSummaryMap = (params: {
   rows: LegacyCounterProductRow[];
@@ -1003,6 +986,7 @@ export type ChannelNumbersTrendBundle = {
   current: ChannelNumbersTrendRange;
   previous: ChannelNumbersTrendRange;
   previousYearMetadata: ChannelNumbersTrendMetadata;
+  currentYearMetadata: ChannelNumbersTrendMetadata;
 };
 
 function buildProductMetadata(
@@ -1084,11 +1068,14 @@ async function loadActiveProducts(
   end: dayjs.Dayjs,
   addonMeta: AddonMeta[],
   productAddons: Array<Pick<ProductAddon, 'productId' | 'addonId' | 'sortOrder'>>,
+  observedProductIds: number[] = [],
 ): Promise<{ productTypes: ChannelNumbersProductType[]; products: ChannelNumbersProduct[] }> {
   const productRows = (await Product.findAll({
     where: {
-      status: true,
-      createdAt: { [Op.lte]: end.toDate() },
+      [Op.or]: [
+        { status: true, createdAt: { [Op.lte]: end.toDate() } },
+        { id: { [Op.in]: observedProductIds } },
+      ],
     },
     attributes: ['id', 'name', 'productTypeId'],
     order: [['name', 'ASC']],
@@ -1194,7 +1181,11 @@ export async function getChannelNumbersSummary(params: {
   channelConfigs.forEach((channel) => channelIdBySlug.set(toChannelSlug(channel.name), channel.id));
   const cocktailsAddonId =
     addonRows.find((addon) => addon.name.toLowerCase() === 'cocktails')?.id ?? null;
-  const { productTypes, products } = await loadActiveProducts(end, addonMeta, productAddonRows);
+  const historicalPubId = (productNameRows as Array<{ id: number; name: string }>).find(row => row.name.toLowerCase() === 'pub crawl')?.id;
+  const observedProductIds = [...new Set(counters.flatMap(counter => counter.productId != null
+    ? [counter.productId]
+    : isLegacyCounterDate(counter.date) && historicalPubId != null ? [historicalPubId] : []))];
+  const { productTypes, products } = await loadActiveProducts(end, addonMeta, productAddonRows, observedProductIds);
   const legacyProductId =
     products.find((product) => product.name.toLowerCase() === 'pub crawl')?.id ?? null;
   const productMap = new Map<number, ChannelNumbersProduct>();
@@ -1553,7 +1544,6 @@ export async function getChannelNumbersTrendBundle(params: {
         ],
       }),
       Product.findAll({
-        where: { createdAt: { [Op.lte]: currentEnd.toDate() } },
         attributes: ['id', 'name', 'productTypeId', 'createdAt', 'status'],
         raw: true,
       }) as Promise<TrendProductRow[]>,
@@ -1750,26 +1740,15 @@ export async function getChannelNumbersTrendBundle(params: {
     return a.counterId - b.counterId;
   });
 
-  const previousProductRows = productRows.filter(
-    (product) => product.status && !dayjs(product.createdAt).isAfter(previousEnd),
-  );
-  const previousProductTypeIds = new Set<number>();
-  previousProductRows.forEach((product) => {
-    if (product.productTypeId != null) {
-      previousProductTypeIds.add(product.productTypeId);
-    }
-  });
-  addonMeta.forEach((addon) => {
-    if (addon.productTypeId != null) {
-      previousProductTypeIds.add(addon.productTypeId);
-    }
-  });
-  const previousMetadata = buildProductMetadata(
-    previousProductRows,
-    productTypeRows.filter((productType) => previousProductTypeIds.has(productType.id)),
-    addonMeta,
-    productAddonRows,
-  );
+  const metadataForYear = (yearEnd: dayjs.Dayjs, yearEntries: ChannelNumbersDetailEntry[]) => {
+    const observed = new Set(yearEntries.map(entry => entry.productId));
+    const rows = productRows.filter(product => observed.has(product.id)
+      || (product.status && !dayjs(product.createdAt).isAfter(yearEnd)));
+    return buildProductMetadata(rows, productTypeRows, addonMeta, productAddonRows);
+  };
+  const previousEntries = entries.filter(entry => entry.counterDate <= previousEndIso);
+  const currentEntries = entries.filter(entry => entry.counterDate >= currentStartIso);
+  const previousMetadata = metadataForYear(previousEnd, previousEntries);
 
   return {
     currentYear,
@@ -1777,18 +1756,19 @@ export async function getChannelNumbersTrendBundle(params: {
     current: {
       startDate: currentStartIso,
       endDate: currentEndIso,
-      entries: entries.filter((entry) => entry.counterDate >= currentStartIso),
+      entries: currentEntries,
     },
     previous: {
       startDate: previousStartIso,
       endDate: previousEndIso,
-      entries: entries.filter((entry) => entry.counterDate <= previousEndIso),
+      entries: previousEntries,
     },
     previousYearMetadata: {
       addons: addonMeta,
       productTypes: previousMetadata.productTypes,
       products: previousMetadata.products,
     },
+    currentYearMetadata: { addons: addonMeta, ...metadataForYear(currentEnd, currentEntries) },
   };
 }
 

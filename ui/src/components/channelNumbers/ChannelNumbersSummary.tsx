@@ -65,6 +65,7 @@ import {
   serializeProductTypeSelection,
 } from '../../utils/productTypeQuery';
 import {
+  aggregateChannelNumbersTrendEntries,
   groupChannelNumbersTrendEntries,
   isExcludedChannelNumbersTrendAddonName as isExcludedNoShowAddonName,
 } from '../../utils/channelNumbersTrend';
@@ -827,12 +828,12 @@ const ChannelNumbersSummary = () => {
     [isProductTypeFilterActive, selectedTypeKeys, summary],
   );
   const currentTrendGroups = useMemo(
-    () => groupChannelNumbersTrendEntries(trend?.current.entries ?? []),
-    [trend],
+    () => groupChannelNumbersTrendEntries(aggregateChannelNumbersTrendEntries(trend?.current.entries ?? [], attendeesChartGranularity)),
+    [trend, attendeesChartGranularity],
   );
   const previousTrendGroups = useMemo(
-    () => groupChannelNumbersTrendEntries(trend?.previous.entries ?? []),
-    [trend],
+    () => groupChannelNumbersTrendEntries(aggregateChannelNumbersTrendEntries(trend?.previous.entries ?? [], attendeesChartGranularity)),
+    [trend, attendeesChartGranularity],
   );
   const attendeesEntriesCurrent = currentTrendGroups.attendees;
   const attendeesEntriesPrevious = previousTrendGroups.attendees;
@@ -842,7 +843,7 @@ const ChannelNumbersSummary = () => {
   const noShowEntriesPrevious = previousTrendGroups.noShows;
   const addonNoShowEntriesCurrent = currentTrendGroups.addonNoShows;
   const addonNoShowEntriesPrevious = previousTrendGroups.addonNoShows;
-  const currentProductTypeLookup = useMemo(() => buildProductTypeLookup(summary), [summary]);
+  const currentProductTypeLookup = useMemo(() => buildProductTypeLookup(trend?.currentYearMetadata ?? summary), [summary, trend?.currentYearMetadata]);
   const previousProductTypeLookup = useMemo(
     () => buildProductTypeLookup(trend?.previousYearMetadata ?? null),
     [trend?.previousYearMetadata],
