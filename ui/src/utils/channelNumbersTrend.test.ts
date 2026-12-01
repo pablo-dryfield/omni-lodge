@@ -1,5 +1,5 @@
 import type { ChannelNumbersDetailEntry } from '../types/channelNumbers/ChannelNumbersSummary';
-import { groupChannelNumbersTrendEntries } from './channelNumbersTrend';
+import { aggregateChannelNumbersTrendEntries, groupChannelNumbersTrendEntries } from './channelNumbersTrend';
 
 const entry = (
   overrides: Partial<ChannelNumbersDetailEntry>,
@@ -22,6 +22,24 @@ const entry = (
 });
 
 describe('groupChannelNumbersTrendEntries', () => {
+  it('matches monthly summary aggregation instead of adding nightly clamped no-shows', () => {
+    const rows = [entry({ counterDate: '2025-11-01', bookedBefore: 10, bookedAfter: 0, attended: 8, nonShow: 2 }),
+      entry({ counterId: 2, counterDate: '2025-11-02', bookedBefore: 5, bookedAfter: 0, attended: 8, nonShow: 0 })];
+    expect(aggregateChannelNumbersTrendEntries(rows, 'month')).toEqual([expect.objectContaining({ counterDate: '2025-11-01', bookedBefore: 15, attended: 16, nonShow: 0 })]);
+  });
+
+  it('keeps products, channels and calendar periods separate when clamping', () => {
+    const rows = [entry({ counterDate: '2025-11-30' }), entry({ counterDate: '2025-12-01' }),
+      entry({ channelId: 5, counterDate: '2025-11-30' }), entry({ productId: 99, counterDate: '2025-11-30' })];
+    expect(aggregateChannelNumbersTrendEntries(rows, 'month')).toHaveLength(4);
+    expect(aggregateChannelNumbersTrendEntries(rows, 'year')).toHaveLength(3);
+  });
+
+  it('groups fixed seven-day weeks within each year and retains leap-year boundaries', () => {
+    const rows = ['2024-01-07', '2024-01-08', '2024-12-31', '2025-01-01'].map(counterDate => entry({ counterDate }));
+    expect(aggregateChannelNumbersTrendEntries(rows, 'week').map(r => r.counterDate)).toEqual(['2024-01-01', '2024-01-08', '2024-12-30', '2025-01-01']);
+  });
+
   it('derives attendee and no-show chart values from one people bucket', () => {
     const groups = groupChannelNumbersTrendEntries([entry({})]);
 

@@ -131,6 +131,7 @@ export type ChannelNumbersTrend = {
   current: ChannelNumbersTrendPeriod;
   previous: ChannelNumbersTrendPeriod;
   previousYearMetadata: ChannelNumbersTrendMetadata;
+  currentYearMetadata?: ChannelNumbersTrendMetadata;
 };
 
 export type ChannelNumbersDetailResponse = {
