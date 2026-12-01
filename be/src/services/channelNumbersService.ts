@@ -1009,6 +1009,7 @@ function buildProductMetadata(
   productRows: Array<{ id: number; name: string; productTypeId: number | null }>,
   typeRecords: Array<{ id: number; name: string }>,
   addonMeta: AddonMeta[],
+  productAddons: Array<Pick<ProductAddon, 'productId' | 'addonId' | 'sortOrder'>>,
 ): { productTypes: ChannelNumbersProductType[]; products: ChannelNumbersProduct[] } {
   const productTypeLookup = new Map<number, string>();
   typeRecords.forEach((record) => {
@@ -1016,10 +1017,22 @@ function buildProductMetadata(
   });
 
   const addonKeysByProduct = new Map<number, string[]>();
+  const addonKeyById = new Map(addonMeta.map(addon => [addon.addonId, addon.key]));
+  const visibleProductIds = new Set(productRows.map(product => product.id));
+  addonMeta.forEach(addon => { if (addon.productId != null) visibleProductIds.add(addon.productId); });
+  // The global add-on metadata chooses one representative product for labels.
+  // Column visibility must retain every product/add-on relationship instead.
+  [...productAddons].sort((a, b) => a.sortOrder - b.sortOrder || a.addonId - b.addonId).forEach(link => {
+    const key = addonKeyById.get(link.addonId);
+    if (!key || !visibleProductIds.has(link.productId)) return;
+    const keys = addonKeysByProduct.get(link.productId) ?? [];
+    if (!keys.includes(key)) keys.push(key);
+    addonKeysByProduct.set(link.productId, keys);
+  });
   addonMeta.forEach((meta) => {
     if (meta.productId == null) return;
     const bucket = addonKeysByProduct.get(meta.productId) ?? [];
-    bucket.push(meta.key);
+    if (!bucket.includes(meta.key)) bucket.push(meta.key);
     addonKeysByProduct.set(meta.productId, bucket);
   });
 
@@ -1070,6 +1083,7 @@ function buildProductMetadata(
 async function loadActiveProducts(
   end: dayjs.Dayjs,
   addonMeta: AddonMeta[],
+  productAddons: Array<Pick<ProductAddon, 'productId' | 'addonId' | 'sortOrder'>>,
 ): Promise<{ productTypes: ChannelNumbersProductType[]; products: ChannelNumbersProduct[] }> {
   const productRows = (await Product.findAll({
     where: {
@@ -1101,7 +1115,7 @@ async function loadActiveProducts(
         })
       : [];
 
-  return buildProductMetadata(productRows, typeRecords, addonMeta);
+  return buildProductMetadata(productRows, typeRecords, addonMeta, productAddons);
 }
 
 export async function getChannelNumbersSummary(params: {
@@ -1180,7 +1194,7 @@ export async function getChannelNumbersSummary(params: {
   channelConfigs.forEach((channel) => channelIdBySlug.set(toChannelSlug(channel.name), channel.id));
   const cocktailsAddonId =
     addonRows.find((addon) => addon.name.toLowerCase() === 'cocktails')?.id ?? null;
-  const { productTypes, products } = await loadActiveProducts(end, addonMeta);
+  const { productTypes, products } = await loadActiveProducts(end, addonMeta, productAddonRows);
   const legacyProductId =
     products.find((product) => product.name.toLowerCase() === 'pub crawl')?.id ?? null;
   const productMap = new Map<number, ChannelNumbersProduct>();
@@ -1312,17 +1326,23 @@ export async function getChannelNumbersSummary(params: {
     pushMetric(metric);
   });
 
-  metricsByProduct.forEach((_, productId) => {
-    if (productId == null || productMap.has(productId)) {
-      return;
-    }
-    productMap.set(productId, {
+  const addonKeyById = new Map(addonConfigs.map(addon => [addon.addonId, addon.key]));
+  metricsByProduct.forEach((productMetrics, productId) => {
+    if (productId == null) return;
+    const product = productMap.get(productId) ?? {
       id: productId,
       name: `Product ${productId}`,
       productTypeId: null,
       productTypeName: null,
-      addonKeys: [],
+      addonKeys: [] as string[],
+    };
+    // Historical attendance must stay visible after a product/add-on link is removed.
+    productMetrics.forEach(metric => {
+      if (metric.kind !== 'addon' || metric.addonId == null || metric.qty <= 0) return;
+      const key = addonKeyById.get(metric.addonId);
+      if (key && !product.addonKeys.includes(key)) product.addonKeys.push(key);
     });
+    productMap.set(productId, product);
   });
   const productList = buildProductList();
 
@@ -1748,6 +1768,7 @@ export async function getChannelNumbersTrendBundle(params: {
     previousProductRows,
     productTypeRows.filter((productType) => previousProductTypeIds.has(productType.id)),
     addonMeta,
+    productAddonRows,
   );
 
   return {
