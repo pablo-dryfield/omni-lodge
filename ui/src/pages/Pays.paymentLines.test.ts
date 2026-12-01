@@ -3,6 +3,7 @@ import {
   buildDefaultPaymentLines,
   createStaffPayoutSettlementRequestId,
   formatPayStaffName,
+  shouldShowPayoutSummary,
 } from './Pays';
 import type { Pay, PayAffiliateSaleBooking, PaySettlementSource } from '../types/pays/Pay';
 import type { CompensationComponent } from '../types/compensation/CompensationComponent';
@@ -55,6 +56,21 @@ const createStaff = (overrides: Partial<Pay>): Pay => ({
   totalPayout: 0,
   breakdown: [],
   ...overrides,
+});
+
+describe('payout report visibility', () => {
+  it('keeps a zero-earnings reconciliation issue visible', () => {
+    expect(shouldShowPayoutSummary(createStaff({ settlementReconciliationRequired: true }))).toBe(true);
+  });
+  it('keeps historical fund activity visible without current earnings', () => {
+    expect(shouldShowPayoutSummary(createStaff({ volunteerFundAllocatedTotal: 30 }))).toBe(true);
+  });
+  it('hides an empty row after its last discrepancy is repaired', () => {
+    expect(shouldShowPayoutSummary(createStaff({ settlementReconciliationRequired: false, volunteerFundAllocatedTotal: 0 }))).toBe(false);
+  });
+  it('continues to show ordinary outstanding staff pay', () => {
+    expect(shouldShowPayoutSummary(createStaff({ closingBalance: 30 }))).toBe(true);
+  });
 });
 
 const createGuideCommissionSource = (

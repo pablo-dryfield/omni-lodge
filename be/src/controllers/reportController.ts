@@ -560,6 +560,7 @@ type CommissionSummary = {
   settlementReconciliationRequired?: boolean;
   settlementReconciliationMessage?: string | null;
   settlementReconciliationDetails?: SettlementReconciliationDetails | null;
+  settlementAllocationReviewRequired?: boolean;
 };
 
 type GuideDailyBreakdown = {
@@ -2757,6 +2758,14 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       }));
     }
 
+    // Historical allocations remain visible even if their staff member no
+    // longer has any calculated earnings or an active compensation assignment.
+    const allocationStaff = await VolunteerFundEntry.findAll({
+      attributes: ["attributedStaffUserId"],
+      where: { entryType: "allocation", periodStart: start.format("YYYY-MM-DD"), periodEnd: end.format("YYYY-MM-DD") },
+    });
+    await ensureSummariesForUserIds(new Set(allocationStaff.map(entry => Number(entry.attributedStaffUserId)).filter(id => id > 0)), commissionDataByUser);
+
     if (commissionDataByUser.size === 0) {
       res.status(404).json([{ message: "No staff members or affiliate sales found for the specified date range" }]);
       return;
@@ -4075,23 +4084,40 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       summary.totalPayout = summary.personalPayableTotal;
     }
 
-    const unmatchedAllocation = Array.from(allocatedMinorBySourceAndFund.entries()).find(
+    const unmatchedAllocations = Array.from(allocatedMinorBySourceAndFund.entries()).filter(
       ([allocationKey, allocationsByFund]) => (
         !matchedSettlementAllocationKeys.has(allocationKey)
         && Array.from(allocationsByFund.values()).some((amountMinor) => amountMinor !== 0)
       ),
     );
-    if (unmatchedAllocation) {
-      const [allocationKey] = unmatchedAllocation;
+    const allocationReviewMessagesByUserId = new Map<number, string[]>();
+    for (const [allocationKey, amountsByFund] of unmatchedAllocations) {
       const identity = allocationIdentityByKey.get(allocationKey);
       const sourceDescription = identity?.componentId
         ? `compensation component #${identity.componentId}`
         : identity?.sourceKey ?? "unknown compensation source";
       const staffDescription = identity?.userId ? `staff member #${identity.userId}` : "a staff member";
-      throw new HttpError(
-        409,
-        `A live Volunteer Fund allocation for ${sourceDescription} and ${staffDescription} no longer matches a calculated settlement source. Reconcile or reverse that allocation before continuing.`,
-      );
+      const summary = identity ? commissionDataByUser.get(identity.userId) : null;
+      if (!identity || !summary) throw new HttpError(409,
+        `A live Volunteer Fund allocation for ${sourceDescription} and ${staffDescription} has no identifiable staff record. Review its attribution before continuing.`);
+      const messages = allocationReviewMessagesByUserId.get(identity.userId) ?? [];
+      for (const [fundId, amountMinor] of amountsByFund) {
+        if (amountMinor === 0) continue;
+        const fund = settlementFundById.get(fundId);
+        const currency = fund?.currency ?? resolvePayoutCurrency();
+        const entryIds = allocationRows.filter(entry => entry.attributedStaffUserId === identity.userId
+          && entry.fundId === fundId && entry.sourceKind === identity.sourceKey
+          && entry.compensationComponentId === identity.componentId
+          && (entry.sourceReference?.startsWith("seg_") ? entry.sourceReference : null) === identity.segmentKey).map(entry => `#${entry.id}`);
+        messages.push(`${fund?.name ?? `Fund #${fundId}`}: ${currency} ${(amountMinor / 100).toFixed(2)} for ${sourceDescription} (entries ${entryIds.join(", ")}) no longer matches a calculated source.`);
+        // These are actual historical allocations, not new earnings. Preserve
+        // their visibility without inventing a payable or authorizing a move.
+        if (currency.trim().toUpperCase() === resolvePayoutCurrency()) {
+          summary.volunteerFundAllocatedTotal = roundCurrencyValue(summary.volunteerFundAllocatedTotal + amountMinor / 100);
+          summary.volunteerFundOverallocatedTotal = roundCurrencyValue(summary.volunteerFundOverallocatedTotal + Math.max(amountMinor, 0) / 100);
+        }
+      }
+      allocationReviewMessagesByUserId.set(identity.userId, messages);
     }
 
     const commissionUserIds = Array.from(commissionDataByUser.keys());
@@ -4315,7 +4341,11 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       const liveFundAllocatedMinor = convertMajorUnitsToMinor(
         entry.volunteerFundAllocatedTotal ?? 0,
       );
+      const allocationReviewMessages = allocationReviewMessagesByUserId.get(entry.userId) ?? [];
+      const settlementAllocationReviewRequired = allocationReviewMessages.length > 0;
       const canRefreshClosedSnapshot = Boolean(
+        !settlementAllocationReviewRequired
+        &&
         isClosedLedgerPeriod
         && exactLedger
         && canRefreshClosedSettlementSnapshot({
@@ -4416,6 +4446,12 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
           currentSettlementSnapshot,
         );
       }
+      if (settlementAllocationReviewRequired) {
+        settlementReconciliationRequired = true;
+        settlementReconciliationMessage = `${allocationReviewMessages.join(" ")} Review the fund allocations before processing more compensation. Existing payments and fund entries have been preserved.`;
+        settlementSnapshotForPersistenceByUserId.delete(entry.userId);
+        refreshableClosedLedgerUserIds.delete(entry.userId);
+      }
       const periodDueAmount = isClosedLedgerPeriod && exactLedger && !canRefreshClosedSnapshot
         ? roundCurrencyValue(exactLedger.dueAmountMinor / 100)
         : Number(entry.totalPayout.toFixed(2));
@@ -4513,6 +4549,7 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
         settlementReconciliationRequired,
         settlementReconciliationMessage,
         settlementReconciliationDetails,
+        settlementAllocationReviewRequired,
         productTotals,
         counterIncentiveDetails: Object.fromEntries(
           Object.entries(entry.counterIncentiveDetails ?? {}).map(([counterId, details]) => [
@@ -4591,7 +4628,8 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
     // Self-service views must never refresh or create payout ledgers for other
     // staff members. The configured module permission is resolved by route
     // middleware before this expensive report starts.
-    const summariesForPersistence = shouldLimitToSelf ? data : summariesWithRecoveryState;
+    const summariesForPersistence = (shouldLimitToSelf ? data : summariesWithRecoveryState)
+      .filter(summary => !summary.settlementAllocationReviewRequired);
 
     if (isLedgerEligible && summariesForPersistence.length > 0) {
       await Promise.all(

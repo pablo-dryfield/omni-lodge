@@ -31,7 +31,7 @@ import {
   Image,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { Dayjs } from 'dayjs';
 import {
   type Pay,
@@ -181,6 +181,17 @@ const getComponentColor = (category: string) => {
 };
 
 const normalizeTotal = (summary: Pay) => summary.totalPayout ?? summary.totalCommission;
+
+export const shouldShowPayoutSummary = (summary: Pay): boolean =>
+  summary.settlementReconciliationRequired === true
+  || normalizeTotal(summary) > 0
+  || (summary.openingBalance ?? 0) !== 0
+  || (summary.closingBalance ?? summary.payouts?.payableOutstanding ?? 0) !== 0
+  || (summary.grossCompensationTotal ?? 0) !== 0
+  || (summary.volunteerFundAllocationTotal ?? 0) > 0
+  || (summary.volunteerFundAllocatedTotal ?? 0) !== 0
+  || (summary.volunteerFundOutstandingTotal ?? 0) > 0
+  || (summary.reimbursements?.awaitingAmount ?? 0) > 0;
 
 const resolveGrossCompensationTotal = (summary: Pay) =>
   summary.grossCompensationTotal
@@ -3268,22 +3279,7 @@ const resolveStaffCounterpartyDefaults = useCallback(
 
   const summaries: Pay[] = useMemo(
     () =>
-      (responseData?.[0]?.data ?? []).filter((summary) => {
-        const currentPayout = normalizeTotal(summary);
-        const openingBalance = summary.openingBalance ?? 0;
-        const outstanding = summary.closingBalance ?? summary.payouts?.payableOutstanding ?? 0;
-        const grossActivity = summary.grossCompensationTotal ?? 0;
-        const fundActivity = summary.volunteerFundAllocationTotal ?? 0;
-        const fundOutstanding = summary.volunteerFundOutstandingTotal ?? 0;
-        const reimbursementOutstanding = summary.reimbursements?.awaitingAmount ?? 0;
-        return currentPayout > 0
-          || openingBalance !== 0
-          || outstanding !== 0
-          || grossActivity !== 0
-          || fundActivity > 0
-          || fundOutstanding > 0
-          || reimbursementOutstanding > 0;
-      }),
+      (responseData?.[0]?.data ?? []).filter(shouldShowPayoutSummary),
     [responseData],
   );
   const openingBalanceDetailRows: OpeningBalanceDetailRow[] = useMemo(
@@ -3978,7 +3974,11 @@ const resolveStaffCounterpartyDefaults = useCallback(
               ?? 'The saved liability and historical source breakdown no longer match.'}
           </Text>
           {renderSettlementReconciliationDetails(item, { compact: true })}
-          {canRecordStaffPayments ? (
+          {canRecordStaffPayments && item.settlementAllocationReviewRequired ? (
+            <Button component={Link} to="/finance/volunteer-funds" variant="light" size="xs" color="red" fullWidth={fullWidth}>
+              Review fund allocations
+            </Button>
+          ) : canRecordStaffPayments ? (
             <Button
               variant="light"
               size="xs"
@@ -4917,13 +4917,13 @@ const renderVolunteerFundSnapshot = (
   options: { showInfo?: boolean } = {},
 ) => {
   const total = staff.volunteerFundAllocationTotal ?? 0;
-  if (total <= 0) {
+  const allocated = staff.volunteerFundAllocatedTotal ?? 0;
+  const overallocated = staff.volunteerFundOverallocatedTotal ?? 0;
+  if (total <= 0 && allocated === 0 && overallocated <= 0) {
     return null;
   }
   const currency = staff.payouts?.currency ?? DEFAULT_CURRENCY;
-  const allocated = staff.volunteerFundAllocatedTotal ?? 0;
   const outstanding = staff.volunteerFundOutstandingTotal ?? 0;
-  const overallocated = staff.volunteerFundOverallocatedTotal ?? 0;
   const hasRouteConflict = (staff.settlementSources ?? []).some((source) => source.routeChanged);
   const fundNames = Array.from(
     new Set(
@@ -5152,7 +5152,8 @@ const renderVolunteerFundSnapshot = (
       (sum, item) => sum + (item.volunteerFundOutstandingTotal ?? 0),
       0,
     );
-    const showVolunteerFundColumn = tableFundTotal > 0;
+    const showVolunteerFundColumn = tableFundTotal > 0 || summaries.some(item =>
+      (item.volunteerFundAllocatedTotal ?? 0) !== 0 || (item.volunteerFundOverallocatedTotal ?? 0) > 0);
     const tablePaidTotal = summaries.reduce(
       (sum, item) => sum + (item.payouts?.payablePaid ?? 0),
       0,
