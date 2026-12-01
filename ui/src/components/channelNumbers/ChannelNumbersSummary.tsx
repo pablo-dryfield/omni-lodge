@@ -1320,14 +1320,14 @@ const ChannelNumbersSummary = () => {
               <>
                 <Bar
                   dataKey="lastYear"
-                  name="Last year"
+                  name={String(previousChartYear)}
                   fill={theme.colors.gray[5]}
                   radius={useHorizontalBars ? [0, 6, 6, 0] : [6, 6, 0, 0]}
                   isAnimationActive={false}
                 />
                 <Bar
                   dataKey="thisYear"
-                  name="This year"
+                  name={String(chartYear)}
                   fill={theme.colors.blue[6]}
                   radius={useHorizontalBars ? [0, 6, 6, 0] : [6, 6, 0, 0]}
                   isAnimationActive={false}
