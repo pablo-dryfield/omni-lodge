@@ -406,3 +406,65 @@ describe('read-only booked-count projection', () => {
     expect(mockReconcileCounterInventory).not.toHaveBeenCalled();
   });
 });
+
+
+describe('surplus cocktail purchases are not guests', () => {
+  const counter = { id: 1034, date: '2026-11-30', productId: 28, notes: null, createdBy: 8 };
+  const channels = [{ id: 6, name: 'Ecwid', paymentMethod: { name: 'Card' } },
+    { id: 5, name: 'Walk-In', paymentMethod: { name: 'Cash' } }];
+  const addons = [{ id: 1, name: 'Cocktails' }, { id: 2, name: 'Photos' }];
+  const sourceBooking = (attendedTotal = 1) => ({
+    id: 12285, platform: 'ecwid', channelId: 6, status: 'confirmed',
+    partySizeTotal: 1, attendedTotal, guestEmail: 'fixture@example.test',
+    sourceReceivedAt: new Date('2026-11-30T20:37:38Z'),
+    addonsSnapshot: { extras: { cocktails: 2, photos: 3 } },
+    attendedAddonsSnapshot: { cocktails: attendedTotal, photos: 3 },
+    attendanceStatus: attendedTotal ? 'checked_in_full' : 'no_show',
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([0, 1])('projects one guest with %i attended, preserving purchased units and cash/Walk-Ins', async attendedTotal => {
+    jest.clearAllMocks();
+    const booking = sourceBooking(attendedTotal);
+    const before = JSON.stringify(booking);
+    const saved = [
+      { counterId: 1034, channelId: 6, kind: 'addon', addonId: 1, tallyType: 'booked', period: 'after_cutoff', qty: 2 },
+      { counterId: 1034, channelId: 6, kind: 'addon', addonId: 1, tallyType: 'attended', period: null, qty: attendedTotal },
+      { counterId: 1034, channelId: 5, kind: 'people', addonId: null, tallyType: 'attended', period: null, qty: 1 },
+      { counterId: 1034, channelId: 5, kind: 'cash_payment', addonId: null, tallyType: 'attended', period: null, qty: 120 },
+    ];
+    const result = await CounterRegistryService.upsertMetrics(1034, saved as never, 8, undefined, {} as never, {
+      previewOnly: true, preserveAttendance: true,
+      sources: { counter, channels, addons, metrics: saved, bookings: [booking] } as never,
+    });
+    expect(result.derivedSummary.totals.addons.cocktails).toMatchObject({ bookedAfter: 1, attended: attendedTotal, nonShow: 1 - attendedTotal });
+    expect(result.derivedSummary.totals.addons.photos).toMatchObject({ bookedAfter: 3 });
+    expect(result.metrics.find(m => m.kind === 'cash_payment')?.qty).toBe(120);
+    expect(result.metrics.find(m => m.channelId === 5 && m.kind === 'people' && m.tallyType === 'attended')?.qty).toBe(1);
+    expect(JSON.stringify(booking)).toBe(before);
+    expect(mockMetricBulkCreate).not.toHaveBeenCalled();
+  });
+
+  it('uses the same bounded guest count when building the counter summary from booking attendance', async () => {
+    jest.clearAllMocks();
+    const booking = sourceBooking();
+    mockBookingFindAll.mockResolvedValue([booking]);
+    const summary = {
+      byChannel: [{ channelId: 6, channelName: 'Ecwid',
+        people: { bookedBefore: 0, bookedAfter: 0, attended: 0, nonShow: 0 }, addons: {} }],
+      totals: { people: { bookedBefore: 0, bookedAfter: 0, attended: 0, nonShow: 0 }, addons: {} },
+    };
+    type Summary = import('../counterMetricUtils').CounterSummary;
+    const service = CounterRegistryService as unknown as {
+      applyAttendanceNoShowSummary: (...args: unknown[]) => Promise<Summary>;
+    };
+    const result = await service.applyAttendanceNoShowSummary(summary, counter, channels, [
+      { addonId: 1, name: 'Cocktails', key: 'cocktails' },
+      { addonId: 2, name: 'Photos', key: 'photos' },
+    ]);
+    expect(result.totals.addons.cocktails).toMatchObject({ bookedAfter: 1, attended: 1, nonShow: 0 });
+    expect(result.totals.addons.photos).toMatchObject({ bookedAfter: 3, attended: 3 });
+    expect(booking.addonsSnapshot.extras.cocktails).toBe(2);
+  });
+});

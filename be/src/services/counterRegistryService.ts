@@ -55,6 +55,7 @@ import { partnerCounterWalkIns } from './partners/partnerCounterBaseline.js';
 import { reconcileStaffFreeAllowances, staffFreeCounterEntries } from './staffFreeEntryService.js';
 import { getStaffFreeCounterMetrics } from './staffFreeCounterMetricsService.js';
 import StaffFreeEntry from '../models/StaffFreeEntry.js';
+import { bookingCocktailGuestCounts } from './bookingCocktailGuestCounts.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -376,11 +377,47 @@ type BookingMetricSnapshot = {
   channelId: number;
   bookedPeriod: Extract<MetricPeriod, 'before_cutoff' | 'after_cutoff'>;
   partySize: number;
+  bookedExtras: BookingExtras;
   extras: BookingExtras;
   attendedTotal: number;
   attendedExtras: BookingExtras;
   customerGroupKey: string;
 };
+
+function buildBookingMetricSnapshots(
+  bookings: Booking[],
+  date: string,
+  resolveChannelId: (booking: Booking) => number | undefined,
+): BookingMetricSnapshot[] {
+  const snapshots = bookings.flatMap((booking): BookingMetricSnapshot[] => {
+    const channelId = resolveChannelId(booking);
+    if (!channelId) return [];
+    const purchasedExtras = normalizeBookingExtrasSnapshot(booking.addonsSnapshot ?? undefined);
+    const extras = resolveExtrasForPeopleMetricSplit(booking, purchasedExtras);
+    return [{
+      booking, channelId,
+      bookedPeriod: isAfterCutoffBySourceReceivedAt(date, booking.sourceReceivedAt) ? 'after_cutoff' : 'before_cutoff',
+      partySize: deriveBookingPartySize(booking), bookedExtras: purchasedExtras, extras,
+      attendedTotal: Math.max(0, Math.round(Number(booking.attendedTotal ?? 0) || 0)),
+      attendedExtras: resolveAttendedExtrasForMetricSplit(booking, extras),
+      customerGroupKey: buildBookingCustomerGroupKey(booking),
+    }];
+  });
+  const cocktailGuests = bookingCocktailGuestCounts(snapshots.map(snapshot => ({
+    id: Number(snapshot.booking.id), groupKey: `${snapshot.channelId}|${snapshot.customerGroupKey}`,
+    partySize: snapshot.partySize, attendedTotal: snapshot.attendedTotal,
+    bookedCocktails: snapshot.bookedExtras.cocktails, attendedCocktails: snapshot.attendedExtras.cocktails,
+  })));
+  return snapshots.map(snapshot => {
+    const counts = cocktailGuests.get(Number(snapshot.booking.id))!;
+    return {
+      ...snapshot,
+      bookedExtras: { ...snapshot.bookedExtras, cocktails: counts.booked },
+      extras: { ...snapshot.extras, cocktails: Math.min(snapshot.extras.cocktails, counts.booked) },
+      attendedExtras: { ...snapshot.attendedExtras, cocktails: counts.attended },
+    };
+  });
+}
 
 type NormalGroupAccumulator = {
   baseBookedPartyByPeriod: Record<Extract<MetricPeriod, 'before_cutoff' | 'after_cutoff'>, number>;
@@ -1052,65 +1089,28 @@ export default class CounterRegistryService {
           'attendanceStatus',
         ],
       });
-      const bookingSnapshots: BookingMetricSnapshot[] = [];
-
-      bookings.forEach((booking) => {
+      const bookingSnapshots = buildBookingMetricSnapshots(bookings, counter.date, booking => {
         const platformKey = normalizeChannelSlug(booking.platform);
         const explicitChannelId = Number(booking.channelId);
-        const channelId = Number.isSafeInteger(explicitChannelId) && registeredChannelIds.has(explicitChannelId) ? explicitChannelId : onlineChannelIdByPlatform.get(platformKey);
+        const channelId = Number.isSafeInteger(explicitChannelId) && registeredChannelIds.has(explicitChannelId)
+          ? explicitChannelId : onlineChannelIdByPlatform.get(platformKey);
         if (channelId) onlineChannelIdSet.add(channelId);
-        if (!channelId) {
-          return;
-        }
-
-        const bookedPeriod: MetricPeriod = isAfterCutoffBySourceReceivedAt(counter.date, booking.sourceReceivedAt)
-          ? 'after_cutoff'
-          : 'before_cutoff';
-        const partySize = deriveBookingPartySize(booking);
-        const purchasedExtras = normalizeBookingExtrasSnapshot(booking.addonsSnapshot ?? undefined);
-        const extrasForPeopleSplit = resolveExtrasForPeopleMetricSplit(
-          booking,
-          purchasedExtras,
-        );
-
-        (Object.keys(purchasedExtras) as Array<keyof BookingExtras>).forEach((extraKey) => {
+        return channelId;
+      });
+      bookingSnapshots.forEach(({ channelId, bookedPeriod, bookedExtras, attendedExtras }) => {
+        (Object.keys(bookedExtras) as Array<keyof BookingExtras>).forEach((extraKey) => {
           const addonId = addonIdByExtraKey[extraKey];
-          if (!addonId) {
-            return;
-          }
-          const qty = Math.max(0, Math.round(Number(purchasedExtras[extraKey]) || 0));
-          if (qty <= 0) {
-            return;
-          }
+          const qty = Math.max(0, Math.round(Number(bookedExtras[extraKey]) || 0));
+          if (!addonId || qty <= 0) return;
           const addonKey = `${channelId}|${bookedPeriod}|${addonId}`;
           bookedAddonByChannelPeriod.set(addonKey, (bookedAddonByChannelPeriod.get(addonKey) ?? 0) + qty);
         });
-
-        const attendedTotal = Math.max(0, Math.round(Number(booking.attendedTotal ?? 0) || 0));
-        const attendedExtras = resolveAttendedExtrasForMetricSplit(booking, extrasForPeopleSplit);
-
         (Object.keys(attendedExtras) as Array<keyof BookingExtras>).forEach((extraKey) => {
           const addonId = addonIdByExtraKey[extraKey];
-          if (!addonId) {
-            return;
-          }
           const qty = Math.max(0, Math.round(Number(attendedExtras[extraKey]) || 0));
-          if (qty <= 0) {
-            return;
-          }
+          if (!addonId || qty <= 0) return;
           const addonKey = `${channelId}|${addonId}`;
           attendedAddonByChannel.set(addonKey, (attendedAddonByChannel.get(addonKey) ?? 0) + qty);
-        });
-
-        bookingSnapshots.push({
-          booking,
-          channelId,
-          bookedPeriod,
-          partySize,
-          extras: extrasForPeopleSplit,
-          attendedTotal,
-          attendedExtras,
-          customerGroupKey: buildBookingCustomerGroupKey(booking),
         });
       });
 
@@ -1830,6 +1830,9 @@ export default class CounterRegistryService {
         'id',
         'platform',
         'channelId',
+        'guestEmail',
+        'guestFirstName',
+        'guestLastName',
         'status',
         'attendanceStatus',
         'attendedTotal',
@@ -1870,24 +1873,16 @@ export default class CounterRegistryService {
       noShowByChannelId.set(channelId, (noShowByChannelId.get(channelId) ?? 0) + noShowPeople);
     });
 
-    bookings.forEach((booking) => {
-      const platformKey = normalizeChannelSlug(booking.platform);
-      const channelId = onlineChannels.some(channel => channel.id === Number(booking.channelId)) ? Number(booking.channelId) : channelIdByPlatform.get(platformKey);
-      if (!channelId) {
-        return;
-      }
-      const bookedPeriod: Extract<MetricPeriod, 'before_cutoff' | 'after_cutoff'> =
-        isAfterCutoffBySourceReceivedAt(counter.date, booking.sourceReceivedAt) ? 'after_cutoff' : 'before_cutoff';
-      const purchasedExtras = normalizeBookingExtrasSnapshot(booking.addonsSnapshot ?? undefined);
-      const extrasForPeopleSplit = resolveExtrasForPeopleMetricSplit(booking, purchasedExtras);
-      const attendedExtras = resolveAttendedExtrasForMetricSplit(booking, extrasForPeopleSplit);
-
+    const bookingSnapshots = buildBookingMetricSnapshots(bookings, counter.date, booking =>
+      onlineChannels.some(channel => channel.id === Number(booking.channelId))
+        ? Number(booking.channelId) : channelIdByPlatform.get(normalizeChannelSlug(booking.platform)));
+    bookingSnapshots.forEach(({ channelId, bookedPeriod, bookedExtras, attendedExtras }) => {
       (['cocktails', 'tshirts', 'photos'] as Array<keyof BookingExtras>).forEach((extraKey) => {
         const addon = addonByExtraKey.get(extraKey);
         if (!addon) {
           return;
         }
-        const bookedQty = Math.max(0, Math.round(Number(purchasedExtras[extraKey]) || 0));
+        const bookedQty = Math.max(0, Math.round(Number(bookedExtras[extraKey]) || 0));
         const attendedQty = Math.max(0, Math.round(Number(attendedExtras[extraKey]) || 0));
         if (bookedQty <= 0 && attendedQty <= 0) {
           return;
