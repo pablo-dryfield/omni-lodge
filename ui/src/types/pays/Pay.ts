@@ -366,6 +366,7 @@ export type Pay = {
   settlementReconciliationRequired?: boolean;
   settlementReconciliationMessage?: string | null;
   settlementReconciliationDetails?: PaySettlementReconciliationDetails | null;
+  settlementAllocationReviewRequired?: boolean;
   interruptedSettlementRecoveryAvailable?: boolean;
   totalCustomers?: number;
   bucketTotals?: Record<string, number>;

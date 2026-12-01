@@ -31,7 +31,7 @@ import {
   Image,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { Dayjs } from 'dayjs';
 import {
   type Pay,
@@ -3978,7 +3978,11 @@ const resolveStaffCounterpartyDefaults = useCallback(
               ?? 'The saved liability and historical source breakdown no longer match.'}
           </Text>
           {renderSettlementReconciliationDetails(item, { compact: true })}
-          {canRecordStaffPayments ? (
+          {canRecordStaffPayments && item.settlementAllocationReviewRequired ? (
+            <Button component={Link} to="/finance/volunteer-funds" variant="light" size="xs" color="red" fullWidth={fullWidth}>
+              Review fund allocations
+            </Button>
+          ) : canRecordStaffPayments ? (
             <Button
               variant="light"
               size="xs"
