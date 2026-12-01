@@ -777,6 +777,54 @@ const getNetFundAllocationForSource = async (params: {
   );
 };
 
+const assertFundAllocationsCoveredBySnapshot = async (params: {
+  staffUserId: number; rangeStart: string; rangeEnd: string;
+  snapshot: StaffPayoutSettlementSnapshot; transaction: SequelizeTransaction;
+}): Promise<void> => {
+  const allocations = await VolunteerFundEntry.findAll({
+    attributes: ['id', 'fundId', 'amountMinor', 'sourceKind', 'sourceReference', 'compensationComponentId', 'currency'],
+    where: { entryType: 'allocation', attributedStaffUserId: params.staffUserId,
+      periodStart: params.rangeStart, periodEnd: params.rangeEnd },
+    transaction: params.transaction, lock: params.transaction.LOCK.UPDATE,
+  });
+  const reversals = allocations.length ? await VolunteerFundEntry.findAll({
+    attributes: ['reversalOfEntryId', 'amountMinor'],
+    where: { entryType: 'reversal', reversalOfEntryId: { [Op.in]: allocations.map(row => row.id) } },
+    transaction: params.transaction, lock: params.transaction.LOCK.UPDATE,
+  }) : [];
+  const key = (fundId: number | null, sourceKey: string | null, componentId: number | null,
+    segmentKey: string | null, currency: string) => JSON.stringify([fundId, sourceKey, componentId, segmentKey, currency.trim().toUpperCase()]);
+  const requiredBySource = new Map<string, number>();
+  const sources: StaffPayoutSettlementSnapshotSource[] = params.snapshot.sources;
+  for (const allocation of allocations) {
+    const net = Number(allocation.amountMinor) + reversals.filter(row => String(row.reversalOfEntryId) === String(allocation.id))
+      .reduce((sum, row) => sum + Number(row.amountMinor), 0);
+    const identity = key(allocation.fundId, allocation.sourceKind, allocation.compensationComponentId,
+      allocation.sourceReference?.startsWith('seg_') ? allocation.sourceReference : null, allocation.currency);
+    requiredBySource.set(identity, (requiredBySource.get(identity) ?? 0) + net);
+  }
+  for (const [identity, allocated] of requiredBySource) {
+    if (allocated === 0) continue;
+    let matching = sources.filter(source => source.destination === 'volunteer_fund'
+      && key(source.fundId, source.sourceKey, source.componentId, source.segmentKey ?? null, source.currency) === identity);
+    if (!matching.length) {
+      // Match the report's existing single-segment legacy bridge. A legacy
+      // allocation cannot cover multiple earning segments or coexist with a
+      // separate live allocation for that same segment.
+      const [fundId, sourceKey, componentId, segmentKey, currency] = JSON.parse(identity) as [number, string, number | null, string | null, string];
+      const candidates = sources.filter(source => source.sourceKey === sourceKey && source.componentId === componentId);
+      const candidate = candidates.length === 1 ? candidates[0] : null;
+      if (segmentKey === null && candidate?.segmentKey && candidate.destination === 'volunteer_fund'
+        && candidate.fundId === fundId && candidate.currency.trim().toUpperCase() === currency
+        && !(requiredBySource.get(key(fundId, sourceKey, componentId, candidate.segmentKey, currency)) ?? 0)) matching = [candidate];
+    }
+    const covered = matching.reduce((sum, source) => sum + source.grossAmountMinor, 0);
+    if (!Number.isSafeInteger(allocated) || allocated < 0 || !Number.isSafeInteger(covered) || covered < allocated) {
+      throw new HttpError(409, 'Live Volunteer Fund allocations do not match the proposed source breakdown. Review or reverse those allocations before reconciling this ledger.');
+    }
+  }
+};
+
 const getCarryForwardPersonalAvailableMinor = async (params: {
   staffUserId: number;
   rangeStart: string;
@@ -2850,6 +2898,9 @@ export const reconcileStaffPayoutLedger = async (
           `The reconciled sources must use the ledger currency (${ledgerCurrency}).`,
         );
       }
+
+      await assertFundAllocationsCoveredBySnapshot({ staffUserId, rangeStart: rangeStartIso,
+        rangeEnd: rangeEndIso, snapshot: currentSnapshot, transaction });
 
       const before = {
         openingBalanceMinor: Number(ledger.openingBalanceMinor),
