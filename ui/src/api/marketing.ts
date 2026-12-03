@@ -16,6 +16,12 @@ export type MarketingBooking = {
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  googleAdsAdId?: string | null;
+  status?: string | null;
+  productId?: number | null;
+  productTypeId?: number | null;
   marketingSource: MarketingSource | null;
 };
 
@@ -72,9 +78,12 @@ export type MarketingOverviewResponse = {
   metaAds: MarketingTabData;
 };
 
-export const fetchMarketingOverview = async (startDate: string, endDate: string): Promise<MarketingOverviewResponse> => {
+export const fetchMarketingOverview = async (startDate: string, endDate: string, filters: { productIds?: string[]; productTypeIds?: string[] } = {}): Promise<MarketingOverviewResponse> => {
   const response = await axiosInstance.get<MarketingOverviewResponse>("/marketing/overview", {
-    params: { startDate, endDate },
+    params: { startDate, endDate, productIds: filters.productIds?.join(",") || undefined, productTypeIds: filters.productTypeIds?.join(",") || undefined },
   });
   return response.data;
 };
+
+export type MarketingCatalog = { products: Array<{ id: number; name: string; productTypeId: number }>; productTypes: Array<{ id: number; name: string }> };
+export const fetchMarketingCatalog = async (): Promise<MarketingCatalog> => (await axiosInstance.get<MarketingCatalog>("/marketing/catalog")).data;

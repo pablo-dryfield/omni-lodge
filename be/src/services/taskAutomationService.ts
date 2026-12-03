@@ -82,7 +82,7 @@ async function saveTask(rule: TaskAutomationRule, subject: {
     || task.shift_assignment_id !== assignmentId || task.title !== rule.name
     || task.product_id !== (subject.productId ?? null) || JSON.stringify(meta) !== JSON.stringify(task.meta);
   if (!changed) { await syncAutomationTaskLog(task, rule, transaction); return; }
-  await sequelize.query('UPDATE task_automation_items SET title=:title,task_date=:date,product_id=:product,status=:status,owner_id=:owner,shift_assignment_id=:assignment,meta=CAST(:meta AS jsonb),completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=:id',
+  await sequelize.query('UPDATE task_automation_items SET title=:title,task_date=:date,product_id=:product,status=:status,owner_id=:owner,shift_assignment_id=:assignment,meta=CAST(:meta AS jsonb),completed_at=CASE WHEN :status = \'completed\' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=:id',
     { replacements: { id: task.id, title: rule.name, date, product: subject.productId ?? null, status,
       owner: ownerId, assignment: assignmentId, meta: JSON.stringify(meta) }, transaction });
   await syncAutomationTaskLog({ ...task, title: rule.name, task_date: date, product_id: subject.productId ?? null,

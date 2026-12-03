@@ -113,7 +113,7 @@ export async function applyAutomationLogStatus(task: AutomationTask | null, log:
   const sourceStatus = status === 'missed' ? 'pending' : status;
   const nextMeta = { ...task.meta, ...(status === 'waived' ? { manualWaiver: true, waiverReason: 'not_applicable', waiverNote: reason }
     : status === 'pending' ? { manualWaiver: false, reopenedReason: reason } : { completionNote: reason }) };
-  await sequelize.query("UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),completed_at=CASE WHEN :status='completed' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status='completed' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id",
+  await sequelize.query("UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),completed_at=CASE WHEN :status = 'completed' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status = 'completed' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id",
     { replacements: { id: task.id, status: sourceStatus, meta: JSON.stringify(nextMeta), actor: req.authContext!.id }, transaction });
   await AuditLog.create({ actorId: req.authContext!.id, action: 'task-automation.planner-status', entity: 'task_automation_item', entityId: String(task.id),
     metaJson: { previousStatus: task.status, status: sourceStatus, taskLogId: log.id, taskDate: task.task_date, reason } }, { transaction });

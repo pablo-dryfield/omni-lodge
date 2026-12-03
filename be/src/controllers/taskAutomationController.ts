@@ -111,7 +111,7 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
       } else if (body.action === 'complete') {
         throw new HttpError(409, 'Open this task in the dashboard to complete its evidence and booking checks. Publish the responsible schedule and synchronize first if no dashboard task is available.');
       } else throw new HttpError(400, 'Unknown task action.');
-      await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status=\'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
+      await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status = \'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status = \'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
         { replacements: { id, status, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
       await syncAutomationTaskLog({ ...task, status, meta, owner_id: owner, shift_assignment_id: assignment }, rule, transaction);
       await AuditLog.create({ actorId: actor, action: 'task-automation.' + body.action, entity: 'task_automation_item', entityId: String(id),

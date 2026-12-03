@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import dotenv from 'dotenv';
 import pg from 'pg';
 import { Sequelize, QueryTypes } from 'sequelize';
-import { up, down } from '../src/migrations/202612030003-storefront-cache-refresh.ts';
+import { up, down } from '../src/migrations/202612030004-storefront-cache-refresh.ts';
 import { createSqlCacheRefreshStore, CacheLeaseLostError } from '../src/services/storefrontCacheRefreshStore.ts';
 
 const supplied = process.env.WORKSPACE_TEST_ADMIN_URL;

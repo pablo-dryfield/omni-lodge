@@ -800,6 +800,12 @@ Best,
     defaultValue: null,
   },
   {
+    key: 'GOOGLE_ADS_PRODUCT_SCOPES', label: 'Google Ads campaign product mapping', category: 'Google API',
+    description: 'Maps advertising campaigns to products for Marketing filters. JSON array of {customerId: "10-digit account", campaignId: "campaign ID", productIds: [28]}. Include every product advertised by each campaign. Shared campaign costs cannot be split between individual products. Additional mapped accounts use the existing authorized Google login. Changes take effect on the next Marketing request.',
+    valueType: 'json', defaultValue: '[]', impact: 'medium',
+    validation: { format: 'marketing-product-scopes', maxLength: 100000 },
+  },
+  {
     key: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID',
     label: 'Google Ads login customer ID',
     description:
