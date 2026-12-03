@@ -71,4 +71,12 @@ describe('stationary task updates', () => {
     await updateAutomationTask(req({ action: 'reopen', reason: 'Corrected contact information' }, 'mgr'), res as never);
     expect(res.json).toHaveBeenCalledWith({ success: true });
   });
+  it('preserves completed history instead of reassigning and replacing its completion record', async () => {
+    (sequelize.query as jest.Mock).mockImplementation(async (sql: string) => sql.startsWith('SELECT') ? [{ ...task, status: 'completed' }] : []);
+    const res = response();
+    await updateAutomationTask(req({ action: 'assign', shiftAssignmentId: 9 }, 'manager'), res as never);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(AuditLog.create).not.toHaveBeenCalled();
+    expect((sequelize.query as jest.Mock).mock.calls.some(([sql]) => sql.startsWith('UPDATE task_automation_items'))).toBe(false);
+  });
 });

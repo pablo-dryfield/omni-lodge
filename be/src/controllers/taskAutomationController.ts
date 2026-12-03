@@ -90,6 +90,7 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
       const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
       if (body.action === 'assign') {
         if (!manager(req)) throw new HttpError(403, 'A manager must assign the responsible shift.');
+        if (task.status !== 'pending') throw new HttpError(409, 'Only pending tasks can be reassigned. Reopen this task first.');
         const candidate = (await getTaskOwnerCandidates(task.task_date, transaction)).find(c => c.id === Number(body.shiftAssignmentId) && c.active && c.published);
         if (!candidate) throw new HttpError(400, 'Select an active published shift on the task date.');
         owner = candidate.userId; assignment = candidate.id; meta = { ...meta, manualShift: true, assignmentIssue: null };
