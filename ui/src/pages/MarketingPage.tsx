@@ -33,6 +33,7 @@ import {
 } from "@tabler/icons-react";
 import { isAxiosError } from "axios";
 import dayjs from "dayjs";
+import { useLocation, useNavigate } from "react-router-dom";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
 import { navigateToPage } from "../actions/navigationActions";
 import { useAppDispatch } from "../store/hooks";
@@ -50,6 +51,7 @@ import {
 } from "../api/marketing";
 
 import { useMarketingRows, type MarketingColumn } from "../components/marketing/MarketingTableControls";
+import classes from "./MarketingPage.module.css";
 
 const PAGE_SLUG = PAGE_SLUGS.marketing;
 const MarketingChartSection = lazy(() => import("../components/marketing/MarketingChartSection"));
@@ -161,6 +163,54 @@ const getPresetRange = (preset: Exclude<MarketingDatePreset, "custom">, referenc
       return [lastMonthEnd.startOf("month").toDate(), lastMonthEnd.toDate()];
     }
   }
+};
+
+type MarketingFilters = {
+  preset: MarketingDatePreset;
+  startDate: string;
+  endDate: string;
+  productTypeIds: string[];
+  productIds: string[];
+};
+
+const parseFilterIds = (value: string | null): string[] => Array.from(new Set(
+  (value ?? "").split(",").map(id => id.trim()).filter(id => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))),
+));
+
+const validFilterDate = (value: string | null): value is string => Boolean(
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid() && dayjs(value).format("YYYY-MM-DD") === value,
+);
+
+const readMarketingFilters = (params: URLSearchParams, catalog: MarketingCatalog): MarketingFilters => {
+  const requestedPreset = DATE_PRESET_OPTIONS.find(option => option.value === params.get("preset"))?.value ?? "today";
+  const fallbackPreset = requestedPreset === "custom" ? "today" : requestedPreset;
+  const fallbackRange = getPresetRange(fallbackPreset).map(date => dayjs(date).format("YYYY-MM-DD"));
+  const requestedStart = params.get("startDate");
+  const requestedEnd = params.get("endDate");
+  const hasValidRange = validFilterDate(requestedStart) && validFilterDate(requestedEnd) && requestedStart <= requestedEnd;
+  const startDate = hasValidRange ? requestedStart : fallbackRange[0];
+  const endDate = hasValidRange ? requestedEnd : fallbackRange[1];
+  const preset = hasValidRange
+    ? requestedPreset !== "custom" && startDate === fallbackRange[0] && endDate === fallbackRange[1] ? requestedPreset : "custom"
+    : fallbackPreset;
+  const mainProduct = catalog.productTypes.find(type => type.name.trim().toLowerCase() === "main product");
+  // An explicit empty filter means all products/types, including after a refresh.
+  const hasProductFilters = params.has("productTypeIds") || params.has("productIds");
+  return {
+    preset, startDate, endDate,
+    productTypeIds: hasProductFilters ? parseFilterIds(params.get("productTypeIds")) : mainProduct ? [String(mainProduct.id)] : [],
+    productIds: parseFilterIds(params.get("productIds")),
+  };
+};
+
+const marketingFilterParams = (params: URLSearchParams, filters: MarketingFilters): URLSearchParams => {
+  const next = new URLSearchParams(params);
+  next.set("preset", filters.preset);
+  next.set("startDate", filters.startDate);
+  next.set("endDate", filters.endDate);
+  next.set("productTypeIds", filters.productTypeIds.join(","));
+  next.set("productIds", filters.productIds.join(","));
+  return next;
 };
 
 const InfoPair = ({
@@ -727,32 +777,59 @@ const MarketingPage = ({ title }: GenericPageProps) => {
   const dispatch = useAppDispatch();
   const theme = useMantineTheme();
   const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
-  const [productTypeIds, setProductTypeIds] = useState<string[]>([]);
-  const [productIds, setProductIds] = useState<string[]>([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const [catalog, setCatalog] = useState<MarketingCatalog>({ products: [], productTypes: [] });
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
   useEffect(() => {
     let active = true;
-    void fetchMarketingCatalog().then(value => { if (active) setCatalog(value); }).catch(() => { if (active) setCatalogError(true); });
+    void fetchMarketingCatalog().then(value => {
+      if (!active) return;
+      setCatalog(value);
+    }).catch(() => { if (active) setCatalogError(true); }).finally(() => {
+      if (active) setCatalogLoading(false);
+    });
     return () => { active = false; };
   }, []);
-  const [preset, setPreset] = useState<MarketingDatePreset>("today");
-  const [appliedRange, setAppliedRange] = useState<DateRangeValue>(() => getPresetRange("today"));
-  const [draftRange, setDraftRange] = useState<DateRangeValue>(() => getPresetRange("today"));
+  const filters = useMemo(() => readMarketingFilters(searchParams, catalog), [searchParams, catalog]);
+  const { startDate, endDate, productTypeIds, productIds } = filters;
+  const productTypeKey = productTypeIds.join(",");
+  const productKey = productIds.join(",");
+  const appliedRange = useMemo<DateRangeValue>(() => [dayjs(startDate).toDate(), dayjs(endDate).toDate()], [startDate, endDate]);
+  const [preset, setPreset] = useState<MarketingDatePreset>(filters.preset);
+  const [draftRange, setDraftRange] = useState<DateRangeValue>(appliedRange);
   const [pickerOpened, setPickerOpened] = useState(false);
   const [data, setData] = useState<MarketingOverviewResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(navigateToPage("Marketing"));
   }, [dispatch, title]);
 
-  const startDate = useMemo(() => dayjs(appliedRange[0] ?? new Date()).format("YYYY-MM-DD"), [appliedRange]);
-  const endDate = useMemo(() => dayjs(appliedRange[1] ?? appliedRange[0] ?? new Date()).format("YYYY-MM-DD"), [appliedRange]);
-  const activePresetLabel = DATE_PRESET_OPTIONS.find((option) => option.value === preset)?.label ?? "Custom";
+  const activePresetLabel = DATE_PRESET_OPTIONS.find((option) => option.value === filters.preset)?.label ?? "Custom";
 
   useEffect(() => {
+    setPreset(filters.preset);
+    setDraftRange(appliedRange);
+  }, [filters.preset, appliedRange]);
+
+  useEffect(() => {
+    if (catalogLoading) return;
+    const search = `?${marketingFilterParams(searchParams, filters)}`;
+    if (search !== location.search) {
+      navigate({ search, hash: location.hash }, { replace: true });
+    }
+  }, [catalogLoading, filters, searchParams, location.search, location.hash, navigate]);
+
+  const updateFilters = (patch: Partial<MarketingFilters>) => {
+    navigate({ search: `?${marketingFilterParams(searchParams, { ...filters, ...patch })}`, hash: location.hash });
+  };
+
+  useEffect(() => {
+    if (catalogLoading) return;
     let active = true;
 
     const load = async () => {
@@ -760,7 +837,9 @@ const MarketingPage = ({ title }: GenericPageProps) => {
         setLoading(true);
         setData(null);
         setError(null);
-        const next = await fetchMarketingOverview(startDate, endDate, { productIds, productTypeIds });
+        const next = await fetchMarketingOverview(startDate, endDate, {
+          productIds: parseFilterIds(productKey), productTypeIds: parseFilterIds(productTypeKey),
+        });
         if (!active) {
           return;
         }
@@ -784,12 +863,12 @@ const MarketingPage = ({ title }: GenericPageProps) => {
     return () => {
       active = false;
     };
-  }, [startDate, endDate, productIds, productTypeIds]);
+  }, [startDate, endDate, productKey, productTypeKey, catalogLoading]);
 
   const applyPreset = (value: Exclude<MarketingDatePreset, "custom">) => {
     const nextRange = getPresetRange(value);
     setPreset(value);
-    setAppliedRange(nextRange);
+    updateFilters({ preset: value, startDate: dayjs(nextRange[0]).format("YYYY-MM-DD"), endDate: dayjs(nextRange[1]).format("YYYY-MM-DD") });
     setDraftRange(nextRange);
     setPickerOpened(false);
   };
@@ -804,7 +883,7 @@ const MarketingPage = ({ title }: GenericPageProps) => {
       return;
     }
     setPreset("custom");
-    setAppliedRange(draftRange);
+    updateFilters({ preset: "custom", startDate: dayjs(draftRange[0]).format("YYYY-MM-DD"), endDate: dayjs(draftRange[1]).format("YYYY-MM-DD") });
     setPickerOpened(false);
   };
 
@@ -999,12 +1078,14 @@ const MarketingPage = ({ title }: GenericPageProps) => {
               </Popover.Dropdown>
             </Popover>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-              <MultiSelect label="Product types" placeholder="All product types" searchable clearable value={productTypeIds}
+              <MultiSelect aria-label="Product types" placeholder="All product types" searchable clearable value={productTypeIds} disabled={catalogLoading}
+                classNames={classes} clearButtonProps={{ "aria-label": "Clear product types", "aria-hidden": false, tabIndex: 0 }} nothingFoundMessage="No product types found"
                 data={catalog.productTypes.map(type => ({ value: String(type.id), label: type.name }))}
-                onChange={values => { setProductTypeIds(values); setProductIds(current => current.filter(id => !values.length || catalog.products.some(product => String(product.id) === id && values.includes(String(product.productTypeId))))); }} />
-              <MultiSelect label="Products" placeholder="All products" searchable clearable value={productIds}
+                onChange={values => updateFilters({ productTypeIds: values, productIds: productIds.filter(id => !values.length || catalog.products.some(product => String(product.id) === id && values.includes(String(product.productTypeId)))) })} />
+              <MultiSelect aria-label="Products" placeholder="All products" searchable clearable value={productIds} disabled={catalogLoading}
+                classNames={classes} clearButtonProps={{ "aria-label": "Clear products", "aria-hidden": false, tabIndex: 0 }} nothingFoundMessage="No products found"
                 data={catalog.products.filter(product => !productTypeIds.length || productTypeIds.includes(String(product.productTypeId)))
-                  .map(product => ({ value: String(product.id), label: product.name }))} onChange={setProductIds} />
+                  .map(product => ({ value: String(product.id), label: product.name }))} onChange={values => updateFilters({ productIds: values })} />
             </SimpleGrid>
             {catalogError && <Text c="red" size="sm" ta="center">Unable to load product filters. Refresh the page to retry.</Text>}
           </Stack>

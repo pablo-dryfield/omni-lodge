@@ -1,0 +1,44 @@
+.input {
+  padding-inline: 2rem;
+  text-align: center;
+}
+
+.pillsList {
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.inputField {
+  text-align: center;
+  min-width: 0;
+}
+
+/* Keep the selected pills centered while the empty search field remains focusable. */
+.pillsList:has(.pill) .inputField:placeholder-shown:not(:focus) {
+  flex: 0 0 0;
+  width: 0;
+  margin-inline-start: -6px;
+}
+
+.option {
+  position: relative;
+  justify-content: center;
+  padding-inline: 2rem;
+  text-align: center;
+}
+
+.option > span {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.option > svg {
+  position: absolute;
+  inset-inline-start: 0.6rem;
+}

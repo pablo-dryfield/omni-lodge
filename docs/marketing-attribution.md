@@ -58,7 +58,15 @@ preserved.
 
 ## Page controls
 
-Google Ads is the default tab. Date/product filters affect the report, charts,
+Google Ads is the default tab. Main Product is selected by default using the
+returned catalog ID. Shared URLs override that default. Report dates and filters
+are recorded as `preset`, `startDate`, `endDate`, `productTypeIds` and `productIds`
+(comma-separated IDs). Explicit empty product filters mean all types/products,
+including after refresh. Exact dates are retained for sharing; preset-only URLs
+resolve to the current period. Browser back/forward restores the filters.
+Visible field labels are omitted while accessible names remain available.
+
+Date/product filters affect the report, charts,
 totals and all sections. Every table/card section provides a column selector,
 contains/equality/numeric/missing-value filters and ascending/descending sorting.
 Bookings include status and attribution, with 10/25/50/100-row pagination applied

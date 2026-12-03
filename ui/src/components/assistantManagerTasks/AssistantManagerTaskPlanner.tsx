@@ -39,6 +39,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import StationaryTasksPanel from './StationaryTasksPanel';
+import { bookingFeedbackEvidenceRules, getAutomationCompletionBlockReason, hasUsableTaskPhone } from './taskAutomationCompletion';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -3924,8 +3925,10 @@ const AssistantManagerTaskPlanner = () => {
   const [logDetailReopening, setLogDetailReopening] = useState(false);
   const [logDetailError, setLogDetailError] = useState<string | null>(null);
   const [automationPhone, setAutomationPhone] = useState('');
-  const [automationContacted, setAutomationContacted] = useState(false);
   const [automationReason, setAutomationReason] = useState('');
+  const automationCompletionBlockReason = getAutomationCompletionBlockReason(
+    selectedLog?.meta.automationKind, automationPhone, logDetailFormState.evidenceItems,
+  );
   const [socialMediaPlanOptions, setSocialMediaPlanOptions] = useState<
     AmTaskSocialMediaContentOption[]
   >([]);
@@ -3999,7 +4002,7 @@ const AssistantManagerTaskPlanner = () => {
     [selectedLog],
   );
   const selectedLogEvidenceRules = useMemo(
-    () => getTemplateEvidenceRules(selectedLog ? templateMap.get(selectedLog.templateId) : null),
+    () => bookingFeedbackEvidenceRules(getTemplateEvidenceRules(selectedLog ? templateMap.get(selectedLog.templateId) : null), selectedLog?.meta.automationKind),
     [selectedLog, templateMap],
   );
   const selectedLogExpectedEvidenceItems = useMemo(
@@ -4749,7 +4752,7 @@ const AssistantManagerTaskPlanner = () => {
     }
 
     setAutomationPhone(String(matchingLog.meta.automationPhone ?? ''));
-    setAutomationContacted(false); setAutomationReason('');
+    setAutomationReason('');
     setSelectedLog(matchingLog);
     setLogDetailFormState(buildLogDetailFormStateFromLog(matchingLog));
     setLogDetailError(null);
@@ -7363,6 +7366,10 @@ const AssistantManagerTaskPlanner = () => {
     if (!selectedLog || !selectedLogCanComplete) {
       return;
     }
+    if (automationCompletionBlockReason) {
+      setLogDetailError(automationCompletionBlockReason);
+      return;
+    }
 
     setLogDetailSubmitting(true);
     setLogDetailCompleting(true);
@@ -7374,7 +7381,7 @@ const AssistantManagerTaskPlanner = () => {
           logId: selectedLog.id,
           payload: {
             status: 'completed',
-            ...(selectedLog.meta.automationItemId ? { phone: automationPhone, contacted: automationContacted, notes: automationReason } : {}),
+            ...(selectedLog.meta.automationItemId ? { phone: automationPhone, notes: automationReason } : {}),
             evidenceItems: logDetailFormState.evidenceItems,
             socialMediaContentId: logDetailFormState.socialMediaContentId
               ? Number(logDetailFormState.socialMediaContentId)
@@ -7407,7 +7414,7 @@ const AssistantManagerTaskPlanner = () => {
       setLogDetailCompleting(false);
       setLogDetailSubmitting(false);
     }
-  }, [automationPhone, automationContacted, automationReason, dispatch, logDetailFormState.evidenceItems, logDetailFormState.socialMediaContentId, refreshLogs, searchParams, selectedLog, selectedLogCanComplete, setSearchParams]);
+  }, [automationCompletionBlockReason, automationPhone, automationReason, dispatch, logDetailFormState.evidenceItems, logDetailFormState.socialMediaContentId, refreshLogs, searchParams, selectedLog, selectedLogCanComplete, setSearchParams]);
 
   const handleLogDetailReopen = useCallback(async () => {
     if (!selectedLog || !selectedLogCanReopen) {
@@ -7485,6 +7492,10 @@ const AssistantManagerTaskPlanner = () => {
     if (!selectedLog || !selectedLogCanForceComplete) {
       return;
     }
+    if (automationCompletionBlockReason) {
+      setLogDetailError(automationCompletionBlockReason);
+      return;
+    }
 
     const taskName = selectedLog.templateName ?? `Template #${selectedLog.templateId}`;
     const taskDateLabel = dayjs(selectedLog.taskDate).isValid()
@@ -7505,7 +7516,7 @@ const AssistantManagerTaskPlanner = () => {
       const statusResponse = (await dispatch(
         updateAmTaskLogStatus({
           logId: selectedLog.id,
-          payload: { status: 'completed', force: true, ...(selectedLog.meta.automationItemId ? { phone: automationPhone, contacted: automationContacted, notes: automationReason } : {}) },
+          payload: { status: 'completed', force: true, ...(selectedLog.meta.automationItemId ? { phone: automationPhone, notes: automationReason } : {}) },
         }),
       ).unwrap()) as ServerResponse<AssistantManagerTaskLog>;
       const completedLog = (statusResponse?.[0]?.data as AssistantManagerTaskLog[] | undefined)?.[0];
@@ -7533,7 +7544,7 @@ const AssistantManagerTaskPlanner = () => {
       setLogDetailForceCompleting(false);
       setLogDetailSubmitting(false);
     }
-  }, [automationPhone, automationContacted, automationReason, dispatch, refreshLogs, searchParams, selectedLog, selectedLogCanForceComplete, setSearchParams]);
+  }, [automationCompletionBlockReason, automationPhone, automationReason, dispatch, refreshLogs, searchParams, selectedLog, selectedLogCanForceComplete, setSearchParams]);
 
   const handleLogEvidenceSaveRule = useCallback(async (rule: AssistantManagerTaskEvidenceRule) => {
     if (!selectedLog || selectedLogEvidenceReadOnly) {
@@ -12187,10 +12198,12 @@ const AssistantManagerTaskPlanner = () => {
             )}
             {selectedLog && Boolean(selectedLog.meta.automationItemId) && <Paper withBorder p="md" radius="md"><Stack gap="sm">
               <Text fw={600}>Booking / staff follow-up</Text>
-              {selectedLog.meta.automationKind === 'booking_phone' && <TextInput label="Customer phone number" placeholder="+48..." value={automationPhone} onChange={e => setAutomationPhone(e.target.value)} />}
+              {selectedLog.meta.automationKind === 'booking_phone' && <TextInput required type="tel" label="Customer phone number" placeholder="+48..." value={automationPhone}
+                description={selectedLog.status !== 'completed' ? 'Saved to the booking when you complete this task.' : undefined}
+                error={automationPhone.trim() && !hasUsableTaskPhone(automationPhone) ? 'Use + followed by the country code and phone number.' : undefined}
+                onChange={e => setAutomationPhone(e.target.value)} />}
               {selectedLog.meta.automationKind === 'booking_review' && <>
                 <Text size="sm">Phone: {String(selectedLog.meta.automationPhone || 'Not available - complete the phone collection task first')}</Text>
-                <Checkbox label="I sent the customer an invitation for honest feedback" disabled={!automationPhone.trim()} checked={automationContacted} onChange={e => setAutomationContacted(e.currentTarget.checked)} />
               </>}
               <Textarea label="Outcome / waiver reason" value={automationReason} onChange={e => setAutomationReason(e.target.value)} />
               {selectedLog.status === 'pending' && selectedLogCanComplete && <Button variant="light" color="orange" disabled={!automationReason.trim() || logDetailSubmitting} onClick={async () => {
@@ -12218,7 +12231,7 @@ const AssistantManagerTaskPlanner = () => {
                     socialMediaPlanSaving ||
                     !selectedLogRequiredEvidenceSatisfied ||
                     !selectedLogSocialMediaPlanSatisfied ||
-                    (selectedLog?.meta.automationKind === 'booking_review' && (!automationPhone.trim() || !automationContacted))
+                    Boolean(automationCompletionBlockReason)
                   }
                 >
                   Complete Task
@@ -12255,7 +12268,7 @@ const AssistantManagerTaskPlanner = () => {
                       variant="light"
                       onClick={handleLogDetailForceComplete}
                       loading={logDetailForceCompleting}
-                      disabled={logDetailForceCompleting || socialMediaPlanSaving}
+                      disabled={logDetailForceCompleting || socialMediaPlanSaving || Boolean(automationCompletionBlockReason)}
                     >
                       Force complete task
                     </Button>

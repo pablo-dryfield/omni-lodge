@@ -9,11 +9,21 @@ Choose a start date and responsible shift template/role before enabling a rule.
 
 - **Collect booking phone number** creates one task per matching booking on its
   experience date. Choose the source platform identifiers and, optionally,
-  products. Saving a valid phone number completes the task and updates the booking.
+  products. Entering a valid international phone number (`+` followed by country
+  code and number) enables completion. Completing the task saves that number to
+  the booking in the same transaction. Local numbers without `+` do not satisfy
+  the requirement.
   Later ingestion will not erase that number with an empty or masked value.
 - **Request customer feedback** creates one task per booking, normally the next
-  day. It waits for a valid booking phone number. Staff confirm that they sent an
-  invitation for honest feedback; this feature does not send messages.
+  day. It waits for a valid international booking phone number. Staff upload a
+  screenshot of the message they sent; the screenshot replaces the confirmation
+  checkbox. The normal image-evidence uploader is used, and this feature does not
+  send messages. Existing image rules are reused and made required for these task
+  instances; older/custom templates without an image rule receive an upload slot
+  automatically. Saved template settings and completed history are preserved.
+  Both normal and force completion enforce the phone and uploaded screenshot
+  requirements. Links, fabricated image references, or a checkbox cannot replace
+  an upload; waivers still require a recorded reason.
 - Cancellations, an explicit activity-did-not-operate report, and complete
   no-shows waive the relevant pending work. Partial group attendance does not
   waive the entire review follow-up. Contact opt-outs and unavailable contact

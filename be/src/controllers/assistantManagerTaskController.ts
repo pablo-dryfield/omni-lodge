@@ -1,3 +1,4 @@
+import { bookingFeedbackEvidenceRules } from '../services/taskAutomationPolicy.js';
 import { randomUUID } from 'crypto';
 import { lockAutomationTaskForLog, applyAutomationLogStatus, assertAutomationTaskNotMoved, automationLogVisibility, assertAutomationLogAccess, countUnassignedAutomationTasks } from '../services/taskAutomationLogService.js';
 import { synchronizeBookingTasksNow } from '../services/taskAutomationService.js';
@@ -511,12 +512,12 @@ const validateShiftEvidenceSourcesAgainstRules = (
   });
 };
 
-const getEvidenceRules = (template?: AssistantManagerTaskTemplate | null): AssistantManagerTaskEvidenceRule[] => {
+const getEvidenceRules = (template?: AssistantManagerTaskTemplate | null, meta?: Record<string, unknown>): AssistantManagerTaskEvidenceRule[] => {
   if (!template) {
     return [];
   }
   try {
-    return sanitizeEvidenceRules(template.scheduleConfig?.['evidenceRules']);
+    return sanitizeEvidenceRules(bookingFeedbackEvidenceRules(sanitizeEvidenceRules(template.scheduleConfig?.['evidenceRules']), meta?.automationKind));
   } catch {
     return [];
   }
@@ -1676,7 +1677,7 @@ const ensureEvidenceRequirementsSatisfied = (
   meta: Record<string, unknown>,
   expectedEvidenceItems: AssistantManagerTaskExpectedEvidenceItem[] = [],
 ) => {
-  const rules = getEvidenceRules(template);
+  const rules = getEvidenceRules(template, meta);
   const shiftEvidenceRuleKeys = getShiftEvidenceRuleKeys(template);
   const evidenceItems = sanitizeEvidenceItems(meta['evidenceItems']);
 
@@ -4443,7 +4444,7 @@ export const updateTaskLogStatus = async (req: AuthenticatedRequest, res: Respon
           throw new HttpError(400, error instanceof Error ? error.message : 'Invalid evidenceItems');
         }
         const { errors, normalizedItems } = validateEvidenceItemsAgainstRules(
-          getEvidenceRules(template),
+          getEvidenceRules(template, nextMeta),
           evidenceItems,
           {
             enforceRequired: false,
@@ -4935,7 +4936,7 @@ export const uploadTaskLogEvidenceImage = async (
       throw new HttpError(400, 'subjectUserId must be a positive integer');
     }
 
-    const rule = getEvidenceRules(log.template).find((entry) => entry.key === ruleKey);
+    const rule = getEvidenceRules(log.template, log.meta).find((entry) => entry.key === ruleKey);
     if (!rule) {
       throw new HttpError(400, 'Evidence rule not found');
     }
@@ -4999,7 +5000,7 @@ export const uploadTaskLogEvidenceImage = async (
         throw new HttpError(404, 'Task template not found');
       }
 
-      const currentRules = getEvidenceRules(currentTemplate);
+      const currentRules = getEvidenceRules(currentTemplate, lockedLog.meta);
       const currentRule = currentRules.find((entry) => entry.key === ruleKey);
       if (!currentRule) {
         throw new HttpError(400, 'Evidence rule not found');
@@ -5453,7 +5454,7 @@ export const updateTaskLogMeta = async (req: AuthenticatedRequest, res: Response
       );
     }
     const { errors, normalizedItems } = isEvidenceUpdate ? validateEvidenceItemsAgainstRules(
-      getEvidenceRules(log.template),
+      getEvidenceRules(log.template, log.meta),
       sanitizeEvidenceItems(meta['evidenceItems']),
       {
         enforceRequired: false,
