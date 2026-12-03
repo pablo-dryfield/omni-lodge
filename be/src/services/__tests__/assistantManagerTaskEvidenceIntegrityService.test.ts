@@ -26,4 +26,11 @@ describe('task image integrity outside upload endpoints', () => {
     expect(() => assertWorkflowMetadataUnchanged(meta, {})).toThrow();
     expect(() => assertWorkflowMetadataUnchanged(meta, { ...meta, notes: 'comment' })).not.toThrow();
   });
+  it('preserves the migration-owned legacy duplicate identity', () => {
+    const meta = { legacyRecurringDuplicateOf: 41 };
+    expect(() => assertWorkflowMetadataUnchanged({}, meta)).toThrow();
+    expect(() => assertWorkflowMetadataUnchanged(meta, {})).toThrow();
+    expect(() => assertWorkflowMetadataUnchanged(meta, { legacyRecurringDuplicateOf: 42 })).toThrow();
+    expect(() => assertWorkflowMetadataUnchanged(meta, { ...meta, notes: 'Updated evidence' })).not.toThrow();
+  });
 });
