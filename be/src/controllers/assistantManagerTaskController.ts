@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
-import { Op, UniqueConstraintError, type Transaction, type WhereOptions } from 'sequelize';
+import { lockAutomationTaskForLog, applyAutomationLogStatus, assertAutomationTaskNotMoved, automationLogVisibility, assertAutomationLogAccess, countUnassignedAutomationTasks } from '../services/taskAutomationLogService.js';
+import { synchronizeBookingTasksNow } from '../services/taskAutomationService.js';
+import { Op, literal, UniqueConstraintError, type Transaction, type WhereOptions } from 'sequelize';
 import type { Response } from 'express';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
@@ -1765,7 +1767,7 @@ const formatLog = (
   return {
     id: log.id,
     templateId: log.templateId,
-    templateName: log.template?.name ?? null,
+    templateName: typeof meta.automationTitle === 'string' ? meta.automationTitle : log.template?.name ?? null,
     templateDescription: log.template?.description ?? null,
     userId: log.userId,
     userName: log.user ? `${log.user.firstName ?? ''} ${log.user.lastName ?? ''}`.trim() || null : null,
@@ -2677,6 +2679,7 @@ const summarizePlannedLogsForRange = async (
       AssistantManagerTaskLog.findAll({
         where: {
           templateId: { [Op.in]: templateIds },
+          [Op.and]: literal("NOT (meta ? 'automationItemId')"),
           taskDate: {
             [Op.between]: [rangeStart.format('YYYY-MM-DD'), rangeEnd.format('YYYY-MM-DD')],
           },
@@ -2786,6 +2789,7 @@ const generateLogsForAssignments = async (
         templateId: template.id,
         userId: candidate.userId,
         taskDate,
+        [Op.and]: literal("NOT (meta ? 'automationItemId')"),
       },
       defaults: {
         assignmentId: assignment.id,
@@ -3299,6 +3303,7 @@ export const deleteTaskTemplate = async (req: AuthenticatedRequest, res: Respons
       const logs = await AssistantManagerTaskLog.findAll({ where: { templateId: id }, transaction,
         lock: transaction.LOCK.UPDATE, order: [['id', 'ASC']] });
       for (const log of logs) {
+        assertAutomationTaskNotMoved(log);
         await assertAttendanceEvidencePreserved(log.id, log.meta, null, transaction);
         await assertCleaningTaskLogMutable(log.id, transaction);
       }
@@ -3764,6 +3769,7 @@ export const clearTaskLogsForRange = async (
     }
 
     const where = {
+      [Op.and]: literal("NOT (meta ? 'automationItemId')"),
       taskDate: {
         [Op.between]: [effectiveStart.format('YYYY-MM-DD'), end.format('YYYY-MM-DD')],
       },
@@ -3774,6 +3780,7 @@ export const clearTaskLogsForRange = async (
     const { totalCount, deletedCount } = await sequelize.transaction(async (transaction) => {
       const logs = await AssistantManagerTaskLog.findAll({ where, transaction, lock: transaction.LOCK.UPDATE, order: [['id', 'ASC']] });
       for (const log of logs) {
+        assertAutomationTaskNotMoved(log);
         await assertAttendanceEvidencePreserved(log.id, log.meta, null, transaction);
         await assertCleaningTaskLogMutable(log.id, transaction);
       }
@@ -4129,6 +4136,7 @@ const loadTaskLogs = async (
   }
 
   const where: WhereOptions = {
+    [Op.and]: await automationLogVisibility(req),
     taskDate: {
       [Op.between]: [effectiveStartDate, effectiveEndDate],
     },
@@ -4331,6 +4339,8 @@ export const getTaskPlannerBootstrap = async (
             canViewAllTasks,
           },
           templates,
+          unassignedStationaryTasks: await loadOptional('stationaryTasks', 'unassigned stationary tasks',
+            () => countUnassignedAutomationTasks(req, logResult.effectiveStartDate, logResult.effectiveEndDate), 0),
           logs: logResult.logs,
           referenceData: {
             activeUsers,
@@ -4389,7 +4399,9 @@ export const updateTaskLogStatus = async (req: AuthenticatedRequest, res: Respon
 
     const actorId = getActorId(req);
     const timezoneName = resolveTaskPlannerTimezone();
+    const initialLog = await AssistantManagerTaskLog.findByPk(logId, { attributes: ['meta'] });
     const { updatedTaskDate, removedImageEvidenceItems } = await sequelize.transaction(async (transaction) => {
+      const automation = await lockAutomationTaskForLog(initialLog?.meta ?? {}, req, transaction);
       const log = await AssistantManagerTaskLog.findByPk(logId, {
         transaction,
         lock: transaction.LOCK.UPDATE,
@@ -4397,6 +4409,7 @@ export const updateTaskLogStatus = async (req: AuthenticatedRequest, res: Respon
       if (!log) {
         throw new HttpError(404, 'Task log not found');
       }
+      await assertAutomationLogAccess(log.meta ?? {}, req);
       if (!canViewAllTaskLogs(req) && actorId !== log.userId) {
         throw new HttpError(403, 'Forbidden');
       }
@@ -4542,7 +4555,9 @@ export const updateTaskLogStatus = async (req: AuthenticatedRequest, res: Respon
       assertWorkflowMetadataUnchanged(log.meta, nextMeta);
       await assertAttendanceEvidencePreserved(log.id, log.meta, nextMeta, transaction);
       await assertCleaningEvidencePreserved(log.id, log.meta, nextMeta, transaction);
+      await applyAutomationLogStatus(automation, log, status, req.body ?? {}, req, transaction);
       await log.update(payload, { transaction });
+      if (automation?.booking_id) await synchronizeBookingTasksNow(Number(automation.booking_id), transaction);
       const nextEvidenceItems = hasEvidenceItems
         ? sanitizeEvidenceItems(nextMeta.evidenceItems)
         : [];
@@ -4614,6 +4629,7 @@ export const deleteTaskLog = async (req: AuthenticatedRequest, res: Response): P
     const images = await sequelize.transaction(async (transaction) => {
       const log = await AssistantManagerTaskLog.findByPk(logId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!log) throw new HttpError(404, 'Task log not found');
+      assertAutomationTaskNotMoved(log);
       const cleaningDeletion = await prepareCleaningTaskLogDeletion({
         log,
         actorId: getActorId(req),
@@ -4879,6 +4895,7 @@ export const uploadTaskLogEvidenceImage = async (
       res.status(404).json([{ message: 'Task log not found' }]);
       return;
     }
+    await assertAutomationLogAccess(log.meta ?? {}, req);
     if (!canViewAllTaskLogs(req) && actorId !== log.userId) {
       throw new HttpError(403, 'Forbidden');
     }
@@ -4963,6 +4980,7 @@ export const uploadTaskLogEvidenceImage = async (
       if (!lockedLog) {
         throw new HttpError(404, 'Task log not found');
       }
+      await assertAutomationLogAccess(lockedLog.meta ?? {}, req);
       if (!canViewAllTaskLogs(req) && actorId !== lockedLog.userId) {
         throw new HttpError(403, 'Forbidden');
       }
@@ -5134,6 +5152,7 @@ export const downloadTaskLogEvidenceImage = async (
       res.status(404).json([{ message: 'Task log not found' }]);
       return;
     }
+    await assertAutomationLogAccess(log.meta ?? {}, req);
 
     const actorId = getActorId(req);
     if (!canViewAllTaskLogs(req) && actorId !== log.userId) {
@@ -5212,12 +5231,14 @@ export const manageTaskLog = async (
       if (!log) {
         throw new HttpError(404, 'Task log not found');
       }
+      await assertAutomationLogAccess(log.meta ?? {}, req);
 
       const nextUserId = payload.userId ?? log.userId;
       const nextTaskDate = payload.taskDate ?? log.taskDate;
       const userChanged = nextUserId !== log.userId;
       const taskDateChanged = nextTaskDate !== log.taskDate;
       if (userChanged || taskDateChanged) {
+        assertAutomationTaskNotMoved(log);
         await assertAttendanceEvidencePreserved(log.id, log.meta, null, transaction);
         await assertCleaningTaskLogMutable(log.id, transaction);
       }
@@ -5382,6 +5403,7 @@ export const updateTaskLogMeta = async (req: AuthenticatedRequest, res: Response
       res.status(404).json([{ message: 'Task log not found' }]);
       return;
     }
+    await assertAutomationLogAccess(log.meta ?? {}, req);
     log.template = await AssistantManagerTaskTemplate.findByPk(log.templateId, { transaction: metadataTransaction }) ?? undefined;
     const actorId = getActorId(req);
     const allowGlobalEdit = canViewAllTaskLogs(req);
@@ -5417,6 +5439,7 @@ export const updateTaskLogMeta = async (req: AuthenticatedRequest, res: Response
       res.status(400).json([{ message: 'A Social Media plan can only be linked to a pending task' }]);
       return;
     }
+    if (payload.taskDate && payload.taskDate !== log.taskDate) assertAutomationTaskNotMoved(log);
     const previousEvidenceItems = sanitizeEvidenceItems((log.meta ?? {})['evidenceItems']);
     const meta = { ...(log.meta ?? {}) } as Record<string, unknown>;
     Object.assign(meta, payload.metaPatch);

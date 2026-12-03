@@ -1,3 +1,4 @@
+jest.mock('../taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest.fn() }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 // The repository maps service-level User imports to this shared model stub.
@@ -32,7 +33,7 @@ describe('stationary task source and owner synchronization', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     items = []; approvals = []; queue = []; insideTransaction = false;
-    rules = DEFAULT_TASK_AUTOMATION_RULES.map(r => ({ ...r, enabled: true, startDate: '2026-12-01', shiftTemplateId: 7 }));
+    rules = DEFAULT_TASK_AUTOMATION_RULES.map(r => ({ ...r, enabled: true, startDate: '2026-12-01', shiftTemplateIds: [7] }));
     jest.mocked(getConfigValue).mockImplementation(key => key === 'TASK_AUTOMATION_RULES' ? rules : key === 'SCHED_TZ' ? 'Europe/Warsaw' : 50);
     (sequelize.transaction as jest.Mock).mockImplementation(async run => {
       insideTransaction = true;

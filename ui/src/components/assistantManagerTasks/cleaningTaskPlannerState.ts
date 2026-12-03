@@ -20,13 +20,13 @@ export const canManuallyManageTask = (
   hasManagementAccess: boolean,
   log?: Pick<AssistantManagerTaskLog, 'meta'> | null,
   template?: Pick<AssistantManagerTaskTemplate, 'scheduleConfig'> | null,
-): boolean => hasManagementAccess && Boolean(log) && !isCleaningManagedTask(log, template);
+): boolean => hasManagementAccess && Boolean(log) && !log?.meta.automationItemId && !isCleaningManagedTask(log, template);
 
 export const canRequestTaskDeletion = (
   hasDeleteAccess: boolean,
   log?: Pick<AssistantManagerTaskLog, 'meta' | 'status'> | null,
   _template?: Pick<AssistantManagerTaskTemplate, 'scheduleConfig'> | null,
-): boolean => hasDeleteAccess && Boolean(log);
+): boolean => hasDeleteAccess && Boolean(log) && !log?.meta.automationItemId;
 
 // A subject can have several approved slots for the same rule. Keep every photo,
 // while retaining one empty placeholder when evidence has not arrived yet.

@@ -8,6 +8,7 @@ import AssistantManagerTaskTemplate from '../models/AssistantManagerTaskTemplate
 import AuditLog from '../models/AuditLog.js';
 import HttpError from '../errors/HttpError.js';
 import logger from '../utils/logger.js';
+import { syncAutomationTaskLog } from '../services/taskAutomationLogService.js';
 import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
 import { normalizeTaskPhone, supportsStationaryTemplate } from '../services/taskAutomationPolicy.js';
 import { getTaskAutomationRules, getTaskOwnerCandidates, processTaskAutomationQueue, synchronizeBookingTasksNow,
@@ -66,7 +67,7 @@ export async function listAutomationTasks(req: AuthenticatedRequest, res: Respon
     res.json({ tasks: tasks.map(t => ({ ...t, canEdit: manager(req) || t.owner_id === req.authContext?.id })), counts,
       rules: rules.map(r => ({ id: r.id, enabled: r.enabled })), configuration: canConfigure ? rules : null, diagnostics,
       products: products.map(p => ({ value: String(p.id), label: p.name })), page, pageSize: 50,
-      taskTemplates: taskTemplates.map(t => ({ value: String(t.id), label: t.name + (supportsStationaryTemplate(t.scheduleConfig) ? '' : ' (managed evidence workflow)'), disabled: !supportsStationaryTemplate(t.scheduleConfig) })),
+      taskTemplates: taskTemplates.map(t => ({ value: String(t.id), label: t.name + (supportsStationaryTemplate(t.scheduleConfig) ? '' : ' (specialized workflow)'), disabled: !supportsStationaryTemplate(t.scheduleConfig) })),
       canManage: manager(req), canSynchronize: manager(req) && allowed === null,
       canConfigure });
   } catch (error) { fail(res, error); }
@@ -109,6 +110,7 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
         if (task.meta.autoWaiver && task.meta.manualWaiver !== true) throw new HttpError(409, 'This waiver comes from the booking or a linked task. Correct that source first.');
         status = 'pending'; meta = { ...meta, manualWaiver: false, reopenedReason: reason };
       } else if (body.action === 'complete') {
+        if (task.task_log_id || task.template_id || rule.taskTemplateId) throw new HttpError(409, 'Open this task in the dashboard to complete its evidence and booking checks.');
         if (task.status !== 'pending') throw new HttpError(409, 'This task is not pending.');
         if (task.kind === 'staff_approval' && !task.template_id) throw new HttpError(409, 'The source task template was removed.');
         if (task.template_id) {
@@ -135,6 +137,7 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
       } else throw new HttpError(400, 'Unknown task action.');
       await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status=\'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
         { replacements: { id, status, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
+      await syncAutomationTaskLog({ ...task, status, meta, owner_id: owner, shift_assignment_id: assignment }, rule, transaction);
       await AuditLog.create({ actorId: actor, action: 'task-automation.' + body.action, entity: 'task_automation_item', entityId: String(id),
         metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId: owner, taskDate: task.task_date, reason } }, { transaction });
       if (task.booking_id) await synchronizeBookingTasksNow(Number(task.booking_id), transaction);
@@ -164,10 +167,10 @@ export async function saveAutomationRules(req: AuthenticatedRequest, res: Respon
     for (const rule of rules) {
       const [existing] = await select<{ kind: string }>('SELECT kind FROM task_automation_items WHERE rule_id=:id LIMIT 1', { id: rule.id });
       if (existing && existing.kind !== rule.kind) throw new HttpError(409, 'An existing rule cannot change trigger type. Create a new rule instead.');
-      for (const target of rule.enabled ? rule.taskTemplates ?? [] : []) {
+      for (const target of rule.enabled ? [...(rule.taskTemplates ?? []), ...(rule.taskTemplateId ? [{ templateId: rule.taskTemplateId }] : [])] : []) {
         const template = await AssistantManagerTaskTemplate.findByPk(target.templateId);
         if (!template || !template.isActive) throw new HttpError(400, 'Select active task templates.');
-        if (!supportsStationaryTemplate(template.scheduleConfig)) throw new HttpError(400, 'This template uses a managed evidence workflow. Select a standard task template for staff-approval automation.');
+        if (!supportsStationaryTemplate(template.scheduleConfig)) throw new HttpError(400, 'This template uses a specialized workflow. Select a standard task template for automation.');
       }
     }
     await updateConfigValue({ key: TASK_AUTOMATION_RULES_KEY, value: rules, actorId: req.authContext!.id, reason: req.body.reason ?? 'Task Planner automation configuration' });

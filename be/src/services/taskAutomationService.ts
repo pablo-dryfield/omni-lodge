@@ -16,12 +16,13 @@ import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY, type TaskAutomatio
 import { bookingTaskDecision, selectTaskOwner, staffApprovalTaskKey, staffApprovalTaskTitle, supportsStationaryTemplate, taskSubjectKey, type TaskOwnerCandidate } from './taskAutomationPolicy.js';
 import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
 import logger from '../utils/logger.js';
+import { syncAutomationTaskLog } from './taskAutomationLogService.js';
 
 export type AutomationTask = {
   id: string; rule_id: string; kind: string; subject_key: string; booking_id: string | null;
   subject_user_id: number | null; template_id: number | null; title: string; task_date: string; product_id: number | null;
   status: 'pending' | 'completed' | 'waived'; owner_id: number | null;
-  shift_assignment_id: number | null; meta: Record<string, unknown>; updated_at: Date | string;
+  shift_assignment_id: number | null; task_log_id?: number | null; completed_at?: Date | string | null; meta: Record<string, unknown>; updated_at: Date | string;
 };
 type QueueEntry = { kind: string; entity_id: string; revision: string };
 const select = <T extends object>(sql: string, replacements: Record<string, unknown> = {}, transaction?: Transaction) =>
@@ -59,7 +60,11 @@ async function saveTask(rule: TaskAutomationRule, subject: {
     [task] = await select<AutomationTask>('SELECT * FROM task_automation_items WHERE rule_id=:rule AND subject_key=:key FOR UPDATE',
       { rule: rule.id, key: subject.key }, transaction);
   }
-  if (!task || task.status === 'completed' || task.meta.manualWaiver === true) return;
+  if (!task) return;
+  if (task.status === 'completed' || task.meta.manualWaiver === true) {
+    await syncAutomationTaskLog(task, rule, transaction);
+    return;
+  }
   const date = subject.date ?? task.task_date;
   const candidates = await getTaskOwnerCandidates(date, transaction);
   const owner = selectTaskOwner(rule, date, candidates);
@@ -70,14 +75,16 @@ async function saveTask(rule: TaskAutomationRule, subject: {
   const meta = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
     assignmentIssue: manual ? null : owner.issue,
     waitingForPhone: rule.kind === 'booking_review' && !subject.hasPhone };
-  const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone ? 'completed' : 'pending';
+  const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone && !rule.taskTemplateId ? 'completed' : 'pending';
   const changed = task.status !== status || task.task_date !== date || task.owner_id !== ownerId
     || task.shift_assignment_id !== assignmentId || task.title !== rule.name
     || task.product_id !== (subject.productId ?? null) || JSON.stringify(meta) !== JSON.stringify(task.meta);
-  if (!changed) return;
+  if (!changed) { await syncAutomationTaskLog(task, rule, transaction); return; }
   await sequelize.query('UPDATE task_automation_items SET title=:title,task_date=:date,product_id=:product,status=:status,owner_id=:owner,shift_assignment_id=:assignment,meta=CAST(:meta AS jsonb),completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=:id',
     { replacements: { id: task.id, title: rule.name, date, product: subject.productId ?? null, status,
       owner: ownerId, assignment: assignmentId, meta: JSON.stringify(meta) }, transaction });
+  await syncAutomationTaskLog({ ...task, title: rule.name, task_date: date, product_id: subject.productId ?? null,
+    status, owner_id: ownerId, shift_assignment_id: assignmentId, meta }, rule, transaction);
   await AuditLog.create({ actorId: null, action: 'task-automation.synchronized', entity: 'task_automation_item', entityId: String(task.id),
     metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId,
       previousDate: task.task_date, taskDate: date, automaticReason: subject.waiver } }, { transaction });
@@ -96,9 +103,10 @@ async function syncBooking(id: number, rules: TaskAutomationRule[], transaction:
       ? linkedWaivers.some(t => t.meta.waiverReason === 'customer_opt_out') ? 'customer_opt_out'
         : !decision.hasPhone && linkedWaivers.some(t => t.kind === 'booking_phone' && t.meta.waiverReason === 'contact_unavailable') ? 'contact_unavailable' : null
       : null;
-    await saveTask(rule, { key: taskSubjectKey('booking', id), bookingId: booking ? id : undefined,
+    const subjectLabel = booking ? [booking.guestFirstName, booking.guestLastName, booking.platformBookingId].filter(Boolean).join(' ') : '';
+    await saveTask(subjectLabel ? { ...rule, name: (rule.name + ' - ' + subjectLabel).slice(0,700) } : rule, { key: taskSubjectKey('booking', id), bookingId: booking ? id : undefined,
       date: decision.taskDate, matches: decision.matches, waiver: decision.waiver ?? (notOperating ? 'activity_did_not_operate' : contactWaiver),
-      hasPhone: decision.hasPhone, productId: booking?.productId }, transaction);
+      hasPhone: decision.hasPhone, productId: booking?.productId, sourceMeta: { guestPhone: booking?.guestPhone ?? null } }, transaction);
   }
 }
 async function syncStaff(id: number, rules: TaskAutomationRule[], transaction: Transaction): Promise<void> {
@@ -158,9 +166,12 @@ export async function synchronizeTaskOwners(transaction?: Transaction): Promise<
     const owner = selectTaskOwner(rule, task.task_date, candidates);
     const ownerId = manual?.userId ?? owner.ownerId, assignmentId = manual?.id ?? owner.assignmentId;
     const meta = { ...task.meta, assignmentIssue: manual ? null : owner.issue };
-    if (task.owner_id === ownerId && task.shift_assignment_id === assignmentId && JSON.stringify(task.meta) === JSON.stringify(meta)) continue;
+    if (task.owner_id === ownerId && task.shift_assignment_id === assignmentId && JSON.stringify(task.meta) === JSON.stringify(meta)) {
+      await syncAutomationTaskLog(task, rule, transaction); continue;
+    }
     await sequelize.query('UPDATE task_automation_items SET owner_id=:owner,shift_assignment_id=:assignment,meta=CAST(:meta AS jsonb),updated_at=NOW() WHERE id=:id',
       { replacements: { id: task.id, owner: ownerId, assignment: assignmentId, meta: JSON.stringify(meta) }, transaction });
+    await syncAutomationTaskLog({ ...task, owner_id: ownerId, shift_assignment_id: assignmentId, meta }, rule, transaction);
     await AuditLog.create({ actorId: null, action: 'task-automation.owner-synchronized', entity: 'task_automation_item',
       entityId: String(task.id), metaJson: { fromUserId: task.owner_id, toUserId: ownerId, taskDate: task.task_date, shiftAssignmentId: assignmentId } }, { transaction });
   }

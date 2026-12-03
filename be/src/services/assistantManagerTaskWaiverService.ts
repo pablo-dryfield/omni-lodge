@@ -242,7 +242,7 @@ const reconcileReportTargetLogs = async (
 
       for (const log of logs) {
         const meta = readMeta(log.meta);
-        if (meta.manual === true || log.status === 'completed' || isCleaningTaskCompletionManaged(template.scheduleConfig, meta)) {
+        if (meta.automationItemId || meta.manual === true || log.status === 'completed' || isCleaningTaskCompletionManaged(template.scheduleConfig, meta)) {
           unchangedCount += 1;
           continue;
         }

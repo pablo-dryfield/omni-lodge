@@ -12,6 +12,8 @@ export const shouldIncludeAssistantManagerTaskLogInCompensationScore = (
   status: string,
   metaValue: unknown,
 ): boolean => {
+  if (metaValue && typeof metaValue === "object" && !Array.isArray(metaValue)
+    && (metaValue as Record<string, unknown>).automationDetached === true) return false;
   if (status !== "waived") {
     return true;
   }

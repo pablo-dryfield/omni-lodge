@@ -7,6 +7,11 @@ import {
 } from '../assistantManagerSalaryTaskCompletionService.js';
 
 describe('Assistant Manager Salary daily task completion', () => {
+  it('counts stationary tasks normally, while an unpublished responsibility affects nobody', () => {
+    expect(shouldIncludeAssistantManagerTaskLogInCompensationScore('pending', { automationItemId: '90', points: 3 })).toBe(true);
+    expect(shouldIncludeAssistantManagerTaskLogInCompensationScore('completed', { automationItemId: '90', points: 3 })).toBe(true);
+    expect(shouldIncludeAssistantManagerTaskLogInCompensationScore('pending', { automationItemId: '90', automationDetached: true })).toBe(false);
+  });
   it('excludes Social Media tasks retained only as supersession audit records', () => {
     const supersededMeta = {
       socialMediaPublishSupersession: {

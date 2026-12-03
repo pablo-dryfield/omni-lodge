@@ -10,23 +10,24 @@ export type TaskAutomationRule = {
   productIds: number[];
   staffTypes: string[];
   offsetDays: number;
-  shiftTemplateId: number | null;
+  shiftTemplateIds: number[];
   shiftRoleSlugs: string[];
   instructions: string;
   dateAnchor?: 'arrival' | 'approval';
   taskTemplates?: Array<{ templateId: number; titleSuffix: string }>;
+  taskTemplateId?: number | null;
 };
 
 export const DEFAULT_TASK_AUTOMATION_RULES: TaskAutomationRule[] = [
   { id: 'booking-phone', name: 'Collect customer phone number', enabled: false, kind: 'booking_phone',
     startDate: null, platforms: ['airbnb', 'getyourguide', 'civitatis'], productIds: [], staffTypes: [],
-    offsetDays: 0, shiftTemplateId: null, shiftRoleSlugs: ['manager'], instructions: 'Save the customer phone number from the booking platform before access expires.' },
+    offsetDays: 0, shiftTemplateIds: [], shiftRoleSlugs: ['manager'], instructions: 'Save the customer phone number from the booking platform before access expires.' },
   { id: 'booking-review', name: 'Request honest customer feedback', enabled: false, kind: 'booking_review',
     startDate: null, platforms: ['airbnb', 'getyourguide', 'civitatis'], productIds: [], staffTypes: [],
-    offsetDays: 1, shiftTemplateId: null, shiftRoleSlugs: ['manager'], instructions: 'Invite honest feedback from attending customers. Respect contact opt-outs.' },
+    offsetDays: 1, shiftTemplateIds: [], shiftRoleSlugs: ['manager'], instructions: 'Invite honest feedback from attending customers. Respect contact opt-outs.' },
   { id: 'staff-approval', name: 'Staff approval tasks', enabled: false, kind: 'staff_approval',
     startDate: null, platforms: [], productIds: [], staffTypes: ['volunteer', 'long_term'],
-    offsetDays: 3, shiftTemplateId: null, shiftRoleSlugs: ['manager'], instructions: 'Complete the selected task template for the approved staff member.',
+    offsetDays: 3, shiftTemplateIds: [], shiftRoleSlugs: ['manager'], instructions: 'Complete the selected task template for the approved staff member.',
     dateAnchor: 'arrival', taskTemplates: [] },
 ];
 
@@ -58,13 +59,20 @@ export const parseTaskAutomationRules = (value: unknown): TaskAutomationRule[] =
     if (!Array.isArray(productIds) || productIds.length > 100 || productIds.some(v => !Number.isSafeInteger(v) || v <= 0))
       throw new Error('Product IDs must be positive integers.');
     if (!Number.isInteger(raw.offsetDays) || Number(raw.offsetDays) < 0 || Number(raw.offsetDays) > 90) throw new Error('Day offset must be between 0 and 90.');
-    const shiftTemplateId = raw.shiftTemplateId;
-    if (shiftTemplateId !== null && (!Number.isSafeInteger(shiftTemplateId) || Number(shiftTemplateId) <= 0)) throw new Error('Select a valid shift template.');
+    // Normalize saved single-template rules without changing their activation or identity.
+    const shiftIds = raw.shiftTemplateIds === undefined
+      ? raw.shiftTemplateId == null ? [] : [raw.shiftTemplateId]
+      : raw.shiftTemplateIds;
+    if (!Array.isArray(shiftIds) || shiftIds.length > 100 || shiftIds.some(v => !Number.isSafeInteger(v) || v <= 0))
+      throw new Error('Select up to 100 valid responsible shift templates.');
+    const shiftTemplateIds = [...new Set(shiftIds as number[])];
+    const taskTemplateId = raw.taskTemplateId ?? null;
+    if (taskTemplateId !== null && (!Number.isSafeInteger(taskTemplateId) || Number(taskTemplateId) <= 0)) throw new Error('Select a valid task template.');
     const platforms = identifiers(raw.platforms, 'Platforms');
     const staffTypes = identifiers(raw.staffTypes, 'Staff profiles');
     if (staffTypes.some(v => !['volunteer', 'long_term', 'assistant_manager', 'manager', 'guide'].includes(v))) throw new Error('Unknown staff profile.');
     const shiftRoleSlugs = identifiers(raw.shiftRoleSlugs, 'Shift roles');
-    if (raw.enabled && (!startDate || !shiftTemplateId || !shiftRoleSlugs.length)) throw new Error('Enabled rules need a start date, responsible shift template and shift role.');
+    if (raw.enabled && (!startDate || !shiftTemplateIds.length || !shiftRoleSlugs.length)) throw new Error('Enabled rules need a start date, responsible shift templates and shift role.');
     if (raw.enabled && (raw.kind === 'staff_approval' ? !staffTypes.length : !platforms.length)) throw new Error('Select at least one source platform or staff profile.');
     const dateAnchor = raw.dateAnchor ?? 'arrival';
     if (!['arrival','approval'].includes(String(dateAnchor))) throw new Error('Select arrival date or approval date as the task date anchor.');
@@ -82,7 +90,7 @@ export const parseTaskAutomationRules = (value: unknown): TaskAutomationRule[] =
     if (raw.kind === 'booking_phone' && raw.offsetDays !== 0) throw new Error('Phone collection must remain on the experience date.');
     return { id, name: text(raw.name, 'Task name', 160), enabled: raw.enabled, kind: raw.kind as TaskAutomationKind,
       startDate, platforms, productIds: [...new Set(productIds)], staffTypes, offsetDays: Number(raw.offsetDays),
-      shiftTemplateId: shiftTemplateId as number | null, shiftRoleSlugs, instructions: text(raw.instructions, 'Instructions', 4000),
+      shiftTemplateIds, taskTemplateId: taskTemplateId as number | null, shiftRoleSlugs, instructions: text(raw.instructions, 'Instructions', 4000),
       ...(raw.kind === 'staff_approval' ? { dateAnchor: dateAnchor as 'arrival' | 'approval', taskTemplates } : {}) };
   });
 };
