@@ -431,3 +431,34 @@ describe('normal dashboard evidence on stationary tasks', () => {
     }
   });
 });
+
+
+describe('booking feedback screenshot on existing templates', () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.mocked(getConfigValue).mockReturnValue('Europe/Warsaw');
+    jest.mocked(isCleaningTaskCompletionManaged).mockReturnValue(false);
+    jest.mocked(ShiftAssignment.findAll).mockResolvedValue([]);
+  });
+  it.each([false, true])('requires an uploaded screenshot when the old template has no evidence rules (provided: %s)', async provided => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const evidenceItems = provided ? [{ id: 'uploaded', ruleKey: 'booking_feedback_screenshot', type: 'image', storagePath: '/private/task/message.webp', mimeType: 'image/webp', fileName: 'message.webp', fileSize: 1024, valid: true }] : [];
+    const log = { id: 100, userId: 8, templateId: 30, taskDate: date, status: 'pending', meta: { automationItemId: '90', automationKind: 'booking_review', evidenceItems }, update: jest.fn() };
+    (AssistantManagerTaskLog.sequelize!.transaction as jest.Mock).mockImplementation(async run => run(transaction));
+    jest.mocked(AssistantManagerTaskLog.findByPk).mockResolvedValue(log as never);
+    jest.mocked(AssistantManagerTaskTemplate.findByPk).mockResolvedValue({ id: 30, name: 'Request customer feedback', scheduleConfig: {} } as never);
+    jest.mocked(lockAutomationTaskForLog).mockResolvedValue({ id: '90', task_log_id: 100 } as never);
+    const req = { params: { id: '100' }, body: { status: 'completed', evidenceItems }, authContext: { id: 8, roleSlug: 'assistant-manager' } } as unknown as AuthenticatedRequest;
+    const res = {} as Response;
+    res.status = jest.fn().mockReturnValue(res); res.json = jest.fn().mockReturnValue(res);
+    await updateTaskLogStatus(req, res);
+    expect(res.status).toHaveBeenCalledWith(provided ? 200 : 400);
+    if (!provided) {
+      expect(applyAutomationLogStatus).not.toHaveBeenCalled();
+      expect(log.update).not.toHaveBeenCalled();
+    } else {
+      expect(applyAutomationLogStatus).toHaveBeenCalledWith(expect.objectContaining({ id: '90' }), log, 'completed', req.body, req, transaction);
+    }
+  });
+});

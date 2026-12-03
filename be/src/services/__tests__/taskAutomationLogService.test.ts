@@ -78,15 +78,22 @@ describe('automation creates normal planner work', () => {
     expect(requireProductAccess).toHaveBeenCalledWith(req, 99);
     expect(jest.mocked(Booking.findByPk).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(sequelize.query).mock.invocationCallOrder[1]);
   });
-  it('requires phone/contact checks even when the planner requests force completion', async () => {
+  it.each([false, true])('requires a saved phone and uploaded screenshot even with force=%s', async force => {
     const review = { ...DEFAULT_TASK_AUTOMATION_RULES[1], enabled: true, startDate: '2026-12-01', shiftTemplateIds: [7,8] };
     jest.mocked(getConfigValue).mockReturnValue([review]);
     const t = { ...task, rule_id: review.id, kind: 'booking_review', booking_id: '42' };
+    const screenshot = { id: 'saved', type: 'image', ruleKey: 'booking_feedback_screenshot', storagePath: '/private/task/message.webp', mimeType: 'image/webp' };
+    const log = { id: 41, meta: { evidenceItems: [screenshot] } } as never;
     jest.mocked(Booking.findByPk).mockResolvedValue({ id: 42, guestPhone: null } as never);
-    await expect(applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { force: true, contacted: true }, req, tx)).rejects.toThrow('phone number first');
+    await expect(applyAutomationLogStatus(t, log, 'completed', { force }, req, tx)).rejects.toThrow('phone number first');
+    jest.mocked(Booking.findByPk).mockResolvedValue({ id: 42, guestPhone: '123456789' } as never);
+    await expect(applyAutomationLogStatus(t, log, 'completed', { force }, req, tx)).rejects.toThrow('phone number first');
     jest.mocked(Booking.findByPk).mockResolvedValue({ id: 42, guestPhone: '+48123456789' } as never);
-    await expect(applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { force: true }, req, tx)).rejects.toThrow('Confirm');
-    await applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { contacted: true }, req, tx);
+    for (const evidenceItems of [[], [{ type: 'link', value: 'https://example.com' }], [{ ...screenshot, id: 'fabricated' }], [{ ...screenshot, mimeType: 'text/plain' }]]) {
+      await expect(applyAutomationLogStatus(t, log, 'completed', { force, contacted: true, evidenceItems }, req, tx)).rejects.toThrow('screenshot');
+    }
+    expect(sequelize.query).not.toHaveBeenCalled();
+    await applyAutomationLogStatus(t, log, 'completed', { force, evidenceItems: [screenshot] }, req, tx);
     expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE task_automation_items SET status'), expect.objectContaining({ transaction: tx, replacements: expect.objectContaining({ status: 'completed' }) }));
   });
   it('saves a normalized phone and completes its linked source atomically from the normal task', async () => {
@@ -94,7 +101,10 @@ describe('automation creates normal planner work', () => {
     jest.mocked(getConfigValue).mockReturnValue([phoneRule]);
     jest.mocked(Booking.findByPk).mockResolvedValue({ id: 42, guestPhone: null } as never);
     const t = { ...task, rule_id: phoneRule.id, kind: 'booking_phone', booking_id: '42' };
-    await expect(applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { phone: 'Unavailable' }, req, tx)).rejects.toThrow('valid customer phone');
+    for (const phone of ['', 'Unavailable', '123456789', '0048123456789']) {
+      await expect(applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { phone, force: true }, req, tx)).rejects.toThrow('valid customer phone');
+    }
+    expect(Booking.update).not.toHaveBeenCalled();
     await applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { phone: '+48 123 456 789' }, req, tx);
     expect(Booking.update).toHaveBeenCalledWith({ guestPhone: '+48123456789' }, { where: { id: 42 }, transaction: tx });
     expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE task_automation_items SET status'), expect.objectContaining({ transaction: tx,

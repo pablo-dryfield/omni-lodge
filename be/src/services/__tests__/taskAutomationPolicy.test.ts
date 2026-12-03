@@ -1,5 +1,5 @@
 import { DEFAULT_TASK_AUTOMATION_RULES } from '../../config/taskAutomationConfig';
-import { bookingTaskDecision, normalizeTaskPhone, selectTaskOwner, staffApprovalTaskKey, staffApprovalTaskTitle, supportsStationaryTemplate, taskSubjectKey } from '../taskAutomationPolicy';
+import { bookingTaskDecision, bookingFeedbackEvidenceRules, normalizeTaskPhone, selectTaskOwner, staffApprovalTaskKey, staffApprovalTaskTitle, supportsStationaryTemplate, taskSubjectKey } from '../taskAutomationPolicy';
 
 const rule = { ...DEFAULT_TASK_AUTOMATION_RULES[1], startDate: '2026-12-01', shiftTemplateIds: [7] };
 const booking = { platform: 'airbnb', productId: 28, experienceDate: '2026-12-06', status: 'confirmed', attendanceStatus: 'checked_in_full', attendedTotal: 2, guestPhone: '+48 123 456 789' };
@@ -16,7 +16,9 @@ describe('stationary task policy', () => {
   it('creates next-day tasks across a Sunday/week boundary and normalizes contact data', () => {
     expect(bookingTaskDecision(rule, booking)).toMatchObject({ taskDate: '2026-12-07', hasPhone: true, waiver: null });
     expect(normalizeTaskPhone('Unavailable')).toBeNull();
-    expect(normalizeTaskPhone('0048 123 456 789')).toBe('+48123456789');
+    expect(normalizeTaskPhone('0048 123 456 789')).toBeNull();
+    expect(normalizeTaskPhone('123456789')).toBeNull();
+    expect(normalizeTaskPhone('+48 123 456 789')).toBe('+48123456789');
   });
   it('waives cancellation and complete no-shows, but preserves partly attending groups', () => {
     expect(bookingTaskDecision(rule, { ...booking, status: 'cancelled' }).waiver).toBe('booking_cancelled');
@@ -45,4 +47,13 @@ describe('stationary task policy', () => {
     for (const patch of [{ templateId: 9 }, { active: false }, { published: false }, { roleSlug: 'guide' }, { date: '2026-12-08' }])
       expect(selectTaskOwner(multi, candidate.date, [{ ...candidate, ...patch }]).ownerId).toBeNull();
   });
+});
+
+
+it('requires a message screenshot on feedback tasks without changing the saved template', () => {
+  expect(bookingFeedbackEvidenceRules([], 'booking_review')).toEqual([expect.objectContaining({ type: 'image', required: true, minItems: 1 })]);
+  const configured = { key: 'message', label: 'Message', type: 'image' as const, required: false, minItems: 0 };
+  expect(bookingFeedbackEvidenceRules([configured], 'booking_review')).toEqual([{ ...configured, required: true, minItems: 1 }]);
+  expect(configured.required).toBe(false);
+  expect(bookingFeedbackEvidenceRules([], 'booking_phone')).toEqual([]);
 });

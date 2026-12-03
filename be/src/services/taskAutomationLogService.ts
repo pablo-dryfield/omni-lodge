@@ -101,11 +101,17 @@ export async function applyAutomationLogStatus(task: AutomationTask | null, log:
         throw new HttpError(409, 'This booking was cancelled or marked no-show. Refresh its tasks.');
       if (task.kind === 'booking_phone') {
         const phone = normalizeTaskPhone(body.phone ?? booking.guestPhone);
-        if (!phone) throw new HttpError(400, 'Enter a valid customer phone number.');
+        if (!phone) throw new HttpError(400, 'Enter a valid customer phone number starting with + and the country code.');
         await Booking.update({ guestPhone: phone }, { where: { id: booking.id }, transaction });
       } else {
         if (!normalizeTaskPhone(booking.guestPhone)) throw new HttpError(409, 'Save the customer phone number first.');
-        if (body.contacted !== true) throw new HttpError(400, 'Confirm that you sent the feedback request.');
+        const submittedItems = body.evidenceItems === undefined ? log.meta?.evidenceItems : body.evidenceItems;
+        const storedItems = Array.isArray(log.meta?.evidenceItems) ? log.meta.evidenceItems : [];
+        const hasScreenshot = Array.isArray(submittedItems) && submittedItems.some(item => item && typeof item === 'object'
+          && item.type === 'image' && item.valid !== false && typeof item.storagePath === 'string' && item.storagePath.length > 0
+          && typeof item.mimeType === 'string' && item.mimeType.startsWith('image/')
+          && storedItems.some(stored => stored.id === item.id && stored.type === 'image' && stored.storagePath === item.storagePath && stored.mimeType === item.mimeType));
+        if (!hasScreenshot) throw new HttpError(400, 'Upload a screenshot of the message sent to the customer before completing this task.');
       }
     }
   }

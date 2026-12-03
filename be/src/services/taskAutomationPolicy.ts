@@ -2,7 +2,24 @@ import dayjs from 'dayjs';
 import type { TaskAutomationRule } from '../config/taskAutomationConfig.js';
 import { normalizeCustomerPhone } from '../utils/customerPhone.js';
 
-export const normalizeTaskPhone = normalizeCustomerPhone;
+export const normalizeTaskPhone = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !value.trim().startsWith('+')) return null;
+  return normalizeCustomerPhone(value);
+};
+
+type FeedbackEvidenceRule = {
+  key: string; label: string; type: 'link' | 'image'; required?: boolean;
+  minItems?: number | null; maxItems?: number | null; multiple?: boolean;
+};
+/** Keep configured image rules; provide an upload rule for older/custom templates. */
+export function bookingFeedbackEvidenceRules<T extends FeedbackEvidenceRule>(rules: T[], kind: unknown): (T | FeedbackEvidenceRule)[] {
+  if (kind !== 'booking_review') return rules;
+  const imageRule = rules.find(rule => rule.type === 'image');
+  if (imageRule) return rules.map(rule => rule === imageRule ? { ...rule, required: true, minItems: Math.max(1, rule.minItems ?? 0) } : rule);
+  let key = 'booking_feedback_screenshot';
+  while (rules.some(rule => rule.key === key)) key += '_image';
+  return [...rules, { key, label: 'Message sent to customer', type: 'image', required: true, multiple: true, minItems: 1, maxItems: 10 }];
+}
 export const taskSubjectKey = (kind: 'booking' | 'staff', id: number, arrivalDate?: string): string =>
   kind === 'booking' ? 'booking:' + id : 'staff:' + id + ':' + arrivalDate;
 export const staffApprovalTaskKey = (userId: number, approvalId: string, templateId: number) =>
