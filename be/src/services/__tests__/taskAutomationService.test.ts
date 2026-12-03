@@ -118,4 +118,38 @@ describe('stationary task source and owner synchronization', () => {
     await synchronizeTaskOwners(transaction as never);
     expect(items[0]).toMatchObject({ status: 'completed', owner_id: 70, task_date: '2026-12-04', meta: { dashboardAwaitingOwner: false } });
   });
+  it('retains failed queue work and creates one task when synchronization is retried successfully', async () => {
+    rules = rules.slice(0, 1);
+    queue = [{ kind: 'booking', entity_id: '11734', revision: '2' }];
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ id: 11734, productId: 28, platform: 'airbnb',
+      experienceDate: '2026-12-04', status: 'confirmed', attendanceStatus: 'not_checked_in', attendedTotal: 0, guestPhone: null });
+    (sequelize.transaction as jest.Mock).mockImplementation(async run => {
+      const before = structuredClone(items);
+      insideTransaction = true;
+      try { return await run(transaction); }
+      catch (error) { items = before; throw error; }
+      finally { insideTransaction = false; }
+    });
+    const queryMock = sequelize.query as jest.Mock;
+    const query = queryMock.getMockImplementation()!;
+    let failOnce = true;
+    queryMock.mockImplementation(async (sql: string, options: object) => {
+      if (failOnce && sql.startsWith('UPDATE task_automation_items SET title=')) {
+        failOnce = false;
+        throw new Error('Temporary database failure');
+      }
+      return query(sql, options);
+    });
+    expect(await processTaskAutomationQueue()).toEqual({ processed: 0, failed: 1 });
+    expect(items).toHaveLength(0);
+    expect(queryMock.mock.calls.filter(([sql]) => sql.startsWith('DELETE FROM task_automation_queue'))).toHaveLength(0);
+    expect(queryMock).toHaveBeenCalledWith(expect.stringContaining('SET attempts=attempts+1'), expect.objectContaining({
+      replacements: expect.objectContaining({ kind: 'booking', id: '11734', revision: '2' }),
+    }));
+    expect(await processTaskAutomationQueue()).toEqual({ processed: 1, failed: 0 });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ subject_key: 'booking:11734', booking_id: 11734, status: 'pending', owner_id: 70 });
+    await processTaskAutomationQueue(); // Replayed work also keeps the same task.
+    expect(items).toHaveLength(1);
+  });
 });

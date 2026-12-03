@@ -1,6 +1,7 @@
 import { validateSystemManagementValue, validateManagementOrigin } from '../config/systemManagementConfig.js';
 import { parseWalkInTicketTypes } from '../config/walkInTicketConfig.js';
 import { parseTaskAutomationRules } from '../config/taskAutomationConfig.js';
+import { parseMarketingProductScopes } from '../config/marketingProductConfig.js';
 import { parseRezdyDefaultStartTimes } from '../config/rezdyParserConfig.js';
 import { parseRecoveryOfferRules } from '../config/storefrontRecoveryOfferConfig.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -207,6 +208,10 @@ const validateWhatsAppQueueKeyEntries = (
 
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
   const rules = definition.validation ?? {};
+  if (raw !== null && rules.format === 'marketing-product-scopes') {
+    try { parseMarketingProductScopes(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid marketing product scopes.'); }
+  }
   if (raw !== null && rules.format === 'task-automation-rules') {
     try { parseTaskAutomationRules(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid task automation rules.'); }

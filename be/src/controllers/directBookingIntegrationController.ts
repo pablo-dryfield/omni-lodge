@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { normalizeBookingAttribution, normalizeGoogleAdsAdId } from '../utils/bookingAttribution.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -65,6 +66,9 @@ type DirectBookingPayload = {
   utmSource?: string | null;
   utmMedium?: string | null;
   utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  googleAdsAdId?: string | null;
   ipAddress?: string | null;
   sourceReceivedAt?: string | null;
   processedAt?: string | null;
@@ -109,6 +113,9 @@ type BookingPatch = {
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  googleAdsAdId?: string | null;
   ipAddress: string | null;
   sourceReceivedAt: Date | null;
   processedAt: Date | null;
@@ -511,6 +518,10 @@ const buildPatch = async (payload: DirectBookingPayload, req: AuthenticatedReque
     utmSource: normalizeOptionalString(payload.utmSource),
     utmMedium: normalizeOptionalString(payload.utmMedium),
     utmCampaign: normalizeOptionalString(payload.utmCampaign),
+    ...(payload.utmTerm !== undefined ? { utmTerm: normalizeBookingAttribution(payload.utmTerm, 512) } : {}),
+    ...(payload.utmContent !== undefined ? { utmContent: normalizeBookingAttribution(payload.utmContent, 255) } : {}),
+    ...(payload.googleAdsAdId !== undefined ? { googleAdsAdId: normalizeGoogleAdsAdId(payload.googleAdsAdId) }
+      : String(payload.utmSource ?? '').trim().toLowerCase() === 'google ads' && normalizeGoogleAdsAdId(payload.utmContent) ? { googleAdsAdId: normalizeGoogleAdsAdId(payload.utmContent) } : {}),
     ipAddress: normalizeOptionalString(payload.ipAddress) ?? readRequestIp(req),
     sourceReceivedAt: normalizeDateTime(payload.sourceReceivedAt),
     processedAt: normalizeDateTime(payload.processedAt) ?? new Date(),

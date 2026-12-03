@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import dayjs from 'dayjs';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
-import { getMarketingOverview } from '../services/marketingService.js';
+import { getMarketingOverview, getMarketingCatalog } from '../services/marketingService.js';
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -31,10 +31,25 @@ export const getMarketingOverviewController = async (
   }
 
   try {
-    const payload = await getMarketingOverview(rawStartDate, rawEndDate);
+    const parseIds = (value: unknown) => {
+      if (value === undefined || value === '') return undefined;
+      if (typeof value !== 'string' || !/^\d+(,\d+)*$/.test(value) || value.length > 2000) throw new Error('Product filters must be comma-separated positive IDs.');
+      const ids = [...new Set(value.split(',').map(Number))];
+      if (ids.length > 200 || ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('Invalid product filter.');
+      return ids;
+    };
+    let filters;
+    try { filters = { productIds: parseIds(req.query.productIds), productTypeIds: parseIds(req.query.productTypeIds) }; }
+    catch (error) { res.status(400).json({ message: error instanceof Error ? error.message : 'Invalid filters' }); return; }
+    const payload = await getMarketingOverview(rawStartDate, rawEndDate, filters);
     res.status(200).json(payload);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load marketing overview';
     res.status(500).json({ message });
   }
+};
+
+export const getMarketingCatalogController = async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try { res.status(200).json(await getMarketingCatalog()); }
+  catch { res.status(500).json({ message: 'Unable to load Marketing product filters.' }); }
 };

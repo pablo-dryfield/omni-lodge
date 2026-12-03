@@ -156,6 +156,18 @@ export default class Booking extends Model<Booking> {
   declare utmCampaign: string | null;
 
   @AllowNull(true)
+  @Column({ field: 'utm_term', type: DataType.STRING(512) })
+  declare utmTerm: string | null;
+
+  @AllowNull(true)
+  @Column({ field: 'utm_content', type: DataType.STRING(255) })
+  declare utmContent: string | null;
+
+  @AllowNull(true)
+  @Column({ field: 'google_ads_ad_id', type: DataType.STRING(20) })
+  declare googleAdsAdId: string | null;
+
+  @AllowNull(true)
   @Column({
     field: 'experience_date',
     type: DataType.DATEONLY,
