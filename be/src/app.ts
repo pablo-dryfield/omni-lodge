@@ -123,6 +123,7 @@ import { startStorefrontAbandonedCartJob } from './jobs/storefrontAbandonedCart.
 import { startBookingStripeFeeSyncJob } from './jobs/bookingStripeFeeSync.cron.js';
 import { startWhatsAppRetentionJob } from './jobs/whatsappRetention.cron.js';
 import { startWhatsAppWebhookQueueJob } from './jobs/whatsappWebhookQueue.cron.js';
+import { startStorefrontCacheRefreshJob } from './jobs/storefrontCacheRefresh.cron.js';
 import { startErrorMonitoringRetentionJob } from './jobs/errorMonitoringRetention.cron.js';
 import { startErrorMonitoringSpoolReplayJob } from './jobs/errorMonitoringSpoolReplay.cron.js';
 
@@ -229,6 +230,7 @@ const startApplicationBackgroundJobs = (): void => {
   startBookingCounterReconciliationJob();
   startWhatsAppRetentionJob();
   startWhatsAppWebhookQueueJob();
+  startStorefrontCacheRefreshJob();
   startErrorMonitoringRetentionJob();
   startErrorMonitoringSpoolReplayJob();
 };

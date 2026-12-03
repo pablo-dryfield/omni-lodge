@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
+import { getStorefrontCacheRefreshStatus, retryStorefrontCacheRefresh } from '../controllers/storefrontCacheRefreshController.js';
 import {
   getConfigList,
   getConfigByKey,
@@ -25,6 +26,8 @@ const router = Router();
 router.use(authMiddleware, requireRoles(['admin']));
 
 router.get('/', getConfigList);
+router.get('/storefront-cache/status', getStorefrontCacheRefreshStatus);
+router.post('/storefront-cache/retry', retryStorefrontCacheRefresh);
 router.get('/seed/runs', getConfigSeedRuns);
 router.get('/seed/catalog', getConfigSeedCatalog);
 router.get('/seed/preview', getConfigSeedPreview);

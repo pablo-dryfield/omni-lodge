@@ -146,6 +146,11 @@ jobs:
       - name: Test backend
         run: npm test -- --runInBand
 
+      - name: Test storefront cache queue against isolated PostgreSQL
+        env:
+          WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
+        run: node --import tsx --test integration-tests/storefront-cache-refresh.test.mjs
+
       - name: Test Database Workspace against PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
