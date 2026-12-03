@@ -40,7 +40,8 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
     catch (e) { if (seq === sequence.current) setError(message(e)); }
     finally { if (seq === sequence.current) setBusy(false); }
   }, [from, to, page]);
-  useEffect(() => { void load(); return () => { sequence.current++; }; }, [load]);
+  const invalidateLoad = useCallback(() => { sequence.current++; }, []);
+  useEffect(() => { void load(); return invalidateLoad; }, [load, invalidateLoad]);
   const count = (status: string) => Number(data?.counts.find(c => c.status === status)?.count ?? 0);
   const total = data?.counts.reduce((sum, c) => sum + Number(c.count), 0) ?? 0;
   const unassigned = data?.counts.reduce((sum, c) => sum + Number(c.unassigned), 0) ?? 0;
