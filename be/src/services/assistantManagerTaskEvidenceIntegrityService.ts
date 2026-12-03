@@ -27,7 +27,7 @@ export function assertStoredTaskImagesUnchanged(currentMeta: unknown, nextMeta: 
 export function assertWorkflowMetadataUnchanged(currentMeta: unknown, nextMeta: unknown): void {
   const current = objectValue(currentMeta);
   const next = objectValue(nextMeta);
-  for (const key of ['automationItemId', 'automationKind', 'automationTitle', 'automationDetached']) {
+  for (const key of ['automationItemId', 'automationKind', 'automationTitle', 'automationDetached', 'legacyRecurringDuplicateOf']) {
     if (JSON.stringify(current[key] ?? null) !== JSON.stringify(next[key] ?? null))
       throw new HttpError(409, 'Task automation metadata can only be changed by its source workflow.');
   }

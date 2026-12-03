@@ -6,9 +6,17 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
       ALTER TABLE task_automation_items ADD COLUMN task_log_id INTEGER UNIQUE REFERENCES am_task_logs(id) ON DELETE SET NULL;
       UPDATE task_automation_items SET meta=meta || '{"dashboardAwaitingOwner":true}'::jsonb
         WHERE kind='booking_phone' AND status='completed' AND owner_id IS NULL AND completed_by IS NULL;
-      DROP INDEX am_task_logs_unique_per_user;
+      DROP INDEX IF EXISTS am_task_logs_unique_per_user;
+      WITH recurring_history AS (
+        SELECT id,MIN(id) OVER(PARTITION BY template_id,user_id,task_date) AS canonical_id
+        FROM am_task_logs
+        WHERE template_id IS NOT NULL AND user_id IS NOT NULL AND task_date IS NOT NULL
+          AND NOT (meta ? 'automationItemId')
+      )
+      UPDATE am_task_logs AS log SET meta=log.meta || jsonb_build_object('legacyRecurringDuplicateOf',history.canonical_id)
+        FROM recurring_history AS history WHERE log.id=history.id AND history.id<>history.canonical_id;
       CREATE UNIQUE INDEX am_task_logs_unique_per_user ON am_task_logs(template_id,user_id,task_date)
-        WHERE NOT (meta ? 'automationItemId');
+        WHERE NOT (meta ? 'automationItemId') AND NOT (meta ? 'legacyRecurringDuplicateOf');
       CREATE UNIQUE INDEX am_task_logs_automation_item ON am_task_logs((meta->>'automationItemId'))
         WHERE meta ? 'automationItemId';
       INSERT INTO am_task_templates(name,description,category,subgroup,cadence,schedule_config,is_active,created_at,updated_at)
@@ -25,8 +33,8 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
   await qi.sequelize.transaction(async transaction => {
-    const [rows] = await qi.sequelize.query("SELECT id FROM am_task_logs WHERE meta ? 'automationItemId' LIMIT 1", { transaction });
-    if (rows.length) throw new Error('Stationary tasks have dashboard history. Preserve it before rolling back.');
+    const [rows] = await qi.sequelize.query("SELECT id FROM am_task_logs WHERE meta ? 'automationItemId' OR meta ? 'legacyRecurringDuplicateOf' LIMIT 1", { transaction });
+    if (rows.length) throw new Error('Stationary tasks or legacy duplicates have dashboard history. Preserve it before rolling back.');
     await qi.sequelize.query(`
       ALTER TABLE task_automation_items DROP COLUMN task_log_id;
       DROP INDEX am_task_logs_automation_item;

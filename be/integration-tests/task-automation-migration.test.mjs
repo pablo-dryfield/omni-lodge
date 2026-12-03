@@ -89,6 +89,27 @@ test('approval events and booking/schedule/report changes are captured transacti
     await client.query('ROLLBACK TO SAVEPOINT dashboard_history');
     await client.query("DELETE FROM am_task_logs WHERE meta ? 'automationItemId'");
     await dashboardDown({ context });
+    // Older production databases can lack the original recurring index and
+    // contain duplicate history. Preserve every record and its evidence while
+    // enforcing uniqueness for subsequent recurring work.
+    await client.query(`DROP INDEX am_task_logs_unique_per_user;
+      INSERT INTO am_task_logs(template_id,user_id,task_date,meta)
+      VALUES(10,1,'2026-12-05','{"evidenceUrl":"https://example.test/retained-proof"}');`);
+    await dashboardUp({ context });
+    assert.equal((await dashboardVerify({ context })).ok, true);
+    const legacy = (await client.query('SELECT id,meta FROM am_task_logs ORDER BY id')).rows;
+    assert.equal(legacy.length, 2, 'Legacy duplicate records are preserved');
+    assert.equal(legacy[0].meta.legacyRecurringDuplicateOf, undefined, 'The original task keeps its recurring identity');
+    assert.equal(legacy[1].meta.legacyRecurringDuplicateOf, legacy[0].id, 'Duplicate history records its canonical task');
+    assert.equal(legacy[1].meta.evidenceUrl, 'https://example.test/retained-proof', 'Duplicate evidence remains unchanged');
+    await client.query('SAVEPOINT duplicate_after_legacy_upgrade');
+    await assert.rejects(client.query("INSERT INTO am_task_logs(template_id,user_id,task_date,meta) VALUES(10,1,'2026-12-05','{}')"), /duplicate key/);
+    await client.query('ROLLBACK TO SAVEPOINT duplicate_after_legacy_upgrade');
+    await client.query('SAVEPOINT preserve_legacy_history');
+    await assert.rejects(dashboardDown({ context }), /Preserve it/);
+    await client.query('ROLLBACK TO SAVEPOINT preserve_legacy_history');
+    await client.query("DELETE FROM am_task_logs WHERE meta ? 'legacyRecurringDuplicateOf'");
+    await dashboardDown({ context });
     await client.query('SAVEPOINT preserve_history');
     await assert.rejects(down({ context }), /Preserve its history/);
     await client.query('ROLLBACK TO SAVEPOINT preserve_history');
