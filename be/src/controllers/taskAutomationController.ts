@@ -47,14 +47,17 @@ export async function listAutomationTasks(req: AuthenticatedRequest, res: Respon
     const productScope = allowed === null ? '' : ' AND p."productTypeId" IN (:types)';
     const ownerScope = manager(req) ? '' : ' AND (t.owner_id=:actor OR t.owner_id IS NULL)';
     const page = Math.max(0, Math.min(100000, Math.floor(Number(req.query.page) || 0)));
-    const where = ' FROM task_automation_items t LEFT JOIN products p ON p.id=t.product_id WHERE t.task_date BETWEEN :from AND :to'
+    // A booking can move products before the background task refresh catches up.
+    // Scope reads against the current source, not a stale task product snapshot.
+    const fromClause = ' FROM task_automation_items t LEFT JOIN bookings b ON b.id=t.booking_id LEFT JOIN products p ON p.id=CASE WHEN t.booking_id IS NOT NULL THEN b.product_id ELSE t.product_id END';
+    const where = ' WHERE t.task_date BETWEEN :from AND :to'
       + (allowed !== null && allowed.length === 0 ? ' AND FALSE' : productScope) + ownerScope;
     const replacements = { from, to, actor: req.authContext!.id, types: allowed?.length ? allowed : [-1], limit: 50, offset: page * 50 };
     const [tasks, counts, rules, diagnostics, products, taskTemplates] = await Promise.all([
       select<AutomationTask>('SELECT t.*,b.platform,b.platform_booking_id,b.guest_first_name,b.guest_last_name,b.guest_phone,b.experience_date,b.attendance_status,b.attended_total,u."firstName" AS staff_first_name,u."lastName" AS staff_last_name,owner."firstName" AS owner_first_name,owner."lastName" AS owner_last_name'
-        + where.replace(' WHERE ', ' LEFT JOIN bookings b ON b.id=t.booking_id LEFT JOIN users u ON u.id=t.subject_user_id LEFT JOIN users owner ON owner.id=t.owner_id WHERE ')
+        + fromClause + ' LEFT JOIN users u ON u.id=t.subject_user_id LEFT JOIN users owner ON owner.id=t.owner_id' + where
         + ' ORDER BY t.task_date,t.id LIMIT :limit OFFSET :offset', replacements),
-      select<{ status: string; count: string; unassigned: string }>('SELECT t.status,COUNT(*)::text AS count,COUNT(*) FILTER(WHERE t.owner_id IS NULL AND t.status=\'pending\')::text AS unassigned' + where + ' GROUP BY t.status', replacements),
+      select<{ status: string; count: string; unassigned: string }>('SELECT t.status,COUNT(*)::text AS count,COUNT(*) FILTER(WHERE t.owner_id IS NULL AND t.status=\'pending\')::text AS unassigned' + fromClause + where + ' GROUP BY t.status', replacements),
       getTaskAutomationRules(),
       manager(req) && allowed === null ? select<{ kind: string; entity_id: string; attempts: number; error: string | null }>('SELECT kind,entity_id,attempts,error FROM task_automation_queue WHERE error IS NOT NULL ORDER BY updated_at LIMIT 50') : Promise.resolve([]),
       Product.findAll({ attributes: ['id','name'], ...(allowed === null ? {} : { where: { productTypeId: allowed } }), order: [['name','ASC']] }),
@@ -77,7 +80,9 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
     await assertTaskScope(req, initial);
     await sequelize.transaction(async transaction => {
       if (initial.booking_id) {
-        await Booking.findByPk(initial.booking_id, { transaction, lock: transaction.LOCK.UPDATE });
+        const source = await Booking.findByPk(initial.booking_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (source?.productId != null) await requireProductAccess(req, source.productId);
+        else if (await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'The booking is outside your current product scope.');
         if (body.action === 'complete') await synchronizeBookingTasksNow(Number(initial.booking_id), transaction);
       }
       const [task] = await sequelize.query<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id FOR UPDATE', { type: QueryTypes.SELECT, replacements: { id }, transaction });

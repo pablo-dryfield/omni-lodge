@@ -11,7 +11,8 @@ jest.mock('../../utils/logger.js', () => ({ __esModule: true, default: { error: 
 import sequelize from '../../config/database';
 import Booking from '../../models/Booking';
 import AuditLog from '../../models/AuditLog';
-import { getAllowedProductTypeIds } from '../../services/productScopeService';
+import { getAllowedProductTypeIds, requireProductAccess } from '../../services/productScopeService';
+import HttpError from '../../errors/HttpError';
 import { getTaskAutomationRules, synchronizeBookingTasksNow } from '../../services/taskAutomationService';
 import { updateAutomationTask, saveAutomationRules } from '../taskAutomationController';
 
@@ -78,5 +79,16 @@ describe('stationary task updates', () => {
     expect(res.status).toHaveBeenCalledWith(409);
     expect(AuditLog.create).not.toHaveBeenCalled();
     expect((sequelize.query as jest.Mock).mock.calls.some(([sql]) => sql.startsWith('UPDATE task_automation_items'))).toBe(false);
+  });
+  it('rechecks the locked booking product before waiving a task whose source was reassigned', async () => {
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ productId: 99 });
+    jest.mocked(requireProductAccess).mockImplementation(async (_req, productId) => {
+      if (productId === 99) throw new HttpError(403, 'Outside scope');
+    });
+    const res = response();
+    await updateAutomationTask(req({ action: 'waive', waiverReason: 'not_applicable', reason: 'Moved product' }), res as never);
+    expect(requireProductAccess).toHaveBeenCalledWith(expect.anything(), 99);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(AuditLog.create).not.toHaveBeenCalled();
   });
 });
