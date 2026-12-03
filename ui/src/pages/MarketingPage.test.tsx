@@ -1,7 +1,9 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { fetchMarketingOverview, fetchMarketingCatalog, type MarketingOverviewResponse, type MarketingTabData } from "../api/marketing";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
+import dayjs from "dayjs";
+import { fetchMarketingOverview, fetchMarketingCatalog, type MarketingCatalog, type MarketingOverviewResponse, type MarketingTabData } from "../api/marketing";
 import { useAppDispatch } from "../store/hooks";
 import MarketingPage from "./MarketingPage";
 
@@ -12,6 +14,25 @@ jest.mock("../store/hooks", () => ({ useAppDispatch: jest.fn() }));
 jest.mock("axios", () => ({ isAxiosError: jest.fn(() => false) }));
 jest.mock("../api/marketing", () => ({ fetchMarketingOverview: jest.fn(), fetchMarketingCatalog: jest.fn() }));
 jest.mock("../components/marketing/MarketingChartSection", () => ({ __esModule: true, default: () => null }));
+
+jest.setTimeout(15000);
+
+const LocationProbe = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return <>
+    <output data-testid="filters-url">{location.search}{location.hash}</output>
+    <button onClick={() => navigate(-1)}>Browser back</button>
+    <button onClick={() => navigate(1)}>Browser forward</button>
+  </>;
+};
+
+const renderPage = (url = "/marketing") => render(
+  <MemoryRouter initialEntries={[url]}>
+    <MantineProvider><MarketingPage title="Marketing" /><LocationProbe /></MantineProvider>
+  </MemoryRouter>,
+);
+const currentParams = () => new URLSearchParams(screen.getByTestId("filters-url").textContent?.split("#")[0]);
 
 const makeOverview = (costError: string | null): MarketingOverviewResponse => {
   const tab: MarketingTabData = {
@@ -31,7 +52,10 @@ const makeOverview = (costError: string | null): MarketingOverviewResponse => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (fetchMarketingCatalog as jest.Mock).mockResolvedValue({ products: [{ id: 28, name: "Pub Crawl", productTypeId: 1 }], productTypes: [{ id: 1, name: "Pub Crawl" }] });
+  (fetchMarketingCatalog as jest.Mock).mockResolvedValue({
+    products: [{ id: 28, name: "Pub Crawl", productTypeId: 17 }, { id: 42, name: "City Tour", productTypeId: 23 }],
+    productTypes: [{ id: 23, name: "Activities" }, { id: 17, name: "Main Product" }],
+  });
   (useAppDispatch as jest.Mock).mockReturnValue(jest.fn());
   Object.defineProperty(global, "ResizeObserver", { configurable: true, writable: true, value: class {
     observe = jest.fn(); unobserve = jest.fn(); disconnect = jest.fn();
@@ -42,9 +66,66 @@ beforeEach(() => {
   })) });
 });
 
+it("waits for the catalogue and selects Main Product by its returned ID before loading the first report", async () => {
+  let resolveCatalog!: (value: MarketingCatalog) => void;
+  (fetchMarketingCatalog as jest.Mock).mockReturnValue(new Promise<MarketingCatalog>(resolve => { resolveCatalog = resolve; }));
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage();
+
+  expect(screen.getByRole("textbox", { name: "Product types" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Products" })).toBeDisabled();
+  expect(fetchMarketingOverview).not.toHaveBeenCalled();
+  await act(async () => resolveCatalog({
+    products: [{ id: 28, name: "Pub Crawl", productTypeId: 71 }],
+    productTypes: [{ id: 23, name: "Activities" }, { id: 71, name: " main PRODUCT " }],
+  }));
+
+  await screen.findByRole("tab", { name: "Overall" });
+  expect(screen.getByText("main PRODUCT", { selector: ".mantine-Pill-label" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Product types" })).toBeEnabled();
+  expect(fetchMarketingOverview).toHaveBeenCalledTimes(1);
+  expect(fetchMarketingOverview).toHaveBeenCalledWith(expect.any(String), expect.any(String), { productIds: [], productTypeIds: ["71"] });
+});
+
+it("lets the user clear or change the default and preserves that choice when the date range changes", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage();
+  await screen.findByRole("tab", { name: "Overall" });
+  expect(screen.getByText("Main Product", { selector: ".mantine-Pill-label" })).toBeVisible();
+
+  const productTypes = screen.getByRole("textbox", { name: "Product types" });
+  fireEvent.keyDown(productTypes, { key: "Backspace" });
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), { productIds: [], productTypeIds: [] }));
+  expect(screen.queryByText("Main Product", { selector: ".mantine-Pill-label" })).not.toBeInTheDocument();
+
+  fireEvent.change(productTypes, { target: { value: "Activities" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Activities" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), { productIds: [], productTypeIds: ["23"] }));
+  fireEvent.keyDown(productTypes, { key: "Escape" });
+  const callsBeforeDateChange = (fetchMarketingOverview as jest.Mock).mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: /^Today/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Yesterday" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenCalledTimes(callsBeforeDateChange + 1));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), { productIds: [], productTypeIds: ["23"] }));
+});
+
+it.each(["absent", "unavailable"])("keeps the all-types report usable when Main Product is %s", async state => {
+  if (state === "absent") {
+    (fetchMarketingCatalog as jest.Mock).mockResolvedValue({ products: [], productTypes: [{ id: 23, name: "Activities" }] });
+  } else {
+    (fetchMarketingCatalog as jest.Mock).mockRejectedValue(new Error("Catalogue unavailable"));
+  }
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage();
+  await screen.findByRole("tab", { name: "Overall" });
+  expect(fetchMarketingOverview).toHaveBeenCalledTimes(1);
+  expect(fetchMarketingOverview).toHaveBeenCalledWith(expect.any(String), expect.any(String), { productIds: [], productTypeIds: [] });
+  expect(screen.queryAllByText("Unable to load product filters. Refresh the page to retry.")).toHaveLength(state === "unavailable" ? 1 : 0);
+});
+
 it("shows unavailable cost, clicks and ROAS on Overall and Google Ads without hiding booking revenue or affecting Meta", async () => {
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview("Version v22 is deprecated"));
-  render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
+  renderPage();
   await screen.findByRole("tab", { name: "Overall" });
   expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
@@ -67,7 +148,7 @@ it("shows unavailable cost, clicks and ROAS on Overall and Google Ads without hi
 
 it("displays genuine zero spend when Google Ads successfully returns no costs", async () => {
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
-  render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
+  renderPage();
   await screen.findByRole("tab", { name: "Overall" });
   expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
@@ -84,11 +165,99 @@ it("protects the Overall display during a rolling release with the old backend r
   overview.overall.googleAdsCost = 0;
   overview.overall.clickTotal = 0;
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(overview);
-  render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
+  renderPage();
   await screen.findByRole("tab", { name: "Overall" });
   expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
   const panel = within(screen.getByRole("tabpanel"));
   expect(panel.getAllByText("Unavailable")).toHaveLength(3);
   expect(panel.queryByText("0.00 zł")).not.toBeInTheDocument();
+});
+
+
+it("loads shared dates and product filters without replacing them with Main Product", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage("/marketing?startDate=2026-10-01&endDate=2026-10-31&productTypeIds=23&productIds=42&view=shared#report");
+  await screen.findByRole("tab", { name: "Google Ads" });
+  expect(fetchMarketingOverview).toHaveBeenCalledTimes(1);
+  expect(fetchMarketingOverview).toHaveBeenCalledWith("2026-10-01", "2026-10-31", { productTypeIds: ["23"], productIds: ["42"] });
+  expect(screen.getByText("Activities", { selector: ".mantine-Pill-label" })).toBeVisible();
+  expect(screen.getByText("City Tour", { selector: ".mantine-Pill-label" })).toBeVisible();
+  expect(screen.queryByText("Main Product", { selector: ".mantine-Pill-label" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Product types", { selector: "label" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Products", { selector: "label" })).not.toBeInTheDocument();
+  expect(currentParams().get("preset")).toBe("custom");
+  expect(currentParams().get("view")).toBe("shared");
+  expect(screen.getByTestId("filters-url")).toHaveTextContent("#report");
+});
+
+it("keeps explicit product-only links independent of the Main Product default", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage("/marketing?productIds=42");
+  await screen.findByRole("tab", { name: "Google Ads" });
+  expect(fetchMarketingOverview).toHaveBeenCalledTimes(1);
+  expect(fetchMarketingOverview).toHaveBeenCalledWith(expect.any(String), expect.any(String), { productTypeIds: [], productIds: ["42"] });
+});
+
+it("restores cleared filters on refresh and handles browser back and forward", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  const { unmount } = renderPage("/marketing?startDate=2026-10-01&endDate=2026-10-31&productTypeIds=23&productIds=42");
+  await screen.findByRole("tab", { name: "Google Ads" });
+  fireEvent.click(screen.getByRole("button", { name: "Clear product types" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith("2026-10-01", "2026-10-31", { productTypeIds: [], productIds: ["42"] }));
+  const clearedUrl = `/marketing${screen.getByTestId("filters-url").textContent}`;
+  expect(currentParams().has("productTypeIds")).toBe(true);
+  expect(currentParams().get("productTypeIds")).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith("2026-10-01", "2026-10-31", { productTypeIds: ["23"], productIds: ["42"] }));
+  fireEvent.click(screen.getByRole("button", { name: "Browser forward" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith("2026-10-01", "2026-10-31", { productTypeIds: [], productIds: ["42"] }));
+  unmount();
+  renderPage(clearedUrl);
+  await screen.findByRole("tab", { name: "Google Ads" });
+  expect(screen.queryByText("Main Product", { selector: ".mantine-Pill-label" })).not.toBeInTheDocument();
+  expect(fetchMarketingOverview).toHaveBeenLastCalledWith("2026-10-01", "2026-10-31", { productTypeIds: [], productIds: ["42"] });
+});
+
+it("writes product choices to the URL and removes products outside the new type", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage("/marketing?productTypeIds=&productIds=42");
+  await screen.findByRole("tab", { name: "Google Ads" });
+  const types = screen.getByRole("textbox", { name: "Product types" });
+  fireEvent.change(types, { target: { value: "Main" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Main Product" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), { productTypeIds: ["17"], productIds: [] }));
+  expect(currentParams().get("productTypeIds")).toBe("17");
+  expect(currentParams().get("productIds")).toBe("");
+  fireEvent.keyDown(types, { key: "Escape" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Products" }), { target: { value: "Pub" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Pub Crawl" }));
+  await waitFor(() => expect(fetchMarketingOverview).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), { productTypeIds: ["17"], productIds: ["28"] }));
+  expect(currentParams().get("productIds")).toBe("28");
+});
+
+it.each([
+  "startDate=2026-02-30&endDate=2026-03-05",
+  "startDate=2026-10-31&endDate=2026-10-01",
+  "startDate=2026-10-01",
+])("falls back safely from invalid or incomplete date parameters: %s", async dates => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage(`/marketing?preset=custom&${dates}&productTypeIds=17,17,-2,nope&productIds=42,42,0,1.5`);
+  await screen.findByRole("tab", { name: "Google Ads" });
+  const today = dayjs().format("YYYY-MM-DD");
+  expect(fetchMarketingOverview).toHaveBeenCalledTimes(1);
+  expect(fetchMarketingOverview).toHaveBeenCalledWith(today, today, { productTypeIds: ["17"], productIds: ["42"] });
+  expect(currentParams().get("startDate")).toBe(today);
+  expect(currentParams().get("endDate")).toBe(today);
+  expect(currentParams().get("productTypeIds")).toBe("17");
+  expect(currentParams().get("productIds")).toBe("42");
+});
+
+it("resolves a preset-only link into exact shareable dates", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage("/marketing?preset=last_month");
+  await screen.findByRole("tab", { name: "Google Ads" });
+  const lastMonth = dayjs().subtract(1, "month");
+  expect(fetchMarketingOverview).toHaveBeenCalledWith(lastMonth.startOf("month").format("YYYY-MM-DD"), lastMonth.endOf("month").format("YYYY-MM-DD"), { productTypeIds: ["17"], productIds: [] });
+  expect(currentParams().get("preset")).toBe("last_month");
 });
