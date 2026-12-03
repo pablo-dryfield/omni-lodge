@@ -208,12 +208,17 @@ describe('storefront paid-order emails', () => {
 
   it('shows only populated marketing fields directly under the payment introduction and escapes HTML', () => {
     const email = buildInternalStorefrontEmail({
-      ...order, attribution: { utm_source: 'google', utm_medium: ' cpc ', utm_campaign: '<summer & friends>', utm_term: 'not displayed' },
+      ...order, attribution: {
+        utm_source: 'google', utm_medium: ' cpc ', utm_campaign: '<summer & friends>',
+        utm_term: ' pub crawl krakow ', utm_content: '<creative & sitelink>',
+      },
     } as StorefrontOrder);
-    expect(email.textBody).toContain('Alex Smith completed payment.\nSource: google\nMedium: cpc\nCampaign: <summer & friends>\nDiscount Code: KRAKOW10');
+    expect(email.textBody).toContain('Alex Smith completed payment.\nSource: google\nMedium: cpc\nCampaign: <summer & friends>\nTerm: pub crawl krakow\nContent: <creative & sitelink>\nDiscount Code: KRAKOW10');
     expect(email.htmlBody).toContain('&lt;summer &amp; friends&gt;');
     expect(email.htmlBody).not.toContain('<summer & friends>');
-    expect(email.htmlBody).not.toContain('not displayed');
+    expect(email.htmlBody).toContain('pub crawl krakow');
+    expect(email.htmlBody).toContain('&lt;creative &amp; sitelink&gt;');
+    expect(email.htmlBody).not.toContain('<creative & sitelink>');
     expect(email.htmlBody).not.toContain('utm_source');
     expect(email.htmlBody).not.toContain('The confirmed experiences and customer details are below.');
     expect(email.textBody.match(/Discount Code:/g)).toHaveLength(1);
@@ -221,10 +226,42 @@ describe('storefront paid-order emails', () => {
 
   it('omits the marketing section when no UTM or discount values exist', () => {
     const email = buildInternalStorefrontEmail({
-      ...order, discountCode: ' ', attribution: { utm_source: '', utm_medium: ' ', utm_campaign: null },
+      ...order, discountCode: ' ', attribution: { utm_source: '', utm_medium: ' ', utm_campaign: null, utm_term: ' ', utm_content: null },
     } as unknown as StorefrontOrder);
-    expect(email.textBody).not.toMatch(/Source:|Medium:|Campaign:|Discount Code:/);
+    expect(email.textBody).not.toMatch(/Source:|Medium:|Campaign:|Term:|Content:|Discount Code:/);
     expect(email.htmlBody).not.toContain('table-layout:fixed');
+  });
+
+  it.each([
+    [{ utm_term: 'pub crawl krakow', utm_content: ' ' }, 'Term: pub crawl krakow', 'Content:'],
+    [{ utm_term: null, utm_content: 'booking_button' }, 'Content: booking_button', 'Term:'],
+  ])('shows an available new field without requiring the original three tags', (attribution, present, absent) => {
+    const email = buildInternalStorefrontEmail({ ...order, discountCode: null, attribution } as StorefrontOrder);
+    expect(email.textBody).toContain(present);
+    expect(email.textBody).not.toContain(absent);
+    expect(email.textBody).not.toMatch(/Source:|Medium:|Campaign:|Discount Code:/);
+    expect(email.htmlBody).toContain('table-layout:fixed');
+  });
+
+  it('includes term and content in the actual internal delivery without resending the customer email', async () => {
+    mockedGetConfigValue.mockImplementation((key) => key === 'STOREFRONT_NOTIFICATION_EMAIL' ? 'operations@example.com' : null);
+    const transaction = {};
+    (sequelize.transaction as jest.Mock).mockImplementation((callback) => callback(transaction));
+    const storedOrder = { ...order, update: jest.fn(), customerEmailSentAt: new Date(), internalEmailSentAt: null,
+      attribution: { utm_term: 'pub crawl krakow', utm_content: 'booking_button' } } as unknown as StorefrontOrder;
+    jest.mocked(findLockedStorefrontOrderWithItems).mockResolvedValue(storedOrder);
+    jest.mocked(Booking.findAll).mockResolvedValue([]);
+    jest.mocked(Product.findAll).mockResolvedValue([]);
+
+    await deliverStorefrontOrderEmails(order.publicId);
+
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'operations@example.com',
+      textBody: expect.stringContaining('Term: pub crawl krakow\nContent: booking_button'),
+      htmlBody: expect.stringContaining('pub crawl krakow'),
+    }));
+    expect(storedOrder.update).toHaveBeenCalledWith({ internalEmailSentAt: expect.any(Date) }, { transaction });
   });
 
   it('keeps the customer introduction after the booking-reference barcode', async () => {
