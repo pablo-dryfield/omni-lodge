@@ -38,6 +38,7 @@ import { DatePickerInput } from '@mantine/dates';
 import { useMediaQuery } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
+import StationaryTasksPanel from './StationaryTasksPanel';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -3585,7 +3586,7 @@ const AssistantManagerTaskPlanner = () => {
   const canCreateManualTasks = canViewAllTasks && access.canCreate;
   const requestedSectionParam = searchParams.get('section');
   const requestedSection =
-    requestedSectionParam === 'setup' || requestedSectionParam === 'dashboard'
+    requestedSectionParam === 'setup' || requestedSectionParam === 'dashboard' || requestedSectionParam === 'automations'
       ? requestedSectionParam
       : null;
   const {
@@ -3903,7 +3904,7 @@ const AssistantManagerTaskPlanner = () => {
   const [logFilterStatus, setLogFilterStatus] =
     useState<TaskStatusFilterValue>('all');
   const activeSection =
-    requestedSection === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
+    requestedSection === 'automations' ? 'automations' : requestedSection === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
 
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualFormState, setManualFormState] =
@@ -4691,7 +4692,7 @@ const AssistantManagerTaskPlanner = () => {
 
   useEffect(() => {
     const normalizedSection =
-      activeSection === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
+      activeSection === 'automations' ? 'automations' : activeSection === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
     if (searchParams.get('section') === normalizedSection) {
       return;
     }
@@ -4944,7 +4945,7 @@ const AssistantManagerTaskPlanner = () => {
   const handleSectionChange = useCallback(
     (value: string) => {
       const nextSection =
-        value === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
+        value === 'automations' ? 'automations' : value === 'setup' && canViewAllTasks ? 'setup' : 'dashboard';
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set('section', nextSection);
       setSearchParams(nextParams, { replace: false });
@@ -8041,7 +8042,6 @@ const AssistantManagerTaskPlanner = () => {
           <Group justify="space-between" align="flex-start" wrap="wrap">
             <Stack gap="md" style={{ flex: 1, minWidth: isMobile ? 0 : 320 }}>
               <Group gap="sm" wrap="wrap" align="center">
-                {canViewAllTasks && (
                   <Paper
                     withBorder
                     radius="xl"
@@ -8058,9 +8058,11 @@ const AssistantManagerTaskPlanner = () => {
                       <SegmentedControl
                         value={activeSection}
                         onChange={handleSectionChange}
+                        size={isMobile ? 'xs' : 'sm'}
                         data={[
                           { label: 'Dashboard', value: 'dashboard' },
-                          { label: 'Setup', value: 'setup' },
+                          { label: 'Stationary tasks', value: 'automations' },
+                          ...(canViewAllTasks ? [{ label: 'Setup', value: 'setup' }] : []),
                         ]}
                         aria-label="Task planner view"
                       />
@@ -8075,7 +8077,6 @@ const AssistantManagerTaskPlanner = () => {
                       )}
                     </Group>
                   </Paper>
-                )}
                 {activeSection === 'dashboard' && (
                   <Paper
                     withBorder
@@ -8348,7 +8349,7 @@ const AssistantManagerTaskPlanner = () => {
 
           </Group>
 
-          <SimpleGrid
+          {activeSection !== 'automations' && <SimpleGrid
             cols={{ base: 1, sm: 2, lg: canManage && activeSection === 'dashboard' ? 4 : 3 }}
             spacing="sm"
             style={{ width: '100%' }}
@@ -8374,11 +8375,13 @@ const AssistantManagerTaskPlanner = () => {
                 clearLoading={clearWeekSubmitting}
               />
             )}
-          </SimpleGrid>
+          </SimpleGrid>}
         </Stack>
       </Paper>
 
-      {activeSection === 'dashboard' ? (
+      {activeSection === 'automations' ? (
+        <StationaryTasksPanel shiftTemplates={shiftTemplateOptions} />
+      ) : activeSection === 'dashboard' ? (
         <Stack gap="sm">
           {logState.error && (
             <Alert color="red" title="Logs">

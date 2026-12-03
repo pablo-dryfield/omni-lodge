@@ -258,7 +258,7 @@ const reconcileReportTargetLogs = async (
 
         const shouldApply =
           mode !== 'restore' &&
-          report.status === 'submitted' &&
+          (report.status === 'submitted' || report.status === 'draft') &&
           noteMatchesRule(rule, note);
 
         if (!shouldApply) {
@@ -341,7 +341,9 @@ export const reconcileNightReportTaskWaiversForRange = async (
       activityDate: {
         [Op.between]: [rangeStart.subtract(lookbackDays, 'day').format('YYYY-MM-DD'), rangeEnd.format('YYYY-MM-DD')],
       },
-      status: 'submitted',
+      // Saving an explicit did-not-operate report is sufficient, including when
+      // Sunday's tasks are generated in the following week rather than now.
+      status: { [Op.in]: ['draft', 'submitted'] },
     },
     include: [
       {

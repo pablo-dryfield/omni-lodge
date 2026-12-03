@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { listAutomationTasks, updateAutomationTask, refreshAutomationTasks, saveAutomationRules } from '../controllers/taskAutomationController.js';
 import multer from 'multer';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
@@ -39,6 +40,10 @@ import {
 const router: Router = express.Router();
 const managerGuard = requireRoles(['admin', 'owner', 'manager', 'assistant-manager']);
 const upload = multer({ storage: multer.memoryStorage() });
+router.get('/automations/tasks', authMiddleware, managerGuard, listAutomationTasks);
+router.patch('/automations/tasks/:id', authMiddleware, managerGuard, updateAutomationTask);
+router.post('/automations/synchronize', authMiddleware, managerGuard, refreshAutomationTasks);
+router.put('/automations/rules', authMiddleware, managerGuard, saveAutomationRules);
 
 router.get('/bootstrap', authMiddleware, managerGuard, getTaskPlannerBootstrap);
 router.get('/templates', authMiddleware, managerGuard, listTaskTemplates);

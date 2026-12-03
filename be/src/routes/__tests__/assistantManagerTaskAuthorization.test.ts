@@ -66,6 +66,11 @@ jest.mock('../../controllers/assistantManagerTaskPushController.js', () => {
   };
 });
 
+jest.mock('../../controllers/taskAutomationController.js', () => {
+  const respond = jest.fn((_req: AuthenticatedRequest, res: Response) => res.status(204).send());
+  return { listAutomationTasks: respond, updateAutomationTask: respond, refreshAutomationTasks: respond, saveAutomationRules: respond };
+});
+
 import { getTaskPlannerBootstrap } from '../../controllers/assistantManagerTaskController';
 import assistantManagerTaskRoutes from '../assistantManagerTaskRoutes';
 
@@ -115,5 +120,13 @@ describe('assistant manager task bootstrap authorization', () => {
     expect(response.status).toBe(403);
     expect(response.body).toEqual([{ message: 'Forbidden' }]);
     expect(bootstrapHandler).not.toHaveBeenCalled();
+  });
+
+  it.each(['guide', 'volunteer', ''])('rejects %s access to stationary task actions', async role => {
+    for (const [method, path] of [['get', '/automations/tasks'], ['patch', '/automations/tasks/1'], ['post', '/automations/synchronize'], ['put', '/automations/rules']] as const) {
+      const call = request(buildApp())[method]('/api/assistantManagerTasks' + path);
+      if (role) call.set('x-test-role', role);
+      expect((await call).status).toBe(403);
+    }
   });
 });

@@ -1,0 +1,43 @@
+import dayjs from 'dayjs';
+import type { TaskAutomationRule } from '../config/taskAutomationConfig.js';
+import { normalizeCustomerPhone } from '../utils/customerPhone.js';
+
+export const normalizeTaskPhone = normalizeCustomerPhone;
+export const taskSubjectKey = (kind: 'booking' | 'staff', id: number, arrivalDate?: string): string =>
+  kind === 'booking' ? 'booking:' + id : 'staff:' + id + ':' + arrivalDate;
+export const staffApprovalTaskKey = (userId: number, approvalId: string, templateId: number) =>
+  'staff:' + userId + ':approval:' + approvalId + ':template:' + templateId;
+export const staffApprovalTaskTitle = (name: string, suffix: string, templateName: string) =>
+  (name.trim() + ' — ' + (suffix.trim() || templateName.trim())).slice(0, 700);
+/** These workflows have their own approval/evidence controllers; never bypass them. */
+export function supportsStationaryTemplate(config: Record<string, unknown> | null | undefined): boolean {
+  const c = config ?? {};
+  return !c.cleaningPhotoApprovalEnabled && !c.volunteerAttendance && !c.requireSocialMediaPlan && !c.completeOnSocialMediaPublish
+    && !(Array.isArray(c.evidenceRules) && c.evidenceRules.some(rule =>
+      rule && typeof rule === 'object' && (rule as Record<string, unknown>).required !== false));
+}
+
+export type BookingTaskSubject = {
+  platform: string; productId: number | null; experienceDate: string | null;
+  status: string; attendanceStatus: string; attendedTotal: number | null; guestPhone: string | null;
+};
+export function bookingTaskDecision(rule: TaskAutomationRule, booking: BookingTaskSubject | null) {
+  if (!booking?.experienceDate || !rule.startDate || booking.experienceDate < rule.startDate
+      || !rule.platforms.includes(booking.platform.trim().toLowerCase())
+      || (rule.productIds.length > 0 && !rule.productIds.includes(booking.productId ?? -1))) {
+    return { matches: false, taskDate: null, waiver: 'source_no_longer_matches', hasPhone: false };
+  }
+  const taskDate = dayjs(booking.experienceDate).add(rule.offsetDays, 'day').format('YYYY-MM-DD');
+  const waiver = booking.status === 'cancelled' ? 'booking_cancelled'
+    : rule.kind === 'booking_review' && (booking.status === 'no_show' || booking.attendanceStatus === 'no_show')
+      && !(Number(booking.attendedTotal) > 0) ? 'booking_no_show' : null;
+  return { matches: true, taskDate, waiver, hasPhone: normalizeTaskPhone(booking.guestPhone) !== null };
+}
+export type TaskOwnerCandidate = { id: number; userId: number; date: string; published: boolean; templateId: number | null; roleSlug: string; active: boolean };
+export function selectTaskOwner(rule: TaskAutomationRule, date: string, candidates: TaskOwnerCandidate[]) {
+  const eligible = candidates.filter(c => c.active && c.published && c.date === date
+    && c.templateId === rule.shiftTemplateId && rule.shiftRoleSlugs.includes(c.roleSlug));
+  // Never silently pick one of several responsible people.
+  return eligible.length === 1 ? { ownerId: eligible[0].userId, assignmentId: eligible[0].id, issue: null }
+    : { ownerId: null, assignmentId: null, issue: eligible.length ? 'Several published shifts match; assign a responsible shift.' : 'No published responsible shift on this date.' };
+}

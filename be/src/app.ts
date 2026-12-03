@@ -116,6 +116,7 @@ import { startScheduleJobs } from './jobs/schedules.cron.js';
 import { startDbBackupJob } from './jobs/dbBackup.cron.js';
 import { startBookingEmailIngestionJob } from './jobs/bookingEmailIngestion.cron.js';
 import { startAmTaskPushNotificationsJob } from './jobs/amTaskPushNotifications.cron.js';
+import { startTaskAutomationJob } from './jobs/taskAutomation.cron.js';
 import { startDailyMidnightClosureJob } from './jobs/dailyMidnightClosure.cron.js';
 import { startReviewFullSyncJob } from './jobs/reviewFullSync.cron.js';
 import { startStorefrontAbandonedCartJob } from './jobs/storefrontAbandonedCart.cron.js';
@@ -209,6 +210,7 @@ const ENABLE_AM_TASK_PUSH_CRON_JOBS = false;
 
 const startApplicationBackgroundJobs = (): void => {
   startFinanceRecurringJob();
+  startTaskAutomationJob();
   if (ENABLE_SCHEDULING_CRON_JOBS) {
     startScheduleJobs();
   }

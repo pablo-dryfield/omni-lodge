@@ -50,6 +50,21 @@ describe('evidence-safe night-report task waivers', () => {
     expect(AssistantManagerTaskLog.sequelize!.transaction).not.toHaveBeenCalled();
     expect(AssistantManagerTaskTemplate.findAll).toHaveBeenCalledWith(expect.objectContaining({ transaction }));
   });
+  it('waives next-day tasks immediately for a saved draft marked did not operate', async () => {
+    expect(await reconcileNightReportTaskWaiversForReport({ ...report, status: 'draft' } as never))
+      .toMatchObject({ waivedCount: 1 });
+    expect(log.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'waived' }), { transaction });
+  });
+  it('does not waive a normal empty draft just because attendance is zero', async () => {
+    expect(await reconcileNightReportTaskWaiversForReport({ ...report, status: 'draft', notes: '' } as never))
+      .toMatchObject({ waivedCount: 0 });
+  });
+  it('restores its own waiver when a saved report is corrected to an operating day', async () => {
+    log = makeLog({ status: 'waived', meta: { autoWaived: true, waiverPreviousStatus: 'pending', waiverSource: { kind: 'night_report', reportId: 4 } } });
+    (AssistantManagerTaskLog.findAll as jest.Mock).mockResolvedValue([log]);
+    expect(await reconcileNightReportTaskWaiversForReport({ ...report, status: 'draft', notes: 'Activity ran' } as never))
+      .toMatchObject({ restoredCount: 1 });
+  });
   it('builds payloads from the row read after waiting for the lock, not an earlier metadata snapshot', async () => {
     const uploadedPhoto = { ...photo, id: 'photo-2' };
     (AssistantManagerTaskLog.findAll as jest.Mock).mockImplementation(async (options) => {

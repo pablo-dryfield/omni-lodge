@@ -27,6 +27,7 @@ import { ensureFolderPath, uploadBuffer } from './googleDrive.js';
 import { sendSchedulingNotification } from './notificationService.js';
 import HttpError from '../errors/HttpError.js';
 import { getConfigValue } from './configService.js';
+import { synchronizeTaskOwners } from './taskAutomationService.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -1040,7 +1041,10 @@ export async function publishWeek(weekId: number, actorId: number | null): Promi
 
   const exports = await renderAndUploadWeek(week, actorId);
   week.state = 'published';
-  await week.save();
+  await sequelize.transaction(async transaction => {
+    await week.save({ transaction });
+    await synchronizeTaskOwners(transaction);
+  });
 
   const assignments = await ShiftAssignment.findAll({
     include: [
@@ -1124,7 +1128,10 @@ export async function reopenWeek(weekId: number, actorId: number | null): Promis
   await Export.destroy({ where: { scheduleWeekId: weekId } });
 
   week.state = 'collecting';
-  await week.save();
+  await sequelize.transaction(async transaction => {
+    await week.save({ transaction });
+    await synchronizeTaskOwners(transaction);
+  });
 
   await logAudit({
     actorId,

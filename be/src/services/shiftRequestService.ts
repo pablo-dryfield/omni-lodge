@@ -23,6 +23,7 @@ import logger from '../utils/logger.js';
 import { getConfigValue } from './configService.js';
 import { sendSchedulingNotification } from './notificationService.js';
 import { reassignAssistantManagerTasksForManagerShiftOwnerChange } from './assistantManagerTaskShiftReassignmentService.js';
+import { synchronizeTaskOwners } from './taskAutomationService.js';
 import { exchangeShiftAssignmentOwners } from './shiftAssignmentMutationService.js';
 import { buildAssignmentInclude, buildRequestInclude } from './shiftRequestIncludes.js';
 import {
@@ -1141,6 +1142,9 @@ const applyApprovedRequest = async (
   } else {
     await fromAssignment.destroy({ transaction });
   }
+  // Event tasks belong to the day and responsible shift, independently of the
+  // legacy recurring-task swap policy. Never move or duplicate their dates.
+  await synchronizeTaskOwners(transaction);
 };
 
 export async function decideShiftChangeRequest(
