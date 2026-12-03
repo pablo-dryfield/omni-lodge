@@ -182,6 +182,7 @@ export const processAmTaskPushReminderTick = async (): Promise<number> => {
   let sentCount = 0;
 
   for (const log of logs) {
+    if (log.meta?.automationDetached === true) continue;
     const template =
       ((log as unknown as { template?: AssistantManagerTaskTemplate | null }).template ??
         null) as AssistantManagerTaskTemplate | null;

@@ -204,6 +204,8 @@ export type TaskLogMetaUpdatePayload = {
 };
 
 export type TaskLogStatusUpdatePayload = {
+  phone?: string;
+  contacted?: boolean;
   status?: AssistantManagerTaskLog['status'];
   notes?: string | null;
   evidenceItems?: AssistantManagerTaskEvidenceItem[];

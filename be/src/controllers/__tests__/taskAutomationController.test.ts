@@ -1,3 +1,4 @@
+jest.mock('../../services/taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest.fn() }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn(), update: jest.fn() } }));
 jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -13,7 +14,7 @@ import Booking from '../../models/Booking';
 import AuditLog from '../../models/AuditLog';
 import { getAllowedProductTypeIds, requireProductAccess } from '../../services/productScopeService';
 import HttpError from '../../errors/HttpError';
-import { getTaskAutomationRules, synchronizeBookingTasksNow } from '../../services/taskAutomationService';
+import { getTaskAutomationRules } from '../../services/taskAutomationService';
 import { updateAutomationTask, saveAutomationRules } from '../taskAutomationController';
 
 const updated = '2026-12-01T10:00:00.000Z';
@@ -31,21 +32,18 @@ describe('stationary task updates', () => {
     jest.mocked(getTaskAutomationRules).mockResolvedValue([{ id: 'phone', enabled: true } as never]);
     (Booking.findByPk as jest.Mock).mockResolvedValue({ status: 'confirmed', attendanceStatus: 'checked_in_full', guestPhone: '+48123456789' });
   });
-  it('saves the booking phone and completes its linked task in the same transaction', async () => {
+  it('rejects the old completion path so evidence and points cannot be bypassed', async () => {
     const res = response();
     await updateAutomationTask(req({ action: 'complete', phone: '+48 123 456 789' }), res as never);
-    expect(Booking.update).toHaveBeenCalledWith({ guestPhone: '+48123456789' }, { where: { id: '42' }, transaction });
-    expect(synchronizeBookingTasksNow).toHaveBeenCalledWith(42, transaction);
-    expect(AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({ actorId: 7, metaJson: expect.objectContaining({ status: 'completed', taskDate: '2026-12-01' }) }), { transaction });
-    expect(res.json).toHaveBeenCalledWith({ success: true });
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith([{ message: expect.stringContaining('dashboard') }]);
+    expect(Booking.update).not.toHaveBeenCalled();
+    expect(AuditLog.create).not.toHaveBeenCalled();
   });
-  it('rejects stale changes and invalid phone numbers without changing the booking', async () => {
+  it('rejects stale changes without changing the booking', async () => {
     const stale = response();
-    await updateAutomationTask(req({ action: 'complete', phone: '+48123456789', expectedUpdatedAt: 'old' }), stale as never);
+    await updateAutomationTask(req({ action: 'waive', waiverReason: 'not_applicable', reason: 'Source corrected', expectedUpdatedAt: 'old' }), stale as never);
     expect(stale.status).toHaveBeenCalledWith(409);
-    const invalid = response();
-    await updateAutomationTask(req({ action: 'complete', phone: 'not available' }), invalid as never);
-    expect(invalid.status).toHaveBeenCalledWith(400);
     expect(Booking.update).not.toHaveBeenCalled();
   });
   it('requires a recorded waiver reason and never changes the task date from request input', async () => {

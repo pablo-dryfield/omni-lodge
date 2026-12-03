@@ -1,13 +1,14 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, MultiSelect, NumberInput, Pagination, Paper, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Group, Loader, Modal, MultiSelect, NumberInput, Pagination, Paper, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput, Title } from '@mantine/core';
 import axios from '../../utils/axiosInstance';
 
 type Rule = { id: string; name: string; enabled: boolean; kind: 'booking_phone' | 'booking_review' | 'staff_approval';
   startDate: string | null; platforms: string[]; productIds: number[]; staffTypes: string[]; offsetDays: number;
-  shiftTemplateId: number | null; shiftRoleSlugs: string[]; instructions: string;
+  shiftTemplateIds: number[]; taskTemplateId?: number | null; shiftRoleSlugs: string[]; instructions: string;
   dateAnchor?: 'arrival' | 'approval'; taskTemplates?: { templateId: number; titleSuffix: string }[] };
-type Task = { id: string; title: string; task_date: string; status: string; kind: string; owner_id: number | null; canEdit: boolean;
+type Task = { id: string; task_log_id?: number | null; title: string; task_date: string; status: string; kind: string; owner_id: number | null; canEdit: boolean;
   booking_id: string | null; subject_user_id: number | null; guest_first_name?: string; guest_last_name?: string;
   platform?: string; platform_booking_id?: string; guest_phone?: string; staff_first_name?: string; staff_last_name?: string;
   owner_first_name?: string; owner_last_name?: string; updated_at: string; rule_id: string;
@@ -29,7 +30,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const [page, setPage] = useState(1), [data, setData] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Task | null>(null);
-  const [phone, setPhone] = useState(''), [note, setNote] = useState(''), [contacted, setContacted] = useState(false);
+  const [note, setNote] = useState('');
   const [waiver, setWaiver] = useState<string | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Rule[] | null>(null), [ruleReason, setRuleReason] = useState('');
   const sequence = useRef(0);
@@ -45,12 +46,12 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const count = (status: string) => Number(data?.counts.find(c => c.status === status)?.count ?? 0);
   const total = data?.counts.reduce((sum, c) => sum + Number(c.count), 0) ?? 0;
   const unassigned = data?.counts.reduce((sum, c) => sum + Number(c.unassigned), 0) ?? 0;
-  const open = (task: Task) => { setSelected(task); setPhone(task.guest_phone ?? ''); setNote(''); setContacted(false); setWaiver(null); setError(null); };
+  const open = (task: Task) => { setSelected(task); setNote(''); setWaiver(null); setError(null); };
   const act = async (action: string) => {
     if (!selected) return;
     setBusy(true); setError(null);
     try {
-      await axios.patch(ROOT + '/tasks/' + selected.id, { action, phone, reason: note, contacted, waiverReason: waiver,
+      await axios.patch(ROOT + '/tasks/' + selected.id, { action, reason: note, waiverReason: waiver,
         expectedUpdatedAt: new Date(selected.updated_at).toISOString() }, { withCredentials: true });
       setSelected(null); await load();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
@@ -93,21 +94,18 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
     <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.title} centered>
       <Stack><Text size="sm">{selected?.meta.instructions}</Text>
         {error && <Alert color="red">{error}</Alert>}
-        {selected?.status === 'pending' && selected.kind === 'booking_phone' && <TextInput label="Customer phone number" placeholder="+48…" value={phone} onChange={e => setPhone(e.target.value)} />}
-        {selected?.status === 'pending' && selected.kind === 'booking_review' && <>
-          <Text fw={600}>{selected.guest_phone ?? 'Phone number not available'}</Text>
-          <Checkbox label="I sent the customer an invitation for honest feedback" checked={contacted} onChange={e => setContacted(e.currentTarget.checked)} disabled={selected.meta.waitingForPhone} />
-        </>}
         <Textarea label={selected?.kind === 'staff_approval' ? 'Task outcome' : 'Note / reason'} value={note} onChange={e => setNote(e.target.value)} />
         {selected && !selected.canEdit && <Alert color="orange">This task is unassigned or belongs to another person. Publish the responsible schedule or ask a manager to assign its shift.</Alert>}
-        {selected?.status === 'pending' && selected.canEdit && <><Button loading={busy} onClick={() => void act('complete')} disabled={selected.kind === 'booking_review' && (selected.meta.waitingForPhone || !contacted)}>Complete task</Button>
+        {selected?.task_log_id && <Button component={Link} to={'/assistant-manager-tasks?section=dashboard&task=' + selected.task_log_id + '&taskDate=' + selected.task_date}>Open in dashboard</Button>}
+        {selected?.status === 'pending' && !selected.task_log_id && <Alert color="orange">Publish the responsible schedule and synchronize to open this task in the dashboard.</Alert>}
+        {selected?.status === 'pending' && selected.canEdit && <>
           <Select label="Unable to complete" placeholder="Choose a reason to waive" value={waiver} onChange={setWaiver} data={[{ value: 'customer_opt_out', label: 'Customer does not want contact' }, { value: 'contact_unavailable', label: 'Contact details unavailable' }, { value: 'duplicate', label: 'Duplicate request' }, { value: 'not_applicable', label: 'Task not applicable' }]} />
           <Button variant="light" color="orange" disabled={!waiver || !note.trim()} loading={busy} onClick={() => void act('waive')}>Waive with reason</Button></>}
         {data?.canManage && selected?.status !== 'pending' && <Button disabled={!note.trim()} loading={busy} onClick={() => void act('reopen')}>Reopen with reason</Button>}
       </Stack>
     </Modal>
     <Modal opened={ruleDraft !== null} onClose={() => setRuleDraft(null)} title="Automation rules" size="xl" centered>
-      <Stack><Alert color="blue">Rules create work items; they do not send messages. Enable each rule from an explicit date and select its responsible shift. Staff rules run when approval is granted and can create several tasks.</Alert>
+      <Stack><Alert color="blue">Rules create normal dashboard tasks with template evidence, points and completion progress; they do not send messages. Enable each rule from an explicit date and select its responsible shift templates. Staff rules run when approval is granted and can create several tasks.</Alert>
         {error && <Alert color="red">{error}</Alert>}
         {ruleDraft?.map((rule, i) => <Paper key={rule.id} withBorder p="md" radius="md"><Stack gap="sm">
           <Group justify="space-between"><Text fw={700}>{rule.name}</Text><Switch label="Enabled" checked={rule.enabled} onChange={e => updateRule(i, { enabled: e.currentTarget.checked })} /></Group>
@@ -115,9 +113,9 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
             <Select label="Trigger" data={kinds} value={rule.kind} onChange={v => updateRule(i, { kind: v as Rule['kind'], offsetDays: v === 'booking_phone' ? 0 : rule.offsetDays })} />
             <TextInput label="Start generating from" type="date" value={rule.startDate ?? ''} onChange={e => updateRule(i, { startDate: e.target.value || null })} />
             <NumberInput label="Days after selected date" min={0} max={90} disabled={rule.kind === 'booking_phone'} value={rule.offsetDays} onChange={v => updateRule(i, { offsetDays: Number(v) })} />
-            <Select searchable clearable label="Responsible shift template" data={shiftTemplates} value={rule.shiftTemplateId ? String(rule.shiftTemplateId) : null} onChange={v => updateRule(i, { shiftTemplateId: v ? Number(v) : null })} />
+            <MultiSelect searchable clearable label="Responsible shift templates" description="Match any selected shift on the task date without duplicating tasks." data={shiftTemplates} value={rule.shiftTemplateIds.map(String)} onChange={v => updateRule(i, { shiftTemplateIds: v.map(Number) })} />
             <TagsInput label="Responsible shift roles" description="Use role slugs from Shift Roles" data={['manager', 'assistant-manager']} value={rule.shiftRoleSlugs} onChange={v => updateRule(i, { shiftRoleSlugs: v })} />
-            {rule.kind !== 'staff_approval' ? <><TagsInput label="Booking platforms" description="Select or add a configured platform identifier" data={['airbnb','getyourguide','civitatis','viator','rezdy','ecwid','omnilodge','freetour','fareharbor']} value={rule.platforms} onChange={v => updateRule(i, { platforms: v })} />
+            {rule.kind !== 'staff_approval' ? <><Select searchable clearable label="Task template" placeholder="Default booking follow-up template" data={data?.taskTemplates ?? []} value={rule.taskTemplateId ? String(rule.taskTemplateId) : null} onChange={v => updateRule(i, { taskTemplateId: v ? Number(v) : null })} /><TagsInput label="Booking platforms" description="Select or add a configured platform identifier" data={['airbnb','getyourguide','civitatis','viator','rezdy','ecwid','omnilodge','freetour','fareharbor']} value={rule.platforms} onChange={v => updateRule(i, { platforms: v })} />
               <MultiSelect searchable label="Products" placeholder="Every product" description="Leave empty for every product" data={data?.products ?? []} value={rule.productIds.map(String)} onChange={v => updateRule(i, { productIds: v.map(Number) })} /></>
               : <><MultiSelect label="Approved staff profiles" data={[{ value: 'volunteer', label: 'Volunteer' }, { value: 'long_term', label: 'Long Term' }, { value: 'assistant_manager', label: 'Assistant Manager' }, { value: 'manager', label: 'Manager' }, { value: 'guide', label: 'Guide' }]} value={rule.staffTypes} onChange={v => updateRule(i, { staffTypes: v })} />
                 <Select label="Calculate task date from" data={[{ value: 'arrival', label: 'Arrival date' }, { value: 'approval', label: 'Approval date' }]} value={rule.dateAnchor ?? 'arrival'} onChange={v => updateRule(i, { dateAnchor: v as Rule['dateAnchor'] })} /></>}
@@ -131,7 +129,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
           </>}
           <Textarea label="Task instructions / fallback" value={rule.instructions} onChange={e => updateRule(i, { instructions: e.target.value })} />
         </Stack></Paper>)}
-        <Button variant="light" onClick={() => setRuleDraft(prev => [...(prev ?? []), { id: 'rule-' + Date.now(), name: 'New booking follow-up', enabled: false, kind: 'booking_review', startDate: null, platforms: [], productIds: [], staffTypes: [], offsetDays: 1, shiftTemplateId: null, shiftRoleSlugs: ['manager'], instructions: 'Invite honest customer feedback.' }])}>New rule</Button>
+        <Button variant="light" onClick={() => setRuleDraft(prev => [...(prev ?? []), { id: 'rule-' + Date.now(), name: 'New booking follow-up', enabled: false, kind: 'booking_review', startDate: null, platforms: [], productIds: [], staffTypes: [], offsetDays: 1, shiftTemplateIds: [], shiftRoleSlugs: ['manager'], instructions: 'Invite honest customer feedback.' }])}>New rule</Button>
         <TextInput label="Reason for configuration change" value={ruleReason} onChange={e => setRuleReason(e.target.value)} />
         <Button onClick={() => void saveRules()} loading={busy} disabled={!ruleReason.trim()}>Save rules</Button>
       </Stack>

@@ -1,7 +1,7 @@
 import { DEFAULT_TASK_AUTOMATION_RULES } from '../../config/taskAutomationConfig';
 import { bookingTaskDecision, normalizeTaskPhone, selectTaskOwner, staffApprovalTaskKey, staffApprovalTaskTitle, supportsStationaryTemplate, taskSubjectKey } from '../taskAutomationPolicy';
 
-const rule = { ...DEFAULT_TASK_AUTOMATION_RULES[1], startDate: '2026-12-01', shiftTemplateId: 7 };
+const rule = { ...DEFAULT_TASK_AUTOMATION_RULES[1], startDate: '2026-12-01', shiftTemplateIds: [7] };
 const booking = { platform: 'airbnb', productId: 28, experienceDate: '2026-12-06', status: 'confirmed', attendanceStatus: 'checked_in_full', attendedTotal: 2, guestPhone: '+48 123 456 789' };
 describe('stationary task policy', () => {
   it('distinguishes selected templates and real reapprovals while keeping descriptive person titles', () => {
@@ -9,7 +9,7 @@ describe('stationary task policy', () => {
     expect(staffApprovalTaskKey(7, '20', 10)).not.toBe(staffApprovalTaskKey(7, '21', 10));
     expect(staffApprovalTaskTitle('Jamie Example', 'Equipment handover', 'Default template')).toBe('Jamie Example — Equipment handover');
     expect(staffApprovalTaskTitle('Jamie Example', '', 'House orientation')).toBe('Jamie Example — House orientation');
-    expect(supportsStationaryTemplate({ evidenceRules: [{ type: 'image', required: true }] })).toBe(false);
+    expect(supportsStationaryTemplate({ evidenceRules: [{ type: 'image', required: true }] })).toBe(true);
     expect(supportsStationaryTemplate({ cleaningPhotoApprovalEnabled: true })).toBe(false);
     expect(supportsStationaryTemplate({})).toBe(true);
   });
@@ -34,6 +34,15 @@ describe('stationary task policy', () => {
     expect(selectTaskOwner(rule, '2026-12-07', [candidate]).ownerId).toBe(10);
     expect(selectTaskOwner(rule, '2026-12-07', [{ ...candidate, userId: 11 }])).toMatchObject({ ownerId: 11, assignmentId: 5 });
     expect(selectTaskOwner(rule, '2026-12-08', [candidate]).ownerId).toBeNull();
-    expect(selectTaskOwner(rule, '2026-12-07', [candidate, { ...candidate, id: 6 }]).ownerId).toBeNull();
+    expect(selectTaskOwner(rule, '2026-12-07', [candidate, { ...candidate, id: 6, userId: 12 }]).ownerId).toBeNull();
+  });
+  it('matches weekday or weekend templates once, and never chooses between different people', () => {
+    const multi = { ...rule, shiftTemplateIds: [7, 8] };
+    const candidate = { id: 8, userId: 70, date: '2026-12-07', published: true, templateId: 8, roleSlug: 'manager', active: true };
+    expect(selectTaskOwner(multi, candidate.date, [candidate])).toMatchObject({ ownerId: 70, assignmentId: 8 });
+    expect(selectTaskOwner(multi, candidate.date, [candidate, { ...candidate, id: 7, templateId: 7 }])).toMatchObject({ ownerId: 70, assignmentId: 7 });
+    expect(selectTaskOwner(multi, candidate.date, [candidate, { ...candidate, id: 7, userId: 71, templateId: 7 }])).toMatchObject({ ownerId: null, issue: expect.stringContaining('Several') });
+    for (const patch of [{ templateId: 9 }, { active: false }, { published: false }, { roleSlug: 'guide' }, { date: '2026-12-08' }])
+      expect(selectTaskOwner(multi, candidate.date, [{ ...candidate, ...patch }]).ownerId).toBeNull();
   });
 });

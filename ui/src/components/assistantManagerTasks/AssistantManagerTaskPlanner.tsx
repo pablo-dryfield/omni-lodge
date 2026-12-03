@@ -2674,7 +2674,7 @@ const MobilePlannerDayCard = ({
                       <Badge color={STATUS_COLORS[task.status]} variant="light">
                         {task.status}
                       </Badge>
-                      {canDeleteLogs && onDeleteLog && (
+                      {canRequestTaskDeletion(Boolean(canDeleteLogs), task.source) && onDeleteLog && (
                         <ActionIcon
                           size="sm"
                           variant="light"
@@ -2841,7 +2841,7 @@ const DesktopOwnerGroupedDayColumn = ({
                                 >
                                   {task.status}
                                 </Badge>
-                                {canDeleteLogs && onDeleteLog && (
+                                {canRequestTaskDeletion(Boolean(canDeleteLogs), task.source) && onDeleteLog && (
                                   <ActionIcon
                                     size="sm"
                                     variant="light"
@@ -3923,6 +3923,9 @@ const AssistantManagerTaskPlanner = () => {
   const [logDetailForceCompleting, setLogDetailForceCompleting] = useState(false);
   const [logDetailReopening, setLogDetailReopening] = useState(false);
   const [logDetailError, setLogDetailError] = useState<string | null>(null);
+  const [automationPhone, setAutomationPhone] = useState('');
+  const [automationContacted, setAutomationContacted] = useState(false);
+  const [automationReason, setAutomationReason] = useState('');
   const [socialMediaPlanOptions, setSocialMediaPlanOptions] = useState<
     AmTaskSocialMediaContentOption[]
   >([]);
@@ -4745,6 +4748,8 @@ const AssistantManagerTaskPlanner = () => {
       return;
     }
 
+    setAutomationPhone(String(matchingLog.meta.automationPhone ?? ''));
+    setAutomationContacted(false); setAutomationReason('');
     setSelectedLog(matchingLog);
     setLogDetailFormState(buildLogDetailFormStateFromLog(matchingLog));
     setLogDetailError(null);
@@ -7369,6 +7374,7 @@ const AssistantManagerTaskPlanner = () => {
           logId: selectedLog.id,
           payload: {
             status: 'completed',
+            ...(selectedLog.meta.automationItemId ? { phone: automationPhone, contacted: automationContacted, notes: automationReason } : {}),
             evidenceItems: logDetailFormState.evidenceItems,
             socialMediaContentId: logDetailFormState.socialMediaContentId
               ? Number(logDetailFormState.socialMediaContentId)
@@ -7401,7 +7407,7 @@ const AssistantManagerTaskPlanner = () => {
       setLogDetailCompleting(false);
       setLogDetailSubmitting(false);
     }
-  }, [dispatch, logDetailFormState.evidenceItems, logDetailFormState.socialMediaContentId, refreshLogs, searchParams, selectedLog, selectedLogCanComplete, setSearchParams]);
+  }, [automationPhone, automationContacted, automationReason, dispatch, logDetailFormState.evidenceItems, logDetailFormState.socialMediaContentId, refreshLogs, searchParams, selectedLog, selectedLogCanComplete, setSearchParams]);
 
   const handleLogDetailReopen = useCallback(async () => {
     if (!selectedLog || !selectedLogCanReopen) {
@@ -7499,7 +7505,7 @@ const AssistantManagerTaskPlanner = () => {
       const statusResponse = (await dispatch(
         updateAmTaskLogStatus({
           logId: selectedLog.id,
-          payload: { status: 'completed', force: true },
+          payload: { status: 'completed', force: true, ...(selectedLog.meta.automationItemId ? { phone: automationPhone, contacted: automationContacted, notes: automationReason } : {}) },
         }),
       ).unwrap()) as ServerResponse<AssistantManagerTaskLog>;
       const completedLog = (statusResponse?.[0]?.data as AssistantManagerTaskLog[] | undefined)?.[0];
@@ -7527,7 +7533,7 @@ const AssistantManagerTaskPlanner = () => {
       setLogDetailForceCompleting(false);
       setLogDetailSubmitting(false);
     }
-  }, [dispatch, refreshLogs, searchParams, selectedLog, selectedLogCanForceComplete, setSearchParams]);
+  }, [automationPhone, automationContacted, automationReason, dispatch, refreshLogs, searchParams, selectedLog, selectedLogCanForceComplete, setSearchParams]);
 
   const handleLogEvidenceSaveRule = useCallback(async (rule: AssistantManagerTaskEvidenceRule) => {
     if (!selectedLog || selectedLogEvidenceReadOnly) {
@@ -8383,6 +8389,10 @@ const AssistantManagerTaskPlanner = () => {
         <StationaryTasksPanel shiftTemplates={shiftTemplateOptions} />
       ) : activeSection === 'dashboard' ? (
         <Stack gap="sm">
+          {Boolean(plannerBootstrap?.unassignedStationaryTasks) && <Alert color="orange" title="Stationary tasks awaiting assignment">
+            {plannerBootstrap?.unassignedStationaryTasks} {plannerBootstrap?.unassignedStationaryTasks === 1 ? 'task has' : 'tasks have'} no single responsible person on the published schedule. They keep their dates and will join the dashboard when assigned.
+            <Button component={Link} to="/assistant-manager-tasks?section=automations" size="xs" variant="light" ml="sm">Review unassigned tasks</Button>
+          </Alert>}
           {logState.error && (
             <Alert color="red" title="Logs">
               {logState.error}
@@ -12175,6 +12185,21 @@ const AssistantManagerTaskPlanner = () => {
                 No evidence rules configured for this task yet.
               </Text>
             )}
+            {selectedLog && Boolean(selectedLog.meta.automationItemId) && <Paper withBorder p="md" radius="md"><Stack gap="sm">
+              <Text fw={600}>Booking / staff follow-up</Text>
+              {selectedLog.meta.automationKind === 'booking_phone' && <TextInput label="Customer phone number" placeholder="+48..." value={automationPhone} onChange={e => setAutomationPhone(e.target.value)} />}
+              {selectedLog.meta.automationKind === 'booking_review' && <>
+                <Text size="sm">Phone: {String(selectedLog.meta.automationPhone || 'Not available - complete the phone collection task first')}</Text>
+                <Checkbox label="I sent the customer an invitation for honest feedback" disabled={!automationPhone.trim()} checked={automationContacted} onChange={e => setAutomationContacted(e.currentTarget.checked)} />
+              </>}
+              <Textarea label="Outcome / waiver reason" value={automationReason} onChange={e => setAutomationReason(e.target.value)} />
+              {selectedLog.status === 'pending' && selectedLogCanComplete && <Button variant="light" color="orange" disabled={!automationReason.trim() || logDetailSubmitting} onClick={async () => {
+                setLogDetailSubmitting(true); setLogDetailError(null);
+                try { await dispatch(updateAmTaskLogStatus({ logId: selectedLog.id, payload: { status: 'waived', notes: automationReason } })).unwrap(); await refreshLogs(); closeLogDetailModal(); }
+                catch (error) { setLogDetailError(getErrorMessage(error, 'Failed to waive task')); }
+                finally { setLogDetailSubmitting(false); }
+              }}>Waive with reason</Button>}
+            </Stack></Paper>}
             {selectedLog && selectedLogTemplate?.scheduleConfig.volunteerAttendance && (
               <TaskAttendanceCheck taskLogId={selectedLog.id} evidenceVersion={JSON.stringify(logDetailFormState.evidenceItems.map((item) => item.id))} />
             )}
@@ -12192,7 +12217,8 @@ const AssistantManagerTaskPlanner = () => {
                     logDetailCompleting ||
                     socialMediaPlanSaving ||
                     !selectedLogRequiredEvidenceSatisfied ||
-                    !selectedLogSocialMediaPlanSatisfied
+                    !selectedLogSocialMediaPlanSatisfied ||
+                    (selectedLog?.meta.automationKind === 'booking_review' && (!automationPhone.trim() || !automationContacted))
                   }
                 >
                   Complete Task

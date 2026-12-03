@@ -83,6 +83,7 @@ const extractEnvelopeData = <T>(payload: unknown): T | null => {
 };
 
 export type AmTaskPlannerBootstrapResponse = {
+  unassignedStationaryTasks?: number;
   range: {
     startDate: string;
     endDate: string;

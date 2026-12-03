@@ -1,6 +1,10 @@
+jest.mock('../../services/taskAutomationLogService.js', () => ({ lockAutomationTaskForLog: jest.fn(), applyAutomationLogStatus: jest.fn(), assertAutomationTaskNotMoved: jest.fn(), assertAutomationLogAccess: jest.fn(), automationLogVisibility: jest.fn() }));
+jest.mock('../../services/taskAutomationService.js', () => ({ synchronizeBookingTasksNow: jest.fn() }));
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest.js';
 import HttpError from '../../errors/HttpError.js';
+import { getConfigValue } from '../../services/configService.js';
+import { lockAutomationTaskForLog, applyAutomationLogStatus } from '../../services/taskAutomationLogService.js';
 
 jest.mock('../../models/AssistantManagerTaskLog.js', () => ({ __esModule: true, default: { findByPk: jest.fn(), sequelize: { transaction: jest.fn() } } }));
 jest.mock('../../models/AssistantManagerTaskTemplate.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
@@ -234,7 +238,7 @@ describe('privileged task status override', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     (AssistantManagerTaskLog.sequelize!.transaction as jest.Mock).mockImplementation(async (callback) => callback(transaction));
-    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
+    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
     (AssistantManagerTaskTemplate.findByPk as jest.Mock).mockResolvedValue({
       id: 6,
       name: 'Daily - Arrive at 20:45 and check late staff',
@@ -290,7 +294,7 @@ describe('privileged task status override', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     (AssistantManagerTaskLog.sequelize!.transaction as jest.Mock).mockImplementation(async (callback) => callback(transaction));
-    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
+    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
     (AssistantManagerTaskTemplate.findByPk as jest.Mock).mockResolvedValue({
       id: 6,
       name: 'Daily - Arrive at 20:45 and check late staff',
@@ -351,7 +355,7 @@ describe('privileged task status override', () => {
       update: jest.fn().mockResolvedValue(undefined),
     };
     (AssistantManagerTaskLog.sequelize!.transaction as jest.Mock).mockImplementation(async (callback) => callback(transaction));
-    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
+    (AssistantManagerTaskLog.findByPk as jest.Mock).mockResolvedValueOnce(log).mockResolvedValueOnce(log).mockResolvedValueOnce(null);
     (AssistantManagerTaskTemplate.findByPk as jest.Mock).mockResolvedValue({
       id: 6,
       name: 'Daily - Arrive at 20:45 and check late staff',
@@ -389,5 +393,41 @@ describe('privileged task status override', () => {
       { transaction },
     );
     expect(res.status).toHaveBeenCalledWith(200);
+  });
+});
+
+
+describe('normal dashboard evidence on stationary tasks', () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.mocked(getConfigValue).mockReturnValue('Europe/Warsaw');
+    jest.mocked(isCleaningTaskCompletionManaged).mockReturnValue(false);
+    jest.mocked(ShiftAssignment.findAll).mockResolvedValue([]);
+  });
+  it.each([false, true])('validates required proof before updating its automation source (proof provided: %s)', async (provided) => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const log = { id: 100, userId: 8, templateId: 30, taskDate: date, status: 'pending', meta: { automationItemId: '90' }, update: jest.fn() };
+    (AssistantManagerTaskLog.sequelize!.transaction as jest.Mock).mockImplementation(async run => run(transaction));
+    jest.mocked(AssistantManagerTaskLog.findByPk).mockResolvedValue(log as never);
+    jest.mocked(AssistantManagerTaskTemplate.findByPk).mockResolvedValue({ id: 30, name: 'Proof task', scheduleConfig: {
+      evidenceRules: [{ key: 'proof', label: 'Required link', type: 'link', required: true }],
+    } } as never);
+    jest.mocked(lockAutomationTaskForLog).mockResolvedValue({ id: '90', task_log_id: 100 } as never);
+    const req = { params: { id: '100' }, body: { status: 'completed', evidenceItems: provided ? [
+      { id: 'link-1', ruleKey: 'proof', type: 'link', value: 'https://example.com/proof' },
+    ] : [] }, authContext: { id: 8, roleSlug: 'assistant-manager' } } as unknown as AuthenticatedRequest;
+    const res = {} as Response;
+    res.status = jest.fn().mockReturnValue(res); res.json = jest.fn().mockReturnValue(res);
+    await updateTaskLogStatus(req, res);
+    if (!provided) {
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(applyAutomationLogStatus).not.toHaveBeenCalled();
+      expect(log.update).not.toHaveBeenCalled();
+    } else {
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(applyAutomationLogStatus).toHaveBeenCalledWith(expect.objectContaining({ id: '90' }), log, 'completed', req.body, req, transaction);
+      expect(log.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }), { transaction });
+    }
   });
 });
