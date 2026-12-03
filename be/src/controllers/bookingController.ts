@@ -3104,7 +3104,10 @@ export const getBookingEmailTemplateGallery = async (
     } as unknown as Booking;
     const storefrontOrder = {
       publicId: 'MOCK-OMNI-ORDER-7D2A9C',
-      attribution: { utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'krakow_pub_crawl' },
+      attribution: {
+        utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'krakow_pub_crawl',
+        utm_term: 'pub crawl krakow', utm_content: 'main_ad',
+      },
       paymentStatus: 'paid',
       currency: 'PLN',
       subtotal: 270,

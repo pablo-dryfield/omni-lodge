@@ -743,6 +743,8 @@ export const buildInternalStorefrontEmail = (
     ['utm_source', 'Source'],
     ['utm_medium', 'Medium'],
     ['utm_campaign', 'Campaign'],
+    ['utm_term', 'Term'],
+    ['utm_content', 'Content'],
   ].flatMap(([key, label]) => {
     const value = attribution[key];
     return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
