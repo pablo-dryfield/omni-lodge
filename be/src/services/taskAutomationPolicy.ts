@@ -17,7 +17,8 @@ export function bookingFeedbackEvidenceRules<T extends FeedbackEvidenceRule>(rul
   const imageRule = rules.find(rule => rule.type === 'image');
   if (imageRule) return rules.map(rule => rule === imageRule ? { ...rule, required: true, minItems: Math.max(1, rule.minItems ?? 0) } : rule);
   let key = 'booking_feedback_screenshot';
-  while (rules.some(rule => rule.key === key)) key += '_image';
+  const keys = new Set(rules.map(rule => rule.key));
+  while (keys.has(key)) key += '_image';
   return [...rules, { key, label: 'Message sent to customer', type: 'image', required: true, multiple: true, minItems: 1, maxItems: 10 }];
 }
 export const taskSubjectKey = (kind: 'booking' | 'staff', id: number, arrivalDate?: string): string =>
