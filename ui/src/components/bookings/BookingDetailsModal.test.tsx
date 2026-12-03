@@ -63,6 +63,7 @@ describe("BookingDetailsModal", () => {
           guestFirstName: "Julia",
           guestLastName: "Fitzgerald",
           guestEmail: "julia@example.com",
+          utmSource: "Google Ads", utmTerm: "pub crawl krakow", utmContent: "book", googleAdsAdId: "9876543210123456789",
         },
         emails: [{
           id: 1,
@@ -110,6 +111,8 @@ describe("BookingDetailsModal", () => {
     expect(within(dialog).getByText("Reservation overview and history")).toBeInTheDocument();
     expect(await within(dialog).findByText("Pub Crawl")).toBeInTheDocument();
     expect(within(dialog).getByText("Julia Fitzgerald")).toBeInTheDocument();
+    expect(within(dialog).getByText("pub crawl krakow")).toBeInTheDocument();
+    expect(within(dialog).getByText("9876543210123456789")).toBeInTheDocument();
     expect(within(dialog).getByText("40761-20260819110313-600")).toBeInTheDocument();
     expect(within(dialog).getByRole("tab", { name: "Emails (1)" })).toBeInTheDocument();
 

@@ -2,7 +2,8 @@ jest.mock('../../models/Booking.js', () => ({
   __esModule: true,
   default: { findAll: jest.fn() },
 }));
-jest.mock('../../models/Product.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
+jest.mock('../../models/ProductType.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../configService.js', () => ({
   getConfigValue: jest.fn(() => null),
   refreshConfigCacheKeys: jest.fn(async () => undefined),
@@ -16,6 +17,7 @@ jest.mock('googleapis', () => ({
 }));
 
 import Booking from '../../models/Booking';
+import Product from '../../models/Product';
 import axios from 'axios';
 import { google } from 'googleapis';
 import { getConfigValue, refreshConfigCacheKeys } from '../configService';
@@ -44,6 +46,7 @@ describe('getMarketingOverview booking revenue recognition', () => {
         utmSource: 'Meta Ads',
         utmMedium: 'social',
         utmCampaign: 'September',
+        utmTerm: 'food tour', utmContent: '9876543210123456789', status: 'confirmed', productId: 48,
       },
       {
         id: 2,
@@ -74,7 +77,7 @@ describe('getMarketingOverview booking revenue recognition', () => {
     expect(overview.metaAds.bookingCount).toBe(2);
     expect(overview.metaAds.revenueTotal).toBe(50);
     expect(overview.metaAds.bookings).toEqual([
-      expect.objectContaining({ platformBookingId: 'BT-PENDING', baseAmount: 0 }),
+      expect.objectContaining({ platformBookingId: 'BT-PENDING', baseAmount: 0, utmTerm: 'food tour', utmContent: '9876543210123456789', status: 'confirmed' }),
       expect.objectContaining({ platformBookingId: 'LEGACY-UNKNOWN', baseAmount: 50 }),
     ]);
     expect(bookingFindAll.mock.calls[0][0].attributes).toContain('paymentStatus');
@@ -142,7 +145,7 @@ describe('Google Ads runtime API version and cost availability', () => {
     apiVersion = null;
     const overview = await getMarketingOverview(date, date);
 
-    expect(refreshConfigCacheKeys).toHaveBeenCalledWith(['GOOGLE_ADS_API_VERSION']);
+    expect(refreshConfigCacheKeys).toHaveBeenCalledWith(['GOOGLE_ADS_API_VERSION', 'GOOGLE_ADS_PRODUCT_SCOPES']);
     expect(httpPost).toHaveBeenCalledTimes(3);
     httpPost.mock.calls.forEach(([url, , options]) => {
       expect(url).toMatch(/^https:\/\/googleads.googleapis.com\/v26\/customers\/1234567890\/googleAds:/);
@@ -219,5 +222,44 @@ describe('Google Ads runtime API version and cost availability', () => {
     expect(overview.googleAds.googleAdsCost).toBeNull();
     expect(httpPost).not.toHaveBeenCalled();
     expect(accessToken).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('product-scoped Marketing reports', () => {
+  const scope = [{ customerId: '9746278266', campaignId: '24097429839', productIds: [48] }];
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (Product.findAll as jest.Mock).mockResolvedValue([{ id: 48 }]);
+    bookingFindAll.mockResolvedValue([{ id: 99, platformBookingId: 'food-paid', productId: 48, product: { name: 'Food Tour', productTypeId: 2 },
+      paymentStatus: 'paid', status: 'confirmed', baseAmount: '600', currency: 'PLN', utmSource: 'Google Ads', utmCampaign: 'Food Campaign',
+      sourceReceivedAt: new Date('2027-01-03T12:00:00Z') }]);
+    (getConfigValue as jest.Mock).mockImplementation((key: string) => ({ GOOGLE_ADS_API_VERSION: 'v26', GOOGLE_ADS_PRODUCT_SCOPES: JSON.stringify(scope),
+      GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret', GOOGLE_REFRESH_TOKEN: 'test-refresh', GOOGLE_ADS_DEVELOPER_TOKEN: 'test-developer',
+      GOOGLE_ADS_CUSTOMER_ID: '2850576716', GOOGLE_ADS_LOGIN_CUSTOMER_ID: '9998887777' }[key] ?? null));
+    (google.auth.OAuth2 as unknown as jest.Mock).mockImplementation(() => ({ setCredentials: jest.fn(), getAccessToken: async () => ({ token: 'test-token' }) }));
+    (axios.post as jest.Mock).mockImplementation(async (_url: string, body: { query: string }) => body.query.includes('FROM customer')
+      ? { data: { results: [{ customer: { currencyCode: 'PLN' } }] } }
+      : { data: [{ results: [{ campaign: { name: 'Food Campaign' }, adGroup: { name: 'Food Tour' }, segments: { date: '2027-01-03' },
+        metrics: { costMicros: '25000000', clicks: '10', conversions: '0', conversionsValue: '0' } }] }] });
+  });
+  it('filters database bookings and selects all mapped campaign costs even without ad conversions', async () => {
+    const result = await getMarketingOverview('2027-01-03', '2027-01-03', { productIds: [48], productTypeIds: [2] });
+    expect(result.googleAds.googleAdsCost).toBe(25);
+    expect(result.googleAds.clickTotal).toBe(10);
+    expect(result.googleAds.revenueTotal).toBe(600);
+    expect(Product.findAll).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: expect.anything(), productTypeId: expect.anything() }) }));
+    const calls = (axios.post as jest.Mock).mock.calls;
+    expect(calls.every(call => call[0].includes('/customers/9746278266/'))).toBe(true);
+    expect(calls.filter(call => call[1].query.includes('search') || !call[1].query.includes('FROM customer')).every(call => call[1].query.includes('campaign.id IN (24097429839)'))).toBe(true);
+  });
+  it('shows unavailable cost for a shared campaign instead of assigning the whole campaign to one product', async () => {
+    scope[0].productIds = [48, 49];
+    const result = await getMarketingOverview('2027-01-04', '2027-01-04', { productIds: [48] });
+    expect(result.googleAds.googleAdsCost).toBeNull();
+    expect(result.googleAds.costError).toContain('shared campaigns');
+    expect(result.googleAds.revenueTotal).toBe(600);
+    expect(axios.post).not.toHaveBeenCalled();
+    scope[0].productIds = [48];
   });
 });

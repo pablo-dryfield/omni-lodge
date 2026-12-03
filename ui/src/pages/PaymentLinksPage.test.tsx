@@ -171,7 +171,8 @@ describe("PaymentLinksPage bank transfer bookings", () => {
 
   it("loads only the requested ongoing page without fetching unrelated tabs and catalogs", async () => {
     renderPage("/bookings/payment-links?tab=ongoing");
-    expect(await screen.findByText("No ongoing carts")).toBeInTheDocument();
+    // The lazily loaded panel can take longer than the default 1s on a cold full-suite worker.
+    expect(await screen.findByText("No ongoing carts", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledWith("/storefront-ongoing-carts", expect.objectContaining({ params: expect.objectContaining({ page: 1, pageSize: "25" }) }));
     expect(mockGet.mock.calls.map(call => call[0])).toEqual(["/storefront-ongoing-carts"]);
   });

@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { fetchMarketingOverview, type MarketingOverviewResponse, type MarketingTabData } from "../api/marketing";
+import { fetchMarketingOverview, fetchMarketingCatalog, type MarketingOverviewResponse, type MarketingTabData } from "../api/marketing";
 import { useAppDispatch } from "../store/hooks";
 import MarketingPage from "./MarketingPage";
 
@@ -10,7 +10,7 @@ jest.mock("../components/access/PageAccessGuard", () => ({
 }));
 jest.mock("../store/hooks", () => ({ useAppDispatch: jest.fn() }));
 jest.mock("axios", () => ({ isAxiosError: jest.fn(() => false) }));
-jest.mock("../api/marketing", () => ({ fetchMarketingOverview: jest.fn() }));
+jest.mock("../api/marketing", () => ({ fetchMarketingOverview: jest.fn(), fetchMarketingCatalog: jest.fn() }));
 jest.mock("../components/marketing/MarketingChartSection", () => ({ __esModule: true, default: () => null }));
 
 const makeOverview = (costError: string | null): MarketingOverviewResponse => {
@@ -31,6 +31,7 @@ const makeOverview = (costError: string | null): MarketingOverviewResponse => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (fetchMarketingCatalog as jest.Mock).mockResolvedValue({ products: [{ id: 28, name: "Pub Crawl", productTypeId: 1 }], productTypes: [{ id: 1, name: "Pub Crawl" }] });
   (useAppDispatch as jest.Mock).mockReturnValue(jest.fn());
   Object.defineProperty(global, "ResizeObserver", { configurable: true, writable: true, value: class {
     observe = jest.fn(); unobserve = jest.fn(); disconnect = jest.fn();
@@ -45,6 +46,8 @@ it("shows unavailable cost, clicks and ROAS on Overall and Google Ads without hi
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview("Version v22 is deprecated"));
   render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
   await screen.findByRole("tab", { name: "Overall" });
+  expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
 
   const expectUnavailable = () => {
     const panel = within(screen.getByRole("tabpanel"));
@@ -66,6 +69,8 @@ it("displays genuine zero spend when Google Ads successfully returns no costs", 
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
   render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
   await screen.findByRole("tab", { name: "Overall" });
+  expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
   const panel = within(screen.getByRole("tabpanel"));
   expect(panel.getByText("0.00 zł")).toBeInTheDocument();
   expect(panel.getByText("Spent")).toBeInTheDocument();
@@ -81,6 +86,8 @@ it("protects the Overall display during a rolling release with the old backend r
   (fetchMarketingOverview as jest.Mock).mockResolvedValue(overview);
   render(<MantineProvider><MarketingPage title="Marketing" /></MantineProvider>);
   await screen.findByRole("tab", { name: "Overall" });
+  expect(screen.getByRole("tab", { name: "Google Ads" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "Overall" }));
   const panel = within(screen.getByRole("tabpanel"));
   expect(panel.getAllByText("Unavailable")).toHaveLength(3);
   expect(panel.queryByText("0.00 zł")).not.toBeInTheDocument();

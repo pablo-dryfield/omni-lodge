@@ -7,6 +7,7 @@ import {
   Card,
   Group,
   Loader,
+  MultiSelect,
   Paper,
   Popover,
   ScrollArea,
@@ -39,12 +40,16 @@ import { PAGE_SLUGS } from "../constants/pageSlugs";
 import type { GenericPageProps } from "../types/general/GenericPageProps";
 import {
   fetchMarketingOverview,
+  fetchMarketingCatalog,
+  type MarketingCatalog,
   type GoogleCostRow,
   type MarketingBooking,
   type MarketingBreakdownRow,
   type MarketingOverviewResponse,
   type MarketingTabData,
 } from "../api/marketing";
+
+import { useMarketingRows, type MarketingColumn } from "../components/marketing/MarketingTableControls";
 
 const PAGE_SLUG = PAGE_SLUGS.marketing;
 const MarketingChartSection = lazy(() => import("../components/marketing/MarketingChartSection"));
@@ -280,15 +285,25 @@ const BreakdownSection = ({
   revenueCurrency: string | null;
   costCurrency?: string | null;
   isMobile: boolean;
-}) => (
+}) => {
+  const columns: MarketingColumn<MarketingBreakdownRow>[] = [
+    { key: "label", label: "Value", value: row => row.label },
+    { key: "bookingCount", label: "Bookings", value: row => row.bookingCount },
+    { key: "clicks", label: "Clicks", value: row => row.clicks },
+    { key: "revenue", label: "Revenue", value: row => row.revenue },
+    { key: "cost", label: "Cost", value: row => row.cost },
+  ];
+  const view = useMarketingRows(rows, columns, title);
+  return (
   <SectionCard title={title} badge={rows.length} icon={<IconChartBar size={18} />}>
-    {rows.length === 0 ? (
+    {view.controls}
+    {view.rows.length === 0 ? (
       <Text size="sm" c="dimmed">
         No data for this dimension.
       </Text>
     ) : isMobile ? (
       <Stack gap="sm">
-        {rows.map((row) => (
+        {view.rows.map((row) => (
           <Card key={`${title}-${row.label}`} withBorder radius="lg" p="md" style={{ background: "var(--mantine-color-gray-0)" }}>
             <Stack gap="sm">
               <Text
@@ -334,7 +349,7 @@ const BreakdownSection = ({
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((row) => (
+            {view.rows.map((row) => (
               <Table.Tr key={`${title}-${row.label}`}>
                 <Table.Td
                   style={{
@@ -364,16 +379,34 @@ const BreakdownSection = ({
     )}
   </SectionCard>
 );
+};
 
-const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBooking[]; isMobile: boolean }) => (
+export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBooking[]; isMobile: boolean }) => {
+  const columns: MarketingColumn<MarketingBooking>[] = [
+    { key: "date", label: "Received date", value: row => row.sourceReceivedAt },
+    { key: "reference", label: "Booking", value: row => row.platformBookingId },
+    { key: "product", label: "Product", value: row => row.productName },
+    { key: "guest", label: "Guest", value: row => row.guestName },
+    { key: "status", label: "Status", value: row => row.status },
+    { key: "revenue", label: "Revenue", value: row => row.baseAmount },
+    { key: "source", label: "Source", value: row => row.utmSource },
+    { key: "medium", label: "Medium", value: row => row.utmMedium },
+    { key: "campaign", label: "Campaign", value: row => row.utmCampaign },
+    { key: "keyword", label: "Matched keyword", value: row => row.utmTerm },
+    { key: "content", label: "Ad content", value: row => row.utmContent },
+    { key: "creative", label: "Google Ads ad ID", value: row => row.googleAdsAdId },
+  ];
+  const view = useMarketingRows(bookings, columns, "Bookings", true);
+  return (
   <SectionCard title="Bookings" badge={bookings.length} icon={<IconReceipt2 size={18} />}>
-    {bookings.length === 0 ? (
+    {view.controls}
+    {view.rows.length === 0 ? (
       <Text size="sm" c="dimmed">
-        No tagged bookings for the selected range.
+        No bookings match these filters.
       </Text>
     ) : isMobile ? (
       <Stack gap="sm">
-        {bookings.map((booking) => (
+        {view.rows.map((booking) => (
           <Card
             key={booking.id}
             withBorder
@@ -394,10 +427,14 @@ const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBooking[]; 
                 </Badge>
               </Group>
               <SimpleGrid cols={2} spacing="sm" verticalSpacing="md">
+                <InfoPair label="Status" value={booking.status?.replaceAll("_", " ") || "Not recorded"} />
                 <InfoPair label="Guest" value={booking.guestName || "-"} />
                 <InfoPair label="Revenue" value={formatMoney(booking.baseAmount, booking.currency)} accent="blue" />
                 <InfoPair label="Source" value={booking.utmSource ?? "-"} />
                 <InfoPair label="Medium" value={booking.utmMedium ?? "-"} />
+                <InfoPair label="Matched keyword" value={booking.utmTerm || "Not recorded"} />
+                <InfoPair label="Ad content" value={booking.utmContent || "Not recorded"} />
+                <InfoPair label="Google Ads ad ID" value={booking.googleAdsAdId || "Not recorded"} />
               </SimpleGrid>
               <Stack gap={2}>
                 <Text size="10px" c="dimmed" tt="uppercase" fw={700} style={{ letterSpacing: "0.06em" }}>
@@ -411,38 +448,48 @@ const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBooking[]; 
       </Stack>
     ) : (
       <ScrollArea offsetScrollbars>
-        <Table highlightOnHover stickyHeader horizontalSpacing="md" verticalSpacing="sm" miw={980}>
+        <Table highlightOnHover stickyHeader horizontalSpacing="md" verticalSpacing="sm" styles={{ th: { textAlign: "center", verticalAlign: "middle" }, td: { textAlign: "center", verticalAlign: "middle", overflowWrap: "anywhere" } }} miw={980}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Source Received At</Table.Th>
               <Table.Th>Booking</Table.Th>
               <Table.Th>Product</Table.Th>
               <Table.Th>Guest</Table.Th>
+              <Table.Th>Status</Table.Th>
               <Table.Th>Revenue</Table.Th>
               <Table.Th>Source</Table.Th>
               <Table.Th>Medium</Table.Th>
               <Table.Th>Campaign</Table.Th>
+              <Table.Th>Matched keyword</Table.Th>
+              <Table.Th>Ad content</Table.Th>
+              <Table.Th>Google Ads ad ID</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {bookings.map((booking) => (
+            {view.rows.map((booking) => (
               <Table.Tr key={booking.id}>
                 <Table.Td>{formatDateTime(booking.sourceReceivedAt)}</Table.Td>
                 <Table.Td>{booking.platformBookingId}</Table.Td>
                 <Table.Td>{booking.productName ?? "-"}</Table.Td>
                 <Table.Td>{booking.guestName || "-"}</Table.Td>
+                <Table.Td>{booking.status?.replaceAll("_", " ") || "Not recorded"}</Table.Td>
                 <Table.Td>{formatMoney(booking.baseAmount, booking.currency)}</Table.Td>
                 <Table.Td>{booking.utmSource ?? "-"}</Table.Td>
                 <Table.Td>{booking.utmMedium ?? "-"}</Table.Td>
                 <Table.Td>{booking.utmCampaign ?? "-"}</Table.Td>
+                <Table.Td>{booking.utmTerm || "Not recorded"}</Table.Td>
+                <Table.Td>{booking.utmContent || "Not recorded"}</Table.Td>
+                <Table.Td>{booking.googleAdsAdId || "Not recorded"}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </ScrollArea>
     )}
+    {view.pagination}
   </SectionCard>
 );
+};
 
 const GoogleSpendSection = ({
   rows,
@@ -452,15 +499,24 @@ const GoogleSpendSection = ({
   rows: GoogleCostRow[];
   currency: string | null;
   isMobile: boolean;
-}) => (
+}) => {
+  const columns: MarketingColumn<GoogleCostRow>[] = [
+    { key: "campaign", label: "Campaign", value: row => row.campaign },
+    { key: "medium", label: "Ad group", value: row => row.medium },
+    { key: "cost", label: "Cost", value: row => row.cost },
+    { key: "clicks", label: "Clicks", value: row => row.clicks },
+  ];
+  const view = useMarketingRows(rows, columns, "Google Ads Spend");
+  return (
   <SectionCard title="Google Ads Spend" badge={rows.length} icon={<IconBrandGoogle size={18} />}>
-    {rows.length === 0 ? (
+    {view.controls}
+    {view.rows.length === 0 ? (
       <Text size="sm" c="dimmed">
-        No Google Ads spend was returned for the selected range.
+        No spend rows match these filters.
       </Text>
     ) : isMobile ? (
       <Stack gap="sm">
-        {rows.map((row) => (
+        {view.rows.map((row) => (
           <Card key={`${row.campaign}-${row.medium}`} withBorder radius="lg" p="md" style={{ background: "var(--mantine-color-gray-0)" }}>
             <Stack gap="md">
               <Stack gap={2}>
@@ -480,7 +536,7 @@ const GoogleSpendSection = ({
       </Stack>
     ) : (
       <ScrollArea offsetScrollbars>
-        <Table highlightOnHover stickyHeader horizontalSpacing="md" verticalSpacing="sm" miw={620}>
+        <Table highlightOnHover stickyHeader horizontalSpacing="md" verticalSpacing="sm" styles={{ th: { textAlign: "center", verticalAlign: "middle" }, td: { textAlign: "center", verticalAlign: "middle", overflowWrap: "anywhere" } }} miw={620}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Campaign</Table.Th>
@@ -490,7 +546,7 @@ const GoogleSpendSection = ({
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((row) => (
+            {view.rows.map((row) => (
               <Table.Tr key={`${row.campaign}-${row.medium}`}>
                 <Table.Td>{row.campaign}</Table.Td>
                 <Table.Td>{row.medium}</Table.Td>
@@ -504,6 +560,7 @@ const GoogleSpendSection = ({
     )}
   </SectionCard>
 );
+};
 
 const TabContent = ({
   data,
@@ -511,7 +568,6 @@ const TabContent = ({
   costCurrency,
   costLabel,
   costError,
-  infoNote,
   googleCostRows,
   isMobile,
   accent,
@@ -521,7 +577,6 @@ const TabContent = ({
   costCurrency?: string | null;
   costLabel?: string;
   costError?: string | null;
-  infoNote?: string;
   googleCostRows?: GoogleCostRow[];
   isMobile: boolean;
   accent: string;
@@ -563,13 +618,7 @@ const TabContent = ({
         </Alert>
       ) : null}
 
-      {infoNote ? (
-        <Alert color="blue" radius="lg" variant="light">
-          {infoNote}
-        </Alert>
-      ) : null}
-
-      <Group grow wrap="nowrap" align="stretch">
+      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" verticalSpacing="sm">
         <div style={{ flex: 1, minWidth: 0 }}>
           <MetricCard
             label="Revenue"
@@ -602,7 +651,7 @@ const TabContent = ({
             accent="orange"
           />
         </div>
-      </Group>
+      </SimpleGrid>
 
       <Suspense fallback={<Group justify="center" py="xl"><Loader /></Group>}>
         <MarketingChartSection
@@ -678,6 +727,15 @@ const MarketingPage = ({ title }: GenericPageProps) => {
   const dispatch = useAppDispatch();
   const theme = useMantineTheme();
   const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  const [productTypeIds, setProductTypeIds] = useState<string[]>([]);
+  const [productIds, setProductIds] = useState<string[]>([]);
+  const [catalog, setCatalog] = useState<MarketingCatalog>({ products: [], productTypes: [] });
+  const [catalogError, setCatalogError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void fetchMarketingCatalog().then(value => { if (active) setCatalog(value); }).catch(() => { if (active) setCatalogError(true); });
+    return () => { active = false; };
+  }, []);
   const [preset, setPreset] = useState<MarketingDatePreset>("today");
   const [appliedRange, setAppliedRange] = useState<DateRangeValue>(() => getPresetRange("today"));
   const [draftRange, setDraftRange] = useState<DateRangeValue>(() => getPresetRange("today"));
@@ -700,8 +758,9 @@ const MarketingPage = ({ title }: GenericPageProps) => {
     const load = async () => {
       try {
         setLoading(true);
+        setData(null);
         setError(null);
-        const next = await fetchMarketingOverview(startDate, endDate);
+        const next = await fetchMarketingOverview(startDate, endDate, { productIds, productTypeIds });
         if (!active) {
           return;
         }
@@ -725,7 +784,7 @@ const MarketingPage = ({ title }: GenericPageProps) => {
     return () => {
       active = false;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, productIds, productTypeIds]);
 
   const applyPreset = (value: Exclude<MarketingDatePreset, "custom">) => {
     const nextRange = getPresetRange(value);
@@ -939,6 +998,15 @@ const MarketingPage = ({ title }: GenericPageProps) => {
                 </SimpleGrid>
               </Popover.Dropdown>
             </Popover>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              <MultiSelect label="Product types" placeholder="All product types" searchable clearable value={productTypeIds}
+                data={catalog.productTypes.map(type => ({ value: String(type.id), label: type.name }))}
+                onChange={values => { setProductTypeIds(values); setProductIds(current => current.filter(id => !values.length || catalog.products.some(product => String(product.id) === id && values.includes(String(product.productTypeId))))); }} />
+              <MultiSelect label="Products" placeholder="All products" searchable clearable value={productIds}
+                data={catalog.products.filter(product => !productTypeIds.length || productTypeIds.includes(String(product.productTypeId)))
+                  .map(product => ({ value: String(product.id), label: product.name }))} onChange={setProductIds} />
+            </SimpleGrid>
+            {catalogError && <Text c="red" size="sm" ta="center">Unable to load product filters. Refresh the page to retry.</Text>}
           </Stack>
         </Paper>
 
@@ -957,7 +1025,7 @@ const MarketingPage = ({ title }: GenericPageProps) => {
         ) : null}
 
         {data ? (
-          <Tabs defaultValue="overall" keepMounted={false} variant="pills" radius="xl" color="dark">
+          <Tabs defaultValue="google" keepMounted={false} variant="pills" radius="xl" color="dark">
             <Tabs.List grow style={{ gap: isMobile ? 6 : 12 }}>
               <Tabs.Tab
                 value="overall"
@@ -1001,7 +1069,6 @@ const MarketingPage = ({ title }: GenericPageProps) => {
                 costCurrency={data.googleAds.costCurrency}
                 costLabel="Cost"
                 costError={data.googleAds.costError}
-                infoNote="Before 28/02/2026, Bookings uses Google Ads conversions and Revenue uses Google Ads conversion value because Omni-Lodge booking attribution was not available yet."
                 googleCostRows={data.googleAds.googleCostRows}
                 isMobile={Boolean(isMobile)}
                 accent="red"

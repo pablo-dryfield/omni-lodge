@@ -75,6 +75,18 @@ failed sources appear in diagnostics and can be retried. The existing Control
 Panel key `TASK_AUTOMATION_BATCH_SIZE` controls the batch size (default 50).
 Saving rule changes takes effect without restarting the application.
 
+After deploying a synchronization fix, use **Retry failed synchronization** for
+sources that reached the five-attempt limit. This resets their retry state and
+reruns the existing source identities; completed history and existing tasks stay
+intact. The queue acknowledges work only after its transaction commits.
+
+Keep whitespace between a named SQL replacement and a following comparison
+operator (`:status = 'completed'`). Without that separation, the current Sequelize
+parser leaves the replacement in the SQL and PostgreSQL rejects the colon. The
+PostgreSQL CI check in `integration-tests/task-automation-runtime-sql.test.mjs`
+executes the actual synchronization, completion and manual-update statements,
+including task status transitions, bound JSON and safe replay.
+
 Saving a draft or submitted Venue Numbers report with the explicit
 activity-did-not-operate note also reconciles existing next-day recurring task
 waivers. A corrected report restores only its own automatic waivers, preserving

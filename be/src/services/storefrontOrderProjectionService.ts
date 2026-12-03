@@ -1,4 +1,5 @@
 import { allocateRefundMinor } from './partners/partnerRefundAllocation.js';
+import { readBookingAdAttribution } from '../utils/bookingAttribution.js';
 import type { Transaction } from 'sequelize';
 import Booking from '../models/Booking.js';
 import BookingAddon from '../models/BookingAddon.js';
@@ -134,6 +135,7 @@ export const projectStorefrontOrderBookings = async (
   transaction: Transaction,
 ): Promise<StorefrontOrderProjectionResult> => {
   const now = options.now ?? new Date();
+  const adAttribution = readBookingAdAttribution(order.attribution);
   const existingBookings = await Booking.findAll({
     where: { platform: 'omnilodge', platformOrderId: order.publicId },
     transaction,
@@ -176,6 +178,9 @@ export const projectStorefrontOrderBookings = async (
         item.quantity,
       );
       const repairs: Record<string, unknown> = {};
+      if (!current.utmTerm && adAttribution.utmTerm) repairs.utmTerm = adAttribution.utmTerm;
+      if (!current.utmContent && adAttribution.utmContent) repairs.utmContent = adAttribution.utmContent;
+      if (!current.googleAdsAdId && adAttribution.googleAdsAdId) repairs.googleAdsAdId = adAttribution.googleAdsAdId;
       if (current.guestId == null) repairs.guestId = guest.id;
       if (!current.experienceStartAt) {
         const experienceStartAt = getStorefrontExperienceStartAt(item.experienceDate, item.experienceTime);
@@ -211,6 +216,9 @@ export const projectStorefrontOrderBookings = async (
       utmSource: order.attribution?.utm_source || null,
       utmMedium: order.attribution?.utm_medium || null,
       utmCampaign: order.attribution?.utm_campaign || null,
+      utmTerm: adAttribution.utmTerm ?? current?.utmTerm ?? null,
+      utmContent: adAttribution.utmContent ?? current?.utmContent ?? null,
+      googleAdsAdId: adAttribution.googleAdsAdId ?? current?.googleAdsAdId ?? null,
       experienceDate: item.experienceDate,
       experienceStartAt: getStorefrontExperienceStartAt(item.experienceDate, item.experienceTime),
       productId: item.productId,

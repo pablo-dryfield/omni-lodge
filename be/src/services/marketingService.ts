@@ -4,6 +4,8 @@ import { google } from 'googleapis';
 import { Op } from 'sequelize';
 import Booking from '../models/Booking.js';
 import Product from '../models/Product.js';
+import ProductType from '../models/ProductType.js';
+import { MARKETING_PRODUCT_SCOPE_KEY, parseMarketingProductScopes, selectMarketingCampaigns, type MarketingCampaignScope } from '../config/marketingProductConfig.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { DEFAULT_GOOGLE_ADS_API_VERSION, GOOGLE_ADS_API_VERSION_PATTERN } from '../config/googleAdsConfig.js';
 import { isBookingRevenueRecognized } from './bookings/bookingRevenuePolicy.js';
@@ -24,6 +26,12 @@ type BookingRow = {
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
+  utmTerm: string | null;
+  utmContent: string | null;
+  googleAdsAdId: string | null;
+  status: string | null;
+  productId: number | null;
+  productTypeId: number | null;
   marketingSource: MarketingSource | null;
 };
 
@@ -605,14 +613,16 @@ const fetchGoogleAdsCurrency = async (
   return normalizeText(currency);
 };
 
-const fetchGoogleAdsCosts = async (startDate: string, endDate: string, apiVersion: string): Promise<GoogleCostResult> => {
+const fetchGoogleAdsCosts = async (startDate: string, endDate: string, apiVersion: string, scope?: { customerId: string; campaignIds?: string[] }): Promise<GoogleCostResult> => {
   try {
     // Also validate environment/database values that bypassed Control Panel validation.
     if (!new RegExp(GOOGLE_ADS_API_VERSION_PATTERN).test(apiVersion)) {
       throw new Error('GOOGLE_ADS_API_VERSION must be a Google Ads API major version such as v26');
     }
     const oauthClient = buildOauthClient();
-    const settings = resolveGoogleAdsSettings();
+    const baseSettings = resolveGoogleAdsSettings();
+    const settings = { ...baseSettings, customerId: scope?.customerId ?? baseSettings.customerId };
+    const campaignFilter = scope?.campaignIds ? ` AND campaign.id IN (${scope.campaignIds.join(",")})` : "";
     const accessTokenResponse = await oauthClient.getAccessToken();
     const accessToken = normalizeText(
       typeof accessTokenResponse === 'string' ? accessTokenResponse : accessTokenResponse?.token ?? null,
@@ -633,9 +643,9 @@ const fetchGoogleAdsCosts = async (startDate: string, endDate: string, apiVersio
         `https://googleads.googleapis.com/${apiVersion}/customers/${settings.customerId}/googleAds:searchStream`,
         {
           query: [
-            'SELECT campaign.name, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value, segments.date',
+            'SELECT campaign.id, campaign.name, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value, segments.date',
             'FROM campaign',
-            `WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'`,
+            `WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'${campaignFilter}`,
           ].join(' '),
         },
         { headers, timeout: 20000 },
@@ -644,9 +654,9 @@ const fetchGoogleAdsCosts = async (startDate: string, endDate: string, apiVersio
         `https://googleads.googleapis.com/${apiVersion}/customers/${settings.customerId}/googleAds:searchStream`,
         {
           query: [
-            'SELECT campaign.name, ad_group.name, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value, segments.date',
+            'SELECT campaign.id, campaign.name, ad_group.name, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value, segments.date',
             'FROM ad_group',
-            `WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'`,
+            `WHERE segments.date BETWEEN '${startDate}' AND '${endDate}'${campaignFilter}`,
           ].join(' '),
         },
         { headers, timeout: 20000 },
@@ -798,11 +808,12 @@ const fetchGoogleAdsCosts = async (startDate: string, endDate: string, apiVersio
   }
 };
 
-const fetchMarketingBookings = async (startDate: string, endDate: string): Promise<BookingRow[]> => {
+const fetchMarketingBookings = async (startDate: string, endDate: string, productIds?: number[]): Promise<BookingRow[]> => {
   const rangeStart = `${startDate}T00:00:00.000Z`;
   const rangeEndExclusive = `${dayjs(endDate).add(1, 'day').format('YYYY-MM-DD')}T00:00:00.000Z`;
   const rows = await Booking.findAll({
     where: {
+      ...(productIds ? { productId: { [Op.in]: productIds } } : {}),
       sourceReceivedAt: {
         [Op.gte]: rangeStart,
         [Op.lt]: rangeEndExclusive,
@@ -824,8 +835,13 @@ const fetchMarketingBookings = async (startDate: string, endDate: string): Promi
       'utmSource',
       'utmMedium',
       'utmCampaign',
+      'utmTerm',
+      'utmContent',
+      'googleAdsAdId',
+      'status',
+      'productId',
     ],
-    include: [{ model: Product, as: 'product', attributes: ['name'] }],
+    include: [{ model: Product, as: 'product', attributes: ['name', 'productTypeId'] }],
     order: [
       ['sourceReceivedAt', 'ASC'],
       ['id', 'ASC'],
@@ -847,6 +863,12 @@ const fetchMarketingBookings = async (startDate: string, endDate: string): Promi
       utmSource: normalizeText(row.utmSource),
       utmMedium: normalizeText(row.utmMedium),
       utmCampaign: normalizeText(row.utmCampaign),
+      utmTerm: normalizeText(row.utmTerm),
+      utmContent: normalizeText(row.utmContent),
+      googleAdsAdId: normalizeText(row.googleAdsAdId),
+      status: row.status ?? null,
+      productId: row.productId ?? null,
+      productTypeId: row.product?.productTypeId ?? null,
       marketingSource: normalizeMarketingSource(normalizeText(row.utmSource)),
     }))
     .filter((row) => row.marketingSource !== null)
@@ -891,33 +913,76 @@ const setCachedMarketingOverview = (key: string, value: MarketingOverview): void
   }
 };
 
-const buildMarketingOverview = async (startDate: string, endDate: string, apiVersion: string): Promise<MarketingOverview> => {
+const buildMarketingOverview = async (startDate: string, endDate: string, apiVersion: string, filters: MarketingProductFilters, scopes: MarketingCampaignScope[]): Promise<MarketingOverview> => {
   const normalizedStartDate = dayjs(startDate).format('YYYY-MM-DD');
   const normalizedEndDate = dayjs(endDate).format('YYYY-MM-DD');
-  const bookings = await fetchMarketingBookings(normalizedStartDate, normalizedEndDate);
+  const filtered = Boolean(filters.productIds?.length || filters.productTypeIds?.length);
+  let selectedIds: number[] | undefined;
+  if (filtered) {
+    const products = await Product.findAll({ attributes: ['id'], where: {
+      ...(filters.productIds?.length ? { id: { [Op.in]: filters.productIds } } : {}),
+      ...(filters.productTypeIds?.length ? { productTypeId: { [Op.in]: filters.productTypeIds } } : {}),
+    } });
+    selectedIds = products.map(product => product.id);
+  }
+  const bookings = await fetchMarketingBookings(normalizedStartDate, normalizedEndDate, selectedIds);
 
   const googleBookings = bookings.filter((booking) => booking.marketingSource === GOOGLE_ADS_SOURCE_LABEL);
   const metaBookings = bookings.filter((booking) => booking.marketingSource === META_ADS_SOURCE_LABEL);
-  const googleCostResult = await fetchGoogleAdsCosts(normalizedStartDate, normalizedEndDate, apiVersion);
-  const googleHistoricalMetricRows = buildHistoricalGoogleMetricRows(googleCostResult.performanceRows);
-  const googleHistoricalMediumMetricRows = buildHistoricalGoogleMediumMetricRows(
+  const selectedScope = selectedIds ? selectMarketingCampaigns(scopes, selectedIds, Boolean(filters.productIds?.length)) : null;
+  const scopeError = selectedScope?.costUnavailable
+    ? 'Product-level ad costs cannot be isolated. Configure complete campaign product mappings in Control Panel; shared campaigns require all their products to be selected. Booking revenue remains filtered.' : null;
+  const accounts = new Map<string, string[] | undefined>();
+  if (!scopeError) {
+    if (selectedScope) {
+      selectedScope.scopes.forEach(scope => accounts.set(scope.customerId, [...(accounts.get(scope.customerId) ?? []), scope.campaignId]));
+    } else {
+      // Preserve the established primary account and include explicitly mapped additional accounts.
+      const primary = String(getConfigValue('GOOGLE_ADS_CUSTOMER_ID') ?? '').replace(/\D/g, '');
+      accounts.set(primary, undefined);
+      scopes.forEach(scope => accounts.set(scope.customerId, undefined));
+    }
+  }
+  const costResults = await Promise.all([...accounts].map(([customerId, campaignIds]) =>
+    fetchGoogleAdsCosts(normalizedStartDate, normalizedEndDate, apiVersion, { customerId, campaignIds })));
+  const currencies = new Set(costResults.map(result => result.currency).filter(Boolean));
+  const costError = scopeError || costResults.find(result => result.error)?.error
+    || (currencies.size > 1 ? 'The selected advertising accounts use different currencies. Costs cannot be combined.' : null);
+  const googleCostResult: GoogleCostResult = {
+    currency: currencies.size === 1 ? [...currencies][0]! : null,
+    rows: costError ? [] : costResults.flatMap(result => result.rows),
+    campaignRows: costError ? [] : costResults.flatMap(result => result.campaignRows),
+    performanceRows: costError ? [] : costResults.flatMap(result => result.performanceRows),
+    mediumPerformanceRows: costError ? [] : costResults.flatMap(result => result.mediumPerformanceRows),
+    dailyRows: [], error: costError,
+  };
+  if (!costError) {
+    const daily = new Map<string, { cost: number; clicks: number }>();
+    costResults.flatMap(result => result.dailyRows).forEach(row => {
+      const current = daily.get(row.date) ?? { cost: 0, clicks: 0 };
+      current.cost += row.cost; current.clicks += row.clicks; daily.set(row.date, current);
+    });
+    googleCostResult.dailyRows = [...daily].map(([date, value]) => ({ date, ...value }));
+  }
+  const googleHistoricalMetricRows = filtered ? [] : buildHistoricalGoogleMetricRows(googleCostResult.performanceRows);
+  const googleHistoricalMediumMetricRows = filtered ? [] : buildHistoricalGoogleMediumMetricRows(
     googleCostResult.mediumPerformanceRows,
     googleCostResult.performanceRows,
   );
   const overallMetricRows = [
-    ...buildMetricRowsFromBookings(bookings, { excludeHistoricalGoogleAds: true }),
+    ...buildMetricRowsFromBookings(bookings, { excludeHistoricalGoogleAds: !filtered }),
     ...googleHistoricalMetricRows,
   ];
   const overallMediumMetricRows = [
-    ...buildMetricRowsFromBookings(bookings, { excludeHistoricalGoogleAds: true }),
+    ...buildMetricRowsFromBookings(bookings, { excludeHistoricalGoogleAds: !filtered }),
     ...googleHistoricalMediumMetricRows,
   ];
   const googleMetricRows = [
-    ...buildMetricRowsFromBookings(googleBookings, { excludeHistoricalGoogleAds: true }),
+    ...buildMetricRowsFromBookings(googleBookings, { excludeHistoricalGoogleAds: !filtered }),
     ...googleHistoricalMetricRows,
   ];
   const googleMediumMetricRows = [
-    ...buildMetricRowsFromBookings(googleBookings, { excludeHistoricalGoogleAds: true }),
+    ...buildMetricRowsFromBookings(googleBookings, { excludeHistoricalGoogleAds: !filtered }),
     ...googleHistoricalMediumMetricRows,
   ];
   const metaMetricRows = buildMetricRowsFromBookings(metaBookings);
@@ -980,10 +1045,13 @@ const buildMarketingOverview = async (startDate: string, endDate: string, apiVer
   };
 };
 
-export const getMarketingOverview = async (startDate: string, endDate: string): Promise<MarketingOverview> => {
+export type MarketingProductFilters = { productIds?: number[]; productTypeIds?: number[] };
+
+export const getMarketingOverview = async (startDate: string, endDate: string, filters: MarketingProductFilters = {}): Promise<MarketingOverview> => {
   // Read just this non-secret setting from DB so edits on another process are
   // honored too. Keep the chosen version fixed for all three calls in a report.
-  await refreshConfigCacheKeys(['GOOGLE_ADS_API_VERSION']);
+  await refreshConfigCacheKeys(['GOOGLE_ADS_API_VERSION', MARKETING_PRODUCT_SCOPE_KEY]);
+  const scopes = parseMarketingProductScopes(getConfigValue(MARKETING_PRODUCT_SCOPE_KEY));
   const apiVersion = normalizeText(getConfigValue('GOOGLE_ADS_API_VERSION') as string | null) ?? DEFAULT_GOOGLE_ADS_API_VERSION;
   if (activeGoogleAdsApiVersion !== apiVersion) {
     marketingOverviewCache.clear();
@@ -992,7 +1060,7 @@ export const getMarketingOverview = async (startDate: string, endDate: string): 
   }
   const normalizedStartDate = dayjs(startDate).format('YYYY-MM-DD');
   const normalizedEndDate = dayjs(endDate).format('YYYY-MM-DD');
-  const cacheKey = buildMarketingOverviewCacheKey(normalizedStartDate, normalizedEndDate, apiVersion);
+  const cacheKey = buildMarketingOverviewCacheKey(normalizedStartDate, normalizedEndDate, apiVersion) + JSON.stringify({ filters, scopes });
   const cached = getCachedMarketingOverview(cacheKey);
   if (cached) {
     return cached;
@@ -1003,7 +1071,7 @@ export const getMarketingOverview = async (startDate: string, endDate: string): 
     return inFlight;
   }
 
-  const pending = buildMarketingOverview(normalizedStartDate, normalizedEndDate, apiVersion)
+  const pending = buildMarketingOverview(normalizedStartDate, normalizedEndDate, apiVersion, filters, scopes)
     .then((overview) => {
       if (activeGoogleAdsApiVersion === apiVersion) setCachedMarketingOverview(cacheKey, overview);
       return overview;
@@ -1014,4 +1082,14 @@ export const getMarketingOverview = async (startDate: string, endDate: string): 
 
   marketingOverviewInFlight.set(cacheKey, pending);
   return pending;
+};
+
+
+export const getMarketingCatalog = async () => {
+  const [products, productTypes] = await Promise.all([
+    Product.findAll({ attributes: ['id', 'name', 'productTypeId'], order: [['name', 'ASC']] }),
+    ProductType.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] }),
+  ]);
+  return { products: products.map(product => ({ id: product.id, name: product.name, productTypeId: product.productTypeId })),
+    productTypes: productTypes.map(type => ({ id: type.id, name: type.name })) };
 };

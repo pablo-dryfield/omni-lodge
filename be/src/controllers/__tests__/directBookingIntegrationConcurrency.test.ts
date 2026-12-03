@@ -149,3 +149,11 @@ it('does not erase a synchronized fee when a later integration payload omits it'
   expect(committed).toHaveLength(1);
   expect(committed[0]).toMatchObject({ processingFee: '17.45', processingFeeCurrency: 'PLN', partySizeTotal: 3 });
 });
+
+it('retains keyword and string ad IDs across older webhook retries and supports explicit corrections', async () => {
+  await ingest({ utmTerm: ' food tour krakow ', utmContent: '9876543210123456789' });
+  await ingest({ partySizeTotal: 3 });
+  expect(committed[0]).toMatchObject({ utmTerm: 'food tour krakow', utmContent: '9876543210123456789' });
+  await ingest({ utmTerm: null, utmContent: '{creative}' });
+  expect(committed[0]).toMatchObject({ utmTerm: null, utmContent: null });
+});

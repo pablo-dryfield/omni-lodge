@@ -84,6 +84,12 @@ export type BookingDetailsBooking = {
   platformOrderId?: string | null;
   status?: string | null;
   paymentStatus?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  googleAdsAdId?: string | null;
   experienceDate?: string | null;
   experienceStartAt?: string | null;
   productName?: string | null;
@@ -640,6 +646,27 @@ const BookingDetailsModal = ({
                     </Box>
                   </Group>
                 </SimpleGrid>
+                {[detailsState.data.booking.utmSource, detailsState.data.booking.utmMedium, detailsState.data.booking.utmCampaign,
+                  detailsState.data.booking.utmTerm, detailsState.data.booking.utmContent, detailsState.data.booking.googleAdsAdId].some(Boolean) && (
+                  <Box mt="lg" pt="md" style={{ borderTop: "1px solid var(--mantine-color-gray-3)", textAlign: "center" }}>
+                    <Text fw={700} size="sm" mb="sm">Marketing attribution</Text>
+                    <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="sm">
+                      {([
+                        ["Source", detailsState.data.booking.utmSource],
+                        ["Medium", detailsState.data.booking.utmMedium],
+                        ["Campaign", detailsState.data.booking.utmCampaign],
+                        ["Matched keyword", detailsState.data.booking.utmTerm],
+                        ["Ad content", detailsState.data.booking.utmContent],
+                        ["Google Ads ad ID", detailsState.data.booking.googleAdsAdId],
+                      ] as const).map(([label, value]) => (
+                        <Box key={label} style={{ minWidth: 0 }}>
+                          <Text size="xs" c="dimmed">{label}</Text>
+                          <Text size="sm" style={{ overflowWrap: "anywhere" }}>{value || "Not recorded"}</Text>
+                        </Box>
+                      ))}
+                    </SimpleGrid>
+                  </Box>
+                )}
               </Box>
 
               <Tabs
