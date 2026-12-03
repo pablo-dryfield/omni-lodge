@@ -2,6 +2,7 @@ import type { Transaction } from 'sequelize';
 import { literal, Op, where as sequelizeWhere } from 'sequelize';
 import axios, { isAxiosError } from 'axios';
 import dayjs from 'dayjs';
+import { shouldPreserveCustomerPhone } from '../../utils/customerPhone.js';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -2170,6 +2171,11 @@ export const applyParsedEvent = async (
     delete bookingFields.addonsExtrasDelta;
 
     let patch = normalizePatch(bookingFields);
+    // Platform amendments often omit or mask contact details after an experience.
+    // Do not discard a usable number captured earlier by the team.
+    if (Object.prototype.hasOwnProperty.call(patch, 'guestPhone') && shouldPreserveCustomerPhone(bookingRecord.guestPhone, patch.guestPhone)) {
+      delete patch.guestPhone;
+    }
     if (event.status === 'cancelled') {
       for (const [key, value] of Object.entries(patch)) {
         if (value === null) {

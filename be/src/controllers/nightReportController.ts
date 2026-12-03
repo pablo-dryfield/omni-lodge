@@ -31,6 +31,7 @@ import { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
 import logger from '../utils/logger.js';
 import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
+import { synchronizeTasksForActivity } from '../services/taskAutomationService.js';
 import {
   ensureNightReportStorage,
   storeNightReportPhoto,
@@ -2004,6 +2005,10 @@ export const createNightReport = async (req: AuthenticatedRequest, res: Response
         );
       }
 
+      const savedReport = await getNightReportById(report.id, transaction);
+      if (!savedReport) throw new HttpError(500, 'Failed to load created report');
+      await reconcileNightReportTaskWaiversForReport(savedReport, { transaction });
+      await synchronizeTasksForActivity(savedReport.activityDate, savedReport.counter?.productId ?? null, transaction);
       return report;
     });
 
@@ -2074,7 +2079,6 @@ export const updateNightReport = async (req: AuthenticatedRequest, res: Response
     }
 
     const body = req.body ?? {};
-    const originalActivityDate = report.activityDate;
     const updatePayload: Partial<NightReport> = {};
 
     if (typeof body.activityDate === 'string' && body.activityDate.trim() !== '') {
@@ -2102,15 +2106,21 @@ export const updateNightReport = async (req: AuthenticatedRequest, res: Response
     const hasVenuesInput = Array.isArray(rawVenuesInput);
     const venuesInput = normalizeVenueInput(rawVenuesInput);
     const normalizedVenues = venuesInput.length > 0 ? validateAndArrangeVenues(venuesInput) : [];
-    const effectiveActivityDate = updatePayload.activityDate ?? report.activityDate;
-    const reportProductId = report.counter?.productId ?? null;
-    const shouldRebuildForDateChange =
-      !hasVenuesInput && Boolean(updatePayload.activityDate) && (report.venues?.length ?? 0) > 0;
-    const normalizedExistingVenues = shouldRebuildForDateChange
-      ? mapReportVenuesToNormalized(report.venues ?? [])
-      : [];
-
-    await sequelize.transaction(async (transaction) => {
+    const fresh = await sequelize.transaction(async (transaction) => {
+      // Serialize report saves and their task-waiver changes as one operation.
+      const currentReport = await NightReport.findByPk(reportId, {
+        transaction, lock: transaction.LOCK.UPDATE,
+      });
+      if (!currentReport) throw new HttpError(404, 'Night report not found');
+      const previousReport = await getNightReportById(reportId, transaction);
+      if (!previousReport) throw new HttpError(404, 'Night report not found');
+      if (!canManageReport(previousReport, actorId, req.authContext?.roleSlug)) throw new HttpError(403, 'You do not have permission to edit this report');
+      const effectiveActivityDate = updatePayload.activityDate ?? previousReport.activityDate;
+      const reportProductId = previousReport.counter?.productId ?? null;
+      const shouldRebuildForDateChange =
+        !hasVenuesInput && Boolean(updatePayload.activityDate) && (previousReport.venues?.length ?? 0) > 0;
+      const normalizedExistingVenues = shouldRebuildForDateChange
+        ? mapReportVenuesToNormalized(previousReport.venues ?? []) : [];
       if (Object.keys(updatePayload).length > 0) {
         updatePayload.updatedBy = actorId;
         await NightReport.update(updatePayload, { where: { id: reportId }, transaction });
@@ -2161,17 +2171,16 @@ export const updateNightReport = async (req: AuthenticatedRequest, res: Response
           );
         }
       }
+      const savedReport = await getNightReportById(reportId, transaction);
+      if (!savedReport) throw new HttpError(500, 'Failed to reload report');
+      if (savedReport.activityDate !== previousReport.activityDate) {
+        await reconcileNightReportTaskWaiversForReport(previousReport, { mode: 'restore', transaction });
+        await synchronizeTasksForActivity(previousReport.activityDate, previousReport.counter?.productId ?? null, transaction);
+      }
+      await reconcileNightReportTaskWaiversForReport(savedReport, { mode: 'sync', transaction });
+      await synchronizeTasksForActivity(savedReport.activityDate, savedReport.counter?.productId ?? null, transaction);
+      return savedReport;
     });
-
-    const fresh = await getNightReportById(reportId);
-    if (!fresh) {
-      throw new HttpError(500, 'Failed to reload report');
-    }
-
-    if (updatePayload.activityDate && updatePayload.activityDate !== originalActivityDate) {
-      await reconcileNightReportTaskWaiversForReport(report, { mode: 'restore' });
-    }
-    await reconcileNightReportTaskWaiversForReport(fresh, { mode: 'sync' });
 
     res.status(200).json([await serializeNightReport(fresh, req)]);
   } catch (error) {

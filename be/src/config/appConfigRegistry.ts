@@ -1,4 +1,5 @@
 import { SYSTEM_MANAGEMENT_CONFIG } from './systemManagementConfig.js';
+import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './taskAutomationConfig.js';
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
 import { partnerConfigDefinitions } from './partnerConfig.js';
 import { DEFAULT_WALK_IN_TICKET_TYPES, WALK_IN_TICKET_CONFIG_KEY } from './walkInTicketConfig.js';
@@ -29,6 +30,16 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  {
+    key: TASK_AUTOMATION_RULES_KEY, label: 'Booking and staff task automation rules', category: 'Task Planner',
+    description: 'Creates dated tasks from bookings and staff approval events. Configure source platforms, products, approved staff profiles, task templates, title suffixes, day offsets and the responsible published shift. Staff task dates can use arrival or approval day. Disabled by default; enabling requires an explicit start date and shift template. Changes apply on the next worker tick. No messages are sent automatically.',
+    valueType: 'json', defaultValue: JSON.stringify(DEFAULT_TASK_AUTOMATION_RULES), validation: { format: 'task-automation-rules' }, impact: 'high',
+  },
+  {
+    key: 'TASK_AUTOMATION_BATCH_SIZE', label: 'Task automation work per minute', category: 'Task Planner',
+    description: 'Maximum queued booking, arrival and schedule changes processed per one-minute tick. Failed entries remain visible for retry. Applies on the next tick without restart.',
+    valueType: 'number', defaultValue: 50, validation: { required: true, integer: true, min: 1, max: 200 }, impact: 'medium',
+  },
   {
     key: 'COUNTER_RECONCILIATION_BULK_LIMIT', label: 'Maximum counters per manual reconciliation batch', category: 'Counters',
     description: 'Maximum selected count differences reviewed and reconciled in one atomic request. All selected previews must still match and pass product-scope and attendance checks; any failure rolls back the batch. Applies on the next request without restart.',

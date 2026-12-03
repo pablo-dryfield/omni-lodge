@@ -1,0 +1,170 @@
+import { QueryTypes } from 'sequelize';
+import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
+import sequelize from '../config/database.js';
+import Booking from '../models/Booking.js';
+import Product from '../models/Product.js';
+import AssistantManagerTaskTemplate from '../models/AssistantManagerTaskTemplate.js';
+import AuditLog from '../models/AuditLog.js';
+import HttpError from '../errors/HttpError.js';
+import logger from '../utils/logger.js';
+import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
+import { normalizeTaskPhone, supportsStationaryTemplate } from '../services/taskAutomationPolicy.js';
+import { getTaskAutomationRules, getTaskOwnerCandidates, processTaskAutomationQueue, synchronizeBookingTasksNow,
+  type AutomationTask } from '../services/taskAutomationService.js';
+import { updateConfigValue } from '../services/configService.js';
+import { getConfigValue } from '../services/configService.js';
+import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY } from '../config/taskAutomationConfig.js';
+
+const roleKey = (req: AuthenticatedRequest) => (req.authContext?.roleSlug ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+const manager = (req: AuthenticatedRequest) => ['admin', 'administrator', 'owner', 'manager', 'mgr'].includes(roleKey(req));
+const fail = (res: Response, error: unknown) => {
+  if (!(error instanceof HttpError)) logger.error('[task-automation] Request failed', error);
+  res.status(error instanceof HttpError ? error.status : 500).json([{ message: error instanceof HttpError ? error.message : 'Task automation is unavailable. Please retry.' }]);
+};
+const select = <T extends object>(sql: string, replacements: Record<string, unknown> = {}) =>
+  sequelize.query<T>(sql, { type: QueryTypes.SELECT, replacements });
+const idOf = (req: AuthenticatedRequest) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(400, 'Invalid task ID.');
+  return id;
+};
+async function assertTaskScope(req: AuthenticatedRequest, task: AutomationTask) {
+  if (task.product_id !== null) await requireProductAccess(req, task.product_id);
+  else if (await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'This task is outside your product scope.');
+  if (!manager(req) && task.owner_id !== req.authContext?.id) throw new HttpError(403, 'Only the assigned person or a manager can change this task.');
+}
+
+export async function listAutomationTasks(req: AuthenticatedRequest, res: Response): Promise<void> {
+  try {
+    const from = String(req.query.from ?? ''), to = String(req.query.to ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)
+      || !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to))
+      || Date.parse(to) < Date.parse(from) || Date.parse(to) - Date.parse(from) > 93 * 86400000)
+      throw new HttpError(400, 'Choose a valid date range of at most 94 days.');
+    const allowed = await getAllowedProductTypeIds(req);
+    const canConfigure = allowed === null && ['admin','administrator','owner'].includes(roleKey(req));
+    const productScope = allowed === null ? '' : ' AND p."productTypeId" IN (:types)';
+    const ownerScope = manager(req) ? '' : ' AND (t.owner_id=:actor OR t.owner_id IS NULL)';
+    const page = Math.max(0, Math.min(100000, Math.floor(Number(req.query.page) || 0)));
+    const where = ' FROM task_automation_items t LEFT JOIN products p ON p.id=t.product_id WHERE t.task_date BETWEEN :from AND :to'
+      + (allowed !== null && allowed.length === 0 ? ' AND FALSE' : productScope) + ownerScope;
+    const replacements = { from, to, actor: req.authContext!.id, types: allowed?.length ? allowed : [-1], limit: 50, offset: page * 50 };
+    const [tasks, counts, rules, diagnostics, products, taskTemplates] = await Promise.all([
+      select<AutomationTask>('SELECT t.*,b.platform,b.platform_booking_id,b.guest_first_name,b.guest_last_name,b.guest_phone,b.experience_date,b.attendance_status,b.attended_total,u."firstName" AS staff_first_name,u."lastName" AS staff_last_name,owner."firstName" AS owner_first_name,owner."lastName" AS owner_last_name'
+        + where.replace(' WHERE ', ' LEFT JOIN bookings b ON b.id=t.booking_id LEFT JOIN users u ON u.id=t.subject_user_id LEFT JOIN users owner ON owner.id=t.owner_id WHERE ')
+        + ' ORDER BY t.task_date,t.id LIMIT :limit OFFSET :offset', replacements),
+      select<{ status: string; count: string; unassigned: string }>('SELECT t.status,COUNT(*)::text AS count,COUNT(*) FILTER(WHERE t.owner_id IS NULL AND t.status=\'pending\')::text AS unassigned' + where + ' GROUP BY t.status', replacements),
+      getTaskAutomationRules(),
+      manager(req) && allowed === null ? select<{ kind: string; entity_id: string; attempts: number; error: string | null }>('SELECT kind,entity_id,attempts,error FROM task_automation_queue WHERE error IS NOT NULL ORDER BY updated_at LIMIT 50') : Promise.resolve([]),
+      Product.findAll({ attributes: ['id','name'], ...(allowed === null ? {} : { where: { productTypeId: allowed } }), order: [['name','ASC']] }),
+      canConfigure ? AssistantManagerTaskTemplate.findAll({ where: { isActive: true }, attributes: ['id','name','scheduleConfig'], order: [['name','ASC']] }) : Promise.resolve([]),
+    ]);
+    res.json({ tasks: tasks.map(t => ({ ...t, canEdit: manager(req) || t.owner_id === req.authContext?.id })), counts,
+      rules: rules.map(r => ({ id: r.id, enabled: r.enabled })), configuration: canConfigure ? rules : null, diagnostics,
+      products: products.map(p => ({ value: String(p.id), label: p.name })), page, pageSize: 50,
+      taskTemplates: taskTemplates.map(t => ({ value: String(t.id), label: t.name + (supportsStationaryTemplate(t.scheduleConfig) ? '' : ' (managed evidence workflow)'), disabled: !supportsStationaryTemplate(t.scheduleConfig) })),
+      canManage: manager(req), canSynchronize: manager(req) && allowed === null,
+      canConfigure });
+  } catch (error) { fail(res, error); }
+}
+
+export async function updateAutomationTask(req: AuthenticatedRequest, res: Response): Promise<void> {
+  try {
+    const id = idOf(req), body = req.body ?? {}, actor = req.authContext!.id;
+    const [initial] = await select<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id', { id });
+    if (!initial) throw new HttpError(404, 'Task not found.');
+    await assertTaskScope(req, initial);
+    await sequelize.transaction(async transaction => {
+      if (initial.booking_id) {
+        await Booking.findByPk(initial.booking_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (body.action === 'complete') await synchronizeBookingTasksNow(Number(initial.booking_id), transaction);
+      }
+      const [task] = await sequelize.query<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id FOR UPDATE', { type: QueryTypes.SELECT, replacements: { id }, transaction });
+      await assertTaskScope(req, task);
+      if (String(body.expectedUpdatedAt) !== new Date(task.updated_at).toISOString()) throw new HttpError(409, 'This task changed. Refresh before trying again.');
+      const rules = await getTaskAutomationRules();
+      const rule = rules.find(r => r.id === task.rule_id && r.enabled);
+      if (!rule) throw new HttpError(409, 'This automation rule is disabled. Enable it before changing its tasks.');
+      let status = task.status, meta = { ...task.meta }, owner = task.owner_id, assignment = task.shift_assignment_id;
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
+      if (body.action === 'assign') {
+        if (!manager(req)) throw new HttpError(403, 'A manager must assign the responsible shift.');
+        const candidate = (await getTaskOwnerCandidates(task.task_date, transaction)).find(c => c.id === Number(body.shiftAssignmentId) && c.active && c.published);
+        if (!candidate) throw new HttpError(400, 'Select an active published shift on the task date.');
+        owner = candidate.userId; assignment = candidate.id; meta = { ...meta, manualShift: true, assignmentIssue: null };
+      } else if (body.action === 'waive') {
+        if (task.status !== 'pending') throw new HttpError(409, 'Only pending tasks can be waived.');
+        if (!['customer_opt_out','contact_unavailable','duplicate','not_applicable'].includes(body.waiverReason) || !reason)
+          throw new HttpError(400, 'Choose a waiver reason and explain it.');
+        status = 'waived'; meta = { ...meta, manualWaiver: true, waiverReason: body.waiverReason, waiverNote: reason, waivedBy: actor, waivedAt: new Date().toISOString() };
+      } else if (body.action === 'reopen') {
+        if (!manager(req) || !reason) throw new HttpError(400, 'A manager and a recorded reason are required to reopen a task.');
+        if (task.meta.autoWaiver && task.meta.manualWaiver !== true) throw new HttpError(409, 'This waiver comes from the booking or a linked task. Correct that source first.');
+        status = 'pending'; meta = { ...meta, manualWaiver: false, reopenedReason: reason };
+      } else if (body.action === 'complete') {
+        if (task.status !== 'pending') throw new HttpError(409, 'This task is not pending.');
+        if (task.kind === 'staff_approval' && !task.template_id) throw new HttpError(409, 'The source task template was removed.');
+        if (task.template_id) {
+          const template = await AssistantManagerTaskTemplate.findByPk(task.template_id, { transaction });
+          if (!template?.isActive || !supportsStationaryTemplate(template.scheduleConfig))
+            throw new HttpError(409, 'This task template now requires a different completion workflow. Refresh its automation.');
+        }
+        if (task.task_date > new Intl.DateTimeFormat('en-CA', { timeZone: String(getConfigValue('SCHED_TZ') ?? 'Europe/Warsaw'), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()))
+          throw new HttpError(400, 'This task is not due yet.');
+        if (task.kind === 'booking_phone') {
+          const phone = normalizeTaskPhone(body.phone);
+          if (!phone || !task.booking_id) throw new HttpError(400, 'Enter a valid customer phone number.');
+          const booking = await Booking.findByPk(task.booking_id, { transaction });
+          if (!booking || booking.status === 'cancelled') throw new HttpError(409, 'This booking has been cancelled. Refresh its tasks.');
+          await Booking.update({ guestPhone: phone }, { where: { id: task.booking_id }, transaction });
+        } else if (task.kind === 'booking_review') {
+          const booking = await Booking.findByPk(task.booking_id!, { transaction });
+          if (!booking || booking.status === 'cancelled' || (booking.attendanceStatus === 'no_show' && !(Number(booking.attendedTotal) > 0)))
+            throw new HttpError(409, 'This booking was cancelled or marked no-show. Refresh to apply its waiver.');
+          if (!normalizeTaskPhone(booking.guestPhone)) throw new HttpError(409, 'Save the customer phone number first.');
+          if (body.contacted !== true) throw new HttpError(400, 'Confirm that you sent the feedback request.');
+        } else if (!reason) throw new HttpError(400, 'Record the staff follow-up outcome.');
+        status = 'completed'; meta = { ...meta, completionNote: reason };
+      } else throw new HttpError(400, 'Unknown task action.');
+      await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status=\'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
+        { replacements: { id, status, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
+      await AuditLog.create({ actorId: actor, action: 'task-automation.' + body.action, entity: 'task_automation_item', entityId: String(id),
+        metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId: owner, taskDate: task.task_date, reason } }, { transaction });
+      if (task.booking_id) await synchronizeBookingTasksNow(Number(task.booking_id), transaction);
+    });
+    res.json({ success: true });
+  } catch (error) { fail(res, error); }
+}
+
+export async function refreshAutomationTasks(req: AuthenticatedRequest, res: Response): Promise<void> {
+  try {
+    if (!manager(req) || await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'A company-wide manager must run synchronization.');
+    if (req.body?.retryFailures === true) await sequelize.transaction(async transaction => {
+      await sequelize.query('UPDATE task_automation_queue SET attempts=0,error=NULL WHERE attempts>0', { transaction });
+      await AuditLog.create({ actorId: req.authContext!.id, action: 'task-automation.retry-requested',
+        entity: 'task_automation_queue', entityId: 'failed', metaJson: { reason: 'Retry requested in Task Planner' } }, { transaction });
+    });
+    res.json(await processTaskAutomationQueue());
+  } catch (error) { fail(res, error); }
+}
+export async function saveAutomationRules(req: AuthenticatedRequest, res: Response): Promise<void> {
+  try {
+    if (!['admin','administrator','owner'].includes(roleKey(req)) || await getAllowedProductTypeIds(req) !== null)
+      throw new HttpError(403, 'Only company-wide administrators and owners can configure automation.');
+    let rules;
+    try { rules = parseTaskAutomationRules(req.body.rules); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid automation rules.'); }
+    for (const rule of rules) {
+      const [existing] = await select<{ kind: string }>('SELECT kind FROM task_automation_items WHERE rule_id=:id LIMIT 1', { id: rule.id });
+      if (existing && existing.kind !== rule.kind) throw new HttpError(409, 'An existing rule cannot change trigger type. Create a new rule instead.');
+      for (const target of rule.enabled ? rule.taskTemplates ?? [] : []) {
+        const template = await AssistantManagerTaskTemplate.findByPk(target.templateId);
+        if (!template || !template.isActive) throw new HttpError(400, 'Select active task templates.');
+        if (!supportsStationaryTemplate(template.scheduleConfig)) throw new HttpError(400, 'This template uses a managed evidence workflow. Select a standard task template for staff-approval automation.');
+      }
+    }
+    await updateConfigValue({ key: TASK_AUTOMATION_RULES_KEY, value: rules, actorId: req.authContext!.id, reason: req.body.reason ?? 'Task Planner automation configuration' });
+    res.json({ rules });
+  } catch (error) { fail(res, error); }
+}
