@@ -14,6 +14,7 @@ import { deleteProductMedia, uploadProductMedia } from '../services/storefrontMe
 import type { StorefrontBookingSection } from '../types/storefront.js';
 import type { StorefrontProductConfig } from '../types/storefront.js';
 import { validateMeetingPointPhoto } from '../services/productMeetingPointService.js';
+import { kickStorefrontCacheRefresh } from '../jobs/storefrontCacheRefresh.cron.js';
 
 const DEFAULT_STOREFRONT_SECTION_ORDER: StorefrontBookingSection[] = [
   'date_time',
@@ -228,6 +229,7 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response): P
     const payload = normalizeProductPayload(req.body, { isCreate: true });
     await requireProductTypeAccess(req, Number(payload.productTypeId));
     const newProduct = await Product.create(payload);
+    kickStorefrontCacheRefresh();
     res.status(201).json([newProduct]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
@@ -249,6 +251,7 @@ export const updateProduct = async (req: AuthenticatedRequest, res: Response): P
     }
 
     const updatedProduct = await Product.findByPk(id);
+    kickStorefrontCacheRefresh();
     res.status(200).json([updatedProduct]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
@@ -267,6 +270,7 @@ export const deleteProduct = async (req: AuthenticatedRequest, res: Response): P
       return;
     }
 
+    kickStorefrontCacheRefresh();
     res.status(204).send();
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;

@@ -1,6 +1,7 @@
 import { SYSTEM_MANAGEMENT_CONFIG } from './systemManagementConfig.js';
 import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './taskAutomationConfig.js';
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
+import { CACHE_REFRESH_CONFIG } from './storefrontCacheRefreshConfig.js';
 import { partnerConfigDefinitions } from './partnerConfig.js';
 import { DEFAULT_WALK_IN_TICKET_TYPES, WALK_IN_TICKET_CONFIG_KEY } from './walkInTicketConfig.js';
 import {
@@ -61,6 +62,7 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     valueType: 'number', defaultValue: 25, validation: { required: true, integer: true, min: 1, max: 100 }, impact: 'medium',
   },
   ...WEBSITE_ENQUIRY_CONFIG,
+  ...CACHE_REFRESH_CONFIG,
   ...partnerConfigDefinitions,
   {
     key: 'SEARCH_CONSOLE_PAGE_SIZE', label: 'Search Console detail page size', category: 'Google API',
