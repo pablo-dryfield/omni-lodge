@@ -13,7 +13,7 @@ import Template from '../../models/AssistantManagerTaskTemplate';
 import { getConfigValue } from '../configService';
 import { getAllowedProductTypeIds, requireProductAccess } from '../productScopeService';
 import { DEFAULT_TASK_AUTOMATION_RULES } from '../../config/taskAutomationConfig';
-import { syncAutomationTaskLog, lockAutomationTaskForLog, applyAutomationLogStatus, assertAutomationTaskNotMoved, automationLogVisibility } from '../taskAutomationLogService';
+import { canAutoCompletePhoneTask, syncAutomationTaskLog, lockAutomationTaskForLog, applyAutomationLogStatus, assertAutomationTaskNotMoved, automationLogVisibility } from '../taskAutomationLogService';
 import type { AutomationTask } from '../taskAutomationService';
 
 const tx = { LOCK: { UPDATE: 'UPDATE' } } as never;
@@ -35,6 +35,13 @@ describe('automation creates normal planner work', () => {
     expect(Log.create).toHaveBeenCalledWith(expect.objectContaining({ templateId: 30, userId: 7, taskDate: '2026-12-06',
       meta: expect.objectContaining({ points: 3, automationItemId: '90' }) }), { transaction: tx });
     expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('SET task_log_id'), expect.objectContaining({ transaction: tx, replacements: { log: 41, id: '90' } }));
+  });
+  it('cannot auto-complete a phone task if its default template was given evidence requirements', async () => {
+    jest.mocked(Template.findOne).mockResolvedValue({ isActive: true, scheduleConfig: {} } as never);
+    expect(await canAutoCompletePhoneTask(DEFAULT_TASK_AUTOMATION_RULES[0], tx)).toBe(true);
+    jest.mocked(Template.findOne).mockResolvedValue({ isActive: true, scheduleConfig: { evidenceRules: [{ type: 'link', required: true }] } } as never);
+    expect(await canAutoCompletePhoneTask(DEFAULT_TASK_AUTOMATION_RULES[0], tx)).toBe(false);
+    expect(await canAutoCompletePhoneTask({ ...DEFAULT_TASK_AUTOMATION_RULES[0], taskTemplateId: 30 }, tx)).toBe(false);
   });
   it('reuses the same log and preserves uploaded evidence through replay, swaps and reopening the schedule', async () => {
     const meta = { evidenceItems: [{ id: 'photo', storagePath: '/private/photo' }], points: 3 };

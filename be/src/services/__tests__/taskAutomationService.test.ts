@@ -1,4 +1,4 @@
-jest.mock('../taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest.fn() }));
+jest.mock('../taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest.fn(), canAutoCompletePhoneTask: async () => true }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 // The repository maps service-level User imports to this shared model stub.

@@ -16,7 +16,7 @@ import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY, type TaskAutomatio
 import { bookingTaskDecision, selectTaskOwner, staffApprovalTaskKey, staffApprovalTaskTitle, supportsStationaryTemplate, taskSubjectKey, type TaskOwnerCandidate } from './taskAutomationPolicy.js';
 import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
 import logger from '../utils/logger.js';
-import { syncAutomationTaskLog } from './taskAutomationLogService.js';
+import { canAutoCompletePhoneTask, syncAutomationTaskLog } from './taskAutomationLogService.js';
 
 export type AutomationTask = {
   id: string; rule_id: string; kind: string; subject_key: string; booking_id: string | null;
@@ -75,7 +75,8 @@ async function saveTask(rule: TaskAutomationRule, subject: {
   const meta = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
     assignmentIssue: manual ? null : owner.issue,
     waitingForPhone: rule.kind === 'booking_review' && !subject.hasPhone };
-  const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone && !rule.taskTemplateId ? 'completed' : 'pending';
+  const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone
+    && await canAutoCompletePhoneTask(rule, transaction) ? 'completed' : 'pending';
   const changed = task.status !== status || task.task_date !== date || task.owner_id !== ownerId
     || task.shift_assignment_id !== assignmentId || task.title !== rule.name
     || task.product_id !== (subject.productId ?? null) || JSON.stringify(meta) !== JSON.stringify(task.meta);

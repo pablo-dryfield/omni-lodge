@@ -46,7 +46,8 @@ including the existing task-score calculation. The Stationary tab manages trigge
 and diagnostics, rather than a second completion system. Its Open in dashboard action
 opens the same task. Existing required evidence cannot be bypassed through the old
 stationary completion endpoint. Custom phone templates require normal completion;
-only the default phone task automatically completes when a valid number exists.
+only the default phone task without evidence rules automatically completes when a
+valid number exists. Adding evidence to that template disables automatic completion.
 
 Recurring generation remains separate: multiple bookings/approved people can create
 several instances of one template for one owner on one date, without colliding with

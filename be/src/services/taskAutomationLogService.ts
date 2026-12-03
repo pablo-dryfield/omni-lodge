@@ -18,6 +18,13 @@ const query = <T extends object>(sql: string, replacements: Record<string, unkno
 const isManager = (req: AuthenticatedRequest) => ['admin','administrator','owner','manager','mgr'].includes(
   (req.authContext?.roleSlug ?? '').toLowerCase().replace(/[\s_-]+/g, ''));
 
+export async function canAutoCompletePhoneTask(rule: TaskAutomationRule, transaction: Transaction): Promise<boolean> {
+  if (rule.taskTemplateId) return false;
+  const template = await AssistantManagerTaskTemplate.findOne({ where: { scheduleConfig: { automationKind: 'booking_phone' } }, transaction });
+  return Boolean(template?.isActive && supportsStationaryTemplate(template.scheduleConfig)
+    && !(Array.isArray(template.scheduleConfig?.evidenceRules) && template.scheduleConfig.evidenceRules.length));
+}
+
 /** A real planner log, not a second dashboard-only copy. Preserve uploaded evidence. */
 export async function syncAutomationTaskLog(task: AutomationTask, rule: TaskAutomationRule, transaction: Transaction): Promise<void> {
   let log = task.task_log_id ? await AssistantManagerTaskLog.findByPk(task.task_log_id, { transaction, lock: transaction.LOCK.UPDATE }) : null;
