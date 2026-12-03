@@ -12190,7 +12190,7 @@ const AssistantManagerTaskPlanner = () => {
               {selectedLog.meta.automationKind === 'booking_phone' && <TextInput label="Customer phone number" placeholder="+48..." value={automationPhone} onChange={e => setAutomationPhone(e.target.value)} />}
               {selectedLog.meta.automationKind === 'booking_review' && <>
                 <Text size="sm">Phone: {String(selectedLog.meta.automationPhone || 'Not available - complete the phone collection task first')}</Text>
-                <Checkbox label="I sent the customer an invitation for honest feedback" checked={automationContacted} onChange={e => setAutomationContacted(e.currentTarget.checked)} />
+                <Checkbox label="I sent the customer an invitation for honest feedback" disabled={!automationPhone.trim()} checked={automationContacted} onChange={e => setAutomationContacted(e.currentTarget.checked)} />
               </>}
               <Textarea label="Outcome / waiver reason" value={automationReason} onChange={e => setAutomationReason(e.target.value)} />
               {selectedLog.status === 'pending' && selectedLogCanComplete && <Button variant="light" color="orange" disabled={!automationReason.trim() || logDetailSubmitting} onClick={async () => {
@@ -12217,7 +12217,8 @@ const AssistantManagerTaskPlanner = () => {
                     logDetailCompleting ||
                     socialMediaPlanSaving ||
                     !selectedLogRequiredEvidenceSatisfied ||
-                    !selectedLogSocialMediaPlanSatisfied
+                    !selectedLogSocialMediaPlanSatisfied ||
+                    (selectedLog?.meta.automationKind === 'booking_review' && (!automationPhone.trim() || !automationContacted))
                   }
                 >
                   Complete Task

@@ -89,6 +89,17 @@ describe('automation creates normal planner work', () => {
     await applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { contacted: true }, req, tx);
     expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE task_automation_items SET status'), expect.objectContaining({ transaction: tx, replacements: expect.objectContaining({ status: 'completed' }) }));
   });
+  it('saves a normalized phone and completes its linked source atomically from the normal task', async () => {
+    const phoneRule = { ...DEFAULT_TASK_AUTOMATION_RULES[0], enabled: true, startDate: '2026-12-01', shiftTemplateIds: [7,8] };
+    jest.mocked(getConfigValue).mockReturnValue([phoneRule]);
+    jest.mocked(Booking.findByPk).mockResolvedValue({ id: 42, guestPhone: null } as never);
+    const t = { ...task, rule_id: phoneRule.id, kind: 'booking_phone', booking_id: '42' };
+    await expect(applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { phone: 'Unavailable' }, req, tx)).rejects.toThrow('valid customer phone');
+    await applyAutomationLogStatus(t, { id: 41 } as never, 'completed', { phone: '+48 123 456 789' }, req, tx);
+    expect(Booking.update).toHaveBeenCalledWith({ guestPhone: '+48123456789' }, { where: { id: 42 }, transaction: tx });
+    expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE task_automation_items SET status'), expect.objectContaining({ transaction: tx,
+      replacements: expect.objectContaining({ status: 'completed', actor: 7 }) }));
+  });
   it('records waivers and rejects moving or deleting source-owned work', async () => {
     await expect(applyAutomationLogStatus(task, { id: 41 } as never, 'waived', {}, req, tx)).rejects.toThrow('reason');
     await applyAutomationLogStatus(task, { id: 41 } as never, 'waived', { notes: 'Customer opted out' }, req, tx);

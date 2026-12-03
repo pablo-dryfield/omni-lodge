@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, MultiSelect, NumberInput, Pagination, Paper, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Group, Loader, Modal, MultiSelect, NumberInput, Pagination, Paper, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput, Title } from '@mantine/core';
 import axios from '../../utils/axiosInstance';
 
 type Rule = { id: string; name: string; enabled: boolean; kind: 'booking_phone' | 'booking_review' | 'staff_approval';
@@ -30,7 +30,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const [page, setPage] = useState(1), [data, setData] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Task | null>(null);
-  const [phone, setPhone] = useState(''), [note, setNote] = useState(''), [contacted, setContacted] = useState(false);
+  const [note, setNote] = useState('');
   const [waiver, setWaiver] = useState<string | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Rule[] | null>(null), [ruleReason, setRuleReason] = useState('');
   const sequence = useRef(0);
@@ -46,12 +46,12 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const count = (status: string) => Number(data?.counts.find(c => c.status === status)?.count ?? 0);
   const total = data?.counts.reduce((sum, c) => sum + Number(c.count), 0) ?? 0;
   const unassigned = data?.counts.reduce((sum, c) => sum + Number(c.unassigned), 0) ?? 0;
-  const open = (task: Task) => { setSelected(task); setPhone(task.guest_phone ?? ''); setNote(''); setContacted(false); setWaiver(null); setError(null); };
+  const open = (task: Task) => { setSelected(task); setNote(''); setWaiver(null); setError(null); };
   const act = async (action: string) => {
     if (!selected) return;
     setBusy(true); setError(null);
     try {
-      await axios.patch(ROOT + '/tasks/' + selected.id, { action, phone, reason: note, contacted, waiverReason: waiver,
+      await axios.patch(ROOT + '/tasks/' + selected.id, { action, reason: note, waiverReason: waiver,
         expectedUpdatedAt: new Date(selected.updated_at).toISOString() }, { withCredentials: true });
       setSelected(null); await load();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
@@ -94,15 +94,11 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
     <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.title} centered>
       <Stack><Text size="sm">{selected?.meta.instructions}</Text>
         {error && <Alert color="red">{error}</Alert>}
-        {selected?.status === 'pending' && !selected.task_log_id && selected.kind === 'booking_phone' && <TextInput label="Customer phone number" placeholder="+48…" value={phone} onChange={e => setPhone(e.target.value)} />}
-        {selected?.status === 'pending' && !selected.task_log_id && selected.kind === 'booking_review' && <>
-          <Text fw={600}>{selected.guest_phone ?? 'Phone number not available'}</Text>
-          <Checkbox label="I sent the customer an invitation for honest feedback" checked={contacted} onChange={e => setContacted(e.currentTarget.checked)} disabled={selected.meta.waitingForPhone} />
-        </>}
         <Textarea label={selected?.kind === 'staff_approval' ? 'Task outcome' : 'Note / reason'} value={note} onChange={e => setNote(e.target.value)} />
         {selected && !selected.canEdit && <Alert color="orange">This task is unassigned or belongs to another person. Publish the responsible schedule or ask a manager to assign its shift.</Alert>}
         {selected?.task_log_id && <Button component={Link} to={'/assistant-manager-tasks?section=dashboard&task=' + selected.task_log_id + '&taskDate=' + selected.task_date}>Open in dashboard</Button>}
-        {selected?.status === 'pending' && selected.canEdit && <>{!selected.task_log_id && <Button loading={busy} onClick={() => void act('complete')} disabled={selected.kind === 'booking_review' && (selected.meta.waitingForPhone || !contacted)}>Complete task</Button>}
+        {selected?.status === 'pending' && !selected.task_log_id && <Alert color="orange">Publish the responsible schedule and synchronize to open this task in the dashboard.</Alert>}
+        {selected?.status === 'pending' && selected.canEdit && <>
           <Select label="Unable to complete" placeholder="Choose a reason to waive" value={waiver} onChange={setWaiver} data={[{ value: 'customer_opt_out', label: 'Customer does not want contact' }, { value: 'contact_unavailable', label: 'Contact details unavailable' }, { value: 'duplicate', label: 'Duplicate request' }, { value: 'not_applicable', label: 'Task not applicable' }]} />
           <Button variant="light" color="orange" disabled={!waiver || !note.trim()} loading={busy} onClick={() => void act('waive')}>Waive with reason</Button></>}
         {data?.canManage && selected?.status !== 'pending' && <Button disabled={!note.trim()} loading={busy} onClick={() => void act('reopen')}>Reopen with reason</Button>}

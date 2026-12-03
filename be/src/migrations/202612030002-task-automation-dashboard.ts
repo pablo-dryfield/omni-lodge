@@ -4,6 +4,8 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
   await qi.sequelize.transaction(async transaction => {
     await qi.sequelize.query(`
       ALTER TABLE task_automation_items ADD COLUMN task_log_id INTEGER UNIQUE REFERENCES am_task_logs(id) ON DELETE SET NULL;
+      UPDATE task_automation_items SET meta=meta || '{"dashboardAwaitingOwner":true}'::jsonb
+        WHERE kind='booking_phone' AND status='completed' AND owner_id IS NULL AND completed_by IS NULL;
       DROP INDEX am_task_logs_unique_per_user;
       CREATE UNIQUE INDEX am_task_logs_unique_per_user ON am_task_logs(template_id,user_id,task_date)
         WHERE NOT (meta ? 'automationItemId');

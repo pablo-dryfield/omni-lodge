@@ -69,8 +69,11 @@ test('approval events and booking/schedule/report changes are captured transacti
       CREATE TABLE am_task_logs(id SERIAL PRIMARY KEY,template_id INTEGER REFERENCES am_task_templates(id),user_id INTEGER REFERENCES users(id),task_date DATE,meta JSONB DEFAULT '{}');
       CREATE UNIQUE INDEX am_task_logs_unique_per_user ON am_task_logs(template_id,user_id,task_date);
     `);
+    await client.query("INSERT INTO task_automation_items(rule_id,kind,subject_key,booking_id,title,task_date,status) VALUES('phone','booking_phone','booking:42',42,'Already saved phone','2026-12-06','completed')");
     await dashboardUp({ context });
     assert.equal((await dashboardVerify({ context })).ok, true);
+    assert.equal((await client.query("SELECT meta->>'dashboardAwaitingOwner' AS waiting FROM task_automation_items WHERE rule_id='phone'")).rows[0].waiting, 'true',
+      'An automatically satisfied phone task waits for its first published owner before joining their dashboard');
     await client.query(`INSERT INTO am_task_logs(template_id,user_id,task_date,meta) VALUES
       (10,1,'2026-12-05','{}'),(10,1,'2026-12-05','{"automationItemId":"90","points":3}'),
       (10,1,'2026-12-05','{"automationItemId":"91","points":3}');`);

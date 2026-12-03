@@ -72,11 +72,12 @@ async function saveTask(rule: TaskAutomationRule, subject: {
   const manual = task.meta.manualShift === true ? candidates.find(c => c.id === task.shift_assignment_id && c.active && c.published) : null;
   const ownerId = manual?.userId ?? owner.ownerId;
   const assignmentId = manual?.id ?? owner.assignmentId;
-  const meta = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
+  const meta: Record<string, unknown> = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
     assignmentIssue: manual ? null : owner.issue,
     waitingForPhone: rule.kind === 'booking_review' && !subject.hasPhone };
   const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone
     && await canAutoCompletePhoneTask(rule, transaction) ? 'completed' : 'pending';
+  meta.dashboardAwaitingOwner = status === 'completed' && ownerId === null && !task.task_log_id;
   const changed = task.status !== status || task.task_date !== date || task.owner_id !== ownerId
     || task.shift_assignment_id !== assignmentId || task.title !== rule.name
     || task.product_id !== (subject.productId ?? null) || JSON.stringify(meta) !== JSON.stringify(task.meta);
@@ -156,7 +157,7 @@ async function syncStaff(id: number, rules: TaskAutomationRule[], transaction: T
 export async function synchronizeTaskOwners(transaction?: Transaction): Promise<void> {
   if (!transaction) return sequelize.transaction(t => synchronizeTaskOwners(t));
   const rules = await getTaskAutomationRules();
-  const tasks = await select<AutomationTask>("SELECT * FROM task_automation_items WHERE status='pending' ORDER BY id FOR UPDATE", {}, transaction);
+  const tasks = await select<AutomationTask>("SELECT * FROM task_automation_items WHERE status='pending' OR (status='completed' AND meta->>'dashboardAwaitingOwner'='true') ORDER BY id FOR UPDATE", {}, transaction);
   const candidatesByDate = new Map<string, TaskOwnerCandidate[]>();
   for (const task of tasks) {
     const rule = rules.find(r => r.id === task.rule_id && r.enabled);
@@ -166,7 +167,8 @@ export async function synchronizeTaskOwners(transaction?: Transaction): Promise<
     const manual = task.meta.manualShift === true ? candidates.find(c => c.id === task.shift_assignment_id && c.published && c.active) : null;
     const owner = selectTaskOwner(rule, task.task_date, candidates);
     const ownerId = manual?.userId ?? owner.ownerId, assignmentId = manual?.id ?? owner.assignmentId;
-    const meta = { ...task.meta, assignmentIssue: manual ? null : owner.issue };
+    const meta = { ...task.meta, assignmentIssue: manual ? null : owner.issue,
+      dashboardAwaitingOwner: task.meta.dashboardAwaitingOwner === true && ownerId === null };
     if (task.owner_id === ownerId && task.shift_assignment_id === assignmentId && JSON.stringify(task.meta) === JSON.stringify(meta)) {
       await syncAutomationTaskLog(task, rule, transaction); continue;
     }

@@ -21,13 +21,12 @@ describe('Stationary task planner', () => {
     (axios.get as jest.Mock).mockResolvedValue({ data });
     (axios.patch as jest.Mock).mockResolvedValue({ data: { success: true } });
   });
-  it('opens the booking task and submits its phone with the expected version', async () => {
+  it('requires a normal dashboard task before completion', async () => {
     view();
     fireEvent.click(await screen.findByRole('button', { name: 'Open task' }));
-    fireEvent.change(await screen.findByLabelText('Customer phone number'), { target: { value: '+48123456789' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Complete task' }));
-    await waitFor(() => expect(axios.patch).toHaveBeenCalledWith('/assistantManagerTasks/automations/tasks/1',
-      expect.objectContaining({ action: 'complete', phone: '+48123456789', expectedUpdatedAt: '2026-12-03T08:00:00.000Z' }), { withCredentials: true }));
+    expect(await screen.findByText(/Publish the responsible schedule and synchronize/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Complete task' })).not.toBeInTheDocument();
+    expect(axios.patch).not.toHaveBeenCalled();
   });
   it('shows unassigned work without giving an assistant manager a completion action', async () => {
     (axios.get as jest.Mock).mockResolvedValue({ data: { ...data, tasks: [{ ...task, owner_id: null, canEdit: false }], counts: [{ status: 'pending', count: '1', unassigned: '1' }] } });
@@ -37,12 +36,12 @@ describe('Stationary task planner', () => {
     expect(screen.queryByRole('button', { name: 'Complete task' })).not.toBeInTheDocument();
     expect(await screen.findByText(/This task is unassigned/)).toBeInTheDocument();
   });
-  it('keeps the review action blocked until a phone exists', async () => {
+  it('shows that the review task is waiting for its booking phone', async () => {
     (axios.get as jest.Mock).mockResolvedValue({ data: { ...data, tasks: [{ ...task, kind: 'booking_review', meta: { waitingForPhone: true } }] } });
     view();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open task' }));
-    expect(await screen.findByRole('button', { name: 'Complete task' })).toBeDisabled();
-    expect(screen.getByLabelText('I sent the customer an invitation for honest feedback')).toBeDisabled();
+    expect(await screen.findByText('Waiting for the customer phone number')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+    expect(screen.queryByRole('button', { name: 'Complete task' })).not.toBeInTheDocument();
   });
   it('saves several responsible shifts in the same rule', async () => {
     (axios.get as jest.Mock).mockResolvedValue({ data: { ...data, canConfigure: true, configuration: [rule] } });

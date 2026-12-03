@@ -10,11 +10,10 @@ import HttpError from '../errors/HttpError.js';
 import logger from '../utils/logger.js';
 import { syncAutomationTaskLog } from '../services/taskAutomationLogService.js';
 import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
-import { normalizeTaskPhone, supportsStationaryTemplate } from '../services/taskAutomationPolicy.js';
+import { supportsStationaryTemplate } from '../services/taskAutomationPolicy.js';
 import { getTaskAutomationRules, getTaskOwnerCandidates, processTaskAutomationQueue, synchronizeBookingTasksNow,
   type AutomationTask } from '../services/taskAutomationService.js';
 import { updateConfigValue } from '../services/configService.js';
-import { getConfigValue } from '../services/configService.js';
 import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY } from '../config/taskAutomationConfig.js';
 
 const roleKey = (req: AuthenticatedRequest) => (req.authContext?.roleSlug ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
@@ -110,30 +109,7 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
         if (task.meta.autoWaiver && task.meta.manualWaiver !== true) throw new HttpError(409, 'This waiver comes from the booking or a linked task. Correct that source first.');
         status = 'pending'; meta = { ...meta, manualWaiver: false, reopenedReason: reason };
       } else if (body.action === 'complete') {
-        if (task.task_log_id || task.template_id || rule.taskTemplateId) throw new HttpError(409, 'Open this task in the dashboard to complete its evidence and booking checks.');
-        if (task.status !== 'pending') throw new HttpError(409, 'This task is not pending.');
-        if (task.kind === 'staff_approval' && !task.template_id) throw new HttpError(409, 'The source task template was removed.');
-        if (task.template_id) {
-          const template = await AssistantManagerTaskTemplate.findByPk(task.template_id, { transaction });
-          if (!template?.isActive || !supportsStationaryTemplate(template.scheduleConfig))
-            throw new HttpError(409, 'This task template now requires a different completion workflow. Refresh its automation.');
-        }
-        if (task.task_date > new Intl.DateTimeFormat('en-CA', { timeZone: String(getConfigValue('SCHED_TZ') ?? 'Europe/Warsaw'), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()))
-          throw new HttpError(400, 'This task is not due yet.');
-        if (task.kind === 'booking_phone') {
-          const phone = normalizeTaskPhone(body.phone);
-          if (!phone || !task.booking_id) throw new HttpError(400, 'Enter a valid customer phone number.');
-          const booking = await Booking.findByPk(task.booking_id, { transaction });
-          if (!booking || booking.status === 'cancelled') throw new HttpError(409, 'This booking has been cancelled. Refresh its tasks.');
-          await Booking.update({ guestPhone: phone }, { where: { id: task.booking_id }, transaction });
-        } else if (task.kind === 'booking_review') {
-          const booking = await Booking.findByPk(task.booking_id!, { transaction });
-          if (!booking || booking.status === 'cancelled' || (booking.attendanceStatus === 'no_show' && !(Number(booking.attendedTotal) > 0)))
-            throw new HttpError(409, 'This booking was cancelled or marked no-show. Refresh to apply its waiver.');
-          if (!normalizeTaskPhone(booking.guestPhone)) throw new HttpError(409, 'Save the customer phone number first.');
-          if (body.contacted !== true) throw new HttpError(400, 'Confirm that you sent the feedback request.');
-        } else if (!reason) throw new HttpError(400, 'Record the staff follow-up outcome.');
-        status = 'completed'; meta = { ...meta, completionNote: reason };
+        throw new HttpError(409, 'Open this task in the dashboard to complete its evidence and booking checks. Publish the responsible schedule and synchronize first if no dashboard task is available.');
       } else throw new HttpError(400, 'Unknown task action.');
       await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status=\'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status=\'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
         { replacements: { id, status, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });

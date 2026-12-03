@@ -45,7 +45,7 @@ describe('stationary task source and owner synchronization', () => {
       if (sql.startsWith('SELECT kind,entity_id,revision')) return queue;
       if (sql.startsWith('SELECT * FROM task_automation_approvals')) return approvals;
       if (sql.startsWith('SELECT * FROM task_automation_items WHERE rule_id=')) return items.filter(t => t.rule_id === p.rule && t.subject_key === p.key);
-      if (sql.startsWith('SELECT * FROM task_automation_items WHERE status=')) return items.filter(t => t.status === 'pending');
+      if (sql.startsWith('SELECT * FROM task_automation_items WHERE status=')) return items.filter(t => t.status === 'pending' || (t.status === 'completed' && t.meta.dashboardAwaitingOwner === true));
       if (sql.startsWith('SELECT * FROM task_automation_items WHERE subject_key LIKE')) return items.filter(t => t.subject_key.startsWith('staff:'));
       if (sql.startsWith('INSERT INTO task_automation_items(')) {
         if (!items.some(t => t.rule_id === p.rule && t.subject_key === p.key)) items.push({ id: String(items.length + 1), rule_id: p.rule, kind: p.kind,
@@ -105,5 +105,17 @@ describe('stationary task source and owner synchronization', () => {
     items[1].status = 'waived'; items[1].meta.manualWaiver = true;
     await synchronizeBookingTasksNow(42, transaction as never);
     expect(items.map(t => t.status)).toEqual(['completed', 'waived']);
+  });
+  it('adds an automatically satisfied phone task to the normal dashboard when its schedule is published later', async () => {
+    rules = rules.slice(0, 1);
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ id: 42, productId: 28, platform: 'airbnb', experienceDate: '2026-12-04', status: 'confirmed',
+      attendanceStatus: 'not_checked_in', attendedTotal: 0, guestPhone: '+48123456789' });
+    (ShiftAssignment.findAll as jest.Mock).mockResolvedValue([]);
+    await synchronizeBookingTasksNow(42, transaction as never);
+    expect(items[0]).toMatchObject({ status: 'completed', owner_id: null, meta: { dashboardAwaitingOwner: true } });
+    (ShiftAssignment.findAll as jest.Mock).mockResolvedValue([{ id: 8, userId: 70, assignee: { status: true, approved: true },
+      shiftRole: { slug: 'manager' }, shiftInstance: { date: '2026-12-04', shiftTemplateId: 7, scheduleWeek: { state: 'published' } } }]);
+    await synchronizeTaskOwners(transaction as never);
+    expect(items[0]).toMatchObject({ status: 'completed', owner_id: 70, task_date: '2026-12-04', meta: { dashboardAwaitingOwner: false } });
   });
 });
