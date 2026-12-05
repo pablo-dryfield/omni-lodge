@@ -1,3 +1,4 @@
+import AttributionReconciliationPanel from '../components/marketing/AttributionReconciliationPanel';
 import { Suspense, lazy, type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Accordion,
@@ -1144,6 +1145,7 @@ const MarketingPage = ({ title }: GenericPageProps) => {
             </Tabs.Panel>
 
             <Tabs.Panel value="google" pt="lg">
+              <AttributionReconciliationPanel />
               <TabContent
                 data={data.googleAds}
                 costValue={data.googleAds.googleAdsCost}

@@ -1,3 +1,4 @@
+import { startAdsAttributionJob } from './jobs/adsAttributionReconciliation.cron.js';
 import {startSystemManagementSupervisor} from './services/systemManagement/supervisor.js';
 import systemManagementRoutes from './routes/systemManagementRoutes.js';
 import {startSystemManagementAuthority} from './services/systemManagement/authority.js';
@@ -226,6 +227,7 @@ const startApplicationBackgroundJobs = (): void => {
   startReviewFullSyncJob();
   startStorefrontAbandonedCartJob();
   startBookingStripeFeeSyncJob();
+  startAdsAttributionJob();
   startPartnerJob();
   startBookingCounterReconciliationJob();
   startWhatsAppRetentionJob();

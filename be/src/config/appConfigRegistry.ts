@@ -1,3 +1,4 @@
+import { ADS_ATTRIBUTION_CONFIG } from './adsAttributionConfig.js';
 import { SYSTEM_MANAGEMENT_CONFIG } from './systemManagementConfig.js';
 import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './taskAutomationConfig.js';
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
@@ -31,6 +32,7 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...ADS_ATTRIBUTION_CONFIG,
   {
     key: TASK_AUTOMATION_RULES_KEY, label: 'Booking and staff task automation rules', category: 'Task Planner',
     description: 'Creates dated tasks from bookings and staff approval events. Configure source platforms, products, approved staff profiles, task templates, title suffixes, day offsets and the responsible published shift. Staff task dates can use arrival or approval day. Disabled by default; enabling requires an explicit start date and shift template. Changes apply on the next worker tick. No messages are sent automatically.',
@@ -778,7 +780,7 @@ Best,
     key: 'GOOGLE_ADS_API_VERSION',
     label: 'Google Ads API version',
     description:
-      'Pinned Google Ads reporting API major version, such as v26. Applies to marketing costs, clicks and campaign reports only, not Gmail, Reviews, Maps or Search Console. Takes effect on the next marketing request without a restart. Use a supported version; future breaking changes may still require code updates.',
+      'Pinned Google Ads reporting API major version, such as v26. Applies to Google Ads marketing reports and attribution reconciliation only, not Gmail, Reviews, Maps or Search Console. Takes effect on the next marketing request without a restart. Use a supported version; future breaking changes may still require code updates.',
     category: 'Google API',
     valueType: 'string',
     defaultValue: DEFAULT_GOOGLE_ADS_API_VERSION,

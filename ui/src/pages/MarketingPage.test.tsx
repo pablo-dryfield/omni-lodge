@@ -13,6 +13,7 @@ jest.mock("../components/access/PageAccessGuard", () => ({
 jest.mock("../store/hooks", () => ({ useAppDispatch: jest.fn() }));
 jest.mock("axios", () => ({ isAxiosError: jest.fn(() => false) }));
 jest.mock("../api/marketing", () => ({ fetchMarketingOverview: jest.fn(), fetchMarketingCatalog: jest.fn() }));
+jest.mock("../components/marketing/AttributionReconciliationPanel", () => ({ __esModule: true, default: () => null }));
 jest.mock("../components/marketing/MarketingChartSection", () => ({ __esModule: true, default: () => null }));
 
 jest.setTimeout(15000);
