@@ -430,7 +430,7 @@ jobs:
         run: node --import tsx --test integration-tests/task-automation-migration.test.mjs integration-tests/task-automation-runtime-sql.test.mjs
 
       - name: Verify booking ad attribution backfill preserves historical records
-        run: node --import tsx --test integration-tests/booking-ad-attribution-migration.test.mjs
+        run: node --import tsx --test integration-tests/booking-ad-attribution-migration.test.mjs integration-tests/ads-attribution-reconciliation.test.mjs
 
       - name: Verify review payout drift stays reconcilable without rewriting payments
         run: PAYOUT_REPORT_TEST_DATABASE=omnilodge_ci node --test integration-tests/payout-review-reconciliation.test.mjs

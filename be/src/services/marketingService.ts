@@ -156,6 +156,7 @@ type MarketingOverviewCacheEntry = {
 const marketingOverviewCache = new Map<string, MarketingOverviewCacheEntry>();
 const marketingOverviewInFlight = new Map<string, Promise<MarketingOverview>>();
 let activeGoogleAdsApiVersion: string | null = null;
+export const invalidateMarketingAttributionCache = () => { marketingOverviewCache.clear(); marketingOverviewInFlight.clear(); };
 
 const parseAmount = (value: unknown): number => {
   const numeric = typeof value === 'number' ? value : Number(value ?? 0);

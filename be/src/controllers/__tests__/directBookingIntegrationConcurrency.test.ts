@@ -157,3 +157,11 @@ it('retains keyword and string ad IDs across older webhook retries and supports 
   await ingest({ utmTerm: null, utmContent: '{creative}' });
   expect(committed[0]).toMatchObject({ utmTerm: null, utmContent: null });
 });
+
+it('preserves recovered source labels when legacy retries omit them and allows explicit corrections', async () => {
+  await ingest({ utmSource: 'Google Ads', utmMedium: 'Food Tour', utmCampaign: 'Verified campaign' });
+  await ingest({ partySizeTotal: 3 });
+  expect(committed[0]).toMatchObject({ utmSource: 'Google Ads', utmMedium: 'Food Tour', utmCampaign: 'Verified campaign' });
+  await ingest({ utmCampaign: null });
+  expect(committed[0].utmCampaign).toBeNull();
+});

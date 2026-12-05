@@ -110,9 +110,9 @@ type BookingPatch = {
   partySizeChildren: number | null;
   addonsSnapshot: Record<string, unknown> | null;
   notes: string | null;
-  utmSource: string | null;
-  utmMedium: string | null;
-  utmCampaign: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
   utmTerm?: string | null;
   utmContent?: string | null;
   googleAdsAdId?: string | null;
@@ -515,9 +515,9 @@ const buildPatch = async (payload: DirectBookingPayload, req: AuthenticatedReque
         ? payload.addonsSnapshot
         : null,
     notes: normalizedNotes,
-    utmSource: normalizeOptionalString(payload.utmSource),
-    utmMedium: normalizeOptionalString(payload.utmMedium),
-    utmCampaign: normalizeOptionalString(payload.utmCampaign),
+    ...(payload.utmSource !== undefined ? { utmSource: normalizeOptionalString(payload.utmSource) } : {}),
+    ...(payload.utmMedium !== undefined ? { utmMedium: normalizeOptionalString(payload.utmMedium) } : {}),
+    ...(payload.utmCampaign !== undefined ? { utmCampaign: normalizeOptionalString(payload.utmCampaign) } : {}),
     ...(payload.utmTerm !== undefined ? { utmTerm: normalizeBookingAttribution(payload.utmTerm, 512) } : {}),
     ...(payload.utmContent !== undefined ? { utmContent: normalizeBookingAttribution(payload.utmContent, 255) } : {}),
     ...(payload.googleAdsAdId !== undefined ? { googleAdsAdId: normalizeGoogleAdsAdId(payload.googleAdsAdId) }
