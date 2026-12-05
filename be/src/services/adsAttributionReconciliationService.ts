@@ -1,3 +1,4 @@
+import { candidateSelect, candidateWhere, pendingCandidatesQuery } from './adsAttributionQueries.js';
 import { invalidateMarketingAttributionCache } from './marketingService.js';
 import { QueryTypes, type Transaction } from 'sequelize';
 import database from '../config/database.js';
@@ -28,16 +29,7 @@ async function settings() {
   return { enabled: getConfigValue('ADS_ATTRIBUTION_ENABLED') === true, timezone, time, lookback: integer('ADS_ATTRIBUTION_LOOKBACK_DAYS', 90, 90), attempts: integer('ADS_ATTRIBUTION_MAX_ATTEMPTS', 14, 90), batch: integer('ADS_ATTRIBUTION_BATCH_SIZE', 25, 100) };
 }
 
-const candidateSelect = `SELECT b.id,b.created_at,b.utm_source,b.utm_medium,b.utm_campaign,b.utm_term,b.utm_content,b.google_ads_ad_id,
-  o.attribution, c.status AS reconciliation_status,c.attempts,c.checked_at,c.message,c.missing_fields,c.next_attempt_at
-  FROM bookings b LEFT JOIN storefront_orders o ON b.platform='omnilodge' AND b.platform_order_id=o.public_id::text
-  LEFT JOIN booking_attribution_checks c ON c.booking_id=b.id`;
-const candidateWhere = `b.created_at >= :started AND b.created_at >= now()-(:lookback * interval '1 day')
-  AND (o.attribution->>'capturedAt' IS NULL OR o.attribution->>'capturedAt' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' OR o.attribution->>'capturedAt' >= :started)
-  AND (nullif(btrim(b.google_ads_ad_id),'') IS NOT NULL OR nullif(btrim(o.attribution->>'ad_id'),'') IS NOT NULL
-    OR nullif(btrim(o.attribution->>'gclid'),'') IS NOT NULL OR nullif(btrim(o.attribution->>'gbraid'),'') IS NOT NULL OR nullif(btrim(o.attribution->>'wbraid'),'') IS NOT NULL)
-  AND (nullif(btrim(b.utm_source),'') IS NULL OR nullif(btrim(b.utm_medium),'') IS NULL OR nullif(btrim(b.utm_campaign),'') IS NULL OR nullif(btrim(b.utm_term),'') IS NULL)
-  AND COALESCE(c.status,'pending') <> 'complete'`;
+
 
 export async function listAdsAttributionReconciliation(page = 1) {
   const config = await settings();
@@ -102,9 +94,7 @@ export async function runAdsAttributionReconciliation(trigger: 'manual' | 'sched
   try {
     const deadline = Date.now() + 45000;
     const lookup = await makeAdsAttributionLookup();
-    const candidates = await database.query<AttributionCandidate>(`${candidateSelect} WHERE ${candidateWhere}
-      AND COALESCE(c.attempts,0)<:attempts AND (c.next_attempt_at IS NULL OR c.next_attempt_at<=now())
-      ORDER BY COALESCE(c.attempts,0),b.id LIMIT :batch`, { replacements: { started: ADS_ATTRIBUTION_STARTED_AT, lookback: config.lookback, attempts: config.attempts, batch: config.batch }, type: QueryTypes.SELECT });
+    const candidates = await database.query<AttributionCandidate>(pendingCandidatesQuery, { replacements: { started: ADS_ATTRIBUTION_STARTED_AT, lookback: config.lookback, attempts: config.attempts, batch: config.batch }, type: QueryTypes.SELECT });
     for (const booking of candidates) {
       if (Date.now() > deadline - 12000) break;
       scanned++;

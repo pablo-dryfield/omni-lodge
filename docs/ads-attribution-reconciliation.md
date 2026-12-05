@@ -12,7 +12,7 @@ Only bookings created at or after **2026-12-03T15:47:26.694Z** are eligible. A k
 
 Settings / Control Panel / Google Ads attribution contains enable, daily time, IANA timezone, booking lookback, retry limit and batch size. Default time: **04:00 Europe/Warsaw**. The one-minute scheduler reloads settings without restart. A durable unique daily claim and one-active-run constraint prevent repeats across restarts, daylight-saving repeated hours and multiple processes. An interrupted worker lease expires after ten minutes; failures remain in run history. The automatic job honors `DISABLE_BACKGROUND_JOBS=true`.
 
-A run has a 45-second work deadline. Pending candidates are processed before retries; failed/unmatched records retry after twenty hours until the configured limit. Remaining candidates wait for the next run. Increasing the retry limit makes exhausted entries eligible again. Run now uses the same durable lock and bounded worker.
+A run has a 45-second work deadline. Pending candidates are processed before retries; failed/unmatched records retry after twenty hours until the configured limit. Remaining candidates wait for the next run. Increasing the retry limit makes exhausted entries eligible again. Run now uses the same durable lock and bounded worker. A failed scheduled run remains in history and retains its daily claim; use Run now after correcting the cause to retry on the same day. Do not delete the failed run to force another scheduled claim.
 
 ## Evidence and preservation
 
