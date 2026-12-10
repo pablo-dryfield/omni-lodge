@@ -8,6 +8,7 @@ import { requestCounter, responseTimeHistogram } from '../metrics/metrics.js';
 import { queryDiagnosticsService } from './queryDiagnosticsService.js';
 import { externalRequestDiagnosticsService } from './externalRequestDiagnosticsService.js';
 import { heapDiagnosticsService, type HeapSnapshotFile } from './heapDiagnosticsService.js';
+import { BoundedDiagnosticMap } from './boundedDiagnosticMap.js';
 
 type PoolSnapshot = {
   size: number | null;
@@ -369,7 +370,7 @@ class PerformanceMonitorService {
   private readonly sessionId = `${os.hostname()}-${process.pid}-${this.startedAt.toISOString()}`;
   private readonly slowRequestThresholdMs =
     Number(process.env.PERFORMANCE_SLOW_REQUEST_MS) || DEFAULT_SLOW_REQUEST_THRESHOLD_MS;
-  private readonly routeAggregates = new Map<string, RouteAggregate>();
+  private readonly routeAggregates = new BoundedDiagnosticMap<string, RouteAggregate>();
   private readonly activeRequests = new Map<string, ActiveRequestRecord>();
   private readonly recentRequests: RequestWindowEntry[] = [];
   private readonly recentSlowRequests: SlowRequestSnapshot[] = [];
@@ -595,6 +596,7 @@ class PerformanceMonitorService {
   }
 
   async getSnapshot(): Promise<PerformanceSnapshot> {
+    this.routeAggregates.trim();
     const mergedHistory = await this.getMergedHistory();
     const restartSessions = this.buildRestartSessions(mergedHistory);
     const recentHeapSnapshots = await heapDiagnosticsService.listSnapshots();

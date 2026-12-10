@@ -4,6 +4,7 @@ import { URL } from 'url';
 import { getRequestContextValue } from './requestContextService.js';
 import logger from '../utils/logger.js';
 import { captureExternalRequestFailureSafe } from './errorMonitoringService.js';
+import { BoundedDiagnosticMap } from './boundedDiagnosticMap.js';
 
 type ExternalCallAggregate = {
   protocol: 'http' | 'https';
@@ -264,10 +265,10 @@ export const classifyExternalResponseClose = (complete: boolean): string | null 
 export class ExternalRequestDiagnosticsService {
   private readonly slowExternalCallThresholdMs =
     Number(process.env.PERFORMANCE_SLOW_EXTERNAL_CALL_MS) || DEFAULT_SLOW_EXTERNAL_CALL_MS;
-  private readonly aggregates = new Map<string, ExternalCallAggregate>();
+  private readonly aggregates = new BoundedDiagnosticMap<string, ExternalCallAggregate>();
   private readonly recentSlowCalls: RecentSlowExternalCall[] = [];
   private readonly activeCalls = new Map<ClientRequest, ActiveExternalCall>();
-  private readonly routeAggregates = new Map<string, RouteExternalAggregate>();
+  private readonly routeAggregates = new BoundedDiagnosticMap<string, RouteExternalAggregate>();
   private installed = false;
   private totalCapturedSinceStart = 0;
 
@@ -282,6 +283,8 @@ export class ExternalRequestDiagnosticsService {
   }
 
   getSnapshot(): ExternalRequestDiagnosticsSnapshot {
+    this.aggregates.trim();
+    this.routeAggregates.trim();
     return {
       totalCapturedSinceStart: this.totalCapturedSinceStart,
       slowExternalCallThresholdMs: this.slowExternalCallThresholdMs,
@@ -581,7 +584,7 @@ export class ExternalRequestDiagnosticsService {
         requestCount: 0,
         totalExternalDurationMs: 0,
         maxExternalDurationMs: 0,
-        endpointCounts: new Map<string, number>(),
+        endpointCounts: new BoundedDiagnosticMap<string, number>(),
       };
       routeAggregate.requestCount += 1;
       routeAggregate.totalExternalDurationMs += durationMs;

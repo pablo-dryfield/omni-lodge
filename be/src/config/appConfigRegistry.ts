@@ -1,4 +1,5 @@
 import { ADS_ATTRIBUTION_CONFIG } from './adsAttributionConfig.js';
+import { PERFORMANCE_RELIABILITY_CONFIG } from './performanceReliabilityConfig.js';
 import { SYSTEM_MANAGEMENT_CONFIG } from './systemManagementConfig.js';
 import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './taskAutomationConfig.js';
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
@@ -32,6 +33,7 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...PERFORMANCE_RELIABILITY_CONFIG,
   ...ADS_ATTRIBUTION_CONFIG,
   {
     key: TASK_AUTOMATION_RULES_KEY, label: 'Booking and staff task automation rules', category: 'Task Planner',

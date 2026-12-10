@@ -1,6 +1,17 @@
 import { CONFIG_DEFINITION_MAP } from './appConfigRegistry';
 
 describe('application configuration registry', () => {
+  it('registers live reliability controls with bounded defaults', () => {
+    expect(CONFIG_DEFINITION_MAP.get('PERFORMANCE_DIAGNOSTIC_MAX_GROUPS')).toMatchObject({
+      category: 'Performance & reliability', defaultValue: 1000,
+      validation: { required: true, integer: true, min: 100, max: 5000 },
+    });
+    expect(CONFIG_DEFINITION_MAP.get('BACKEND_MEMORY_RESTART_MB')).toMatchObject({
+      category: 'Performance & reliability', defaultValue: 1024,
+      validation: { required: true, integer: true, min: 512, max: 16384 },
+    });
+    expect(CONFIG_DEFINITION_MAP.get('BACKEND_MEMORY_RECOVERY_ENABLED')).toMatchObject({ defaultValue: true, valueType: 'boolean' });
+  });
   it('registers the Google Ads-only API version with a validated safe default', () => {
     const definition = CONFIG_DEFINITION_MAP.get('GOOGLE_ADS_API_VERSION');
     expect(definition).toMatchObject({
