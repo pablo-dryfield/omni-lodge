@@ -141,7 +141,9 @@ import errorMiddleware from './middleware/errorMiddleware.js';
 import { defineAssociations } from './models/defineAssociations.js';
 import { initializeAccessControl } from './utils/initializeAccessControl.js';
 import { ensureAffiliateAccessControl } from './services/affiliateAccessControlService.js';
-import { getConfigValue, initializeConfigRegistry } from './services/configService.js';
+import { getConfigValue, initializeConfigRegistry, refreshConfigCacheKeys } from './services/configService.js';
+import { BACKEND_MEMORY_LIMIT_KEY, BACKEND_MEMORY_RECOVERY_ENABLED_KEY, DIAGNOSTIC_GROUP_LIMIT_KEY, setDiagnosticGroupLimitProvider } from './config/performanceReliabilityConfig.js';
+import { startBackendMemoryGuard, drainBackendForMemoryRecovery } from './services/backendMemoryGuard.js';
 import { externalRequestDiagnosticsService } from './services/externalRequestDiagnosticsService.js';
 import { runSeedOnce } from './services/seedRunService.js';
 import { seedBookingUtmCatalogFromExistingBookings } from './services/bookings/bookingUtmCatalogService.js';
@@ -512,11 +514,28 @@ async function bootstrap(): Promise<void> {
       logger.info('[runtime] Deployment candidate: startup mutations are disabled.');
     }
 
+    setDiagnosticGroupLimitProvider(() => getConfigValue(DIAGNOSTIC_GROUP_LIMIT_KEY));
     if (runtimePolicy.allowStartupMutations) await startSystemManagementAuthority();
     if (process.env.NODE_ENV === 'production') {
       app.set('trust proxy', resolveProductionTrustProxyHops(process.env.TRUST_PROXY_HOPS));
-      app.listen(PORT, '127.0.0.1', () => {
+      const server = app.listen(PORT, '127.0.0.1', () => {
         logger.info(`backend listening on http://127.0.0.1:${PORT}`);
+        if (runtimePolicy.allowStartupMutations) {
+          startBackendMemoryGuard({
+            readPolicy: () => ({
+              enabled: getConfigValue(BACKEND_MEMORY_RECOVERY_ENABLED_KEY) === true,
+              limitMb: getConfigValue(BACKEND_MEMORY_LIMIT_KEY),
+            }),
+            refreshConfiguration: () => refreshConfigCacheKeys([
+              BACKEND_MEMORY_RECOVERY_ENABLED_KEY, BACKEND_MEMORY_LIMIT_KEY, DIAGNOSTIC_GROUP_LIMIT_KEY,
+            ]),
+            onRefreshError: () => logger.warn('[memory-recovery] Configuration refresh failed; retaining the last known policy.'),
+            onRestart: (event) => {
+              logger.error(`[memory-recovery] Backend memory ${event.measuredMb} MiB exceeds ${event.limitMb} MiB for ${event.consecutiveSamples} checks; draining before PM2 recovery.`);
+              drainBackendForMemoryRecovery({ server, closeDatabase: () => sequelize.close(), exit: (code) => process.exit(code) });
+            },
+          });
+        }
         if (runtimePolicy.allowBackgroundJobs) {
           startApplicationBackgroundJobs();
         } else {

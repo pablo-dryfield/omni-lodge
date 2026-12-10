@@ -1,4 +1,7 @@
 import { getRequestContextValue } from './requestContextService.js';
+import { createHash } from 'node:crypto';
+import { BoundedDiagnosticMap } from './boundedDiagnosticMap.js';
+import { getDiagnosticGroupLimit } from '../config/performanceReliabilityConfig.js';
 
 type QueryAggregate = {
   normalizedSql: string;
@@ -27,6 +30,8 @@ type RecentSlowQuery = {
 };
 
 type QueryDiagnosticsSnapshot = {
+  retainedQueryGroups: number;
+  maxRetainedQueryGroups: number;
   totalCapturedSinceStart: number;
   slowQueryThresholdMs: number;
   topQueries: Array<{
@@ -132,13 +137,13 @@ const pushLimited = <T>(target: T[], entry: T, limit: number): void => {
 const collapseWhitespace = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
 const stripSequelizePrefix = (sql: string): string =>
-  sql.replace(/^Executing \([^)]+\):\s*/i, '');
+  sql.replace(/^Execut(?:ing|ed) \([^)]+\):\s*/i, '');
 
 const shouldExcludeRouteFromDiagnostics = (routeKey: string | null): boolean =>
   routeKey != null && DIAGNOSTIC_EXCLUDED_ROUTE_KEYS.has(routeKey);
 
 const truncate = (value: string, limit: number): string =>
-  value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
+  value.length <= limit ? value : `${Buffer.from(value.slice(0, limit - 1)).toString()}…`;
 
 const normalizeSql = (sql: string): string => {
   const normalized = collapseWhitespace(stripSequelizePrefix(sql))
@@ -159,13 +164,13 @@ const queryLabelFromSql = (normalizedSql: string): string => {
   return generic || 'QUERY';
 };
 
-class QueryDiagnosticsService {
+export class QueryDiagnosticsService {
   private readonly slowQueryThresholdMs =
     Number(process.env.PERFORMANCE_SLOW_QUERY_MS) || DEFAULT_SLOW_QUERY_THRESHOLD_MS;
-  private readonly aggregates = new Map<string, QueryAggregate>();
+  private readonly aggregates = new BoundedDiagnosticMap<string, QueryAggregate>();
   private readonly recentSlowQueries: RecentSlowQuery[] = [];
   private readonly activeRequestQueries = new Map<string, ActiveRequestQueryRecord>();
-  private readonly routeCorrelations = new Map<string, RouteQueryAggregate>();
+  private readonly routeCorrelations = new BoundedDiagnosticMap<string, RouteQueryAggregate>();
   private readonly recentRequestCorrelations: QueryDiagnosticsSnapshot['recentRequestCorrelations'] = [];
   private totalCapturedSinceStart = 0;
 
@@ -236,7 +241,7 @@ class QueryDiagnosticsService {
       requestCount: 0,
       totalQueryDurationMs: 0,
       maxTotalQueryDurationMs: 0,
-      queryLabelCounts: new Map<string, number>(),
+      queryLabelCounts: new BoundedDiagnosticMap<string, number>(),
     };
     routeAggregate.requestCount += 1;
     routeAggregate.totalQueryDurationMs += active.totalQueryDurationMs;
@@ -295,8 +300,11 @@ class QueryDiagnosticsService {
     const userId = getRequestContextValue('userId');
     const userTypeId = getRequestContextValue('userTypeId');
 
-    const aggregate = this.aggregates.get(normalizedSql) ?? {
-      normalizedSql,
+    // Hash the full query shape, but retain only bounded text. A huge bulk SQL
+    // statement must not stay alive as a Map key or a sliced-string backing store.
+    const queryKey = createHash('sha256').update(normalizedSql).digest('hex');
+    const aggregate = this.aggregates.get(queryKey) ?? {
+      normalizedSql: truncate(normalizedSql, 8_000),
       label: queryLabelFromSql(normalizedSql),
       count: 0,
       slowCount: 0,
@@ -320,7 +328,7 @@ class QueryDiagnosticsService {
     pushLimited(aggregate.durationWindowMs, elapsedMs, QUERY_WINDOW_LIMIT);
     aggregate.sampleSql = truncate(fullSql, 8_000);
     aggregate.sampleSqlSnippet = rawSqlSnippet;
-    this.aggregates.set(normalizedSql, aggregate);
+    this.aggregates.set(queryKey, aggregate);
 
     if (requestId) {
       const activeRequest = this.activeRequestQueries.get(requestId);
@@ -358,7 +366,11 @@ class QueryDiagnosticsService {
   }
 
   getSnapshot(): QueryDiagnosticsSnapshot {
+    this.aggregates.trim();
+    this.routeCorrelations.trim();
     return {
+      retainedQueryGroups: this.aggregates.size,
+      maxRetainedQueryGroups: getDiagnosticGroupLimit(),
       totalCapturedSinceStart: this.totalCapturedSinceStart,
       slowQueryThresholdMs: this.slowQueryThresholdMs,
       topQueries: [...this.aggregates.values()]
