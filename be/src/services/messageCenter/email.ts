@@ -1,3 +1,4 @@
+import { escapeEmailHtml } from '../emailTemplates/visualEmail.js';
 import type { gmail_v1 } from "googleapis";
 import {
   getGmailClient,
@@ -272,8 +273,9 @@ export async function sendEmail(input: {
                 "'": "&#39;",
               })[c]!,
           );
-        htmlBody = `<div style="white-space:pre-wrap">${escape(body.split("---------- Forwarded message ----------")[0])}</div><hr><p>Forwarded message from ${escape(h.from || "")}</p>${original.htmlBody}`;
+        htmlBody = `${htmlBody ?? `<div style="white-space:pre-wrap">${escape(body.split("---------- Forwarded message ----------")[0])}</div>`}<hr><p>Forwarded message from ${escape(h.from || "")}</p>${original.htmlBody}`;
       }
+      if (!original.htmlBody && htmlBody) htmlBody += `<hr><p>Forwarded message from ${escapeEmailHtml(h.from || '')}</p><div style="white-space:pre-wrap">${escapeEmailHtml(original.textBody || '')}</div>`;
       const list = attachmentList(original.message.payload);
       if (
         list.reduce((sum, a) => sum + a.size, 0) > 10 * 1024 * 1024 ||

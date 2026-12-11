@@ -1,3 +1,4 @@
+import type { EmailDraft } from './emailTemplates.js';
 export type MessageChannel = "email" | "whatsapp";
 export type AudienceCriteria = {
   startDate?: string;
@@ -35,6 +36,8 @@ export type MessageContent = {
   revoked?: boolean;
 };
 export type DispatchPayload = {
+  emailDraft?: EmailDraft;
+  emailPreviewHash?: string;
   text: string;
   html?: string;
   automationDeliveryId?: string;

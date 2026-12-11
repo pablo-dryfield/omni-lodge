@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { EmailDraft, RenderedPreview } from "../../api/messageAutomations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ActionIcon,
@@ -35,6 +36,8 @@ import {
   type Options,
 } from "../../api/messageCenter";
 
+const EmailDraftForm = lazy(() => import("./EmailDraftForm"));
+
 export type ComposeState = {
   mode: "new" | "reply" | "reply-all" | "forward";
   conversation?: Detail;
@@ -56,6 +59,22 @@ export default function Composer({
   onSent,
 }: Props) {
   const cache = useQueryClient();
+  const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null),
+    [emailRendered, setEmailRendered] = useState<RenderedPreview | null>(null);
+  const changeEmailDraft = (draft: EmailDraft | null) => {
+    setEmailRendered(null);
+    if (draft) {
+      const subjectTemplate =
+        state.mode === "reply" || state.mode === "reply-all"
+          ? state.conversation?.subject || draft.subjectTemplate
+          : draft.subjectTemplate;
+      setEmailDraft({ ...draft, subjectTemplate });
+      setSubject(subjectTemplate);
+    } else {
+      setEmailDraft(null);
+      setSubject(state.conversation?.subject ?? "");
+    }
+  };
   const [account, setAccount] = useState(
     state.conversation?.account ?? state.account ?? "primary",
   );
@@ -96,7 +115,18 @@ export default function Composer({
   };
   useEffect(() => {
     setRequestId(crypto.randomUUID());
-  }, [text, subject, address, cc, bcc, template, consent, account, selected]);
+  }, [
+    text,
+    subject,
+    address,
+    cc,
+    bcc,
+    template,
+    consent,
+    account,
+    selected,
+    emailDraft,
+  ]);
   const parsedCriteria = (): Criteria => {
     const ids = bookings.trim() ? bookings.split(/[\s,;]+/).map(Number) : [];
     if (ids.some((n) => !Number.isSafeInteger(n) || n <= 0))
@@ -166,7 +196,10 @@ export default function Composer({
         address,
         name: state.broadcast
           ? name || subject || "Broadcast"
-          : subject || "Direct message",
+          : (emailRendered?.subject || subject || "Direct message").slice(
+              0,
+              160,
+            ),
         kind: state.broadcast ? "broadcast" : "individual",
         criteria: state.broadcast ? parsedCriteria() : {},
         groupId: state.broadcast ? groupId : null,
@@ -174,6 +207,13 @@ export default function Composer({
         selectedKeys: state.broadcast ? selected : undefined,
         payload: {
           mode: state.mode,
+          emailDraft: emailDraft
+            ? {
+                ...emailDraft,
+                bookingId: state.broadcast ? undefined : emailDraft.bookingId,
+              }
+            : undefined,
+          emailPreviewHash: emailRendered?.previewHash,
           text,
           subject,
           cc,
@@ -202,8 +242,16 @@ export default function Composer({
   };
   const canSend =
     !busy &&
+    (state.broadcast || !!address.trim()) &&
     (!state.broadcast || (!!preview && selected.length > 0)) &&
-    (!!text.trim() || !!template) &&
+    (!!text.trim() || !!template || !!emailDraft) &&
+    (!emailDraft ||
+      (!!emailRendered &&
+        (state.broadcast ||
+          !emailRendered.sample ||
+          !/\{\{/.test(
+            emailDraft.subjectTemplate + emailDraft.bodyTemplate,
+          )))) &&
     (channel !== "email" || !!subject.trim());
   const title = state.broadcast
     ? "New broadcast"
@@ -234,7 +282,8 @@ export default function Composer({
       opened
       onClose={onClose}
       title={title}
-      size={state.broadcast ? "xl" : "lg"}
+      size={emailDraft ? "95%" : state.broadcast ? "xl" : "lg"}
+      styles={emailDraft ? { content: { maxWidth: 1500 } } : undefined}
       closeOnClickOutside={false}
     >
       <Stack>
@@ -529,7 +578,14 @@ export default function Composer({
             <TextInput
               label="Subject"
               value={subject}
-              onChange={(e) => setSubject(e.currentTarget.value)}
+              onChange={(e) => {
+                const value = e.currentTarget.value;
+                setSubject(value);
+                if (emailDraft) {
+                  setEmailDraft({ ...emailDraft, subjectTemplate: value });
+                  setEmailRendered(null);
+                }
+              }}
               readOnly={state.mode === "reply" || state.mode === "reply-all"}
             />
             {!state.broadcast && (
@@ -586,7 +642,17 @@ export default function Composer({
             )}
           </>
         )}
-        {!template && (
+        {channel === "email" && (
+          <Suspense fallback={<Text size="sm">Loading templates?</Text>}>
+            <EmailDraftForm
+              value={emailDraft}
+              onChange={changeEmailDraft}
+              onPreview={setEmailRendered}
+              bookingIds={state.conversation?.bookingIds}
+            />
+          </Suspense>
+        )}
+        {!template && !emailDraft && (
           <Textarea
             label="Message"
             autosize

@@ -43,6 +43,9 @@ export type EmailTemplate = {
   bodyTemplate: string;
   isActive: boolean;
 };
+export type EmailDraft = { templateId?: number; templateType: "plain_text" | "react_email"; subjectTemplate: string; bodyTemplate: string; bookingId?: number };
+export type RenderedPreview = Rendered & { previewHash: string; sample: boolean };
+export type TemplateBooking = { id: number; reference: string; guestName: string; productName: string; experienceAt: string | null };
 export type Rendered = {
   subject: string;
   textBody: string;
@@ -79,6 +82,10 @@ export type Delivery = {
 };
 const base = "/message-center";
 export const automationApi = {
+  emailVariables: async () => (await axios.get<{fields:Field[]}>(`${base}/templates/email/variables`)).data.fields,
+  templateBookings: async (q:string) => (await axios.get<TemplateBooking[]>(`${base}/templates/email/bookings`,{params:{q}})).data,
+  previewDraft: async (draft:EmailDraft) => (await axios.post<RenderedPreview>(`${base}/templates/email/draft-preview`,{draft})).data,
+
   fields: async () =>
     (
       await axios.get<{
@@ -138,11 +145,12 @@ export const automationApi = {
     ).data,
   previewTemplate: async (
     template: Omit<EmailTemplate, "id">,
-    bookingId: number,
+    bookingId?: number,
+    templateId?: number,
   ) =>
     (
-      await axios.post<Rendered>(`${base}/templates/email/preview`, {
-        template,
+      await axios.post<RenderedPreview>(`${base}/templates/email/preview`, {
+        template: {...template, templateId},
         bookingId,
       })
     ).data,

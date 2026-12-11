@@ -157,3 +157,10 @@ it('uses all mail when no Gmail folder is specified', async () => {
   expect(await emailInbox('primary','')).toEqual({ids:[],nextCursor:null});
   expect(list).toHaveBeenCalledWith({userId:'me',q:undefined,maxResults:10,pageToken:undefined});
 });
+
+it("preserves a designed introduction and a plain-text original when forwarding", async()=>{
+  const original=await fetchPayload();fetchPayload.mockResolvedValue({...original,htmlBody:null,textBody:"Original <body> & details"});
+  await sendEmail({payload:{mode:"forward",subject:"Original subject",text:"Designed introduction",html:"<h1>Designed introduction</h1>",conversationId:"c"},address:"forward@example.test",account:"backup",rfcId:"<designed-forward@omni-lodge.com>",actorId:7});
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({htmlBody:expect.stringContaining("<h1>Designed introduction</h1>")}));
+  expect(send.mock.calls[0][0].htmlBody).toContain("Original &lt;body&gt; &amp; details");
+});

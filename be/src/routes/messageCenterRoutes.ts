@@ -1,3 +1,4 @@
+import { emailVariableFields, searchEmailTemplateBookings, normalizeEmailDraft, renderEmailDraft } from '../services/messageCenter/emailTemplates.js';
 import { Router, type Response, type NextFunction } from "express";
 import { randomUUID } from "node:crypto";
 import authMiddleware from "../middleware/authMiddleware.js";
@@ -12,6 +13,7 @@ import {
   publicConversation,
 } from "../services/messageCenter/store.js";
 import {
+  payloadHash,
   channelOf,
   requireUuid,
   normalizeCriteria,
@@ -48,8 +50,6 @@ import {
 } from "../services/messageCenter/context.js";
 import { bookingRuleFields,operators } from '../services/messageCenter/automationPolicy.js';
 import { previewAutomation,saveAutomation } from '../services/messageCenter/automationService.js';
-import { automationBooking,emailTemplatePreview } from '../services/messageCenter/automationGuard.js';
-import EmailTemplate from '../models/EmailTemplate.js';
 import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
 
 const router = Router();
@@ -111,15 +111,17 @@ router.get('/automations/:id/history',route('view',async(req,res)=>{
 router.get('/templates/email',route('view',async(req,res)=>listEmailTemplates(req,res)));
 router.post('/templates/email',route('create',async(req,res)=>createEmailTemplate(req,res)));
 router.patch('/templates/email/:templateId',route('update',async(req,res)=>updateEmailTemplate(req,res)));
+router.get('/templates/email/variables',route('view',async(_req,res)=>res.json({fields:emailVariableFields()})));
+router.get('/templates/email/bookings',route('view',async(req,res)=>res.json(await searchEmailTemplateBookings(textField(req.query.q,100,'Booking search')))));
 router.post('/templates/email/preview',route('view',async(req,res)=>{
-  const id=Number(req.body.bookingId);
-  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Enter a booking ID.');
-  const raw=req.body.template;
-  if(raw?.templateType==='react_email') await assertMessageAccess(req,'update');
-  if(!raw||typeof raw!=='object'||!['plain_text','react_email'].includes(raw.templateType)) throw new HttpError(400,'Choose an email template.');
-  const template=EmailTemplate.build();
-  Object.assign(template,{name:textField(raw.name,160,'Template name',true),templateType:raw.templateType,subjectTemplate:textField(raw.subjectTemplate,512,'Subject',true),bodyTemplate:textField(raw.bodyTemplate,100000,'Content',true)});
-  res.json(await emailTemplatePreview(template,await automationBooking(id)));
+  const draft=await normalizeEmailDraft(req,{...req.body.template,bookingId:req.body.bookingId});
+  const rendered=await renderEmailDraft(draft,undefined,!draft.bookingId);
+  res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
+}));
+router.post('/templates/email/draft-preview',route('view',async(req,res)=>{
+  const draft=await normalizeEmailDraft(req,req.body.draft);
+  const rendered=await renderEmailDraft(draft,undefined,!draft.bookingId);
+  res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
 }));
 router.get(
   "/options",

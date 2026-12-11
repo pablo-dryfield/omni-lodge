@@ -1,3 +1,4 @@
+import { normalizeEmailDraft, renderEmailDraft } from './emailTemplates.js';
 import { randomUUID } from "node:crypto";
 import sequelize from "../../config/database.js";
 import HttpError from "../../errors/HttpError.js";
@@ -88,7 +89,13 @@ export async function submitDispatch(
   };
   for (const key of ["templateId", "templateName", "templateLanguage"] as const)
     if (value[key]) payload[key] = textField(value[key], 512, key);
-  if (!payload.text && !payload.templateId && !payload.templateName)
+  if (value.emailDraft) {
+    if (channel !== 'email') throw new HttpError(400, 'Email templates cannot be used for WhatsApp.');
+    payload.emailDraft = await normalizeEmailDraft(req, value.emailDraft);
+    if (kind === 'broadcast') delete payload.emailDraft.bookingId;
+    if (kind === 'individual') payload.emailPreviewHash=textField(value.emailPreviewHash,100,'Email preview',true);
+  }
+  if (!payload.emailDraft && !payload.text && !payload.templateId && !payload.templateName)
     throw new HttpError(400, "Write a message or choose a WhatsApp template.");
   if (value.conversationId)
     payload.conversationId = requireUuid(value.conversationId);
@@ -141,6 +148,11 @@ export async function submitDispatch(
       );
     return { id, status: previous.status };
   }
+  if (payload.emailDraft && kind === 'individual') {
+    const rendered=await renderEmailDraft(payload.emailDraft);
+    if (payload.emailPreviewHash!==payloadHash(rendered)) throw new HttpError(409,'The template or booking details changed. Preview the email again before sending.');
+    payload.text=rendered.textBody;payload.html=rendered.htmlBody??undefined;payload.subject=rendered.subject;
+  }
   let recipients: AudienceRecipient[];
   if (kind === "broadcast") {
     const preview = await audience(criteria, channel);
@@ -184,7 +196,7 @@ export async function submitDispatch(
         key: contactKey(channel, address),
         address,
         name: address,
-        bookingIds: [],
+        bookingIds: payload.emailDraft?.bookingId ? [payload.emailDraft.bookingId] : [],
         productNames: [],
         guestCount: 0,
       },
@@ -417,6 +429,10 @@ export async function processMessageQueue(
             409,
             "The booking or contact no longer matches this audience.",
           );
+      }
+      if (campaign.channel === 'email' && payload.emailDraft && campaign.kind === 'broadcast') {
+        const rendered=await renderEmailDraft(payload.emailDraft,claim.booking_ids);
+        payload={...payload,subject:rendered.subject,text:rendered.textBody,html:rendered.htmlBody??undefined};
       }
       submitted = true;
       const result =
