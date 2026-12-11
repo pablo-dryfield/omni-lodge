@@ -1,3 +1,4 @@
+import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import axios from 'axios';
 import dayjs from 'dayjs';
 import { google } from 'googleapis';
@@ -813,13 +814,13 @@ const fetchMarketingBookings = async (startDate: string, endDate: string, produc
   const rangeStart = `${startDate}T00:00:00.000Z`;
   const rangeEndExclusive = `${dayjs(endDate).add(1, 'day').format('YYYY-MM-DD')}T00:00:00.000Z`;
   const rows = await Booking.findAll({
-    where: {
+    where: excludeMergedBookings({
       ...(productIds ? { productId: { [Op.in]: productIds } } : {}),
       sourceReceivedAt: {
         [Op.gte]: rangeStart,
         [Op.lt]: rangeEndExclusive,
       },
-    },
+    }),
     attributes: [
       'id',
       'platformBookingId',

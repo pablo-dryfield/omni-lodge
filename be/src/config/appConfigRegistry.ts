@@ -1,3 +1,4 @@
+import { BOOKING_BALANCE_CONFIG } from './bookingBalanceConfig.js';
 import { MESSAGE_AUTOMATION_CONFIG } from './messageAutomationConfig.js';
 import { MESSAGE_CENTER_CONFIG } from './messageCenterConfig.js';
 import { ADS_ATTRIBUTION_CONFIG } from './adsAttributionConfig.js';
@@ -37,6 +38,7 @@ export type ConfigDefinition = {
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   ...PERFORMANCE_RELIABILITY_CONFIG,
   ...MESSAGE_CENTER_CONFIG,
+  ...BOOKING_BALANCE_CONFIG,
   ...MESSAGE_AUTOMATION_CONFIG,
   ...ADS_ATTRIBUTION_CONFIG,
   {

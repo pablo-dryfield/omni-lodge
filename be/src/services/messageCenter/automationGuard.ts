@@ -250,6 +250,7 @@ export async function guardAutomationDispatch(
       ["cancelled", "refunded"].includes(String(b.status))) ||
     new Date(String(b.createdAt)).getTime() <
       new Date(r.eligible_from).getTime() ||
+    b.mergedSource === true ||
     !evaluateConditions(r.definition.conditions, b).matches
   )
     throw new HttpError(409, "Booking no longer matches this automation.");

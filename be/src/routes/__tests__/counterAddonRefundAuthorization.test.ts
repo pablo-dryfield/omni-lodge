@@ -1,3 +1,4 @@
+jest.mock('../../controllers/bookingBalanceController.js', () => new Proxy({__esModule:true}, {get: (_t,key) => key === '__esModule' ? true : (_req: any,res: any) => res.sendStatus(204)}));
 jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn(), applyBulkBookingCounterReconciliation: jest.fn() }));
 jest.mock('../../middleware/authorizationMiddleware.js', () => ({
   ...jest.requireActual('../../middleware/authorizationMiddleware.js'),

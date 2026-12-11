@@ -1,3 +1,4 @@
+import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import dayjs from 'dayjs';
@@ -145,7 +146,7 @@ export async function reconciliationReport(start: string, end: string, productTy
     const [sources, counters, bookings, queued] = await Promise.all([
       loadSources(transaction),
       Counter.findAll({ where: { date: range, productId: { [Op.in]: ids } }, order: [['date', 'ASC'], ['id', 'ASC']], transaction }),
-      Booking.findAll({ where: { experienceDate: range, productId: { [Op.in]: ids } }, attributes: BOOKING_FIELDS, transaction }),
+      Booking.findAll({ where: excludeMergedBookings({ experienceDate: range, productId: { [Op.in]: ids } }), attributes: BOOKING_FIELDS, transaction }),
       sequelize.query<QueueRow>('SELECT * FROM booking_counter_sync_queue WHERE scope_date BETWEEN :start AND :end AND product_id IN (:ids)',
         { replacements: { start, end, ids: ids.length ? ids : [0] }, type: QueryTypes.SELECT, transaction }),
     ]);
@@ -239,7 +240,7 @@ async function prepareReconciliation(counterId: number, expected: string, allowe
     const counter = counters[0];
     const [sources, metrics, bookings] = await Promise.all([loadSources(transaction),
       CounterChannelMetric.findAll({ where: { counterId }, transaction }),
-      Booking.findAll({ where: { experienceDate: counter.date, productId: counter.productId }, attributes: BOOKING_FIELDS, transaction })]);
+      Booking.findAll({ where: excludeMergedBookings({ experienceDate: counter.date, productId: counter.productId }), attributes: BOOKING_FIELDS, transaction })]);
     const row = await preview(counter, metrics, { ...sources, bookings }, transaction);
     if (row.fingerprint !== expected) throw new HttpError(409, 'The comparison changed. Refresh and review the new counts.');
     if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));
@@ -295,7 +296,7 @@ export async function processCounterSourceChange(date: string, productId: number
     const counter = counters[0];
     const [sources, metrics, bookings] = await Promise.all([loadSources(transaction),
       CounterChannelMetric.findAll({ where: { counterId: counter.id }, transaction }),
-      Booking.findAll({ where: { experienceDate: date, productId }, attributes: BOOKING_FIELDS, transaction })]);
+      Booking.findAll({ where: excludeMergedBookings({ experienceDate: date, productId }), attributes: BOOKING_FIELDS, transaction })]);
     const row = await preview(counter, metrics, { ...sources, bookings }, transaction);
     if (!row.changes.length) { await markProcessed(queue, transaction); return; }
     if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));

@@ -1,3 +1,4 @@
+jest.mock('../../controllers/bookingBalanceController.js', () => new Proxy({__esModule:true}, {get: (_t,key) => key === '__esModule' ? true : (_req: any,res: any) => res.sendStatus(204)}));
 jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn(), applyBulkBookingCounterReconciliation: jest.fn() }));
 jest.mock('../../controllers/pendingExternalRefundController.js', () => ({ getPendingExternalRefunds: (_req: any, res: any) => res.status(200).json({ data: [] }) }));
 import express from 'express';

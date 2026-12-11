@@ -9,7 +9,7 @@ import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
 import HttpError from "../../errors/HttpError.js";
 
 export function audienceQuery(criteria: AudienceCriteria) {
-  const where = ["1=1"];
+  const where = ["NOT EXISTS (SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id)"];
   const params: Record<string, unknown> = {};
   if (criteria.startDate) {
     where.push("b.experience_date>=:startDate");

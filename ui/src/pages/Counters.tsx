@@ -1,4 +1,6 @@
 import { partnerCashOnArrival, reservationChannelId, walkInReservationBaseline } from '../utils/reservationChannel';
+import BookingBalancePayment from '../components/counters/BookingBalancePayment';
+import type {BalanceState} from '../api/bookingBalance';
 import { buildWalkInSummary, formatWalkInSummaryNotes, staffRowsFromNotes } from '../utils/walkInSummary';
 import WalkInSummaryDetails from '../components/counters/WalkInSummaryDetails';
 import { emptyStaffFreeDraft, hasStaffFreeDraft, restoreStaffFreeDraft, staffFreeDraftChanges, staffFreeDraftCount, type StaffFreeDraft } from '../utils/staffFreeDraft';
@@ -2485,6 +2487,11 @@ const Counters = (props: GenericPageProps) => {
   );
 
   const counterId = registry.counter?.counter.id ?? null;
+  const balanceRole=String(session.roleSlug??session.roleName??'').toLowerCase().replace(/[\s_-]/g,'');
+  const useBookingBalancePayment=Boolean(bookingCashConfirmation&&counterId!=null
+    &&String(bookingCashConfirmation.order.platform).toLowerCase()==='xperiencepoland'
+    &&String(bookingCashConfirmation.order.rawData?.currency??'').toUpperCase()==='PLN'
+    &&['admin','administrator','owner','manager','assistantmanager'].includes(balanceRole));
   const effectiveStaffFreeCount = staffFreeDraftCount(registry.counter?.staffFreeEntries ?? [], staffFreeDraft);
   const counterStatus = (registry.counter?.counter.status as CounterStatus | undefined) ?? 'draft';
   const counterProductId = registry.counter?.counter.productId ?? null;
@@ -5669,6 +5676,19 @@ useEffect(() => {
   const handleBookingCashConfirmationCancel = useCallback(() => {
     setBookingCashConfirmation(null);
   }, []);
+  const handleBookingBalanceSettled=useCallback((result:BalanceState)=>{
+    if(!bookingCashConfirmation||!result.canCheckIn)return;
+    const bookingId=getOrderBookingId(bookingCashConfirmation.order);
+    if(!bookingId||bookingId!==result.bookingId)return;
+    const applied=applyBookingAttendanceLocally(bookingCashConfirmation.order,{...bookingCashConfirmation.payload,paymentStatus:result.paymentStatus as CounterBookingPaymentStatus});
+    if(!applied)return;
+    stageBookingCashCollection(bookingId,result.cashCollected.guests>0?{...bookingCashConfirmation.cash,
+      amount:result.cashCollected.amount,attendedTotal:result.cashCollected.guests,
+      perPersonAmount:roundCashAmount(result.cashCollected.amount/result.cashCollected.guests)}:null);
+    setBookingCashConfirmation(null);
+    if(bookingCashConfirmation.closePartialAfterPaid)closePartialCheckInEditor();
+    setOnlineReservationsNotice('Payment verified. Check-in is included in your reservation changes.');
+  },[applyBookingAttendanceLocally,bookingCashConfirmation,closePartialCheckInEditor,stageBookingCashCollection]);
 
   const handleBookingCashConfirmationPaid = useCallback(() => {
     if (!bookingCashConfirmation) {
@@ -9645,20 +9665,29 @@ type SummaryRowOptions = {
           }}
         >
           <Typography variant="h5" component="span" fontWeight={800}>
-            Charge cash on arrival
+            {useBookingBalancePayment?'Booking payment':'Charge cash on arrival'}
           </Typography>
         </DialogTitle>
         <DialogContent
           dividers
           sx={{
             display: 'flex',
-            alignItems: 'center',
+            alignItems: useBookingBalancePayment?'flex-start':'center',
             justifyContent: 'center',
             bgcolor: '#f7f8fb',
             p: { xs: 2, sm: 4 },
           }}
         >
-          {bookingCashConfirmation && (
+          {bookingCashConfirmation && (useBookingBalancePayment?<Stack spacing={2} sx={{width:'100%',maxWidth:460}} alignItems="center">
+            <Typography variant="h6" fontWeight={800}>{bookingCashConfirmation.cash.customerName}</Typography>
+            <Typography variant="body2" color="text.secondary">{bookingCashConfirmation.cash.platformBookingId}</Typography>
+            <BookingBalancePayment bookingId={getOrderBookingId(bookingCashConfirmation.order)!} counterId={counterId!}
+              targetGuests={bookingCashConfirmation.cash.attendedTotal}
+              priorCash={pendingBookingCashCollectionById[bookingCashConfirmation.cash.bookingId]?{
+                guests:pendingBookingCashCollectionById[bookingCashConfirmation.cash.bookingId].attendedTotal,
+                amount:pendingBookingCashCollectionById[bookingCashConfirmation.cash.bookingId].amount,currency:'PLN'}:undefined}
+              onSettled={handleBookingBalanceSettled}/>
+          </Stack>:
             <Card
               variant="outlined"
               sx={{
@@ -9709,9 +9738,9 @@ type SummaryRowOptions = {
             onClick={handleBookingCashConfirmationCancel}
             sx={{ minWidth: 160 }}
           >
-            Cancel
+            {useBookingBalancePayment?'Close':'Cancel'}
           </Button>
-          <Button
+          {!useBookingBalancePayment&&<Button
             size="large"
             variant="contained"
             color="success"
@@ -9719,7 +9748,7 @@ type SummaryRowOptions = {
             sx={{ minWidth: 160 }}
           >
             Paid
-          </Button>
+          </Button>}
         </DialogActions>
       </Dialog>
       <Dialog

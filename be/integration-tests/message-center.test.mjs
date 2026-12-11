@@ -114,6 +114,7 @@ before(async () => {
   INSERT INTO addons(id,name,is_active,"createdAt","updatedAt") VALUES(1,'Cocktails',true,now(),now()),(2,'Inactive extra',false,now(),now());
   CREATE TABLE products(id integer PRIMARY KEY,name text,"productTypeId" integer,status boolean,storefront_config jsonb);
   CREATE TABLE guests(id integer PRIMARY KEY,name text,email text,"phoneNumber" text);
+  CREATE TABLE booking_merges(source_booking_id bigint PRIMARY KEY,primary_booking_id bigint);
   CREATE TABLE bookings(id bigint PRIMARY KEY,platform text,platform_booking_id text,guest_id integer,status text,payment_status text,experience_date date,experience_start_at timestamptz,product_id integer,product_name text,guest_first_name text,guest_last_name text,guest_email text,guest_phone text,party_size_total integer);
   CREATE TABLE booking_addons(id serial PRIMARY KEY,booking_id bigint,addon_id integer,quantity integer);
   INSERT INTO products VALUES(28,'Pub crawl',1,true,'{"timeZone":"Europe/Warsaw"}'),(29,'Food tour',2,true,'{}');

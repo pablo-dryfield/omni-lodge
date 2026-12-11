@@ -4,6 +4,8 @@ import { getConfigValueRaw } from '../../services/configService';
 import { recordOngoingCartEventByIdentity } from '../../services/storefrontOngoingCartService';
 import { storefrontStripeWebhook } from '../storefrontWebhookController';
 import { fulfillPaidOrder } from '../storefrontCommerceController';
+import {handleBookingBalanceStripeEvent} from '../../services/bookings/bookingBalanceService.js';
+jest.mock('../../services/bookings/bookingBalanceService.js',()=>({handleBookingBalanceStripeEvent:jest.fn()}));
 
 jest.mock('../../finance/services/stripeClient.js', () => ({
   getStorefrontStripeClient: jest.fn(),
@@ -42,10 +44,18 @@ describe('storefront Stripe webhook activity tracking', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (handleBookingBalanceStripeEvent as jest.Mock).mockResolvedValue(false);
     mockedGetConfig.mockReturnValue('whsec_test');
     mockedStripeClient.mockReturnValue({
       webhooks: { constructEvent },
     } as never);
+  });
+
+  it('routes a verified balance payment without creating another storefront booking',async()=>{
+    const event={id:'evt_balance',type:'checkout.session.completed',data:{object:{id:'cs_balance',metadata:{bookingBalanceId:'00000000-0000-4000-8000-000000000001'}}}};
+    constructEvent.mockReturnValue(event);(handleBookingBalanceStripeEvent as jest.Mock).mockResolvedValue(true);
+    const res=response();await storefrontStripeWebhook({headers:{'stripe-signature':'verified'},body:Buffer.from('{}')} as never,res as never,jest.fn());
+    expect(handleBookingBalanceStripeEvent).toHaveBeenCalledWith(event);expect(res.json).toHaveBeenCalledWith({received:true});expect(mockedFulfill).not.toHaveBeenCalled();expect(mockedRecordEvent).not.toHaveBeenCalled();
   });
 
   it('records a sanitized card or 3DS failure and resets recovery timing', async () => {
