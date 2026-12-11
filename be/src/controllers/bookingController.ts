@@ -4770,6 +4770,7 @@ export const getBookingDetails = async (req: AuthenticatedRequest, res: Response
 
     res.status(200).json({
       booking: booking.get({ plain: true }),
+      manifestOrder: bookingToUnifiedOrder(booking),
       events: bookingEvents.map((event) => event.get({ plain: true })),
       emails: emails.map((email) => email.get({ plain: true })),
       stripe,

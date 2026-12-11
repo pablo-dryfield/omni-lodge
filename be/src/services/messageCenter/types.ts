@@ -20,6 +20,7 @@ export type MessageContent = {
   from?: string;
   to?: string;
   cc?: string;
+  headers?: Record<string, string>;
   bcc?: string;
   type?: string;
   attachments?: Array<{

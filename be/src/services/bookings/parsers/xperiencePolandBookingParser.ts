@@ -11,6 +11,7 @@ import type {
   ParsedBookingEvent,
 } from '../types.js';
 import { getConfigValue } from '../../configService.js';
+import { DEFAULT_XPERIENCE_RESALE_SENDERS, parseXperienceResaleSenders, XPERIENCE_RESALE_SENDERS_KEY } from '../../../config/xperienceParserConfig.js';
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
@@ -57,7 +58,14 @@ const DATE_TIME_FORMATS = [
 ];
 
 const BOOKING_SENDER_PATTERN = /(?:^|[<\s])friends@xperiencepoland\.com(?:[>\s]|$)/i;
-const RESALE_BOOKING_SENDER_PATTERN = /(?:^|[<\s])noreply@pubcrawlkrakow\.pl(?:[>\s]|$)/i;
+const resaleSenderMatches = (sender: string): boolean => {
+  try {
+    const addresses = parseXperienceResaleSenders(getConfigValue(XPERIENCE_RESALE_SENDERS_KEY) ?? DEFAULT_XPERIENCE_RESALE_SENDERS);
+    const raw = sender.trim();
+    const address = (raw.match(/^[^<>]*<\s*([^<>\s]+@[^<>\s]+)\s*>$/)?.[1] ?? (/^[^<>\s]+@[^<>\s]+$/.test(raw) ? raw : null))?.toLowerCase();
+    return !!address && addresses.includes(address);
+  } catch { return false; }
+};
 const RESALE_BOOKING_SUBJECT_PATTERN = /^\s*New\s+Booking:\s+.+?\s+-\s+\d+\s+pax\s+-\s+.+$/i;
 const LEGACY_BOOKING_SUBJECT_PATTERN = /\brezerwacja\s+na\b/i;
 const AVAILABILITY_SUBJECT_PATTERN = /\bpotwierdzenie\s+dost/i;
@@ -584,7 +592,7 @@ export class XperiencePolandBookingParser implements BookingEmailParser {
     const kind = classifyEmailKind(subject, body, isNewFlowEligible(context));
     const senderMatch =
       BOOKING_SENDER_PATTERN.test(sender) ||
-      (kind === 'resale_booking' && RESALE_BOOKING_SENDER_PATTERN.test(sender));
+      (kind === 'resale_booking' && resaleSenderMatches(sender));
     const replySubjectMatch = REPLY_SUBJECT_PATTERN.test(subject);
     const newFlowEligible = isNewFlowEligible(context);
     const reservation = extractReservationCandidate(context, body);

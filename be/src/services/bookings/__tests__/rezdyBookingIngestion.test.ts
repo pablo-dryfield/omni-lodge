@@ -1,5 +1,5 @@
 jest.mock('../../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn(), query: jest.fn() } }));
-jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(() => null) }));
+jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(() => null), refreshConfigCacheKeys: jest.fn(async () => undefined) }));
 jest.mock('../../../models/Booking.js', () => ({ __esModule: true, default: { findOne: jest.fn(), findAll: jest.fn(), build: jest.fn() } }));
 jest.mock('../../../models/BookingEvent.js', () => ({ __esModule: true, default: { findOne: jest.fn(), findAll: jest.fn(), build: jest.fn(), create: jest.fn() } }));
 jest.mock('../../../models/BookingAddon.js', () => ({ __esModule: true, default: { destroy: jest.fn(), build: jest.fn() } }));

@@ -680,6 +680,11 @@ Best,
     validation: { format: 'timezone' },
   },
   {
+    key: 'XPERIENCEPOLAND_RESALE_SENDERS', label: 'Xperience resale booking senders', category: 'Booking Parsers',
+    description: 'Exact sender allowlist for the Pub Crawl Krakow resale format. Subject, body, date and reference checks still apply. Changes apply to the next ingestion run; ignored historical emails require explicit reprocessing.',
+    valueType: 'json', defaultValue: '["noreply@pubcrawlkrakow.pl","friends@pubcrawl.pl"]', validation: { format: 'xperience-resale-senders' }, impact: 'medium',
+  },
+  {
     key: 'GOOGLE_CLIENT_ID',
     label: 'Google client ID',
     description: 'OAuth client ID for Google APIs.',

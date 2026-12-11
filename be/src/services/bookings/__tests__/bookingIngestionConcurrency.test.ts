@@ -2,7 +2,7 @@ jest.mock('../../../config/database.js', () => ({ __esModule: true, default: { t
 jest.mock('../../../models/BookingEmail.js', () => ({ __esModule: true, default: {
   findOne: jest.fn(), findAll: jest.fn(), findOrCreate: jest.fn(),
 } }));
-jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(() => null) }));
+jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(() => null), refreshConfigCacheKeys: jest.fn(async () => undefined) }));
 jest.mock('../../../utils/logger.js', () => ({ __esModule: true, default: {
   error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn(),
 } }));

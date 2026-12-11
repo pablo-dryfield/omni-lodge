@@ -40,7 +40,7 @@ import type {
   NormalizedAddonInput,
 } from '../../constants/bookings.js';
 import { canonicalizeProductLabel, sanitizeProductSource } from '../../utils/productName.js';
-import { getConfigValue } from '../configService.js';
+import { getConfigValue, refreshConfigCacheKeys } from '../configService.js';
 import { syncEcwidBookingUtmByBookingId } from './ecwidUtmSyncService.js';
 import { syncEcwidBookingProcessingFeeByBookingId } from './ecwidProcessingFeeSyncService.js';
 import { syncEcwidBookingAddonPricingByBookingId } from './ecwidAddonPricingSyncService.js';
@@ -1365,6 +1365,7 @@ const buildIgnoredReason = (diagnostics: BookingParserDiagnostics[]): string => 
 const runParsers = async (
   context: BookingParserContext,
 ): Promise<{ parsed: ParsedBookingEvent | null; diagnostics: BookingParserDiagnostics[] }> => {
+  await refreshConfigCacheKeys(['XPERIENCEPOLAND_RESALE_SENDERS']);
   const parsers = getBookingParsers();
   const diagnostics: BookingParserDiagnostics[] = [];
   for (const parser of parsers) {

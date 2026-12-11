@@ -22,7 +22,7 @@ import {
   sendMessage,
 } from "../bookings/gmailClient.js";
 import { archiveMessage, conversation, rows } from "./store.js";
-import { sendEmail, addressList } from "./email.js";
+import { sendEmail, addressList, emailInbox } from "./email.js";
 const send = sendMessage as jest.Mock,
   fetchPayload = fetchMessagePayload as jest.Mock;
 beforeEach(() => {
@@ -149,4 +149,11 @@ it("rejects a message from another thread and rejects recipient header injection
   ).rejects.toMatchObject({ status: 400 });
   expect(send).not.toHaveBeenCalled();
   expect(() => addressList("a@example.test\nBcc:b@example.test")).toThrow();
+});
+
+it('uses all mail when no Gmail folder is specified', async () => {
+  const list=jest.fn().mockResolvedValue({data:{threads:[]}});
+  (getGmailClient as jest.Mock).mockReturnValue({users:{threads:{list}}});
+  expect(await emailInbox('primary','')).toEqual({ids:[],nextCursor:null});
+  expect(list).toHaveBeenCalledWith({userId:'me',q:undefined,maxResults:10,pageToken:undefined});
 });

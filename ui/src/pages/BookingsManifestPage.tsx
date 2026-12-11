@@ -35,6 +35,10 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Checkroom, LocalBar, MailOutline, PhotoCamera, WhatsApp } from "@mui/icons-material";
 
 import {
+  IconEdit,
+  IconX,
+  IconMail,
+  IconCreditCard,
   IconArrowLeft,
   IconArrowRight,
   IconCheck,
@@ -1925,7 +1929,9 @@ const pickDateChangeTemplate = (templates: EmailTemplate[]): EmailTemplate | nul
   return scored[0].template;
 };
 
-const BookingsManifestPage = ({ title }: GenericPageProps) => {
+type ManifestPageProps = GenericPageProps & { actionBookingId?: number; onActionWorkspaceClose?: () => void };
+const BookingsManifestPage = ({ title, actionBookingId, onActionWorkspaceClose }: ManifestPageProps) => {
+  const actionMode = actionBookingId !== undefined;
 
   const dispatch = useAppDispatch();
   const canAccessSanityCheck = useAppSelector(selectCanAccessBookingSanityCheck);
@@ -2021,6 +2027,9 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
   });
   const [detailsModalOpened, setDetailsModalOpened] = useState(false);
   const [detailsBookingId, setDetailsBookingId] = useState<number | null>(null);
+  useEffect(() => {
+    if (actionBookingId) { setDetailsBookingId(actionBookingId); setDetailsModalOpened(true); }
+  }, [actionBookingId, reloadToken]);
   const [partialRefundState, setPartialRefundState] = useState<PartialRefundState>({
     opened: false,
     loading: false,
@@ -2136,9 +2145,9 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
 
   useEffect(() => {
 
-    dispatch(navigateToPage(title));
+    if (!actionMode) dispatch(navigateToPage(title));
 
-  }, [dispatch, title]);
+  }, [dispatch, title, actionMode]);
 
 
 
@@ -2350,6 +2359,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
   const closeDetailsModal = () => {
     setDetailsModalOpened(false);
     setDetailsBookingId(null);
+    if (actionMode) onActionWorkspaceClose?.();
   };
 
   const openPartialRefundModal = (order: UnifiedOrder) => {
@@ -4875,7 +4885,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
 
   useEffect(() => {
 
-    if (!modulePermissions.ready || !modulePermissions.canView) {
+    if (actionMode || !modulePermissions.ready || !modulePermissions.canView) {
 
       return;
 
@@ -4959,6 +4969,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
     };
 
   }, [
+    actionMode,
     modulePermissions.ready,
     modulePermissions.canView,
     selectedDate,
@@ -5237,6 +5248,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
 
     <PageAccessGuard pageSlug={PAGE_SLUGS.bookingsManifest}>
 
+      {!actionMode && (
       <Stack gap="lg">
 
         <Box style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
@@ -6340,6 +6352,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
 
       </Stack>
 
+      )}
       <Modal
         opened={Boolean(mobileActionsOrder)}
         onClose={closeMobileActionsModal}
@@ -6352,17 +6365,17 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
         centered
       >
         <Stack gap="xs">
-          <Button variant="default" fullWidth onClick={handleMobileActionsDetails}>
+          <Button variant="default" fullWidth leftSection={<IconFileText size={17}/>} onClick={handleMobileActionsDetails}>
             Details
           </Button>
           {mobileActionsOrder && mobileActionsBookingId && mobileActionsOrder.status !== 'cancelled'
             && isLocalActionOrder(mobileActionsOrder) && canForceLocalBooking ? <>
             <Alert color="orange" variant="light"><Text size="sm">Force actions change OmniLodge only. The platform booking and payments remain unchanged.</Text></Alert>
-            <Button fullWidth variant="light" onClick={() => {
+            <Button fullWidth variant="light" leftSection={<IconEdit size={17}/>} onClick={() => {
               setLocalAction({ bookingId: mobileActionsBookingId, order: mobileActionsOrder, operation: 'amend' });
               closeMobileActionsModal();
             }}>Force amend</Button>
-            <Button fullWidth variant="outline" color="red" onClick={() => {
+            <Button fullWidth variant="outline" color="red" leftSection={<IconX size={17}/>} onClick={() => {
               setLocalAction({ bookingId: mobileActionsBookingId, order: mobileActionsOrder, operation: 'cancel' });
               closeMobileActionsModal();
             }}>Force cancel</Button>
@@ -6371,6 +6384,7 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
             <Button
               variant="light"
               fullWidth
+              leftSection={<IconMail size={17}/>}
               loading={directActionLoadingKey === `${mobileActionsBookingId}:confirmation`}
               onClick={() => {
                 if (mobileActionsOrder) {
@@ -6384,12 +6398,12 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
             </Button>
           )}
           {mobileActionsCanAmend && (
-            <Button variant="light" fullWidth onClick={handleMobileActionsAmend}>
+            <Button variant="light" fullWidth leftSection={<IconEdit size={17}/>} onClick={handleMobileActionsAmend}>
               Amend
             </Button>
           )}
           {mobileActionsCanPartialRefund && (
-            <Button color="orange" variant="outline" fullWidth onClick={handleMobileActionsPartialRefund}>
+            <Button color="orange" variant="outline" fullWidth leftSection={<IconCreditCard size={17}/>} onClick={handleMobileActionsPartialRefund}>
               Partial Refund
             </Button>
           )}
@@ -7276,6 +7290,9 @@ const BookingsManifestPage = ({ title }: GenericPageProps) => {
         opened={detailsModalOpened}
         bookingId={detailsBookingId}
         onClose={closeDetailsModal}
+        key={actionMode ? reloadToken : undefined}
+        onActions={order => setMobileActionsOrder(order)}
+        zIndex={199}
         onReprocessed={() => setReloadToken((token) => token + 1)}
       />
 
