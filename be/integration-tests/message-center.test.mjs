@@ -99,6 +99,7 @@ before(async () => {
     "RolePagePermission",
     "RoleModulePermission",
     "ProductType",
+    "Addon",
     "UserTypeProductType",
     "ConfigKey",
     "ConfigValue",
@@ -109,6 +110,8 @@ before(async () => {
   }
   await up({ context: db.getQueryInterface() });
   await db.query(`INSERT INTO "userTypes"(id,slug,name,"isDefault",status,"createdAt","updatedAt") VALUES(1,'admin','Administrator',false,true,now(),now());
+  INSERT INTO "productTypes"(id,name,"createdBy","createdAt","updatedAt") VALUES(1,'Main product',1,now(),now()),(2,'Food tour',1,now(),now());
+  INSERT INTO addons(id,name,is_active,"createdAt","updatedAt") VALUES(1,'Cocktails',true,now(),now()),(2,'Inactive extra',false,now(),now());
   CREATE TABLE products(id integer PRIMARY KEY,name text,"productTypeId" integer,status boolean,storefront_config jsonb);
   CREATE TABLE guests(id integer PRIMARY KEY,name text,email text,"phoneNumber" text);
   CREATE TABLE bookings(id bigint PRIMARY KEY,platform text,platform_booking_id text,guest_id integer,status text,payment_status text,experience_date date,experience_start_at timestamptz,product_id integer,product_name text,guest_first_name text,guest_last_name text,guest_email text,guest_phone text,party_size_total integer);
@@ -143,6 +146,14 @@ after(async () => {
   if (admin) await admin.end();
   console.log("Synthetic test database removed");
 });
+test("loads picker options using the real product-type and add-on schemas", async () => {
+  const result = await audience.options();
+  assert.deepEqual(result.productTypes.map(x => x.name), ['Food tour', 'Main product']);
+  assert.deepEqual(result.addons, [{id:1,name:'Cocktails'}]);
+  assert.equal(result.products.length, 2);
+  assert.ok(result.platforms.includes('viator'));
+});
+
 test("filters dates, products, local times, platforms and add-ons; deduplicates contacts", async () => {
   const result = await audience.audience(
     {
