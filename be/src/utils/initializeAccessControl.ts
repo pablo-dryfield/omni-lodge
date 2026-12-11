@@ -36,6 +36,7 @@ const defaultRoles = [
 ];
 
 const defaultPages = [
+  {slug:'message-center',name:'Message Center',description:'Email and WhatsApp conversations and broadcasts',sortOrder:3},
   { slug: 'customer-enquiries', name: 'Customer Enquiries', description: 'Website enquiries and notification templates', sortOrder: 10 },
   { slug: 'dashboard', name: 'Dashboard', description: 'System overview', sortOrder: 1 },
   { slug: 'bookings', name: 'Bookings', description: 'Booking management', sortOrder: 2 },
@@ -86,6 +87,7 @@ const defaultPages = [
 ];
 
 const defaultModules = [
+  {slug:'message-center-conversations',name:'Message Center',pageSlug:'message-center',description:'Team conversations and broadcasts',componentRef:'MessageCenter',sortOrder:1},
   { slug: 'customer-enquiries-inbox', name: 'Customer Enquiries Inbox', pageSlug: 'customer-enquiries', description: 'Review and coordinate enquiry follow-up', componentRef: 'CustomerEnquiries', sortOrder: 1 },
   { slug: 'customer-enquiry-templates', name: 'Enquiry Email Templates', pageSlug: 'customer-enquiries', description: 'Edit and preview enquiry notification templates', componentRef: 'CustomerEnquiries', sortOrder: 2 },
   { slug: 'dashboard-overview', name: 'Dashboard Overview', pageSlug: 'dashboard', description: 'Key platform metrics', componentRef: 'DashboardOverview', sortOrder: 1 },

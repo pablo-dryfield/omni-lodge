@@ -565,6 +565,17 @@ export class WhatsAppMetaGraphClient {
     return requestId;
   }
 
+  async sendTextMessage(accessToken: string, phoneNumberId: string, request: { recipient: string; text: string; contextMessageId?: string }): Promise<string> {
+    if (!/^\+?[1-9]\d{7,14}$/.test(request.recipient) || !request.text.trim() || request.text.length > 4096 || (request.contextMessageId && /[\u0000-\u001f]/.test(request.contextMessageId))) throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID', null, false);
+    const payload = await this.requestJson(`${encodeURIComponent(phoneNumberId)}/messages`, {
+      method:'POST',accessToken,atMostOnceWrite:true,
+      body:{messaging_product:'whatsapp',recipient_type:'individual',to:request.recipient.replace(/^\+/,''),type:'text',text:{preview_url:false,body:request.text},...(request.contextMessageId?{context:{message_id:request.contextMessageId}}:{})},
+    });
+    const id = asRecord(Array.isArray(payload.messages)?payload.messages[0]:null)?.id;
+    if(typeof id!=='string'||!id||id.length>256||/[\u0000-\u001f]/.test(id))throw new WhatsAppMetaGraphError('META_MESSAGE_RESPONSE_INVALID',200,true);
+    return id;
+  }
+
   async sendTemplateMessage(
     accessToken: string,
     phoneNumberId: string,

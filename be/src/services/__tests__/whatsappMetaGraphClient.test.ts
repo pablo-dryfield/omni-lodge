@@ -18,6 +18,15 @@ const appSecret = 'a'.repeat(32);
 const accessToken = 'token'.repeat(20);
 
 describe('WhatsApp Meta Graph client', () => {
+  it('sends a free-text reply with quoted context once and never retries an uncertain write', async () => {
+    const fetchImpl=jest.fn().mockResolvedValue(response(200,{messages:[{id:'wamid.test.reply'}]}));
+    const client=new WhatsAppMetaGraphClient({appId,appSecret,graphApiVersion:'v25.0',fetchImpl});
+    await expect(client.sendTextMessage(accessToken,'987654321',{recipient:'+48123456789',text:'Local test reply',contextMessageId:'wamid.inbound'})).resolves.toBe('wamid.test.reply');
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1].body))).toMatchObject({type:'text',to:'48123456789',text:{body:'Local test reply'},context:{message_id:'wamid.inbound'}});
+    fetchImpl.mockRejectedValue(new Error('Network failed after write'));
+    await expect(client.sendTextMessage(accessToken,'987654321',{recipient:'+48123456789',text:'Another reply'})).rejects.toMatchObject({ambiguous:true});
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
   it('exchanges the one-use code without exposing provider failure text', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(response(400, {
       error: {

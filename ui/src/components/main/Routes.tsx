@@ -17,6 +17,7 @@ import {
   loadVenueNumbersReducers,
 } from "../../store/routeReducers";
 
+const MessageCenter = lazyRoute(() => import("../../pages/MessageCenter"), loadBookingsReducers);
 const Home = lazy(() => import("../../pages/Home"));
 const Guests = lazyRoute(() => import("../../pages/Guests"), loadGuestsReducers);
 const BookingsPage = lazyRoute(() => import("../../pages/BookingsPage"), loadBookingsReducers);
@@ -127,6 +128,7 @@ const Routes = () => {
         <Route path="/" element={<Home title="Home" />} />
         <Route path="/guests" element={<Guests title="Guests" />} />
         <Route path="/bookings" element={<BookingsPage title="Bookings" />} />
+        <Route path="/message-center" element={<MessageCenter />} />
         <Route path="/bookings/manifest" element={<BookingsManifestPage title="Bookings Manifest" />} />
         <Route path="/bookings/payment-links" element={<PaymentLinksPage />} />
         <Route path="/calendar" element={<AvailabilityCalendar />} />

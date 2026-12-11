@@ -1,3 +1,5 @@
+import {getConfigValue} from './configService.js';
+import {archiveWhatsAppEvents} from './messageCenter/whatsapp.js';
 import crypto from 'node:crypto';
 import { Op } from 'sequelize';
 import {
@@ -784,6 +786,8 @@ export async function ingestWhatsAppWebhook(
     if (validStatusEvents.length > 0) {
       await updateWhatsAppTemplateSendStatuses(validStatusEvents);
     }
+
+    if (getConfigValue('MESSAGE_CENTER_ENABLED') === true && onboardingGeneration === currentOnboardingGeneration && (await WhatsAppSourceState.findByPk(WHATSAPP_SOURCE_STATE_ID))?.disconnectedGeneration !== currentOnboardingGeneration) await archiveWhatsAppEvents(batch);
 
     const latestMessageAt = validEvents.reduce<Date | null>(
       (latest, event) =>

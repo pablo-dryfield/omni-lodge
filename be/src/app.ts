@@ -1,3 +1,6 @@
+import messageCenterRoutes from './routes/messageCenterRoutes.js';
+import {ensureMessageCenterAccessControl} from './services/messageCenter/access.js';
+import {startMessageCenterJob} from './jobs/messageCenter.cron.js';
 import { startAdsAttributionJob } from './jobs/adsAttributionReconciliation.cron.js';
 import {startSystemManagementSupervisor} from './services/systemManagement/supervisor.js';
 import systemManagementRoutes from './routes/systemManagementRoutes.js';
@@ -213,6 +216,7 @@ const ENABLE_SCHEDULING_CRON_JOBS = false;
 const ENABLE_AM_TASK_PUSH_CRON_JOBS = false;
 
 const startApplicationBackgroundJobs = (): void => {
+  startMessageCenterJob();
   startFinanceRecurringJob();
   startTaskAutomationJob();
   if (ENABLE_SCHEDULING_CRON_JOBS) {
@@ -343,6 +347,7 @@ app.use('/api/guests', guestRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/email-templates', emailTemplateRoutes);
 app.use('/api/customer-enquiries', customerEnquiryRoutes);
+app.use('/api/message-center', messageCenterRoutes);
 app.use('/api/channels', channelRoutes);
 app.use('/api/channelCommissions', channelCommissionRoutes);
 app.use('/api/channelProductPrices', channelProductPriceRoutes);
@@ -477,6 +482,7 @@ async function bootstrap(): Promise<void> {
       }
 
       try {
+        await ensureMessageCenterAccessControl();
         await ensureAffiliateAccessControl();
         await ensurePartnerAccessControl();
       } catch (error) {

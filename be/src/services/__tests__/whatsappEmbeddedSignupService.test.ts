@@ -390,6 +390,30 @@ describe('WhatsApp Embedded Signup service', () => {
     expect(configValues.get('WHATSAPP_ONBOARDING_GENERATION')).toBe('connected-generation');
   });
 
+  it('uses a matching authenticated offboarding event to prepare a fresh lineage without replaying the old sync', async () => {
+    configValues.set('WHATSAPP_BUSINESS_ACCESS_TOKEN', 't'.repeat(64));
+    configValues.set('WHATSAPP_WABA_ID', '111222333');
+    configValues.set('WHATSAPP_PHONE_NUMBER_ID', '444555666');
+    configValues.set('WHATSAPP_ONBOARDING_GENERATION', 'ended-generation');
+    mockGetWhatsAppSourceStatus.mockResolvedValue({...safeSourceStatus,accountDisconnected:true,onboardingGeneration:'ended-generation',lastErrorCode:'partner_removed'});
+    attemptModel.findOne.mockResolvedValue(null);
+    attemptModel.create.mockImplementation(async (values: Record<string, unknown>) => values);
+    await expect(createWhatsAppEmbeddedSignupAttempt(7)).resolves.toHaveProperty('attempt.id');
+    expect(mockUpdateSystemConfigValues).not.toHaveBeenCalled();
+    expect(attemptModel.create).toHaveBeenCalledWith(expect.objectContaining({status:'pending',appStateSyncStatus:'not_started',historySyncStatus:'not_started'}));
+  });
+
+  it('does not describe an offboarded account as connected because its old attempt completed', async () => {
+    configValues.set('WHATSAPP_BUSINESS_ACCESS_TOKEN', 't'.repeat(64));
+    configValues.set('WHATSAPP_WABA_ID', '111222333');
+    configValues.set('WHATSAPP_PHONE_NUMBER_ID', '444555666');
+    configValues.set('WHATSAPP_ONBOARDING_GENERATION', 'ended-generation');
+    const ended=makeAttempt({status:'completed',subscriptionStatus:'succeeded',wabaId:'111222333',phoneNumberId:'444555666',onboardingGeneration:'ended-generation'}).attempt;
+    attemptModel.findOne.mockResolvedValue(ended);
+    mockGetWhatsAppSourceStatus.mockResolvedValue({...safeSourceStatus,accountDisconnected:true,onboardingGeneration:'ended-generation'});
+    expect((await getWhatsAppAdminStatus()).connected).toBe(false);
+  });
+
   it('returns a safe configuration conflict when webhook readiness is incomplete', async () => {
     mockGetWhatsAppWebhookQueueConfig.mockImplementationOnce(() => {
       throw new WhatsAppConfigError('raw configuration key detail');

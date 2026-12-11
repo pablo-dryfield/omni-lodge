@@ -102,7 +102,7 @@ export const normalizeWhatsAppAdminStatus = (payload: unknown): WhatsAppAdminSta
   const sync = asRecord(root.sync);
   const configuration = asRecord(root.configuration);
   const latestAttempt = asRecord(root.latestAttempt);
-  const connected = firstBoolean(root.connected, connection.connected);
+  const connected = source.accountDisconnected === true ? false : firstBoolean(root.connected, connection.connected);
 
   const connectionStatus = firstString(
     root.connectionStatus,
@@ -130,7 +130,7 @@ export const normalizeWhatsAppAdminStatus = (payload: unknown): WhatsAppAdminSta
 
   return {
     available: firstBoolean(source.available, root.available, root.connected) ?? connectionStatus === "connected",
-    connectionStatus: connected ? "connected" : connectionStatus,
+    connectionStatus: source.accountDisconnected === true ? "disconnected" : connected ? "connected" : connectionStatus,
     webhookSubscriptionStatus,
     coexistenceVerified: firstBoolean(root.coexistenceVerified) ?? false,
     launchConfigured: firstBoolean(configuration.launchConfigured) ?? false,
@@ -170,12 +170,15 @@ export const normalizeWhatsAppAdminStatus = (payload: unknown): WhatsAppAdminSta
     ),
     recoveryRequired: firstBoolean(root.recoveryRequired, latestAttempt.recoveryRequired) ?? false,
     lastErrorCode: firstString(
+      source.lastErrorCode,
       root.lastErrorCode,
       connection.lastErrorCode,
       onboarding.lastErrorCode,
       latestAttempt.errorCode,
     ),
     updatedAt: firstString(
+      source.lastErrorAt,
+      source.lastWebhookAt,
       root.updatedAt,
       connection.updatedAt,
       onboarding.updatedAt,

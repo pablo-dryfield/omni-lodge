@@ -54,6 +54,7 @@ export interface WhatsAppAvailableTemplate {
   name: string;
   language: string;
   category: string;
+  body?: string;
 }
 
 const containsTemplateParameter = (value: unknown): boolean => {
@@ -113,6 +114,7 @@ const resolveOutboundConnection = async (
 
 const readAvailableTemplates = async (
   connection: OutboundConnection,
+  includeBody = false,
 ): Promise<WhatsAppAvailableTemplate[]> => {
   let templates: WhatsAppMessageTemplateRecord[];
   try {
@@ -142,6 +144,12 @@ const readAvailableTemplates = async (
       name: template.name,
       language: template.language,
       category: template.category,
+      ...(includeBody ? {
+        body: template.components
+          .filter(component => ['HEADER', 'BODY', 'FOOTER'].includes(String(component.type ?? '').toUpperCase()))
+          .map(component => typeof component.text === 'string' ? component.text : '')
+          .filter(Boolean).join('\n\n'),
+      } : {}),
     };
     unique.set(`${safeTemplate.name}\u0000${safeTemplate.language}`, safeTemplate);
   });
@@ -151,9 +159,10 @@ const readAvailableTemplates = async (
 
 export const listWhatsAppMessageTemplates = async (
   graphClient?: TemplateMessageClient,
+  includeBody = false,
 ): Promise<WhatsAppAvailableTemplate[]> => {
   const connection = await resolveOutboundConnection(graphClient);
-  return readAvailableTemplates(connection);
+  return readAvailableTemplates(connection, includeBody);
 };
 
 export const sendWhatsAppTemplateMessage = async (

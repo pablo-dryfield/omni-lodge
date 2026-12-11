@@ -1,0 +1,83 @@
+export type MessageChannel = "email" | "whatsapp";
+export type AudienceCriteria = {
+  startDate?: string;
+  endDate?: string;
+  productIds?: number[];
+  productTypeIds?: number[];
+  startTimes?: string[];
+  bookingIds?: number[];
+  addonIds?: number[];
+  addonMatch?: "any" | "all";
+  platforms?: string[];
+  statuses?: string[];
+  paymentStatuses?: string[];
+  search?: string;
+};
+export type MessageContent = {
+  text: string;
+  html?: string | null;
+  subject?: string;
+  from?: string;
+  to?: string;
+  cc?: string;
+  bcc?: string;
+  type?: string;
+  attachments?: Array<{
+    id: string;
+    filename: string;
+    contentType: string;
+    size: number;
+  }>;
+  templateName?: string;
+  templateLanguage?: string;
+  mediaId?: string;
+  revoked?: boolean;
+};
+export type DispatchPayload = {
+  text: string;
+  subject: string;
+  mode: "new" | "reply" | "reply-all" | "forward";
+  conversationId?: string;
+  messageId?: string;
+  cc?: string;
+  bcc?: string;
+  templateId?: string;
+  templateName?: string;
+  templateLanguage?: string;
+  consentConfirmed?: boolean;
+};
+export type AudienceRecipient = {
+  key: string;
+  address: string;
+  name: string;
+  bookingIds: number[];
+  productNames: string[];
+  guestCount: number;
+};
+export type ConversationRow = {
+  id: string;
+  channel: MessageChannel;
+  account_key: string;
+  provider_thread_id: string;
+  contact_key: string;
+  address_encrypted: unknown;
+  display_name: string | null;
+  subject: string | null;
+  booking_ids: number[];
+  last_message_at: string;
+  last_inbound_at: string | null;
+  last_outbound_at: string | null;
+  opted_in_at: string | null;
+  opted_out_at: string | null;
+  unread?: boolean;
+};
+export type MessageRow = {
+  id: string;
+  conversation_id: string;
+  provider_message_id: string;
+  direction: "inbound" | "outbound";
+  content_encrypted: unknown;
+  occurred_at: string;
+  delivery_status: string | null;
+  context_provider_message_id: string | null;
+};

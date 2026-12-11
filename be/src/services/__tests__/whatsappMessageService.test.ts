@@ -1,3 +1,4 @@
+jest.mock('../messageCenter/whatsapp.js', () => ({archiveWhatsAppEvents: jest.fn()}));
 import { Op } from 'sequelize';
 import WhatsAppMessage from '../../models/WhatsAppMessage';
 import WhatsAppSourceState from '../../models/WhatsAppSourceState';
@@ -7,6 +8,7 @@ import type { NormalizedWhatsAppStatusEvent } from '../../types/whatsapp';
 jest.mock('../../services/configService.js', () => ({
   getConfigValueRaw: jest.fn((key: string) => process.env[key] ?? null),
   hasConfigValueOverride: jest.fn(() => false),
+  getConfigValue: jest.fn(() => false),
 }));
 
 jest.mock('../whatsappTemplateManagementService.js', () => ({

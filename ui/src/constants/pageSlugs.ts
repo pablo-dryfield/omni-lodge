@@ -1,6 +1,7 @@
 export const PAGE_SLUGS = {
   dashboard: "dashboard",
   bookings: "bookings",
+  messageCenter: "message-center",
   bookingsManifest: "bookings-manifest",
   guests: "guests",
   channels: "settings-channels",

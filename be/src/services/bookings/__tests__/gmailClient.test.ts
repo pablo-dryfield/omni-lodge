@@ -114,6 +114,18 @@ describe('Gmail quota errors', () => {
 });
 
 describe('Gmail threaded replies', () => {
+  it('pins an explicitly selected mailbox and never changes sender accounts after a quota failure', async () => {
+    // Quota cooldowns are intentionally process state; isolate this rejection
+    // from the existing success/threading tests in this file.
+    await jest.isolateModulesAsync(async () => {
+      const { sendMessage: pinnedSend } = await import('../gmailClient');
+      mockConfigValues.set('GMAIL_SEND_REFRESH_TOKEN', 'backup-user-token');
+      const failure = { response: { status: 429, data: { error: { status: 'RESOURCE_EXHAUSTED', errors: [{ reason: 'userRateLimitExceeded' }] } } } };
+      mockGmailSend.mockRejectedValueOnce(failure);
+      await expect(pinnedSend({ account: 'primary', singleAttempt: true, to: 'customer@example.test', subject: 'Reply', textBody: 'Local test', threadId: 'original-thread', threadAccount: 'primary' })).rejects.toEqual(failure);
+      expect(mockGmailSend).toHaveBeenCalledTimes(1);
+    });
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     mockConfigValues.clear();
