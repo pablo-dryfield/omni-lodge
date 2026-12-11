@@ -318,6 +318,9 @@ const safeRow = (r: BalanceCollection) => ({
 async function output(bookingId: number, input: BalanceInput) {
   const policy = await balancePolicy(),
     c = await context(bookingId, input, undefined, true);
+  const pending = c.rows.find(r => ["creating", "pending", "unknown"].includes(r.status));
+  const blockedReason = c.blockedReason ?? (pending && pending.attendance_end !== input.targetGuests
+    ? `The pending card payment is for ${pending.attendance_end} guests. Cancel it before changing the check-in quantity.` : null);
   const safePaid = c.blockedReason ? { guests: 0, amount: 0 } : c.paid;
   const cash = quoteBalance(c.booking, safePaid, input.targetGuests, {
       percent: 0,
@@ -337,7 +340,7 @@ async function output(bookingId: number, input: BalanceInput) {
   );
   return {
     bookingId,
-    blockedReason: c.blockedReason,
+    blockedReason,
     cardEnabled: policy.enabled,
     cash,
     card,
@@ -346,14 +349,14 @@ async function output(bookingId: number, input: BalanceInput) {
     active:
       c.rows
         .filter((r) => ["creating", "pending", "unknown"].includes(r.status))
-        .map(r => ({ ...safeRow(r), checkoutUrl: c.blockedReason ? null : r.checkout_url }))[0] ?? null,
+        .map(r => ({ ...safeRow(r), checkoutUrl: blockedReason ? null : r.checkout_url }))[0] ?? null,
     history: c.rows.map(safeRow),
     cashCollected: {
       guests: cashRows.reduce((n, r) => n + Number(r.guest_quantity), 0),
       amount: cashRows.reduce((n, r) => n + Number(r.amount), 0),
       currency: "PLN",
     },
-    canCheckIn: !c.blockedReason && c.paid.guests >= input.targetGuests,
+    canCheckIn: !blockedReason && c.paid.guests >= input.targetGuests,
   };
 }
 export const bookingBalanceQuote = output;
@@ -692,6 +695,7 @@ export async function verifyBookingBalancePayment(
     session.metadata?.bookingBalanceId !== row.id ||
     session.metadata?.bookingId !== String(row.booking_id) ||
     session.client_reference_id !== row.id ||
+    session.mode !== "payment" ||
     session.amount_total !== expected ||
     session.currency !== "pln" ||
     session.livemode !== (mode() === "live")
@@ -701,7 +705,9 @@ export async function verifyBookingBalancePayment(
       "The Stripe payment does not match this booking balance.",
     );
   const intent =
-    typeof session.payment_intent === "object" ? session.payment_intent : null;
+    typeof session.payment_intent === "string"
+      ? await getStorefrontStripeClient().paymentIntents.retrieve(session.payment_intent, { expand: ["latest_charge.balance_transaction"] })
+      : session.payment_intent;
   const charge =
     intent && typeof intent.latest_charge === "object"
       ? intent.latest_charge
@@ -710,6 +716,7 @@ export async function verifyBookingBalancePayment(
     if (
       !intent ||
       intent.status !== "succeeded" ||
+      intent.livemode !== (mode() === "live") ||
       intent.amount_received !== expected ||
       intent.currency !== "pln" ||
       intent.metadata.bookingBalanceId !== row.id ||
@@ -822,6 +829,7 @@ export async function refreshBookingBalance(
 export async function cancelBookingBalanceCard(
   bookingId: number,
   input: BalanceInput,
+  actorId: number | null = null,
 ) {
   await balancePolicy();
   for (const row of await balanceRows(bookingId))
@@ -874,10 +882,11 @@ export async function cancelBookingBalanceCard(
             "Stripe has not confirmed cancellation. Refresh before collecting cash.",
           );
       }
-      await query(
+      const cancelled = await query(
         "UPDATE booking_balance_collections SET status='cancelled',last_verified_at=now(),updated_at=now() WHERE id=:id AND status IN('creating','pending','unknown','expired') RETURNING id",
         { id: row.id },
       );
+      if (cancelled.length) await AuditLog.create({ actorId, action: "booking.balance.card.cancelled", entity: "booking", entityId: String(bookingId), metaJson: {collectionId: row.id} });
     }
   return output(bookingId, input);
 }

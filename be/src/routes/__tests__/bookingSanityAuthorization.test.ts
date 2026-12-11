@@ -1,3 +1,4 @@
+jest.mock('../../controllers/bookingBalanceController.js', () => new Proxy({__esModule:true}, {get: (_t,key) => key === '__esModule' ? true : (_req: any,res: any) => res.sendStatus(204)}));
 jest.mock('../../controllers/bookingCounterReconciliationController.js', () => ({ getBookingCounterReconciliation: jest.fn(), applyBookingCounterReconciliation: jest.fn(), applyBulkBookingCounterReconciliation: jest.fn() }));
 jest.mock('../../controllers/pendingExternalRefundController.js', () => ({ getPendingExternalRefunds: (_req: any, res: any) => res.status(200).json({ data: [] }) }));
 import express from 'express';
@@ -106,3 +107,11 @@ describe.each(endpoints)('booking sanity authorization: %s %s', (method, path) =
 it('does not restrict normal manifest access to administrators and owners', async () => {
   expect((await request(app).get('/bookings/manifest').set('x-test-role', 'manager')).status).toBe(204);
 });
+
+it.each(['/42/balance/quote','/42/balance/card','/42/balance/cash','/42/balance/refresh','/42/balance/cancel-card','/42/merge/preview','/42/merge'])(
+  'guards financial check-in and merge actions with manager role and update permission: %s', async path => {
+    expect((await request(app).post('/bookings'+path)).status).toBe(401);
+    expect((await request(app).post('/bookings'+path).set('x-test-role','guide').set('x-test-update','yes')).status).toBe(403);
+    expect((await request(app).post('/bookings'+path).set('x-test-role','assistant-manager')).status).toBe(403);
+    expect((await request(app).post('/bookings'+path).set('x-test-role','assistant-manager').set('x-test-update','yes')).status).toBe(204);
+  });

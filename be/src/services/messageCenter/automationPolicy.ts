@@ -484,6 +484,7 @@ export const bookingSelectSql =
     .map((f) => `b."${f.column}" AS "${f.key}"`)
     .join(",") +
   `,
+  EXISTS(SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id) AS "mergedSource",
   (SELECT p."productTypeId" FROM products p WHERE p.id=b.product_id) AS "productTypeId",
   COALESCE((SELECT jsonb_agg(DISTINCT a.addon_id) FILTER(WHERE a.addon_id IS NOT NULL AND a.quantity>0) FROM booking_addons a WHERE a.booking_id=b.id),'[]'::jsonb) AS "addonIds",
   COALESCE((SELECT jsonb_agg(DISTINCT COALESCE(a.platform_addon_name,x.name)) FILTER(WHERE a.quantity>0) FROM booking_addons a LEFT JOIN addons x ON x.id=a.addon_id WHERE a.booking_id=b.id),'[]'::jsonb) AS "addonNames",

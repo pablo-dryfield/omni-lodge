@@ -61,6 +61,10 @@ export default function BookingBalancePayment({
     retry: false,
   });
   const current = state.data;
+  useEffect(() => {
+    if (!current?.active && current?.history.some(r => r.id === cardRequest.current && ['expired','cancelled'].includes(r.status)))
+      cardRequest.current = crypto.randomUUID();
+  }, [current]);
   const remember = (data: BalanceState) => cache.setQueryData(queryKey, data);
   const begin = async () => {
     setMutating(true);
@@ -185,7 +189,7 @@ export default function BookingBalancePayment({
                     Open secure payment
                   </Button>
                 </>
-              ) : qr ? (
+              ) : qr && active.checkoutUrl ? (
                 <Box
                   component="img"
                   src={qr}

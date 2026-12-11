@@ -62,7 +62,7 @@ export const checkBookingBalance = action((req) =>
   refreshBookingBalance(idOf(req), inputOf(req)),
 );
 export const cancelBookingCardPayment = action((req) =>
-  cancelBookingBalanceCard(idOf(req), inputOf(req)),
+  cancelBookingBalanceCard(idOf(req), inputOf(req), req.authContext!.id),
 );
 export const listBookingBalanceHistory = action((req) =>
   bookingBalanceHistory(idOf(req)),

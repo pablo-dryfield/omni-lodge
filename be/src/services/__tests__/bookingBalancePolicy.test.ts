@@ -57,7 +57,7 @@ describe("booking balance quotes", () => {
     "rejects invalid monetary values %p",
     (v) => expect(() => minor(v)).toThrow(),
   );
-  it.each([0, 4, 1.5, NaN])(
+  it.each([0, 4, 1.5, NaN, true, false, "1", null, undefined])(
     "rejects an invalid attendance target %p",
     (target) =>
       expect(() =>

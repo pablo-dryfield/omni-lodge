@@ -161,6 +161,10 @@ export async function previewAutomation(
     };
     conditions.matches = false;
   }
+  if (b.mergedSource === true) {
+    conditions.matches = false;
+    conditions.trace = { matches: false, reason: "This is a merged source booking. Use the primary booking.", conditions: conditions.trace };
+  }
   const timing = automationTiming(def.timing, b);
   let rendered: Awaited<ReturnType<typeof renderAutomation>> | null = null,
     error: string | null = null;
@@ -220,7 +224,7 @@ async function evaluateBooking(r: AutomationRule, b: BookingData, now: Date) {
       if (recipient?.status === "queued") return; // the dispatch guard rechecks live data before sending
     }
     if (d && terminal.includes(d.status)) return;
-    const matches =
+    const matches = b.mergedSource !== true &&
       (r.definition.includeCancelled ||
         !["cancelled", "refunded"].includes(String(b.status))) &&
       evaluateConditions(r.definition.conditions, b, now).matches;
@@ -352,7 +356,7 @@ export async function processMessageAutomations(now = new Date()) {
         );
         const batch = Number(getConfigValue("MESSAGE_AUTOMATION_SCAN_BATCH"));
         const source = await rows<BookingData>(
-          `SELECT ${bookingSelectSql} FROM bookings b WHERE b.created_at >= :since AND b.id > :after AND NOT EXISTS(SELECT 1 FROM message_automation_deliveries d WHERE d.rule_id = :rule AND d.booking_id=b.id AND d.status IN('sent','delivered','read','failed','unknown')) ORDER BY b.id LIMIT :limit`,
+          `SELECT ${bookingSelectSql} FROM bookings b WHERE NOT EXISTS(SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id) AND b.created_at >= :since AND b.id > :after AND NOT EXISTS(SELECT 1 FROM message_automation_deliveries d WHERE d.rule_id = :rule AND d.booking_id=b.id AND d.status IN('sent','delivered','read','failed','unknown')) ORDER BY b.id LIMIT :limit`,
           {
             since: r.eligible_from,
             after: r.scan_after_id,

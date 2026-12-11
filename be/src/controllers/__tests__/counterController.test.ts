@@ -1,3 +1,4 @@
+jest.mock('../../services/bookings/bookingBalanceService.js', () => ({assertBookingBalanceAttendance:jest.fn().mockResolvedValue(undefined)}));
 jest.mock('../../services/staffPaidTicketService.js', () => ({ saveStaffPaidTickets: jest.fn().mockResolvedValue(false) }));
 import { saveStaffFreeChanges } from '../../services/staffFreeEntryService';
 jest.mock('../../services/walkInPaymentService.js', () => ({ validateCounterWalkInNotes: jest.fn(async (notes: unknown) => notes) }));

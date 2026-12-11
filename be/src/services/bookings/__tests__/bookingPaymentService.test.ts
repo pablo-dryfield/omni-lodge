@@ -1,3 +1,4 @@
+jest.mock('../bookingBalanceService.js', () => ({ balanceRows: jest.fn().mockResolvedValue([]) }));
 jest.mock('../../../__mocks__/sequelizeModelStub', () => jest.requireMock('../../../models/User.js'));
 jest.mock('../../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock('../../../models/BookingEvent.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -7,6 +8,7 @@ jest.mock('../../../finance/services/stripeClient.js', () => ({ getStripeClient:
 jest.mock('../../ecwidService.js', () => ({ getEcwidOrder: jest.fn() }));
 jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 
+import { balanceRows } from '../bookingBalanceService';
 import Booking from '../../../models/Booking';
 import BookingEvent from '../../../models/BookingEvent';
 import StorefrontOrder from '../../../models/StorefrontOrder';
@@ -32,7 +34,7 @@ const booking = (extra = {}) => ({ id: 42, platform: 'direct', notes: 'Stripe pa
 const event = (id: string, data: object, type = 'payment_intent.succeeded') => ({ id, type, created: now - 20, data: { object: data }, request: { id: 'req_Original', idempotency_key: 'PRIVATE-IDEMPOTENCY' } });
 
 beforeEach(() => {
-  jest.resetAllMocks(); jest.useFakeTimers().setSystemTime(now * 1000);
+  jest.resetAllMocks(); (balanceRows as jest.Mock).mockResolvedValue([]); jest.useFakeTimers().setSystemTime(now * 1000);
   (Booking.findByPk as jest.Mock).mockResolvedValue(booking());
   (BookingEvent.findAll as jest.Mock).mockResolvedValue([]); (User.findAll as jest.Mock).mockResolvedValue([]);
   (getConfigValue as jest.Mock).mockImplementation(key => ({ BOOKING_PAYMENTS_PAGE_SIZE: 10, BOOKING_PAYMENTS_EVENT_SCAN_PAGES: 2, BOOKING_PAYMENTS_REQUEST_TIMEOUT_MS: 4000 } as Record<string, number>)[key]);

@@ -16,8 +16,8 @@ import { balanceFingerprint, minor, money } from './bookingBalancePolicy.js';
 const query = <T extends object>(sql: string, replacements: Record<string, unknown>, transaction?: Transaction) =>
   sequelize.query<T>(sql, { replacements, transaction, type: QueryTypes.SELECT, logging: false });
 const hash = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex');
-const email = (x: unknown) => String(x ?? '').trim().toLowerCase();
-const phone = (x: unknown) => String(x ?? '').replace(/\D/g, '');
+const email = (x: unknown) => {const v=String(x??'').trim().toLowerCase();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&! /^(?:no[._-]?reply|friends|info|support|booking|bookings)@/.test(v)?v:'';};
+const phone = (x: unknown) => {const v=String(x??'').replace(/\D/g,'');return v.length>=8&&v.length<=15?v:'';};
 const name = (b: Booking) => [b.guestFirstName, b.guestLastName].filter(Boolean).join(' ').trim().toLowerCase().replace(/\s+/g, ' ');
 const info = (b: Booking) => ({ id: Number(b.id), reference: b.platformBookingId, platform: b.platform,
   name: [b.guestFirstName,b.guestLastName].filter(Boolean).join(' '), guests: b.partySizeTotal,
