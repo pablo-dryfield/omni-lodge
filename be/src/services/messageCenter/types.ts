@@ -36,6 +36,8 @@ export type MessageContent = {
 };
 export type DispatchPayload = {
   text: string;
+  html?: string;
+  automationDeliveryId?: string;
   subject: string;
   mode: "new" | "reply" | "reply-all" | "forward";
   conversationId?: string;

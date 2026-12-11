@@ -7,6 +7,7 @@ import {
 import HttpError from '../errors/HttpError.js';
 import AuditLog from '../models/AuditLog.js';
 import Booking from '../models/Booking.js';
+import sequelize from '../config/database.js';
 import WhatsAppTemplate from '../models/WhatsAppTemplate.js';
 import WhatsAppTemplateEvent from '../models/WhatsAppTemplateEvent.js';
 import WhatsAppTemplateSend from '../models/WhatsAppTemplateSend.js';
@@ -214,13 +215,23 @@ const normalizedBookingBindings = (
 ): WhatsAppTemplateBookingBindings => {
   if (value === undefined || value === null) return {};
   const record = recordValue(value);
-  if (!record || Object.keys(record).some((key) => key !== 'buttons')) {
+  if (!record || Object.keys(record).some((key) => !['header','body','buttons'].includes(key))) {
     throw new HttpError(400, 'WhatsApp booking bindings are invalid.');
   }
-  if (record.buttons === undefined) return {};
+  const knownVariables = new Set(listWhatsAppTemplateVariables().map((variable) => variable.key));
+  const sections: WhatsAppTemplateBookingBindings = {};
+  for (const section of ['header','body'] as const) {
+    if(record[section]===undefined) continue;
+    const keys=record[section];
+    const component=components.find(c=>String(c.type).toLowerCase()===section);
+    const indexes=typeof component?.text==='string'?[...component.text.matchAll(/\{\{([1-9]\d*)\}\}/g)].map(x=>Number(x[1])):[];
+    const size=indexes.length?Math.max(...indexes):0;
+    if(!Array.isArray(keys)||keys.length!==size||keys.some(k=>typeof k!=='string'||!knownVariables.has(k))) throw new HttpError(400,'Map every numbered parameter to a known booking variable.');
+    sections[section]=keys;
+  }
+  if (record.buttons === undefined) return sections;
   const buttons = recordValue(record.buttons);
   if (!buttons) throw new HttpError(400, 'WhatsApp button booking bindings are invalid.');
-  const knownVariables = new Set(listWhatsAppTemplateVariables().map((variable) => variable.key));
   const normalizedButtons: Record<string, string[]> = {};
   for (const [index, rawKeys] of Object.entries(buttons)) {
     if (!/^[0-9]$/.test(index) || !Array.isArray(rawKeys) || rawKeys.length !== 1) {
@@ -247,7 +258,7 @@ const normalizedBookingBindings = (
       throw new HttpError(400, 'Booking-variable bindings are allowed only for dynamic URL buttons.');
     }
   }
-  return Object.keys(normalizedButtons).length > 0 ? { buttons: normalizedButtons } : {};
+  return {...sections,...(Object.keys(normalizedButtons).length > 0 ? { buttons: normalizedButtons } : {})};
 };
 
 const validatePlaceholderFormat = (
@@ -498,6 +509,12 @@ const reconcileProviderBookingBindings = (
 ): WhatsAppTemplateBookingBindings => {
   const priorButtons = templateButtons(priorComponents);
   const nextButtons = templateButtons(nextComponents);
+  const sections: WhatsAppTemplateBookingBindings = {};
+  for(const section of ['header','body'] as const) {
+    const before=priorComponents.filter(c=>String(c.type).toLowerCase()===section);
+    const after=nextComponents.filter(c=>String(c.type).toLowerCase()===section);
+    if(before.length===1 && after.length===1 && before[0].text===after[0].text && before[0].format===after[0].format && priorBindings[section]) sections[section]=priorBindings[section];
+  }
   const buttons: Record<string, string[]> = {};
   for (const [rawIndex, rawKeys] of Object.entries(priorBindings.buttons ?? {})) {
     const index = Number(rawIndex);
@@ -513,7 +530,7 @@ const reconcileProviderBookingBindings = (
     const key = rawKeys[0];
     if (typeof key === 'string' && key.length > 0) buttons[rawIndex] = [key];
   }
-  return Object.keys(buttons).length > 0 ? { buttons } : {};
+  return {...sections,...(Object.keys(buttons).length > 0 ? { buttons } : {})};
 };
 
 const dateFromProvider = (value: string | null | undefined): Date | null => {
@@ -526,12 +543,6 @@ const bookingTemplateCapability = (
   definition: WhatsAppTemplateDefinition,
   mode: 'preview' | 'send',
 ): { supported: boolean; reason: string | null } => {
-  if (definition.parameterFormat !== 'NAMED') {
-    return {
-      supported: false,
-      reason: 'Booking data needs named parameters; this template uses positional parameters.',
-    };
-  }
   if (definition.category === 'AUTHENTICATION') {
     return {
       supported: false,
@@ -595,7 +606,10 @@ const bookingTemplateCapability = (
     }
     if ((type === 'HEADER' || type === 'BODY') && typeof component.text === 'string') {
       for (const match of component.text.matchAll(new RegExp(ANY_PLACEHOLDER.source, 'g'))) {
-        if (!knownVariables.has(match[1])) {
+        const key=definition.parameterFormat==='POSITIONAL'
+          ? definition.bookingBindings?.[type==='HEADER'?'header':'body']?.[Number(match[1])-1]
+          : match[1];
+        if (!key || !knownVariables.has(key)) {
           return {
             supported: false,
             reason: `The parameter {{${match[1]}}} is not mapped to an approved booking field.`,
@@ -1008,6 +1022,7 @@ export const updateManagedWhatsAppTemplate = async (
     ?? inputRecord.message_send_ttl_seconds;
   const requested = normalizeWhatsAppTemplateDefinition({
     ...inputRecord,
+    category: requestedCategory,
     name: existing.name,
     language: existing.language,
     parameterFormat: existing.parameterFormat,
@@ -1024,6 +1039,32 @@ export const updateManagedWhatsAppTemplate = async (
       ?? existing.bookingBindings,
   });
   const definition = withReviewExamples(requested);
+  const contentIdentity = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(contentIdentity);
+    const record = recordValue(value);
+    if (!record) return value;
+    return Object.fromEntries(Object.keys(record).filter(key => key !== 'example').sort()
+      .map(key => [key, contentIdentity(record[key])]));
+  };
+  if (requested.category === existing.category
+    && requested.messageSendTtlSeconds === existing.messageSendTtlSeconds
+    && JSON.stringify(contentIdentity(requested.components)) === JSON.stringify(contentIdentity(existing.components))) {
+    // Parameter mappings are local. Saving one must not submit an unchanged
+    // approved message for Meta review or clear its approval status.
+    const bindings = requested.bookingBindings ?? {};
+    await sequelize.transaction(async transaction => {
+      await existing.update({
+        bookingBindings: bindings, updatedBy: actorId,
+        definitionHash: definitionHash({category:existing.category,components:existing.components,
+          bookingBindings:bindings,parameterFormat:existing.parameterFormat,
+          messageSendTtlSeconds:existing.messageSendTtlSeconds}),
+      }, {transaction});
+      await AuditLog.create({actorId,action:'whatsapp.template.bindings.updated',
+        entity:'whatsapp_template',entityId:existing.metaTemplateId,
+        metaJson:{bookingBindings:bindings}}, {transaction});
+    });
+    return dto(existing);
+  }
   const connection = await resolveConnection(graphClient);
   try {
     await connection.graphClient.updateMessageTemplate(
@@ -1314,6 +1355,7 @@ const keysFromComponents = (
     else if (recordValue(current)) pending.push(...Object.values(current as Record<string, unknown>));
   }
   Object.values(bookingBindings.buttons ?? {}).flat().forEach((key) => values.add(key));
+  [...(bookingBindings.header??[]),...(bookingBindings.body??[])].forEach(key=>values.add(key));
   return [...values].sort();
 };
 

@@ -5,6 +5,9 @@ import { MemoryRouter } from "react-router-dom";
 import MessageCenter, { safeEmailDocument } from "./MessageCenter";
 import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
+import { automationApi } from '../api/messageAutomations';
+import userEvent from '@testing-library/user-event';
+jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
 jest.mock("../api/messageCenter", () => ({
   messageApi: {
     options: jest.fn(),
@@ -89,6 +92,11 @@ const show = (url = "/message-center?tab=email") =>
   );
 beforeEach(() => {
   jest.clearAllMocks();
+  HTMLElement.prototype.scrollIntoView=jest.fn();
+  (automationApi.fields as jest.Mock).mockResolvedValue({fields:[{key:'partySizeTotal',label:'Guests',kind:'number'},{key:'createdAt',label:'Created in OmniLodge at',kind:'datetime'},{key:'experienceStartAt',label:'Experience start',kind:'datetime'}],operators:{number:['gt','eq'],datetime:['gt','eq']}});
+  (automationApi.list as jest.Mock).mockResolvedValue({rows:[],hasMore:false});
+  (automationApi.templates as jest.Mock).mockResolvedValue([{id:1,name:'Group reminder',isActive:true}]);
+  (automationApi.save as jest.Mock).mockResolvedValue({id:'new-rule',enabled:false});
   (useModuleAccess as jest.Mock).mockReturnValue({
     ready: true,
     canView: true,
@@ -165,6 +173,29 @@ beforeEach(() => {
     ],
   });
 });
+
+it('previews a dynamic group rule and saves it disabled without sending',async()=>{
+  (automationApi.preview as jest.Mock).mockResolvedValue({bookingId:51,reference:'BR-AUTO',conditions:{matches:true,trace:{matches:true}},timing:{dueAt:'2026-12-11T12:00:00Z',ready:true,reason:null},error:null,preview:{subject:'Group reminder',textBody:'Hello Alex',htmlBody:null}});
+  show('/message-center?tab=email&view=automations');
+  fireEvent.click(await screen.findByRole('button',{name:'New rule'},{timeout:10000}));
+  const nameInput=await screen.findByRole('textbox',{name:/Rule name/});
+  fireEvent.change(nameInput,{target:{value:'Large groups'}});
+  await waitFor(()=>expect(screen.getByRole('textbox',{name:/^Template/})).not.toBeDisabled());
+  await userEvent.click(screen.getByRole('textbox',{name:/^Template/}));
+  fireEvent.click(await screen.findByRole('option',{name:'Group reminder'}));
+  fireEvent.change(screen.getByLabelText('Preview booking ID'),{target:{value:'51'}});
+  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
+  expect(await screen.findByText('Hello Alex')).toBeInTheDocument();
+  expect(automationApi.preview).toHaveBeenCalledWith(expect.objectContaining({conditions:{all:[{field:'partySizeTotal',operator:'gt',value:8}]},timing:expect.objectContaining({field:'createdAt',offsetMinutes:60})}),51,expect.any(String));
+  fireEvent.click(screen.getByRole('switch',{name:'Advanced JSON'}));
+  fireEvent.change(screen.getByLabelText('Advanced booking conditions'),{target:{value:'null'}});
+  expect(screen.getByRole('button',{name:'Save disabled'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Preview'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('switch',{name:'Advanced JSON'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save disabled'}));
+  await waitFor(()=>expect(automationApi.save).toHaveBeenCalledWith(expect.objectContaining({enabled:false,name:'Large groups'}),undefined));
+  expect(api.submit).not.toHaveBeenCalled();
+},20000);
 it("does not request mailbox or customer data without access", async () => {
   (useModuleAccess as jest.Mock).mockReturnValue({
     ready: true,

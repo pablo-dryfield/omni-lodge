@@ -13,6 +13,8 @@ export type WhatsAppTemplateJsonValue =
 export type WhatsAppTemplateComponent = Record<string, WhatsAppTemplateJsonValue>;
 
 export interface WhatsAppTemplateBookingBindings {
+  header?: string[];
+  body?: string[];
   buttons?: Record<string, string[]>;
 }
 

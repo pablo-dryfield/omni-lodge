@@ -536,3 +536,58 @@ test("import pagination covers tied timestamps without duplicates and separates 
   assert.equal((await context.ingestionDetails('primary',['aabb1122']))[0].ingestionStatus,'ignored');
   await assert.rejects(()=>context.importInbox('primary','', 'invalid', ''),/Invalid import page/);
 });
+
+test('dynamic automation uses real booking fields, queues once, rechecks edits and never replays accepted sends',async()=>{
+  const migration=await import('../src/migrations/202612110002-message-automations.ts');
+  const engine=await import('../src/services/messageCenter/automationPolicy.ts');
+  const automations=await import('../src/services/messageCenter/automationService.ts');
+  const existing=(await store.rows("SELECT column_name FROM information_schema.columns WHERE table_name='bookings'")).map(x=>x.column_name);
+  for(const field of engine.bookingRuleFields.filter(f=>f.column&&!existing.includes(f.column))) {
+    const type=field.kind==='datetime'?'timestamptz':field.kind==='date'?'date':field.kind==='number'?'numeric':'text';
+    await db.query(`ALTER TABLE bookings ADD COLUMN "${field.column}" ${type}`);
+  }
+  await db.query('ALTER TABLE booking_addons ADD COLUMN platform_addon_name text');
+  for(const model of ['AuditLog','EmailTemplate']) await (await import(`../src/models/${model}.ts`)).default.sync();
+  await migration.up({context:db.getQueryInterface()});
+  const EmailTemplate=(await import('../src/models/EmailTemplate.ts')).default;
+  const template=EmailTemplate.build();Object.assign(template,{name:'Synthetic reminder',templateType:'plain_text',subjectTemplate:'Booking {{platformBookingId}}',bodyTemplate:'Hello {{guestFirstName}}, {{partySizeTotal}} guests.',isActive:true});await template.save();
+  const now=new Date(),earlier=new Date(now.getTime()-2*3600000),tomorrow=new Date(now.getTime()+86400000);
+  await db.query(`UPDATE bookings SET created_at='2000-01-01'; INSERT INTO bookings(id,platform,platform_booking_id,status,payment_status,experience_date,experience_start_at,product_id,product_name,guest_first_name,guest_last_name,guest_email,guest_phone,party_size_total,created_at) VALUES(51,'viator','BR-AUTO','confirmed','paid',CURRENT_DATE,:start,28,'Pub crawl','Alex','Fixture','auto@example.test','+48123456780',9,:created)`,{replacements:{start:tomorrow,created:earlier}});
+  const definition={channel:'email',account:'primary',templateId:String(template.id),conditions:{all:[{field:'partySizeTotal',operator:'gt',value:8},{field:'productTypeId',operator:'eq',value:1}]},timing:{field:'createdAt',offsetMinutes:60,late:'send_if_upcoming',maxLateMinutes:null}};
+  const preview=await automations.previewAutomation(definition,51);
+  assert.equal(preview.conditions.matches,true);assert.equal(preview.timing.ready,true);assert.equal(preview.preview.textBody,'Hello Alex, 9 guests.');
+  assert.equal((await automations.previewAutomation(definition,51,tomorrow.toISOString())).conditions.matches,false);
+  await db.query("UPDATE bookings SET status='cancelled' WHERE id=51");
+  assert.equal((await automations.previewAutomation(definition,51)).conditions.matches,false);
+  assert.equal((await automations.previewAutomation({...definition,includeCancelled:true},51)).conditions.matches,true);
+  await db.query("UPDATE bookings SET status='confirmed' WHERE id=51");
+  let rule=await automations.saveAutomation({name:'Synthetic group reminder',enabled:false,definition,eligibleFrom:'1970-01-01T00:00:00Z'},1);
+  await automations.processMessageAutomations(now);
+  assert.equal((await store.rows('SELECT id FROM message_automation_deliveries')).length,0);
+  process.env.DISABLE_OUTBOUND_MESSAGES='false';process.env.DISABLE_OUTBOUND_EMAIL='false';process.env.DISABLE_BACKGROUND_JOBS='false';
+  let sends=0;const email=async input=>{sends++;assert.equal(input.payload.text,'Hello Alex, 9 guests.');return {providerId:'synthetic-auto-1',conversationId:null};};
+  try {
+    rule=await automations.saveAutomation({name:rule.name,enabled:true,definition,eligibleFrom:rule.eligible_from,version:rule.version},1,rule.id);
+    await Promise.all([automations.processMessageAutomations(now),automations.processMessageAutomations(now)]);
+    let delivery=(await store.rows('SELECT * FROM message_automation_deliveries WHERE rule_id = :id',{id:rule.id}))[0];
+    assert.equal(delivery.status,'queued');
+    await db.query('UPDATE bookings SET party_size_total=8 WHERE id=51');
+    await dispatch.processMessageQueue({email});assert.equal(sends,0);
+    assert.equal((await dispatch.campaignDetail(delivery.campaign_id)).recipients[0].status,'skipped');
+    await db.query('UPDATE bookings SET party_size_total=9 WHERE id=51');
+    await automations.processMessageAutomations(new Date(now.getTime()+120000));
+    await dispatch.processMessageQueue({email});assert.equal(sends,1);
+    await automations.processMessageAutomations(new Date(now.getTime()+240000));
+    await dispatch.processMessageQueue({email});assert.equal(sends,1);
+    assert.equal((await store.rows('SELECT status FROM message_automation_deliveries WHERE rule_id = :id',{id:rule.id}))[0].status,'sent');
+    await assert.rejects(automations.saveAutomation({name:rule.name,enabled:true,definition,eligibleFrom:rule.eligible_from,version:1},1,rule.id),e=>e.status===409);
+    let paused=await automations.saveAutomation({name:'Paused before dispatch',enabled:true,definition,eligibleFrom:'1970-01-01T00:00:00Z'},1);
+    await automations.processMessageAutomations(new Date(now.getTime()+360000));
+    const queued=(await store.rows('SELECT * FROM message_automation_deliveries WHERE rule_id = :id',{id:paused.id}))[0];
+    assert.equal(queued.status,'queued');
+    await automations.saveAutomation({name:paused.name,enabled:false,definition,eligibleFrom:paused.eligible_from,version:paused.version},1,paused.id);
+    await dispatch.processMessageQueue({email});assert.equal(sends,1);
+    assert.equal((await dispatch.campaignDetail(queued.campaign_id)).recipients[0].status,'cancelled');
+    await assert.rejects(migration.down({context:db.getQueryInterface()}),/preserved/);
+  } finally {process.env.DISABLE_OUTBOUND_MESSAGES='true';process.env.DISABLE_OUTBOUND_EMAIL='true';process.env.DISABLE_BACKGROUND_JOBS='true';}
+});
