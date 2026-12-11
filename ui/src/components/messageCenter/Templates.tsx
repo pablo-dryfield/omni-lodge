@@ -76,7 +76,7 @@ function Editor({
       automationApi.previewTemplate(
         { ...debounced, name: debounced.name || "Preview" },
         bookingId,
-        template?.id,
+        template?.isActive ? template.id : undefined,
       ),
     enabled: synced && !!debounced.bodyTemplate && !!debounced.subjectTemplate,
     retry: false,

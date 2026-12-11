@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { HTML_MARKER, parseDesign } from "../components/messageCenter/emailDesign";
+import { HTML_MARKER, parseDesign, serializeDesign, visualPreset } from "../components/messageCenter/emailDesign";
 import MessageCenter, { safeEmailDocument } from "./MessageCenter";
 import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
@@ -541,5 +541,18 @@ it("saves visual layouts as editable sections with selected fonts and order",asy
   await waitFor(()=>expect(screen.getByRole("button",{name:"Save template"})).toBeEnabled(),{timeout:5000});fireEvent.click(screen.getByRole("button",{name:"Save template"}));
   await waitFor(()=>expect(automationApi.saveTemplate).toHaveBeenCalled());
   const value=(automationApi.saveTemplate as jest.Mock).mock.calls[0][0];const design=parseDesign(value.bodyTemplate)!;expect(design.font).toBe("georgia");expect(design.blocks[0].content.content?.[0].content?.[0].text).toBe("BOOKING CONFIRMED");expect(design.blocks[1].content.content?.[0].content?.[0].text).toBe("KRAWL THROUGH KRAKOW");
+  expect(api.submit).not.toHaveBeenCalled();
+},15000);
+
+
+it("previews and reactivates an inactive visual template without treating it as a sendable saved template",async()=>{
+  jest.useFakeTimers({advanceTimers:true});
+  const inactive={id:9,name:"Inactive visual design",description:null,templateType:"react_email" as const,subjectTemplate:"Welcome",bodyTemplate:serializeDesign(visualPreset("blank")),isActive:false};
+  (automationApi.templates as jest.Mock).mockResolvedValue([inactive]);
+  show("/message-center?tab=email&view=templates");fireEvent.click(await screen.findByRole("button",{name:"Edit",exact:true}));
+  await waitFor(()=>expect(automationApi.previewTemplate).toHaveBeenCalledWith(expect.objectContaining({name:"Inactive visual design"}),undefined,undefined));
+  fireEvent.click(screen.getByRole("switch",{name:"Active"}));await act(async()=>{jest.advanceTimersByTime(700);});
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Save template"})).toBeEnabled());fireEvent.click(screen.getByRole("button",{name:"Save template"}));
+  await waitFor(()=>expect(automationApi.saveTemplate).toHaveBeenCalledWith(expect.objectContaining({isActive:true,name:"Inactive visual design"}),9));
   expect(api.submit).not.toHaveBeenCalled();
 },15000);
