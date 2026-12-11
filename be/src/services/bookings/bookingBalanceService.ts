@@ -125,10 +125,32 @@ export async function balanceRows(
   );
 }
 export async function bookingBalanceHistory(bookingId: number) {
+  const collections = await balanceRows(bookingId);
+  const booking = await Booking.findByPk(bookingId);
+  const external = booking ? await recordedXperienceDeposit(booking) : null;
+  const received = collections.filter(r => ['paid','refunded'].includes(r.status)).reduce((n,r) =>
+    n + Math.max(0, minor(r.amount) + minor(r.fee_amount) - minor(object(r.snapshot.receipt).refundedAmount ?? 0)), 0);
   return {
     bookingId,
-    collections: (await balanceRows(bookingId)).map(safeRow),
+    collections: collections.map(safeRow),
+    paymentSummary: { externalDeposit: external?.deposit ?? null, receivedHere: money(received),
+      recordedCustomerPayments: external ? money(received + minor(external.deposit)) : null,
+      externalFullValue: external?.fullValue ?? null },
   };
+}
+/** Use the explicit resale-email amounts, never infer a deposit from a commission or expected balance. */
+export async function recordedXperienceDeposit(booking: Booking, transaction?: Transaction) {
+  if (booking.platform !== 'xperiencepoland' || booking.currency !== 'PLN') return null;
+  const [event] = await query<{id:string;event_payload: Record<string,unknown>}>(`SELECT id,event_payload FROM booking_events
+    WHERE booking_id=:id AND event_payload->>'xperienceEmailKind'='resale_booking'
+    ORDER BY occurred_at DESC NULLS LAST,ingested_at DESC,id DESC LIMIT 1`, {id:Number(booking.id)}, transaction);
+  if (!event) return null;
+  const p = event.event_payload;
+  const values = [p.depositAmount,p.cashToCollectAmount,p.externalFullValueAmount ?? p.fullValueAmount];
+  if (values.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0)) return null;
+  const [deposit,balance,full] = values.map(minor);
+  if (Math.abs(deposit + balance - full) > 1 || balance !== minor(booking.baseAmount ?? booking.priceNet)) return null;
+  return {deposit:money(deposit),fullValue:money(full),sourceEventId:String(event.id)};
 }
 const coverage = (rows: BalanceCollection[]) =>
   rows

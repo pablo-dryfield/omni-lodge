@@ -6,6 +6,7 @@ import { bookingBalanceApi, type BalanceReceipt } from '../../api/bookingBalance
 
 type Merge = { source_booking_id: string; primary_booking_id: string; reason: string; created_at: string };
 type Preview = { fingerprint: string; matchedBy: string; resultingGuests: number; resultingAttended: number;
+  externalDeposit?: number|null; recordedCustomerPayments?: number|null;
   resultingChannel: string; collectedBalance: number; bookingTotal: number;
   primary: {id:number; name:string; reference:string}; source: {id:number; name:string; reference:string};
   receipt: { amount:number; brand:string|null; last4:string|null; paymentIntentId:string } };
@@ -15,6 +16,7 @@ const money = (n: number) => `PLN ${n.toFixed(2)}`;
 export default function BookingBalanceRecords({ bookingId, platform, showHistory, canMerge, onMerged }:
   { bookingId:number; platform:string; showHistory:boolean; canMerge:boolean; onMerged:()=>void }) {
   const [receipts,setReceipts] = useState<BalanceReceipt[]>([]), [merges,setMerges] = useState<Merge[]>([]);
+  const [summary,setSummary] = useState<{externalDeposit:number|null;receivedHere:number;recordedCustomerPayments:number|null}|null>(null);
   const [opened,setOpened] = useState(false), [source,setSource] = useState<number|string>(''), [reason,setReason] = useState('');
   const [identity,setIdentity] = useState(false), [preview,setPreview] = useState<Preview|null>(null);
   const [error,setError] = useState<string|null>(null), [busy,setBusy] = useState(false), [historyError,setHistoryError]=useState<string|null>(null);
@@ -23,7 +25,7 @@ export default function BookingBalanceRecords({ bookingId, platform, showHistory
     let active=true;
     if (!eligible || !showHistory) return;
     void Promise.all([bookingBalanceApi.history(bookingId),axios.get<Merge[]>(`/bookings/${bookingId}/merge/history`)])
-      .then(([payments, history])=>{if(active){setReceipts(payments.collections);setMerges(history.data);setHistoryError(null);}})
+      .then(([payments, history])=>{if(active){setReceipts(payments.collections);setSummary(payments.paymentSummary??null);setMerges(history.data);setHistoryError(null);}})
       .catch(e=>{if(active)setHistoryError(errorText(e));});
     return ()=>{active=false;};
   },[bookingId,eligible,showHistory]);
@@ -48,6 +50,11 @@ export default function BookingBalanceRecords({ bookingId, platform, showHistory
         Booking #{m.source_booking_id} belongs to primary booking #{m.primary_booking_id}. {m.reason}
       </Alert>)}
       {receipts.length>0 && <Text fw={700} ta="center">Booking balance receipts</Text>}
+      {summary?.externalDeposit != null && <Paper withBorder p="sm" radius="md" ta="center">
+        <Text size="sm">Supplier deposit recorded: {money(summary.externalDeposit)}</Text>
+        <Text size="sm">Received here, after refunds: {money(summary.receivedHere)}</Text>
+        <Text fw={700}>Recorded customer payments: {money(summary.recordedCustomerPayments!)}</Text>
+      </Paper>}
       {receipts.map(r=><Paper withBorder radius="md" p="md" key={r.id}>
         <Group justify="center"><IconReceipt size={18}/><Text fw={700}>{money(r.total)}</Text><Badge color={r.status==='paid'?'teal':r.status==='refunded'?'red':'orange'}>{r.status}</Badge></Group>
         <Text ta="center" size="sm">{r.kind==='cash'?'Cash':r.kind==='linked_booking'?'Replacement booking payment':'Card'} · {r.guestQuantity} {r.guestQuantity===1?'guest':'guests'}</Text>
@@ -70,6 +77,7 @@ export default function BookingBalanceRecords({ bookingId, platform, showHistory
             <Text size="sm">Replacement #{preview.source.id} · {preview.source.reference}</Text>
             <Group justify="center" mt="sm"><Badge>{preview.resultingGuests} {preview.resultingGuests===1?'guest':'guests'}</Badge><Badge color="teal">Paid</Badge><Badge color="gray">{preview.resultingChannel}</Badge></Group>
             <Text fw={700} mt="sm">Verified replacement payment: {money(preview.collectedBalance)}</Text>
+            {preview.externalDeposit != null && <Text size="sm">Supplier deposit recorded: {money(preview.externalDeposit)} · Recorded customer payments: {money(preview.recordedCustomerPayments!)}</Text>}
             <Text size="sm">Booking total: {money(preview.bookingTotal)} · {preview.resultingAttended} checked in</Text>
             <Text size="sm">The original channel and guest count are kept. Both payment records and their history remain available.</Text>
           </Paper>

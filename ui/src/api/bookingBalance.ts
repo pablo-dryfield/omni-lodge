@@ -61,7 +61,7 @@ export const bookingBalanceApi = {
   cancel: (id: number, input: BalanceInput) => action(id, "cancel-card", input),
   history: async (id: number) =>
     (
-      await axios.get<{ bookingId: number; collections: BalanceReceipt[] }>(
+      await axios.get<{ bookingId: number; collections: BalanceReceipt[]; paymentSummary?: {externalDeposit:number|null;receivedHere:number;recordedCustomerPayments:number|null} }>(
         `/bookings/${id}/balance/history`,
       )
     ).data,

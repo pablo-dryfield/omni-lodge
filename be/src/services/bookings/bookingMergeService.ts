@@ -10,7 +10,7 @@ import CounterChannelMetric from '../../models/CounterChannelMetric.js';
 import CounterRegistryService from '../counterRegistryService.js';
 import HttpError from '../../errors/HttpError.js';
 import { getStorefrontStripeClient } from '../../finance/services/stripeClient.js';
-import { balancePolicy, balanceRows, type BalanceCollection } from './bookingBalanceService.js';
+import { balancePolicy, balanceRows, recordedXperienceDeposit, type BalanceCollection } from './bookingBalanceService.js';
 import { balanceFingerprint, minor, money } from './bookingBalancePolicy.js';
 
 const query = <T extends object>(sql: string, replacements: Record<string, unknown>, transaction?: Transaction) =>
@@ -85,11 +85,13 @@ export async function previewBookingMerge(primaryId: number, sourceId: number) {
   const receipt = await verifiedMergeReceipt(source);
   if (minor(receipt.amount) !== match.amountDue) throw new HttpError(409,
     'The verified replacement payment does not equal the original outstanding balance. Review the amounts before merging.');
-  const snapshot = { primary: primary.toJSON(), source: source.toJSON(), receipt };
+  const external = await recordedXperienceDeposit(primary);
+  const snapshot = { primary: primary.toJSON(), source: source.toJSON(), receipt, external };
   return { primary: info(primary), source: info(source), matchedBy: match.matchedBy, receipt,
     fingerprint: hash(snapshot), resultingGuests: Number(primary.partySizeTotal),
     resultingAttended: Math.max(Number(primary.attendedTotal ?? 0), Number(source.attendedTotal ?? 0)),
-    resultingChannel: 'XperiencePoland', bookingTotal: Number(primary.priceGross), collectedBalance: receipt.amount };
+    resultingChannel: 'XperiencePoland', bookingTotal: external?.fullValue ?? Number(primary.priceGross), collectedBalance: receipt.amount,
+    externalEvidenceEventId: external?.sourceEventId ?? null, externalDeposit: external?.deposit ?? null, recordedCustomerPayments: external ? money(minor(external.deposit)+minor(receipt.amount)) : null };
 }
 
 export async function mergeBookings(primaryId: number, sourceId: number, fingerprint: string, reason: string, identityConfirmed: boolean, actorId: number) {
@@ -106,7 +108,8 @@ export async function mergeBookings(primaryId: number, sourceId: number, fingerp
     const primary = bookings.find(b => Number(b.id) === primaryId), source = bookings.find(b => Number(b.id) === sourceId);
     if (!primary || !source) throw new HttpError(404, 'Booking not found.');
     await prepare(primary, source, transaction);
-    if (hash({ primary: primary.toJSON(), source: source.toJSON(), receipt: preview.receipt }) !== fingerprint)
+    if (hash({ primary: primary.toJSON(), source: source.toJSON(), receipt: preview.receipt,
+      external: await recordedXperienceDeposit(primary, transaction) }) !== fingerprint)
       throw new HttpError(409, 'The bookings changed. Preview the merge again.');
     const receipt = preview.receipt, id = randomUUID();
     await query(`INSERT INTO booking_merges(source_booking_id,primary_booking_id,reason,snapshot,created_by)

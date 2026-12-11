@@ -26,7 +26,7 @@ before(async()=>{
   db=(await import('../src/config/database.ts')).default;await db.authenticate();
   (await import('../src/models/defineAssociations.ts')).defineAssociations();
   // Real model column names/types, without unrelated FK dependencies. The new migration's financial FKs remain real.
-  const wanted=['User','UserType','AuditLog','ConfigKey','ConfigValue','ConfigHistory','ConfigSeedRun','Booking','Counter','StorefrontOrder','StorefrontOrderItem',
+  const wanted=['User','UserType','AuditLog','ConfigKey','ConfigValue','ConfigHistory','ConfigSeedRun','Booking','BookingEvent','Counter','StorefrontOrder','StorefrontOrderItem',
     'PaymentMethod','Product','ProductType','Channel','Addon','ChannelProductPrice','ProductAddon','CounterChannelMetric','CounterProduct','CounterUser',
     'UserShiftRole','ShiftRole','StaffFreeEntry'];
   const selected=new Map();
@@ -122,19 +122,20 @@ test('changed booking suppresses a stale QR and a refunded receipt blocks additi
 });
 test('verified replacement merge preserves the primary channel, one guest group, receipts and exact counter totals',async()=>{
   // Separate date isolates this merge from the preceding fixtures.
-  const primary=await booking({partySizeTotal:1,experienceDate:'2027-02-15',experienceStartAt:new Date('2027-02-15T20:00:00Z')});
+  const primary=await booking({priceGross:'90.00',commissionAmount:'30.00',partySizeTotal:1,experienceDate:'2027-02-15',experienceStartAt:new Date('2027-02-15T20:00:00Z')});
+  await fixture((await import('../src/models/BookingEvent.ts')).default,{bookingId:primary.id,platform:'xperiencepoland',eventType:'created',eventPayload:{xperienceEmailKind:'resale_booking',depositAmount:30,cashToCollectAmount:90,fullValueAmount:120}});
   const c=await counter({date:'2027-02-15'});const order=await fixture(Order,{publicId:randomUUID(),total:90,currency:'PLN',stripePaymentIntentId:'pi_Replacement',metadata:{stripeMode:'test'}});
   await fixture(Item,{orderId:order.id,productId:28,quantity:1,addonTotal:0,addons:[],total:90});
   const source=await booking({platform:'omnilodge',platformOrderId:order.publicId,partySizeTotal:1,priceNet:'90.00',baseAmount:'90.00',attendedTotal:1,
     experienceDate:primary.experienceDate,experienceStartAt:primary.experienceStartAt});
   intents.set('pi_Replacement',{id:'pi_Replacement',status:'succeeded',livemode:false,amount:9000,amount_received:9000,currency:'pln',latest_charge:{id:'ch_Replacement',payment_intent:'pi_Replacement',paid:true,captured:true,livemode:false,amount:9000,amount_captured:9000,amount_refunded:0,currency:'pln',created:Math.floor(Date.now()/1000)}});
-  const preview=await merge.previewBookingMerge(Number(primary.id),Number(source.id));assert.equal(preview.receipt.amount,90);assert.equal(preview.resultingGuests,1);
+  const preview=await merge.previewBookingMerge(Number(primary.id),Number(source.id));assert.equal(preview.receipt.amount,90);assert.equal(preview.resultingGuests,1);assert.equal(preview.bookingTotal,120);assert.equal(preview.recordedCustomerPayments,120);
   await merge.mergeBookings(Number(primary.id),Number(source.id),preview.fingerprint,'Replacement balance payment',false,1);
   const saved=await Booking.findByPk(primary.id);assert.equal(saved.platform,'xperiencepoland');assert.equal(saved.paymentStatus,'paid');assert.equal(saved.attendedTotal,1);
   const {excludeMergedBookings}=await import('../src/services/bookings/canonicalBookingScope.ts');
   assert.equal(await Booking.count({where:excludeMergedBookings({experienceDate:primary.experienceDate})}),1);
   const counts=await metrics.findAll({where:{counterId:c.id,kind:'people'}});assert.equal(counts.filter(m=>m.tallyType==='attended').reduce((n,m)=>n+m.qty,0),1);
-  assert.equal((await service.bookingBalanceHistory(Number(primary.id))).collections[0].amount,90);
+  const history=await service.bookingBalanceHistory(Number(primary.id));assert.equal(history.collections[0].amount,90);assert.equal(history.paymentSummary.externalDeposit,30);assert.equal(history.paymentSummary.receivedHere,90);assert.equal(history.paymentSummary.recordedCustomerPayments,120);assert.equal(Number(saved.priceGross),90);
   await assert.rejects(merge.previewBookingMerge(Number(primary.id),Number(source.id)),/already part of a merge/);
   await assert.rejects(service.assertBookingBalanceAttendance(source,1),/merged booking/);
   const row=(await service.balanceRows(Number(primary.id)))[0];intents.get('pi_Replacement').latest_charge.amount_refunded=9000;
