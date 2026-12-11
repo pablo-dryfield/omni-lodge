@@ -1,4 +1,5 @@
 import { getPendingExternalRefunds } from '../controllers/pendingExternalRefundController.js';
+import {previewMerge,applyMerge,mergeHistory,quoteBookingBalance,receiveBookingCash,startBookingCardPayment,checkBookingBalance,cancelBookingCardPayment,listBookingBalanceHistory} from '../controllers/bookingBalanceController.js';
 import { Router } from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { authorizeModuleAction, requireRoles } from '../middleware/authorizationMiddleware.js';
@@ -57,6 +58,16 @@ import { previewLocalBookingAction, amendLocalBooking, cancelLocalBooking, getBo
 import { getBookingCounterReconciliation, applyBookingCounterReconciliation, applyBulkBookingCounterReconciliation } from '../controllers/bookingCounterReconciliationController.js';
 
 const router = Router();
+const balanceAccess=[authMiddleware,requireRoles(MANAGER_ROLES),authorizeModuleAction('booking-management','update'),requireBookingProductScope];
+router.post('/:bookingId/merge/preview',...balanceAccess,previewMerge);
+router.post('/:bookingId/merge',...balanceAccess,applyMerge);
+router.get('/:bookingId/merge/history',authMiddleware,authorizeModuleAction('booking-management','view'),requireBookingProductScope,mergeHistory);
+router.post('/:bookingId/balance/quote',...balanceAccess,quoteBookingBalance);
+router.post('/:bookingId/balance/cash',...balanceAccess,receiveBookingCash);
+router.post('/:bookingId/balance/card',...balanceAccess,startBookingCardPayment);
+router.post('/:bookingId/balance/refresh',...balanceAccess,checkBookingBalance);
+router.post('/:bookingId/balance/cancel-card',...balanceAccess,cancelBookingCardPayment);
+router.get('/:bookingId/balance/history',authMiddleware,authorizeModuleAction('booking-management','view'),requireBookingProductScope,listBookingBalanceHistory);
 
 router.get(['/', ''], authMiddleware, listBookingsWithSummary);
 router.get('/pending-external-refunds', authMiddleware, requireRoles(MANAGER_ROLES), authorizeModuleAction('booking-management', 'view'), getPendingExternalRefunds);

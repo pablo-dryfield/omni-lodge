@@ -9,6 +9,7 @@ import { PartnerPayment, PartnerBooking } from '../models/Partner.js';
 import { getConfigValueRaw } from '../services/configService.js';
 import { recordOngoingCartEventByIdentity } from '../services/storefrontOngoingCartService.js';
 import logger from '../utils/logger.js';
+import {handleBookingBalanceStripeEvent} from '../services/bookings/bookingBalanceService.js';
 import { fulfillPaidOrder } from './storefrontCommerceController.js';
 
 const webhookSecret = (): string | null => {
@@ -154,6 +155,7 @@ export const storefrontStripeWebhook = async (
     }
 
     const event = getStorefrontStripeClient().webhooks.constructEvent(request.body, signature, secret);
+    if(await handleBookingBalanceStripeEvent(event)){response.json({received:true});return;}
     const amendmentId = (event.data.object as { metadata?: Record<string, string> | null }).metadata?.partnerAmendmentId;
     if (amendmentId && /^\d+$/.test(amendmentId) && ['checkout.session.completed', 'checkout.session.expired', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed', 'payment_intent.succeeded', 'payment_intent.payment_failed', 'payment_intent.canceled'].includes(event.type)) {
       const { completePartnerAmendment } = await import('../services/partners/partnerAmendmentService.js');

@@ -21,6 +21,8 @@ import { ValidationError } from 'sequelize';
 // TypeScript routes imports (make sure all route files are .ts)
 import guestRoutes from './routes/guestRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
+import bookingBalancePublicRoutes from './routes/bookingBalancePublicRoutes.js';
+import {startBookingBalanceJob} from './jobs/bookingBalance.cron.js';
 import emailTemplateRoutes from './routes/emailTemplateRoutes.js';
 import channelRoutes from './routes/channelRoutes.js';
 import userRoutes from './routes/userRoutes.js';
@@ -216,6 +218,7 @@ const ENABLE_SCHEDULING_CRON_JOBS = false;
 const ENABLE_AM_TASK_PUSH_CRON_JOBS = false;
 
 const startApplicationBackgroundJobs = (): void => {
+  startBookingBalanceJob();
   startMessageCenterJob();
   startFinanceRecurringJob();
   startTaskAutomationJob();
@@ -345,6 +348,7 @@ app.use('/api/error-monitoring', errorMonitoringRoutes);
 
 app.use('/api/guests', guestRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/booking-balance-payments',bookingBalancePublicRoutes);
 app.use('/api/email-templates', emailTemplateRoutes);
 app.use('/api/customer-enquiries', customerEnquiryRoutes);
 app.use('/api/message-center', messageCenterRoutes);

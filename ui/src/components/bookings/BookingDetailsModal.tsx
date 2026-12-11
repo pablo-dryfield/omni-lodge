@@ -34,6 +34,7 @@ import dayjs from "dayjs";
 import type { UnifiedOrder } from "../../store/bookingPlatformsTypes";
 import axiosInstance from "../../utils/axiosInstance";
 import BookingPaymentPanel from './BookingPaymentPanel';
+import BookingBalanceRecords from './BookingBalanceRecords';
 import BookingCommunications from '../messageCenter/BookingCommunications';
 import {
   formatStorefrontSaleDuration,
@@ -575,6 +576,14 @@ const BookingDetailsModal = ({
           {!detailsState.loading && !detailsState.error && detailsState.data && (
             <>
               {onActions && detailsState.data.manifestOrder && <Group justify="center" p="sm"><Button leftSection={<IconReceipt size={16}/>} onClick={() => onActions(detailsState.data!.manifestOrder!)}>Booking actions</Button></Group>}
+              {detailsState.data.booking.platform === 'xperiencepoland' && <BookingBalanceRecords
+                bookingId={detailsState.data.booking.id} platform={detailsState.data.booking.platform}
+                showHistory={false} canMerge={Boolean(onActions)} onMerged={() => {
+                  void axiosInstance.get<BookingDetailsResponse>(`/bookings/${bookingId}/details`, { params: { includeStripe: false } })
+                    .then(r => setDetailsState(v => ({...v, data:r.data})))
+                    .catch(() => setDetailsState(v => ({...v,error:'Booking merged. Reopen this booking to reload its details.'})));
+                  onReprocessed?.();
+                }}/>}
               <Box
                 px={{ base: "md", sm: "xl" }}
                 py={{ base: "md", sm: "lg" }}
@@ -878,6 +887,8 @@ const BookingDetailsModal = ({
                 </Tabs.Panel>
 
                 <Tabs.Panel value="stripe" p={{ base: "md", sm: "xl" }}>
+                  <BookingBalanceRecords key={`balance-${detailsState.data.booking.id}`} bookingId={detailsState.data.booking.id}
+                    platform={detailsState.data.booking.platform} showHistory={detailsState.activeTab === 'stripe'} canMerge={false} onMerged={() => undefined}/>
                   <BookingPaymentPanel key={detailsState.data.booking.id} bookingId={detailsState.data.booking.id} active={detailsState.activeTab === 'stripe'} />
                 </Tabs.Panel>
 

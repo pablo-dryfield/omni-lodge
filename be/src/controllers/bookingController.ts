@@ -1,3 +1,4 @@
+import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
 import { changeBookingAddonRefundAction } from '../services/bookingAddonRefundActionService.js';
 import { Request, Response } from 'express';
 import { isAxiosError } from 'axios';
@@ -6,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import Booking from '../models/Booking.js';
+import { assertBookingBalanceAttendance } from '../services/bookings/bookingBalanceService.js';
 import sequelize from '../config/database.js';
 import AuditLog from '../models/AuditLog.js';
 import BookingEmail from '../models/BookingEmail.js';
@@ -1684,6 +1686,8 @@ const applyBookingAttendanceUpdate = async (
     nextAttendedTotal = clampInt(nextAttendedTotal, 0, allowance);
   }
 
+  const balanceStatus = await assertBookingBalanceAttendance(booking, nextAttendedTotal);
+  if (balanceStatus) booking.paymentStatus = balanceStatus;
   const purchasedExtras = normalizeExtras(booking.addonsSnapshot ?? undefined);
   const nextAttendedExtras = normalizeAttendedExtras(booking.attendedAddonsSnapshot ?? undefined);
   if (hasAttendedExtras) {
@@ -2310,7 +2314,7 @@ export const listBookings = async (req: AuthenticatedRequest, res: Response): Pr
           ];
 
     const rows = await Booking.findAll({
-      where,
+      where: excludeMergedBookings(where),
       include: [
         {
           model: Product,
@@ -4064,12 +4068,12 @@ export const getManifest = async (req: AuthenticatedRequest, res: Response): Pro
     }
 
     const rows = await Booking.findAll({
-      where: hasSearch
+      where: excludeMergedBookings(hasSearch
         ? buildManifestBookingSearchWhere(searchTerm)
         : {
             experienceDate: targetDate,
             ...(hasNumericProductId ? { productId: numericProductId } : {}),
-          },
+          }),
       include: [{
         model: Product,
         as: 'product',

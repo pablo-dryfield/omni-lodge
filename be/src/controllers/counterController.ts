@@ -17,6 +17,7 @@ import User from '../models/User.js';
 import Product from '../models/Product.js';
 import CounterChannelMetric from '../models/CounterChannelMetric.js';
 import Booking from '../models/Booking.js';
+import { assertBookingBalanceAttendance } from '../services/bookings/bookingBalanceService.js';
 import NightReport from '../models/NightReport.js';
 import NightReportPhoto from '../models/NightReportPhoto.js';
 import NightReportVenue from '../models/NightReportVenue.js';
@@ -558,6 +559,7 @@ async function applyBookingAttendanceUpdate(
     nextAttendedTotal = clampInt(nextAttendedTotal, 0, allowance);
   }
 
+  const balanceStatus = await assertBookingBalanceAttendance(booking, nextAttendedTotal);
   const purchasedExtras = normalizeBookingExtras(booking.addonsSnapshot ?? undefined);
   const nextAttendedExtras = normalizeAttendedExtras(booking.attendedAddonsSnapshot ?? undefined);
   if (update.attendedExtras) {
@@ -595,7 +597,9 @@ async function applyBookingAttendanceUpdate(
   const hasAttendance = nextAttendanceStatus === 'checked_in_full' || nextAttendanceStatus === 'checked_in_partial';
   booking.checkedInAt = hasAttendance ? new Date() : null;
   booking.checkedInBy = hasAttendance ? (actorId ?? booking.checkedInBy ?? null) : null;
-  if (update.paymentStatus) {
+  if (balanceStatus) {
+    booking.paymentStatus = balanceStatus;
+  } else if (update.paymentStatus) {
     booking.paymentStatus = update.paymentStatus;
   }
   booking.updatedBy = actorId;

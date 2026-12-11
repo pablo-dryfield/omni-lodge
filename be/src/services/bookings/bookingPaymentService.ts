@@ -1,3 +1,4 @@
+import { balanceRows } from './bookingBalanceService.js';
 import Stripe from 'stripe';
 import { Op } from 'sequelize';
 import Booking from '../../models/Booking.js';
@@ -74,14 +75,17 @@ function reader(requests: PaymentRequestReference[]): Read {
 /** Only a persisted booking reference selects a payment; query parameters never select Stripe objects or merchants. */
 async function resolve(booking: Booking, settings: Policy, read: Read, requests: PaymentRequestReference[]): Promise<Context> {
   const platform = normalized(booking.platform);
-  if (!['ecwid', 'omnilodge', 'direct'].includes(platform)) throw new UnlinkedPayment('not_stripe', 'This booking is paid through its booking platform. No OmniLodge Stripe payment is linked.');
+  const balance = platform === 'xperiencepoland' ? (await balanceRows(Number(booking.id))).filter(r => r.payment_intent_id && ['paid','refunded'].includes(r.status)).at(-1) : undefined;
+  if (!['ecwid', 'omnilodge', 'direct'].includes(platform) && !balance) throw new UnlinkedPayment('not_stripe', 'This booking is paid through its booking platform. No OmniLodge Stripe payment is linked.');
   if (bankTransfer(booking.paymentMethod)) throw new UnlinkedPayment('not_stripe', 'This booking uses a bank transfer, so there is no Stripe card transaction to display.');
   let reference: string | null;
-  let mode = extractDirectStripeMode(booking);
+  let mode = balance?.stripe_mode ?? extractDirectStripeMode(booking);
   let scope: Context['scope'] = 'booking';
   let orderReference: string | null = null;
-  const merchant = normalizeDirectStripeMerchant(booking.stripeMerchant);
-  if (platform === 'ecwid') {
+  const merchant = balance ? null : normalizeDirectStripeMerchant(booking.stripeMerchant);
+  if (balance) {
+    reference = balance.payment_intent_id;
+  } else if (platform === 'ecwid') {
     const orderId = String(booking.platformOrderId || booking.platformBookingId || '').trim().replace(/-\d+$/, '');
     if (!orderId) throw new UnlinkedPayment('not_linked', 'The Ecwid order reference has not been recorded.');
     let order;

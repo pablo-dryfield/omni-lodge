@@ -1,3 +1,4 @@
+import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import { Op, type Transaction } from 'sequelize';
 import Booking from '../models/Booking.js';
 import Channel from '../models/Channel.js';
@@ -65,9 +66,9 @@ export async function getStaffFreeQualification(counter: Counter, minimumPercent
     else result.belowMinimum += attended;
   };
   if (counter.productId) {
-    const bookings = await Booking.findAll({ where: { productId: counter.productId, experienceDate: counter.date, attendedTotal: { [Op.gt]: 0 },
+    const bookings = await Booking.findAll({ where: excludeMergedBookings({ productId: counter.productId, experienceDate: counter.date, attendedTotal: { [Op.gt]: 0 },
       status: { [Op.in]: ['pending', 'confirmed', 'amended', 'completed', 'rebooked', 'no_show'] },
-    }, transaction });
+    }), transaction });
     bookings.forEach(booking => {
       const party = positiveCount(booking.partySizeTotal ?? ((booking.partySizeAdults ?? 0) + (booking.partySizeChildren ?? 0)));
       const attended = Math.min(party, positiveCount(booking.attendedTotal));

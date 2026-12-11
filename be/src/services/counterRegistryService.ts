@@ -1,3 +1,4 @@
+import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -849,7 +850,7 @@ export default class CounterRegistryService {
       experienceDate: counter.date,
       productId: counter.productId ?? null,
     };
-    const bookings = await Booking.findAll({ where, transaction });
+    const bookings = await Booking.findAll({ where: excludeMergedBookings(where), transaction });
     for (const booking of bookings) {
       const nextAttendanceStatus = resolveBookingAttendanceStatusForFinalization(booking);
       let shouldSave = false;
@@ -1066,11 +1067,11 @@ export default class CounterRegistryService {
     if (counter.productId) {
       const bookings = options.sources?.bookings ?? await Booking.findAll({
         transaction: outerTransaction,
-        where: {
+        where: excludeMergedBookings({
           experienceDate: counter.date,
           productId: counter.productId,
           status: { [Op.in]: Array.from(SUMMARY_BOOKED_METRIC_BOOKING_STATUSES) },
-        },
+        }),
         attributes: [
           'id',
           'platform',
@@ -1821,11 +1822,11 @@ export default class CounterRegistryService {
     });
 
     const bookings = await Booking.findAll({
-      where: {
+      where: excludeMergedBookings({
         experienceDate: counter.date,
         productId: counter.productId,
         status: { [Op.in]: Array.from(SUMMARY_NOSHOW_BOOKING_STATUSES) },
-      },
+      }),
       attributes: [
         'id',
         'platform',
