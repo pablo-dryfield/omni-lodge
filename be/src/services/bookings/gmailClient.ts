@@ -348,6 +348,9 @@ type SendMessageParams = {
   /** Enquiries may reconcile an uncertain send, but must never send a second copy. */
   singleAttempt?: boolean;
   cc?: string | null;
+  bcc?: string | null;
+  /** Explicit mailbox for Message Center. Replies must remain on their owning account. */
+  account?: GmailAccount;
   replyTo?: string | null;
   /** Keep backup message references addressable by the read/reply endpoints. */
   returnAccountReference?: boolean;
@@ -490,11 +493,11 @@ const buildMimeMessage = (params: SendMessageParams, rfcMessageId: string): stri
   const attachments = Array.isArray(params.attachments) ? params.attachments : [];
   const inReplyTo = extractRfcMessageIds(params.inReplyTo)[0] ?? null;
   const references = buildReferencesHeader(params);
-  const optionalHeaders = (['cc', 'replyTo'] as const).flatMap((key) => {
+  const optionalHeaders = (['cc', 'bcc', 'replyTo'] as const).flatMap((key) => {
     const value = params[key];
     if (!value?.trim()) return [];
     if (/[\r\n]/.test(value)) throw new Error(`Invalid ${key} header`);
-    return [`${key === 'cc' ? 'Cc' : 'Reply-To'}: ${value.trim()}`];
+    return [`${key === 'cc' ? 'Cc' : key === 'bcc' ? 'Bcc' : 'Reply-To'}: ${value.trim()}`];
   });
 
   const messageLines: string[] = [
@@ -1009,18 +1012,19 @@ export const sendMessage = async (params: SendMessageParams): Promise<SendMessag
   const requestedRfcMessageId = extractRfcMessageIds(resolvedParams.rfcMessageId)[0] ?? null;
   const rfcMessageId = requestedRfcMessageId ?? buildRfcMessageId();
   const mimeMessage = buildMimeMessage(resolvedParams, rfcMessageId);
+  const owningAccount = params.account ?? (params.threadId ? params.threadAccount ?? 'primary' : 'primary');
 
   try {
     const sent = await sendMessageWithAccount(
-      'primary',
+      owningAccount,
       resolvedParams,
       requestedRfcMessageId,
       rfcMessageId,
       mimeMessage,
     );
-    return resolvedParams.returnAccountReference && sent.id ? { ...sent, id: buildMessageReference('primary', sent.id) } : sent;
+    return resolvedParams.returnAccountReference && sent.id ? { ...sent, id: buildMessageReference(owningAccount, sent.id) } : sent;
   } catch (primaryError) {
-    const canFailOver = !resolvedParams.singleAttempt && hasBackupGmailAccount()
+    const canFailOver = !params.account && !params.threadAccount && !resolvedParams.singleAttempt && hasBackupGmailAccount()
       && (isGmailCooldownError(primaryError) || isGmailRateLimitError(primaryError));
     if (!canFailOver) {
       logger.error(`[booking-email] Failed to send Gmail message: ${(primaryError as Error).message}`);

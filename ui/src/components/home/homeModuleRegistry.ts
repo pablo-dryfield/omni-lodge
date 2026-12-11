@@ -47,6 +47,11 @@ export const HOME_MODULE_GROUPS: Array<{
 ];
 
 export const HOME_MODULE_PRESENTATIONS: Record<string, HomeModulePresentation> = {
+  [PAGE_SLUGS.messageCenter]: {
+    description: "Read and reply to emails and WhatsApp conversations, and send booking-group announcements.",
+    staffDescription: "Follow up on customer conversations and send messages to selected booking groups.",
+    group: "operations", tone: "cyan", icon: CampaignRoundedIcon,
+  },
   [PAGE_SLUGS.customerEnquiries]: {
     description: "Review customer enquiries, follow up with the team, and manage notification templates.",
     staffDescription: "Review and follow up on the customer enquiries available to you.",

@@ -601,18 +601,18 @@ const deriveErrorMessage = (error: unknown): string => {
 
 const BOOKINGS_MODULE = "booking-management";
 
-const BookingsPage = ({ title }: GenericPageProps) => {
+const BookingsPage = ({ title, emailWorkspace = false }: GenericPageProps & { emailWorkspace?: boolean }) => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const productScoped = useAppSelector(state => (state.accessControl.productTypeIds?.length ?? 0) > 0);
   const canAccessSanityCheck = useAppSelector(selectCanAccessBookingSanityCheck);
-  const availableBookingTabs = BOOKING_TAB_OPTIONS.filter(tab =>
+  const availableBookingTabs = BOOKING_TAB_OPTIONS.filter(tab => (emailWorkspace || tab.value !== "emails") && (
     tab.value === "sanity"
       ? canAccessSanityCheck
-      : !productScoped || ['calendar', 'summary', 'manifest'].includes(tab.value),
+      : !productScoped || ['calendar', 'summary', 'manifest'].includes(tab.value)),
   );
   const [viewMode, setViewMode] = useState<ViewMode>("month");
-  const [activeTab, setActiveTab] = useState<BookingsTab>("calendar");
+  const [activeTab, setActiveTab] = useState<BookingsTab>(emailWorkspace ? "emails" : "calendar");
   const [mobileTabsMenuOpen, setMobileTabsMenuOpen] = useState<string | null>(null);
   const [summaryDateField, setSummaryDateField] = useState<SummaryDateField>("experience_date");
   const [summaryMetricMode, setSummaryMetricMode] = useState<SummaryMetricMode>("revenue");
@@ -803,7 +803,10 @@ const BookingsPage = ({ title }: GenericPageProps) => {
   }, [searchParams]);
 
   useEffect(() => {
-    const urlTab = parseTabParam(searchParams.get("tab"));
+    if (!emailWorkspace && (searchParams.get("tab") === "emails" || searchParams.has("emailPreview"))) {
+      const target = new URLSearchParams(searchParams); target.set("tab", "email"); target.set("view", "imports"); navigate(`/message-center?${target}`, {replace: true}); return;
+    }
+    const urlTab = emailWorkspace ? "emails" : parseTabParam(searchParams.get("tab"));
     const nextTab = emailPreviewParam && (!urlTab || urlTab === "emails") ? "emails" : urlTab;
     if (!nextTab) {
       return;
@@ -821,7 +824,7 @@ const BookingsPage = ({ title }: GenericPageProps) => {
       return;
     }
     setActiveTab((prev) => (prev === nextTab ? prev : nextTab));
-  }, [canAccessSanityCheck, emailPreviewParam, navigate, openManifestForCurrentDate, searchParams]);
+  }, [canAccessSanityCheck, emailPreviewParam, navigate, openManifestForCurrentDate, searchParams, emailWorkspace]);
 
   useEffect(() => {
     const nextDateField = parseBookingsSummaryDateField(searchParams.get("summaryDateField"));
@@ -943,7 +946,9 @@ const BookingsPage = ({ title }: GenericPageProps) => {
     }
     const nextParams = new URLSearchParams(searchParams);
 
-    if (activeTab === "calendar") {
+    if (emailWorkspace) {
+      nextParams.set("tab", "email"); nextParams.set("view", "imports");
+    } else if (activeTab === "calendar") {
       nextParams.delete("tab");
     } else {
       nextParams.set("tab", activeTab);
@@ -1022,6 +1027,7 @@ const BookingsPage = ({ title }: GenericPageProps) => {
     }
   }, [
     activeTab,
+    emailWorkspace,
     summaryDateField,
     summaryDatePreset,
     summaryMetricMode,
@@ -1868,7 +1874,7 @@ const BookingsPage = ({ title }: GenericPageProps) => {
   const isLoading = fetchStatus === "loading" && orders.length === 0;
 
   return (
-    <PageAccessGuard pageSlug={PAGE_SLUGS.bookings}>
+    <PageAccessGuard pageSlug={emailWorkspace ? PAGE_SLUGS.messageCenter : PAGE_SLUGS.bookings}>
       <Stack gap="lg">
         {!modulePermissions.ready || modulePermissions.loading ? (
           <Box style={{ minHeight: 240 }}>
@@ -1880,7 +1886,7 @@ const BookingsPage = ({ title }: GenericPageProps) => {
           </Alert>
         ) : (
           <Stack gap="md">
-            <Box style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
+            <Box style={{ display: emailWorkspace ? "none" : "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center" }}>
               <Group justify="flex-start">
                 {(activeTab === "calendar" || activeTab === "summary") && (
                   <ActionIcon
@@ -1995,7 +2001,7 @@ const BookingsPage = ({ title }: GenericPageProps) => {
               onChange={handleBookingsTabChange}
               keepMounted={false}
             >
-              {isMobile ? (
+              {emailWorkspace ? null : isMobile ? (
                 <Accordion
                   value={mobileTabsMenuOpen}
                   onChange={setMobileTabsMenuOpen}
@@ -2035,7 +2041,6 @@ const BookingsPage = ({ title }: GenericPageProps) => {
                   <Tabs.Tab value="manifest">Manifest</Tabs.Tab>
                   {!productScoped && <Tabs.Tab value="payment-links">Payment Links</Tabs.Tab>}
                   <Tabs.Tab value="summary">Summary</Tabs.Tab>
-                  {!productScoped && <Tabs.Tab value="emails">Emails</Tabs.Tab>}
                   {canAccessSanityCheck && <Tabs.Tab value="sanity">Sanity Check</Tabs.Tab>}
                 </Tabs.List>
               )}

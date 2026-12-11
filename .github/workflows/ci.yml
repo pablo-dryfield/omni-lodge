@@ -418,6 +418,8 @@ jobs:
 
       - name: Verify historical cleaning attendance repair
         run: node --import tsx --test integration-tests/cleaning-attendance-migration.test.mjs
+      - name: Verify Message Center audiences, dispatch safety and WhatsApp replies
+        run: node --import tsx --test integration-tests/message-center.test.mjs
       - name: Verify isolated enquiry delivery identities and rollback
         run: node --import tsx --test integration-tests/website-enquiry-delivery.test.mjs
       - name: Verify final photos, mixed media and safe migration rollback

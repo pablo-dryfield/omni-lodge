@@ -61,6 +61,9 @@ const backendStatus = {
 };
 
 describe("WhatsApp admin API", () => {
+  it("shows confirmed offboarding even when an older completed attempt still says connected", () => {
+    expect(normalizeWhatsAppAdminStatus({...backendStatus,source:{...backendStatus.source,available:false,accountDisconnected:true,lastErrorCode:'partner_removed'}})).toMatchObject({available:false,connectionStatus:'disconnected',lastErrorCode:'partner_removed'});
+  });
   afterEach(() => {
     jest.clearAllMocks();
   });

@@ -275,7 +275,7 @@ export const getWhatsAppAdminStatus = async (options: {
   const activationSafeAttempt = safeAttempt(activationAttempt);
   const activationAllowsConnection = activationSafeAttempt?.subscriptionStatus === 'succeeded';
   return {
-    connected: Boolean(tokenConfigured && wabaId && phoneNumberId && activationAllowsConnection),
+    connected: Boolean(tokenConfigured && wabaId && phoneNumberId && activationAllowsConnection && !source.accountDisconnected),
     coexistenceVerified: Boolean(
       activationSafeAttempt?.status === 'completed'
       && activationSafeAttempt.wabaId === wabaId
@@ -446,12 +446,18 @@ export const createWhatsAppEmbeddedSignupAttempt = async (
   const existingWabaId = getConfigValueRaw('WHATSAPP_WABA_ID')?.trim() || null;
   const existingPhoneNumberId = getConfigValueRaw('WHATSAPP_PHONE_NUMBER_ID')?.trim() || null;
   const existingGeneration = getConfigValueRaw('WHATSAPP_ONBOARDING_GENERATION')?.trim() || null;
+  // An authenticated offboarding event is evidence that the old lineage ended.
+  // A fresh onboarding creates its own generation; never replay the old sync.
+  const sourceState = await getWhatsAppSourceStatus();
+  const confirmedOffboarding = sourceState.accountDisconnected === true
+    && sourceState.onboardingGeneration === existingGeneration;
   if (
     existingToken
     && existingWabaId
     && existingPhoneNumberId
     && existingGeneration
     && reconnectAfterOffboarding !== true
+    && !confirmedOffboarding
   ) {
     const activationAttempt = await WhatsAppEmbeddedSignupAttempt.findOne({
       where: {
