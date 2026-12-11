@@ -120,8 +120,8 @@ export async function options() {
     rows(
       'SELECT id,name,"productTypeId" FROM products WHERE status=true ORDER BY name',
     ),
-    rows('SELECT id,name FROM "productTypes" WHERE status=true ORDER BY name'),
-    rows("SELECT id,name FROM addons WHERE status=true ORDER BY name"),
+    rows('SELECT id,name FROM "productTypes" ORDER BY name'),
+    rows("SELECT id,name FROM addons WHERE is_active=true ORDER BY name"),
     rows("SELECT DISTINCT platform FROM bookings ORDER BY platform"),
   ]);
   return {
