@@ -3,6 +3,7 @@ import Booking from '../../models/Booking.js';
 import WhatsAppTemplate from '../../models/WhatsAppTemplate.js';
 import WhatsAppTemplateEvent from '../../models/WhatsAppTemplateEvent.js';
 import WhatsAppTemplateSend from '../../models/WhatsAppTemplateSend.js';
+jest.mock('../../config/database.js',()=>({__esModule:true,default:{transaction:jest.fn(async(fn:(tx:object)=>Promise<unknown>)=>fn({}))}}));
 import type { NormalizedWhatsAppTemplateEvent } from '../../types/whatsapp.js';
 import {
   buildWhatsAppTemplateSendComponents,
@@ -95,6 +96,7 @@ jest.mock('../whatsappTemplateVariableService.js', () => ({
 import {
   createManagedWhatsAppTemplate,
   ingestWhatsAppTemplateEvents,
+  listManagedWhatsAppTemplates,
   normalizeWhatsAppTemplateDefinition,
   sendManagedWhatsAppTemplate,
   syncManagedWhatsAppTemplates,
@@ -712,6 +714,25 @@ describe('whatsappTemplateManagementService', () => {
       createdBy: 91,
     });
     expect(JSON.stringify(templateSendModel.create.mock.calls[0][0])).not.toContain('+48600123987');
+  });
+
+  it('maps numbered parameters without changing an approved Meta message', async()=>{
+    const row=makeTemplate({parameterFormat:'POSITIONAL',components:[{type:'BODY',text:'Hi {{1}}, booking {{2}}',example:{body_text:[['Alex','BR-1']]}}]});
+    const graph=makeGraphClient();templateModel.findOne.mockResolvedValue(row);
+    const result=await updateManagedWhatsAppTemplate(row.metaTemplateId,{components:[{type:'BODY',text:'Hi {{1}}, booking {{2}}'}],bookingBindings:{body:['guest_first_name','booking_reference']}},91,graph as never);
+    expect(result).toMatchObject({status:'APPROVED',bookingSendSupported:true,bookingBindings:{body:['guest_first_name','booking_reference']}});
+    expect(graph.updateMessageTemplate).not.toHaveBeenCalled();
+    expect(graph.getMessageTemplate).not.toHaveBeenCalled();
+    expect(auditLogModel.create).toHaveBeenCalledWith(expect.objectContaining({action:'whatsapp.template.bindings.updated'}),expect.anything());
+  });
+
+  it('requires complete, known numbered parameter mappings', async()=>{
+    expect(()=>normalizeWhatsAppTemplateDefinition({name:'numbered',language:'en',category:'UTILITY',parameterFormat:'POSITIONAL',components:[{type:'BODY',text:'Hi {{1}} {{2}}'}],bookingBindings:{body:['guest_first_name']}})).toThrow('Map every numbered parameter');
+    const row=makeTemplate({parameterFormat:'POSITIONAL',components:[{type:'BODY',text:'Hi {{1}}'}]});
+    templateModel.findAll.mockResolvedValue([row]);
+    const result=await listManagedWhatsAppTemplates();
+    expect(result[0].bookingSendSupported).toBe(false);
+    expect(result[0].bookingSupportReason).toContain('not mapped');
   });
 
   it('returns Meta acceptance even if local send tracking fails after the provider write', async () => {

@@ -21,6 +21,7 @@ import {
 } from "./policy.js";
 import { addressList, mailbox, sendEmail, syncEmailThread } from "./email.js";
 import { sendWhatsApp, whatsappConnection } from "./whatsapp.js";
+import { guardAutomationDispatch } from './automationGuard.js';
 import type {
   AudienceCriteria,
   AudienceRecipient,
@@ -392,8 +393,8 @@ export async function processMessageQueue(
       "SELECT * FROM message_center_campaigns WHERE id=:id",
       { id: claim.campaign_id },
     );
-    const payload = unseal<DispatchPayload>(campaign.payload_encrypted),
-      address = unseal<string>(claim.address_encrypted);
+    let payload = unseal<DispatchPayload>(campaign.payload_encrypted);
+    const address = unseal<string>(claim.address_encrypted);
     let submitted = false;
     try {
       await assertMessageAccess(
@@ -401,6 +402,11 @@ export async function processMessageQueue(
         "create",
       );
       if (campaign.channel === "email") assertOutboundEmailAllowed();
+      if (payload.automationDeliveryId) {
+        payload = await guardAutomationDispatch(payload.automationDeliveryId,claim.contact_key,campaign.created_by);
+        await rows('UPDATE message_center_campaigns SET payload_encrypted=CAST(:payload AS jsonb) WHERE id = :id RETURNING id',
+          {id:campaign.id,payload:seal(payload)});
+      }
       if (campaign.kind === "broadcast") {
         const live = await audience(
           { ...campaign.criteria, bookingIds: claim.booking_ids },

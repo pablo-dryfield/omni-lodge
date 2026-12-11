@@ -9,6 +9,8 @@ export type WhatsAppTemplateCategory = "UTILITY" | "MARKETING" | "AUTHENTICATION
 export type WhatsAppTemplateParameterFormat = "NAMED" | "POSITIONAL";
 export type WhatsAppTemplateComponent = Record<string, unknown>;
 export type WhatsAppTemplateBookingBindings = {
+  header?: string[];
+  body?: string[];
   buttons?: Record<string, string[]>;
 };
 

@@ -5,6 +5,7 @@ import {
 import { rows } from "../services/messageCenter/store.js";
 import { getConfigValue } from "../services/configService.js";
 import logger from "../utils/logger.js";
+import { processMessageAutomations } from '../services/messageCenter/automationService.js';
 let started = false,
   lastSync = 0,
   lastCleanup = 0;
@@ -18,6 +19,7 @@ export function startMessageCenterJob() {
     void (async () => {
       await processMessageQueue();
       if (getConfigValue("MESSAGE_CENTER_ENABLED") !== true) return;
+      await processMessageAutomations();
       if (Date.now() - lastSync > 60000) {
         lastSync = Date.now();
         await refreshEmailResponses();

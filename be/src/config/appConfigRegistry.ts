@@ -1,3 +1,4 @@
+import { MESSAGE_AUTOMATION_CONFIG } from './messageAutomationConfig.js';
 import { MESSAGE_CENTER_CONFIG } from './messageCenterConfig.js';
 import { ADS_ATTRIBUTION_CONFIG } from './adsAttributionConfig.js';
 import { PERFORMANCE_RELIABILITY_CONFIG } from './performanceReliabilityConfig.js';
@@ -36,6 +37,7 @@ export type ConfigDefinition = {
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   ...PERFORMANCE_RELIABILITY_CONFIG,
   ...MESSAGE_CENTER_CONFIG,
+  ...MESSAGE_AUTOMATION_CONFIG,
   ...ADS_ATTRIBUTION_CONFIG,
   {
     key: TASK_AUTOMATION_RULES_KEY, label: 'Booking and staff task automation rules', category: 'Task Planner',

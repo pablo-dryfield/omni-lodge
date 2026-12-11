@@ -228,7 +228,7 @@ export async function sendEmail(input: {
     inReplyTo: string | undefined,
     references: string | undefined,
     body = p.text,
-    htmlBody: string | undefined;
+    htmlBody: string | undefined = p.html;
   let attachments:
     | Array<{ filename: string; content: Buffer; contentType: string }>
     | undefined;
