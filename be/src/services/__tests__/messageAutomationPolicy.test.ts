@@ -1,0 +1,161 @@
+import {
+  automationTiming,
+  evaluateConditions,
+  normalizeConditions,
+  normalizeTiming,
+} from "../messageCenter/automationPolicy.js";
+const now = new Date("2026-12-11T12:00:00Z");
+const b = {
+  partySizeTotal: 9,
+  partySizeAdults: 8,
+  guestFirstName: "Alex",
+  platform: "viator",
+  experienceDate: "2026-12-11",
+  experienceStartAt: "2026-12-11T20:00:00Z",
+  createdAt: "2026-12-11T11:00:00Z",
+  priceGross: "120.00",
+  guestPhone: null,
+  addonIds: [1, 3],
+  addonNames: ["Cocktails", "Photos"],
+  addonQuantity: 2,
+};
+const testRule = (c: unknown) =>
+  evaluateConditions(normalizeConditions(c), b, now).matches;
+describe("dynamic booking automation policy", () => {
+  it("implements the owner’s group condition with nested AND/OR and field comparisons", () => {
+    expect(
+      testRule({
+        all: [
+          { field: "partySizeTotal", operator: "gt", value: 8 },
+          {
+            any: [
+              { field: "platform", operator: "eq", value: "Viator" },
+              { field: "platform", operator: "eq", value: "airbnb" },
+            ],
+          },
+          {
+            field: "partySizeTotal",
+            operator: "gt",
+            valueField: "partySizeAdults",
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      testRule({ field: "partySizeTotal", operator: "gt", value: 9 }),
+    ).toBe(false);
+  });
+  it.each([
+    ["priceGross", "gte", 120, true],
+    ["guestFirstName", "starts_with", "al", true],
+    ["guestFirstName", "ends_with", "EX", true],
+    ["guestFirstName", "contains", "lex", true],
+    ["platform", "not_in", ["airbnb"], true],
+    ["experienceDate", "weekday_in", [5], true],
+    ["experienceDate", "between", ["2026-12-01", "2026-12-31"], true],
+    ["experienceStartAt", "within_next", 480, true],
+    ["createdAt", "within_last", 60, true],
+    ["hasPhone", "eq", false, true],
+    ["guestPhone", "neq", "anything", false],
+    ["guestPhone", "is_empty", null, true],
+    ["guestPhone", "is_not_empty", null, false],
+    ["addonIds", "has_all", [1, 3], true],
+    ["addonIds", "has_all", [1, 2], false],
+    ["addonNames", "has_any", ["photos"], true],
+    ["addonIds", "has_none", [2], true],
+  ])("compares %s using %s", (field, operator, value, matches) => {
+    expect(testRule({ field, operator, value })).toBe(matches);
+  });
+  it("does not coerce missing numeric values to zero or missing text into negative matches", () => {
+    expect(
+      evaluateConditions(
+        normalizeConditions({
+          field: "partySizeTotal",
+          operator: "lte",
+          value: 1,
+        }),
+        {},
+      ).matches,
+    ).toBe(false);
+    expect(
+      testRule({ field: "guestPhone", operator: "not_contains", value: "9" }),
+    ).toBe(false);
+  });
+  it.each([
+    { field: "rawPayloadLocation", operator: "contains", value: "x" },
+    { field: "guestEmail; DROP TABLE users", operator: "eq", value: "x" },
+    { field: "partySizeTotal", operator: "gt", value: Infinity },
+    { field: "partySizeTotal", operator: "gt", value: "" },
+    { field: "partySizeTotal", operator: "gt", valueField: "guestFirstName" },
+    { field: "experienceDate", operator: "eq", value: "2026-02-31" },
+    {
+      field: "experienceStartAt",
+      operator: "lt",
+      value: "2026-12-11T21:00:00",
+    },
+    { field: "experienceDate", operator: "weekday_in", value: [7] },
+    { all: [] },
+    { all: [{ field: "id", operator: "eq", value: 1 }], any: [] },
+  ])("rejects invalid or unsafe rules", (value) =>
+    expect(() => normalizeConditions(value)).toThrow(),
+  );
+  it("bounds rule complexity", () => {
+    let c: unknown = { field: "id", operator: "eq", value: 1 };
+    for (let i = 0; i < 7; i++) c = { all: [c] };
+    expect(() => normalizeConditions(c)).toThrow();
+  });
+  it("schedules one hour after the stored creation time", () => {
+    const t = normalizeTiming({ field: "createdAt", offsetMinutes: 60 });
+    expect(automationTiming(t, b, now)).toMatchObject({
+      dueAt: now.toISOString(),
+      ready: true,
+    });
+  });
+  it("uses the selected offset and respects each late policy", () => {
+    const t = normalizeTiming({
+      field: "experienceStartAt",
+      offsetMinutes: -60,
+      late: "skip",
+    });
+    const late = new Date("2026-12-11T19:10:00Z");
+    expect(automationTiming(t, b, late, now).ready).toBe(true);
+    expect(automationTiming(t, b, late, late).ready).toBe(false);
+    expect(
+      automationTiming({ ...t, late: "send_if_upcoming" }, b, late).ready,
+    ).toBe(true);
+    expect(
+      automationTiming(
+        { ...t, late: "send_if_upcoming" },
+        b,
+        new Date("2026-12-11T20:10:00Z"),
+        now,
+      ).ready,
+    ).toBe(false);
+    expect(
+      automationTiming(
+        { ...t, late: "send" },
+        b,
+        new Date("2026-12-11T20:10:00Z"),
+      ).ready,
+    ).toBe(true);
+    expect(
+      automationTiming({ ...t, late: "send", maxLateMinutes: 5 }, b, late)
+        .ready,
+    ).toBe(false);
+  });
+  it("blocks missing anchors and invalid timing settings", () => {
+    expect(
+      automationTiming(
+        normalizeTiming({ field: "checkedInAt", offsetMinutes: 0 }),
+        b,
+        now,
+      ).ready,
+    ).toBe(false);
+    expect(() =>
+      normalizeTiming({ field: "guestFirstName", offsetMinutes: 0 }),
+    ).toThrow();
+    expect(() =>
+      normalizeTiming({ field: "createdAt", offsetMinutes: 0.5 }),
+    ).toThrow();
+  });
+});

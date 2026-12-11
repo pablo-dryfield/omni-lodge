@@ -300,7 +300,13 @@ const reconciledBookingBindings = (
       || nextButtons.filter((button) => dynamicUrlIdentity(button) === nextIdentity).length !== 1) continue;
     buttons[rawIndex] = keys;
   }
-  return Object.keys(buttons).length > 0 ? { buttons } : {};
+  const sections: WhatsAppTemplateBookingBindings = {};
+  for(const section of ['header','body'] as const) {
+    const before=sourceComponents.filter(c=>componentType(c)===section.toUpperCase());
+    const after=nextComponents.filter(c=>componentType(c)===section.toUpperCase());
+    if(before.length===1 && after.length===1 && before[0].text===after[0].text && current[section]) sections[section]=current[section];
+  }
+  return {...sections,...(Object.keys(buttons).length > 0 ? { buttons } : {})};
 };
 
 const definitionFromBuilder = (builder: BuilderState): WhatsAppTemplateDefinition => {
@@ -328,7 +334,7 @@ const definitionFromBuilder = (builder: BuilderState): WhatsAppTemplateDefinitio
     messageSendTtlSeconds: builder.ttl === "" ? null : Number(builder.ttl),
     components,
     bookingBindings: builder.editorMode === "visual"
-      ? (Object.keys(visualButtonBindings).length > 0 ? { buttons: visualButtonBindings } : {})
+      ? {...builder.bookingBindings,...(Object.keys(visualButtonBindings).length > 0 ? { buttons: visualButtonBindings } : {buttons:undefined})}
       : reconciledBookingBindings(
           builder.bindingSourceComponents,
           components,
@@ -537,7 +543,7 @@ const BookingPicker = ({
   </Stack>
 );
 
-const SettingsWhatsAppTemplates = () => {
+const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -822,7 +828,13 @@ const SettingsWhatsAppTemplates = () => {
   const insertVariable = (variable: WhatsAppTemplateVariable) => {
     if (!builder) return;
     if (builder.parameterFormat !== "NAMED") {
-      setBuilderError("Booking variables use named parameters. Switch the parameter format to Named.");
+      const section=insertTarget==='header'?'header':'body';
+      const content=section==='header'?builder.headerText:builder.body;
+      const indexes=[...content.matchAll(/\{\{([1-9]\d*)\}\}/g)].map(x=>Number(x[1]));
+      const index=(indexes.length?Math.max(...indexes):0)+1;
+      const values=[...(builder.bookingBindings[section]??[])];values[index-1]=variable.key;
+      setBuilder({...builder,bookingBindings:{...builder.bookingBindings,[section]:values},...(section==='header'?{headerText:`${content}{{${index}}}`}:{body:`${content}{{${index}}}`})});
+      setBuilderError(null);
       return;
     }
     const placeholder = `{{${variable.key}}}`;
@@ -924,15 +936,15 @@ const SettingsWhatsAppTemplates = () => {
   const bookingResults = bookingsQuery.data ?? [];
 
   return (
-    <PageAccessGuard pageSlug={PAGE_SLUGS.settingsControlPanel}>
+    <PageAccessGuard pageSlug={embedded?PAGE_SLUGS.messageCenter:PAGE_SLUGS.settingsControlPanel}>
       <Stack gap="lg">
         <Group justify="space-between" align="flex-start" wrap="wrap">
           <Group align="flex-start" gap="sm">
-            <Tooltip label="Back to WhatsApp Business">
+            {!embedded&&<Tooltip label="Back to WhatsApp Business">
               <ActionIcon variant="subtle" color="gray" mt={2} onClick={() => navigate("/settings/whatsapp")}>
                 <IconArrowLeft size={20} />
               </ActionIcon>
-            </Tooltip>
+            </Tooltip>}
             <div>
               <Group gap="xs">
                 <ThemeIcon color="teal" variant="light"><IconTemplate size={20} /></ThemeIcon>
@@ -954,10 +966,10 @@ const SettingsWhatsAppTemplates = () => {
           </Group>
         </Group>
 
-        <Alert color="blue" icon={<IconEye size={18} />} title="Safe, approximate previews">
+        {!embedded&&<Alert color="blue" icon={<IconEye size={18} />} title="Safe, approximate previews">
           Sample previews use synthetic values. Booking previews read the selected booking on the server. WhatsApp can render
           spacing, media, and buttons differently across devices, and no message is sent until you explicitly confirm Send.
-        </Alert>
+        </Alert>}
 
         {pageFeedback ? (
           <Alert color={pageFeedback.color} withCloseButton onClose={() => setPageFeedback(null)}>
@@ -1390,6 +1402,18 @@ const SettingsWhatsAppTemplates = () => {
                       value={builder.footer}
                       onChange={(event) => setBuilder({ ...builder, footer: event.currentTarget.value })}
                     />
+                    {builder.parameterFormat === "POSITIONAL" && (["header","body"] as const).map(section=>{
+                      const content=section==='header'?builder.headerText:builder.body;
+                      const indexes=[...content.matchAll(/\{\{([1-9]\d*)\}\}/g)].map(x=>Number(x[1]));
+                      const count=indexes.length?Math.max(...indexes):0;
+                      return Array.from({length:Math.min(count,100)},(_,index)=><Select
+                        comboboxProps={{withinPortal:false}}
+                        key={`${section}-${index}`} searchable label={`${section==='header'?'Header':'Body'} parameter ${index+1}`}
+                        data={(variablesQuery.data??[]).map(v=>({value:v.key,label:v.label}))}
+                        value={builder.bookingBindings[section]?.[index]??null}
+                        onChange={value=>{const values=[...(builder.bookingBindings[section]??[])];values[index]=value??'';setBuilder({...builder,bookingBindings:{...builder.bookingBindings,[section]:values}});}}
+                      />);
+                    })}
 
                     <Divider label="Buttons" labelPosition="left" />
                     {builder.buttons.map((button, index) => (

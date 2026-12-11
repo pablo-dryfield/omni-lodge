@@ -36,6 +36,8 @@ import Composer, {
 import UnifiedInbox from "../components/messageCenter/UnifiedInbox";
 import BookingActionsWorkspace from "../components/messageCenter/BookingActionsWorkspace";
 const BookingImports = lazy(() => import("./BookingsPage"));
+const Automations = lazy(() => import('../components/messageCenter/Automations'));
+const Templates = lazy(() => import('../components/messageCenter/Templates'));
 const date = (v: string | null) =>
   v
     ? new Date(v).toLocaleString("en-GB", {
@@ -246,7 +248,7 @@ function CenterWorkspace() {
     access = useModuleAccess("message-center-conversations");
   const channel: Channel =
     params.get("tab") === "whatsapp" ? "whatsapp" : "email";
-  const view = params.get("view") === "broadcasts" ? "broadcasts" : "inbox";
+  const view = ['broadcasts','templates','automations'].includes(params.get('view')??'')?params.get('view')!:'inbox';
   const account = params.get("account") ?? "primary",
     selected = params.get("conversation");
   const [compose, setCompose] = useState<ComposeState | null>(null),
@@ -357,6 +359,8 @@ function CenterWorkspace() {
             label: channel === "email" ? "All mail" : "Conversations",
           },
           { value: "broadcasts", label: "Sent & broadcasts" },
+          { value: 'templates',label:'Templates' },
+          { value: 'automations',label:'Automations' },
         ].map((v) => (
           <Button
             key={v.value}
@@ -381,7 +385,7 @@ function CenterWorkspace() {
             {options.data.whatsapp.lastErrorCode}
           </Alert>
         )}
-      {view === "inbox" ? (
+      {view === 'templates'?<Suspense fallback={<Loader/>}><Templates channel={channel} canCreate={access.canCreate} canUpdate={access.canUpdate}/></Suspense>:view==='automations'?<Suspense fallback={<Loader/>}><Automations channel={channel} canCreate={access.canCreate} canUpdate={access.canUpdate} onBooking={setBookingId} onConversation={id=>update({view:'inbox',conversation:id})}/></Suspense>:view === "inbox" ? (
         <UnifiedInbox
           key={channel}
           channel={channel}

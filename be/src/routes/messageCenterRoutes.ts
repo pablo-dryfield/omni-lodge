@@ -46,6 +46,11 @@ import {
   conversationBookings,
   bookingConversations,
 } from "../services/messageCenter/context.js";
+import { bookingRuleFields,operators } from '../services/messageCenter/automationPolicy.js';
+import { previewAutomation,saveAutomation } from '../services/messageCenter/automationService.js';
+import { automationBooking,emailTemplatePreview } from '../services/messageCenter/automationGuard.js';
+import EmailTemplate from '../models/EmailTemplate.js';
+import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
 
 const router = Router();
 type Handler = (req: AuthenticatedRequest, res: Response) => Promise<unknown>;
@@ -79,6 +84,43 @@ router.use(authMiddleware, (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
 });
+router.get('/automations/fields',route('view',async (_req,res)=>{
+  res.json({fields:bookingRuleFields.map(({column,...field})=>field),operators});
+}));
+router.get('/automations',route('view',async (req,res)=>{
+  const list=await rows(`SELECT r.*,count(d.id)::integer matches,count(d.id) FILTER(WHERE d.status IN('sent','delivered','read'))::integer sent,count(d.id) FILTER(WHERE d.status IN('blocked','failed','unknown'))::integer issues FROM message_automation_rules r LEFT JOIN message_automation_deliveries d ON d.rule_id=r.id GROUP BY r.id ORDER BY r.updated_at DESC,r.id LIMIT 26 OFFSET :offset`,{offset:offset(req.query.offset)});
+  res.json({rows:list.slice(0,25),hasMore:list.length>25});
+}));
+router.post('/automations/preview',route('view',async(req,res)=>{
+  const id=Number(req.body.bookingId);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Enter a booking ID.');
+  res.json(await previewAutomation(req.body.definition,id,req.body.eligibleFrom));
+}));
+router.post('/automations',route('create',async(req,res)=>{
+  res.status(201).json(await saveAutomation({...req.body,enabled:false},req.authContext!.id));
+}));
+router.patch('/automations/:id',route('update',async(req,res)=>{
+  // Enabling a rule grants actual send authority, so it also requires Create.
+  if(req.body.enabled===true) await assertMessageAccess(req,'create');
+  res.json(await saveAutomation(req.body,req.authContext!.id,req.params.id));
+}));
+router.get('/automations/:id/history',route('view',async(req,res)=>{
+  const list=await rows(`SELECT d.*,b.platform_booking_id reference,b.guest_first_name,b.guest_last_name,r.status delivery_status,r.last_error,r.conversation_id,r.replied_at FROM message_automation_deliveries d JOIN bookings b ON b.id=d.booking_id LEFT JOIN message_center_recipients r ON r.campaign_id=d.campaign_id WHERE d.rule_id = :id ORDER BY d.updated_at DESC,d.id LIMIT 26 OFFSET :offset`,{id:requireUuid(req.params.id),offset:offset(req.query.offset)});
+  res.json({rows:list.slice(0,25),hasMore:list.length>25});
+}));
+router.get('/templates/email',route('view',async(req,res)=>listEmailTemplates(req,res)));
+router.post('/templates/email',route('create',async(req,res)=>createEmailTemplate(req,res)));
+router.patch('/templates/email/:templateId',route('update',async(req,res)=>updateEmailTemplate(req,res)));
+router.post('/templates/email/preview',route('view',async(req,res)=>{
+  const id=Number(req.body.bookingId);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Enter a booking ID.');
+  const raw=req.body.template;
+  if(raw?.templateType==='react_email') await assertMessageAccess(req,'update');
+  if(!raw||typeof raw!=='object'||!['plain_text','react_email'].includes(raw.templateType)) throw new HttpError(400,'Choose an email template.');
+  const template=EmailTemplate.build();
+  Object.assign(template,{name:textField(raw.name,160,'Template name',true),templateType:raw.templateType,subjectTemplate:textField(raw.subjectTemplate,512,'Subject',true),bodyTemplate:textField(raw.bodyTemplate,100000,'Content',true)});
+  res.json(await emailTemplatePreview(template,await automationBooking(id)));
+}));
 router.get(
   "/options",
   route("view", async (_req, res) => {
