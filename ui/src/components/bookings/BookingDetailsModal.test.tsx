@@ -7,6 +7,8 @@ import BookingDetailsModal, { getBookingIdFromOrder } from "./BookingDetailsModa
 import { getBookingPaymentDetails, getBookingPaymentEvents } from "../../api/bookingPayments";
 import { paymentFixture, eventsFixture } from "./__fixtures__/bookingPayments";
 
+jest.mock("../messageCenter/BookingCommunications", () => ({ __esModule: true, default: () => null }));
+
 jest.mock("../../api/bookingPayments", () => ({ getBookingPaymentDetails: jest.fn(), getBookingPaymentEvents: jest.fn() }));
 
 jest.mock("../../utils/axiosInstance", () => ({
@@ -114,7 +116,7 @@ describe("BookingDetailsModal", () => {
     expect(within(dialog).getByText("pub crawl krakow")).toBeInTheDocument();
     expect(within(dialog).getByText("9876543210123456789")).toBeInTheDocument();
     expect(within(dialog).getByText("40761-20260819110313-600")).toBeInTheDocument();
-    expect(within(dialog).getByRole("tab", { name: "Emails (1)" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Emails" })).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("tab", { name: "Booking events (1)" }));
     expect(within(dialog).getByText("booking created")).toBeInTheDocument();
@@ -149,7 +151,7 @@ describe("BookingDetailsModal", () => {
     (axiosInstance.post as jest.Mock).mockResolvedValue({ data: { status: "processed" } });
     render(<MantineProvider><BookingDetailsModal opened bookingId={12} onClose={jest.fn()} /></MantineProvider>);
     const dialog = await screen.findByRole('dialog', { name: /booking details/i });
-    fireEvent.click(await within(dialog).findByRole('tab', { name: 'Emails (1)' }));
+    fireEvent.click(await within(dialog).findByRole('tab', { name: 'Emails' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reprocess' }));
     await waitFor(() => expect(axiosInstance.post).toHaveBeenCalledWith('/bookings/emails/food-email/reprocess', { bookingId: 12 }, { withCredentials: true }));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Reprocess' })).toBeEnabled());

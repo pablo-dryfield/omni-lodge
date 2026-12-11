@@ -947,7 +947,7 @@ const BookingsPage = ({ title, emailWorkspace = false }: GenericPageProps & { em
     const nextParams = new URLSearchParams(searchParams);
 
     if (emailWorkspace) {
-      nextParams.set("tab", "email"); nextParams.set("view", "imports");
+      nextParams.set("tab", "email"); nextParams.set("view", "inbox");
     } else if (activeTab === "calendar") {
       nextParams.delete("tab");
     } else {

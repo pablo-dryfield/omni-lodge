@@ -172,11 +172,12 @@ export async function syncEmailThread(
         from: h.from,
         to: h.to,
         cc: h.cc,
+        headers: h,
         attachments: attachmentList(message.payload).slice(0, 30),
       },
     });
   }
-  return c;
+  return c ? { ...c, providerHasOlderMessages: !metadataOnly && (data.messages?.length ?? 0) > 100 } : null;
 }
 export async function emailInbox(
   account: GmailAccount,
@@ -185,7 +186,7 @@ export async function emailInbox(
 ) {
   const result = await getGmailClient(account).users.threads.list({
     userId: "me",
-    q: query || "in:inbox",
+    q: query || undefined,
     maxResults: 10,
     pageToken: cursor,
   });

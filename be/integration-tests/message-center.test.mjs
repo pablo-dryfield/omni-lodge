@@ -124,6 +124,9 @@ before(async () => {
   (4,'viator','BR-4',NULL,'cancelled','refunded','2026-12-10','2026-12-10T19:30:00Z',28,'Pub crawl','Gone','Guest','cancelled@example.test','+48111111111',1),
   (5,'viator','BR-5',NULL,'confirmed','paid','2026-12-10','2026-12-10T19:30:00Z',28,'Pub crawl','Missing','Contact',NULL,NULL,1);
   INSERT INTO booking_addons(booking_id,addon_id,quantity) VALUES(1,1,1),(1,2,1),(2,1,1),(3,2,1);`);
+  for (const model of ["BookingEmail", "BookingEvent"]) {
+    await (await import(`../src/models/${model}.ts`)).default.sync();
+  }
   console.log("Message Center fixtures ready");
   store = await import("../src/services/messageCenter/store.ts");
   console.log("Message store loaded");
@@ -495,4 +498,41 @@ test("captures WhatsApp inbound replies, quoted context and opt-outs without inv
     "read",
     "A delayed delivered callback cannot downgrade read",
   );
+});
+
+test("unified inbox retains ignored archive-only mail, exact parser diagnostics and event-linked bookings", async () => {
+  const context = await import("../src/services/messageCenter/context.ts");
+  const Email = (await import("../src/models/BookingEmail.ts")).default;
+  const Event = (await import("../src/models/BookingEvent.ts")).default;
+  const email = await Email.create({messageId:"aabb1122",threadId:"aabb3344",fromAddress:"Operator <sender@example.test>",subject:"Synthetic ignored booking",snippet:"Retained import",receivedAt:new Date(),ingestionStatus:"ignored",failureReason:"Sender did not match approved resale sender",rawPayload:JSON.stringify({payload:{mimeType:"text/html",body:{data:Buffer.from("<p>Synthetic email</p>").toString("base64url")}}})});
+  await Event.create({bookingId:1,emailId:email.id,emailMessageId:email.messageId,eventType:"created",platform:"viator",eventPayload:{reference:"BR-1"}});
+  const inbox = await context.importInbox("primary","Synthetic ignored",undefined,"").catch(e=>{console.error(e.sql);throw e;});
+  assert.equal(inbox.rows.length,1);
+  assert.equal(inbox.rows[0].ingestionStatus,"ignored");
+  const preview=await context.importPreview(email.id);
+  assert.equal(preview.message.html,"<p>Synthetic email</p>");
+  assert.match(preview.processing.failureReason,/approved resale sender/);
+  assert.equal(Number(preview.processing.events[0].bookingId),1);
+  assert.equal((await context.importInbox("backup","",undefined,"")).rows.length,0);
+  const c=await store.archiveMessage({channel:"email",account:"primary",threadId:"aabb3344",address:"sender@example.test",providerId:"aabb1122",direction:"inbound",at:new Date(),content:{text:"Operator notification"}});
+  assert.deepEqual((await context.conversationBookings(c.id)).rows.map(b=>b.id),[1]);
+  assert.ok((await context.bookingConversations(1)).rows.some(row=>row.id===c.id));
+  const phone=await store.archiveMessage({channel:"whatsapp",account:"phone:generation",threadId:"exact-phone-test",address:"+48123456789",providerId:"exact-phone",direction:"inbound",at:new Date(),content:{text:"Exact phone"}});
+  assert.deepEqual((await context.conversationBookings(phone.id)).rows.map(b=>b.id).sort(),[1,2]);
+});
+
+test("import pagination covers tied timestamps without duplicates and separates mailbox namespaces", async () => {
+  const context = await import("../src/services/messageCenter/context.ts");
+  const Email = (await import("../src/models/BookingEmail.ts")).default;
+  for(let n=0;n<28;n++) await Email.create({messageId:`page${n}`,subject:'Pagination fixture',ingestionStatus:'pending',receivedAt:new Date('2026-12-11T00:00:00Z')});
+  await Email.create({messageId:'backup:aabb1122',subject:'Backup only fixture',ingestionStatus:'failed',failureReason:'Synthetic backup failure'});
+  const first=await context.importInbox('primary','Pagination fixture',undefined,'');
+  assert.equal(first.rows.length,25);assert.equal(first.hasMore,true);
+  const next=await context.importInbox('primary','Pagination fixture',first.nextCursor,'');
+  assert.equal(next.rows.length,3);assert.equal(next.hasMore,false);
+  assert.equal(new Set([...first.rows,...next.rows].map(e=>e.id)).size,28);
+  const backup=await context.ingestionDetails('backup',['aabb1122']);
+  assert.equal(backup[0].failureReason,'Synthetic backup failure');
+  assert.equal((await context.ingestionDetails('primary',['aabb1122']))[0].ingestionStatus,'ignored');
+  await assert.rejects(()=>context.importInbox('primary','', 'invalid', ''),/Invalid import page/);
 });

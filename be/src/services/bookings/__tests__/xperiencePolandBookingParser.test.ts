@@ -186,3 +186,12 @@ describe('XperiencePoland Pub Crawl Krakow resale bookings', () => {
     }))).toBe(false);
   });
 });
+
+it('accepts the exact Pub Crawl Club resale sender and rejects lookalike domains', async () => {
+  const parser = new XperiencePolandBookingParser();
+  const context = buildResaleContext({from:'Pub Crawl Club <friends@pubcrawl.pl>'});
+  expect(parser.canParse(context)).toBe(true);
+  expect((await parser.parse(context))?.rawPayload).toEqual(expect.objectContaining({depositAmount:30,cashToCollectAmount:90}));
+  expect(parser.canParse(buildResaleContext({from:'Pub Crawl Club <friends@pubcrawl.pl.evil.test>'}))).toBe(false);
+  expect(parser.canParse(buildResaleContext({from:'friends@pubcrawl.pl <attacker@example.test>'}))).toBe(false);
+});

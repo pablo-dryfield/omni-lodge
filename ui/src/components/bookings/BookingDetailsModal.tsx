@@ -19,6 +19,7 @@ import {
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import {
+  IconBrandWhatsapp,
   IconActivity,
   IconCalendarEvent,
   IconClock,
@@ -33,6 +34,7 @@ import dayjs from "dayjs";
 import type { UnifiedOrder } from "../../store/bookingPlatformsTypes";
 import axiosInstance from "../../utils/axiosInstance";
 import BookingPaymentPanel from './BookingPaymentPanel';
+import BookingCommunications from '../messageCenter/BookingCommunications';
 import {
   formatStorefrontSaleDuration,
   getStorefrontSaleTiming,
@@ -140,6 +142,7 @@ export type BookingStorefrontActivity = {
 
 export type BookingDetailsResponse = {
   booking: BookingDetailsBooking;
+  manifestOrder?: UnifiedOrder;
   events: BookingDetailsEvent[];
   emails: BookingDetailsEmail[];
   stripe: {
@@ -178,6 +181,8 @@ export type BookingDetailsModalProps = {
   bookingId: number | null;
   onClose: () => void;
   onReprocessed?: () => void;
+  onActions?: (order: UnifiedOrder) => void;
+  zIndex?: number;
 };
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -321,6 +326,8 @@ const BookingDetailsModal = ({
   bookingId,
   onClose,
   onReprocessed,
+  onActions,
+  zIndex,
 }: BookingDetailsModalProps) => {
   const isMobile = useMediaQuery("(max-width: 900px)");
   const [detailsState, setDetailsState] = useState<BookingDetailsState>(createDefaultDetailsState);
@@ -537,6 +544,7 @@ const BookingDetailsModal = ({
           </Group>
         )}
         size="xl"
+        zIndex={zIndex}
         fullScreen={Boolean(isMobile)}
         centered={!isMobile}
         styles={{
@@ -566,6 +574,7 @@ const BookingDetailsModal = ({
           )}
           {!detailsState.loading && !detailsState.error && detailsState.data && (
             <>
+              {onActions && detailsState.data.manifestOrder && <Group justify="center" p="sm"><Button leftSection={<IconReceipt size={16}/>} onClick={() => onActions(detailsState.data!.manifestOrder!)}>Booking actions</Button></Group>}
               <Box
                 px={{ base: "md", sm: "xl" }}
                 py={{ base: "md", sm: "lg" }}
@@ -675,8 +684,9 @@ const BookingDetailsModal = ({
               >
                 <Tabs.List px={{ base: "sm", sm: "xl" }} style={{ overflowX: "auto", flexWrap: "nowrap" }}>
                   <Tabs.Tab value="emails" leftSection={<IconMail size={16} />} style={{ flexShrink: 0 }}>
-                    Emails ({detailsState.data.emails.length})
+                    Emails
                   </Tabs.Tab>
+                  <Tabs.Tab value="whatsapp" leftSection={<IconBrandWhatsapp size={16}/>} style={{flexShrink:0}}>WhatsApp</Tabs.Tab>
                   <Tabs.Tab value="events" leftSection={<IconActivity size={16} />} style={{ flexShrink: 0 }}>
                     Booking events ({detailsState.data.events.length})
                   </Tabs.Tab>
@@ -690,14 +700,17 @@ const BookingDetailsModal = ({
                   )}
                 </Tabs.List>
 
+                <Tabs.Panel value="whatsapp" p={{base:"md",sm:"xl"}}><BookingCommunications bookingId={bookingId!} channel="whatsapp"/></Tabs.Panel>
                 <Tabs.Panel value="emails" p={{ base: "md", sm: "xl" }}>
+                  <BookingCommunications bookingId={bookingId!} channel="email"/>
+                  <Divider my="md" label="Booking ingestion history"/>
                   {detailsState.data.emails.length === 0 ? (
                     <Box py={48} ta="center">
                       <ThemeIcon size={44} radius="sm" variant="light" color="gray" mx="auto">
                         <IconMail size={24} />
                       </ThemeIcon>
-                      <Text fw={700} mt="md">No related emails</Text>
-                      <Text size="sm" c="dimmed" mt={4}>No email messages were linked to this booking.</Text>
+                      <Text fw={700} mt="md">No booking import emails</Text>
+                      <Text size="sm" c="dimmed" mt={4}>No platform ingestion emails were linked to this booking.</Text>
                     </Box>
                   ) : (
                     <Stack gap="sm">

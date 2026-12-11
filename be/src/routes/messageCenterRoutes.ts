@@ -38,6 +38,14 @@ import { whatsappTemplates } from "../services/messageCenter/whatsapp.js";
 import { getWhatsAppSourceStatus } from "../services/whatsappMessageService.js";
 import { hasBackupGmailAccount } from "../services/bookings/gmailClient.js";
 import type { ConversationRow } from "../services/messageCenter/types.js";
+import {
+  ingestionDetails,
+  inboxProcessing,
+  importInbox,
+  importPreview,
+  conversationBookings,
+  bookingConversations,
+} from "../services/messageCenter/context.js";
 
 const router = Router();
 type Handler = (req: AuthenticatedRequest, res: Response) => Promise<unknown>;
@@ -85,6 +93,68 @@ router.get(
   "/whatsapp/templates",
   route("view", async (_req, res) => {
     res.json(await whatsappTemplates());
+  }),
+);
+router.get(
+  "/email/imports",
+  route("view", async (req, res) => {
+    res.json(
+      await importInbox(
+        mailbox(req.query.account ?? "primary"),
+        textField(req.query.q, 200, "Search"),
+        req.query.cursor
+          ? textField(req.query.cursor, 1024, "Import page")
+          : undefined,
+        textField(req.query.status, 32, "Processing status"),
+      ),
+    );
+  }),
+);
+router.get(
+  "/email/imports/:id",
+  route("view", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1)
+      throw new HttpError(400, "Invalid stored email.");
+    res.json(await importPreview(id));
+  }),
+);
+router.post(
+  "/email/open",
+  route("view", async (req, res) => {
+    const result = await syncEmailThread(
+      mailbox(req.body.account),
+      textField(req.body.threadId, 128, "Thread", true),
+    );
+    if (!result)
+      throw new HttpError(404, "No readable email in this conversation.");
+    res.json({ id: result.id });
+  }),
+);
+router.get(
+  "/conversations/:id/bookings",
+  route("view", async (req, res) => {
+    res.json(
+      await conversationBookings(
+        requireUuid(req.params.id),
+        offset(req.query.offset),
+      ),
+    );
+  }),
+);
+router.get(
+  "/booking-conversations/:id",
+  route("view", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1)
+      throw new HttpError(400, "Invalid booking.");
+    res.json(
+      await bookingConversations(
+        id,
+        req.query.refresh === "1",
+        offset(req.query.offset),
+      ),
+    );
   }),
 );
 router.get(
@@ -140,17 +210,57 @@ router.post(
           { ids: result.ids, actor: req.authContext!.id },
         )
       : [];
-    res.json({ ...result, rows: found.map(publicConversation) });
+    let processing: Awaited<ReturnType<typeof inboxProcessing>> = [];
+    const warnings: string[] = [];
+    let processingAvailable = true;
+    try {
+      processing = await inboxProcessing(
+        String(req.body.account ?? "primary"),
+        found.map((c) => c.provider_thread_id),
+      );
+    } catch {
+      processingAvailable = false;
+      warnings.push(
+        "Booking ingestion history is unavailable. Mailbox messages are still shown.",
+      );
+    }
+    res.json({
+      ...result,
+      warnings,
+      rows: found.map((c) => ({
+        ...publicConversation(c),
+        processingAvailable,
+        imports: processing
+          .filter(
+            (e) => e.threadId?.replace(/^backup:/, "") === c.provider_thread_id,
+          )
+          .map((e) => e.get({ plain: true })),
+      })),
+    });
   }),
 );
 router.get(
   "/conversations/:id",
   route("view", async (req, res) => {
     const id = requireUuid(req.params.id);
+    const warnings: string[] = [];
     if (req.query.refresh === "1") {
       const c = await conversation(id);
       if (c.channel === "email")
-        await syncEmailThread(mailbox(c.account_key), c.provider_thread_id);
+        try {
+          const synced = await syncEmailThread(
+            mailbox(c.account_key),
+            c.provider_thread_id,
+          );
+          if (synced?.providerHasOlderMessages)
+            warnings.push(
+              "Showing the latest 100 messages from Gmail. Open the original conversation for its older messages.",
+            );
+        } catch (error) {
+          warnings.push(
+            `Mailbox refresh failed; showing the retained conversation. ${error instanceof Error ? error.message : "Provider unavailable"}`,
+          );
+        }
     }
     const before = req.query.before
       ? textField(req.query.before, 40, "Message date")
@@ -162,15 +272,48 @@ router.get(
       before,
       req.query.beforeId ? requireUuid(req.query.beforeId) : undefined,
     );
+    let ingestion: Awaited<ReturnType<typeof ingestionDetails>> = [];
+    let processingAvailable = true;
+    if (detail.channel === "email") {
+      try {
+        ingestion = await ingestionDetails(
+          detail.account,
+          detail.messages.map((m) => m.providerId),
+        );
+      } catch {
+        processingAvailable = false;
+        warnings.push(
+          "Booking ingestion history is unavailable. The retained email is still shown.",
+        );
+      }
+    }
+    let gmailUrl: string | null = null;
+    if (detail.channel === "email") {
+      try {
+        gmailUrl = await emailOriginalUrl(
+          mailbox(detail.account),
+          detail.providerThreadId,
+        );
+      } catch {
+        if (!warnings.length)
+          warnings.push(
+            "The mailbox is unavailable; showing the retained conversation.",
+          );
+      }
+    }
     res.json({
       ...detail,
-      gmailUrl:
-        detail.channel === "email"
-          ? await emailOriginalUrl(
-              mailbox(detail.account),
-              detail.providerThreadId,
-            )
-          : null,
+      warnings,
+      messages: detail.messages.map((m) => ({
+        ...m,
+        ...(detail.channel === "email" && processingAvailable
+          ? {
+              processing:
+                ingestion.find((e) => e.providerId === m.providerId) ?? null,
+            }
+          : {}),
+      })),
+      gmailUrl,
     });
   }),
 );

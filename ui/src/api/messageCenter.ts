@@ -21,6 +21,15 @@ export type Conversation = {
   address: string | null;
   name: string | null;
   subject: string | null;
+  providerThreadId?: string;
+  processingAvailable?: boolean;
+  imports?: {
+    id: string;
+    messageId: string;
+    threadId: string;
+    ingestionStatus: string;
+    failureReason: string | null;
+  }[];
   bookingIds: number[];
   lastMessageAt: string;
   lastInboundAt: string | null;
@@ -28,6 +37,33 @@ export type Conversation = {
   optedInAt: string | null;
   optedOutAt: string | null;
   unread: boolean;
+};
+export type Processing = {
+  id: number;
+  messageId: string;
+  threadId?: string | null;
+  ingestionStatus: string;
+  failureReason: string | null;
+  events: { bookingId: number; [key: string]: unknown }[];
+  [key: string]: unknown;
+};
+export type ImportRow = {
+  id: string;
+  messageId: string;
+  threadId: string | null;
+  subject: string | null;
+  fromAddress: string | null;
+  at: string;
+  ingestionStatus: string;
+  failureReason: string | null;
+};
+export type LinkedBooking = {
+  id: number;
+  reference: string;
+  product: string | null;
+  date: string | null;
+  status: string;
+  customer: string;
 };
 export type Message = {
   id: string;
@@ -38,6 +74,8 @@ export type Message = {
   contextId: string | null;
   text: string;
   html?: string;
+  headers?: Record<string, string>;
+  processing?: Processing | null;
   subject?: string;
   from?: string;
   to?: string;
@@ -54,6 +92,7 @@ export type Detail = Conversation & {
   messages: Message[];
   hasMore: boolean;
   gmailUrl?: string | null;
+  warnings?: string[];
 };
 export type Recipient = {
   key: string;
@@ -136,6 +175,55 @@ export type Templates = {
   }[];
 };
 export const messageApi = {
+  imports: async (
+    account: string,
+    q: string,
+    cursor: string | undefined,
+    status: string,
+  ) =>
+    (
+      await axios.get<{
+        rows: ImportRow[];
+        hasMore: boolean;
+        nextCursor?: string | null;
+      }>("/message-center/email/imports", {
+        params: { account, q, cursor, status },
+      })
+    ).data,
+  importPreview: async (id: string) =>
+    (
+      await axios.get<{
+        account: string;
+        threadId: string | null;
+        processing: Processing;
+        message: Message;
+      }>(`/message-center/email/imports/${id}`)
+    ).data,
+  openEmail: async (account: string, threadId: string) =>
+    (
+      await axios.post<{ id: string }>("/message-center/email/open", {
+        account,
+        threadId,
+      })
+    ).data,
+  bookings: async (id: string, offset = 0) =>
+    (
+      await axios.get<{ rows: LinkedBooking[]; hasMore: boolean }>(
+        `/message-center/conversations/${id}/bookings`,
+        { params: { offset } },
+      )
+    ).data,
+  bookingConversations: async (id: number, offset = 0) =>
+    (
+      await axios.get<{
+        rows: Conversation[];
+        hasMore: boolean;
+        warnings?: string[];
+      }>(`/message-center/booking-conversations/${id}`, {
+        params: { refresh: offset === 0 ? "1" : "0", offset },
+      })
+    ).data,
+
   options: async () =>
     (await axios.get<Options>("/message-center/options")).data,
   list: async (params: Record<string, string | number>) =>
@@ -147,7 +235,7 @@ export const messageApi = {
     ).data,
   inbox: async (account: string, query: string, cursor?: string) =>
     (
-      await axios.post<{ rows: Conversation[]; nextCursor: string | null }>(
+      await axios.post<{ rows: Conversation[]; nextCursor: string | null; warnings?: string[] }>(
         "/message-center/email/sync",
         { account, query, cursor },
       )

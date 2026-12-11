@@ -1,3 +1,4 @@
+import { parseXperienceResaleSenders } from '../config/xperienceParserConfig.js';
 import { validateSystemManagementValue, validateManagementOrigin } from '../config/systemManagementConfig.js';
 import { parseWalkInTicketTypes } from '../config/walkInTicketConfig.js';
 import { parseTaskAutomationRules } from '../config/taskAutomationConfig.js';
@@ -223,6 +224,9 @@ const validateValue = (definition: ConfigDefinition, raw: string | null): void =
   if (raw !== null && rules.format === 'walk-in-ticket-types') {
     try { parseWalkInTicketTypes(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid ticket types.'); }
+  }
+  if (raw !== null && rules.format === 'xperience-resale-senders') {
+    try { parseXperienceResaleSenders(raw); } catch(error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid resale sender list.'); }
   }
   if (raw !== null && rules.format === 'rezdy-default-start-times') {
     try { parseRezdyDefaultStartTimes(raw); }
