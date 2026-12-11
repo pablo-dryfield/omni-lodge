@@ -337,6 +337,8 @@ function CenterWorkspace() {
             conversation: null,
             import: null,
             q: null,
+            folder: null,
+            processing: null,
           });
         }}
       >

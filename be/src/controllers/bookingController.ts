@@ -1,3 +1,4 @@
+import { validateEmailBody } from '../services/messageCenter/emailTemplates.js';
 import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
 import { changeBookingAddonRefundAction } from '../services/bookingAddonRefundActionService.js';
 import { Request, Response } from 'express';
@@ -3516,6 +3517,7 @@ export const createEmailTemplate = async (req: AuthenticatedRequest, res: Respon
       return;
     }
 
+    validateEmailBody(templateType, bodyTemplate);
     const existing = await EmailTemplate.findOne({
       where: {
         name: { [Op.iLike]: name },
@@ -3536,6 +3538,7 @@ export const createEmailTemplate = async (req: AuthenticatedRequest, res: Respon
     template.bodyTemplate = bodyTemplate;
     template.isActive = isActive;
     template.createdBy = req.authContext?.id ?? null;
+    validateEmailBody(template.templateType, template.bodyTemplate);
     template.updatedBy = req.authContext?.id ?? null;
     await template.save();
 
@@ -3620,6 +3623,7 @@ export const updateEmailTemplate = async (req: AuthenticatedRequest, res: Respon
       template.isActive = Boolean(payload.isActive);
     }
 
+    validateEmailBody(template.templateType, template.bodyTemplate);
     template.updatedBy = req.authContext?.id ?? null;
     await template.save();
 

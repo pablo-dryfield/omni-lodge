@@ -592,3 +592,29 @@ test('dynamic automation uses real booking fields, queues once, rechecks edits a
     await assert.rejects(migration.down({context:db.getQueryInterface()}),/preserved/);
   } finally {process.env.DISABLE_OUTBOUND_MESSAGES='true';process.env.DISABLE_OUTBOUND_EMAIL='true';process.env.DISABLE_BACKGROUND_JOBS='true';}
 });
+
+
+test('visual and HTML template drafts use one renderer, immutable individual snapshots and recipient-specific broadcast data',async()=>{
+  const templates=await import('../src/services/messageCenter/emailTemplates.ts');
+  const {visualPreset,serializeDesign,HTML_MARKER}=await import('../../ui/src/components/messageCenter/emailDesign.ts');
+  const EmailTemplate=(await import('../src/models/EmailTemplate.ts')).default;
+  await db.query("UPDATE bookings SET currency='PLN',price_gross=120,base_amount=120 WHERE id IN(1,2,3)");
+  const value={name:'Visual confirmation fixture',templateType:'react_email',subjectTemplate:'Hi {{guestFirstName}} · {{booking_reference}}',bodyTemplate:serializeDesign(visualPreset()),isActive:true};
+  const saved=EmailTemplate.build();Object.assign(saved,value);await saved.save();
+  await db.query(`UPDATE products SET storefront_config='{"content":{"meetingPoint":{"name":"Fixture meeting point"}}}' WHERE id=28`);
+  const draft=await templates.normalizeEmailDraft(req(),{templateId:Number(saved.id),...value,bookingId:1});
+  const preview=await templates.renderEmailDraft(draft);assert.match(preview.htmlBody,/booked, Alex/);assert.match(preview.htmlBody,/#ff168f/);assert.match(preview.htmlBody,/BR-1/);assert.match(preview.htmlBody,/Fixture meeting point/);
+  const request=input({payload:{mode:'new',text:'',subject:value.subjectTemplate,emailDraft:draft,emailPreviewHash:policy.payloadHash(preview)}});
+  const dispatchResult=await dispatch.submitDispatch(req(),request);
+  await db.query("UPDATE bookings SET guest_first_name='Changed after preview' WHERE id=1");
+  assert.equal((await dispatch.submitDispatch(req(),request)).id,dispatchResult.id,'Accepted requests remain idempotent after live data changes');
+  await assert.rejects(dispatch.submitDispatch(req(),{...request,id:randomUUID()}),e=>e.status===409&&e.message.includes('Preview'));
+  let delivered;const fakeEmail=async x=>{if(x.payload.emailDraft)delivered=x;return{providerId:'synthetic-visual-'+randomUUID(),conversationId:null};};
+  process.env.DISABLE_OUTBOUND_MESSAGES='false';process.env.DISABLE_OUTBOUND_EMAIL='false';process.env.DISABLE_BACKGROUND_JOBS='false';
+  try{for(let i=0;i<20&&!delivered;i++)await dispatch.processMessageQueue({email:fakeEmail,whatsapp:async()=>({providerId:'synthetic-wa-'+randomUUID(),conversationId:null})});}finally{process.env.DISABLE_OUTBOUND_MESSAGES='true';process.env.DISABLE_OUTBOUND_EMAIL='true';process.env.DISABLE_BACKGROUND_JOBS='true';}
+  assert.equal(delivered.payload.html,preview.htmlBody);assert.equal(delivered.payload.subject,preview.subject);
+  await saved.reload();assert.equal(saved.bodyTemplate,value.bodyTemplate,'The saved design is not overwritten by compose changes');
+  const a=await templates.renderEmailDraft({...draft,bookingId:999},[2]);const b=await templates.renderEmailDraft({...draft,bookingId:999},[3]);assert.match(a.subject,/Alex/);assert.match(a.subject,/GYG2/);assert.match(b.subject,/Casey/);assert.doesNotMatch(b.subject,/GYG2/);
+  const custom=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'HTML fixture',bodyTemplate:HTML_MARKER+JSON.stringify({html:'<h1 onclick="bad()">Hello {{guestFirstName}}</h1><script>bad()</script>',css:'h1{color:#ff168f}'}),bookingId:3});const html=await templates.renderEmailDraft(custom);assert.match(html.htmlBody,/Hello Casey/);assert.doesNotMatch(html.htmlBody,/onclick|<script/);
+  const advanced=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'React fixture',bodyTemplate:'// @react-email-template-source\nreturn <div>{input.context.guestFirstName.toUpperCase()}</div>;',bookingId:3});assert.match((await templates.renderEmailDraft(advanced)).htmlBody,/CASEY/);
+});

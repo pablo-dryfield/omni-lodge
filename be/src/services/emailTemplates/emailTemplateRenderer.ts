@@ -1,3 +1,5 @@
+import { isCustomHtmlEmail, renderCustomHtmlEmail } from './customHtmlEmail.js';
+import { isVisualEmail, renderVisualEmail } from './visualEmail.js';
 import {
   Body,
   Column,
@@ -1235,6 +1237,12 @@ export const renderStoredEmailTemplate = async ({
   const subjectSource = subjectOverride?.trim() ? subjectOverride : template.subjectTemplate;
   const bodySource = bodyOverride?.trim() ? bodyOverride : template.bodyTemplate;
   const subject = interpolateTemplate(subjectSource ?? '', safeContext).trim();
+  if (template.templateType === 'react_email' && isCustomHtmlEmail(bodySource ?? '')) {
+    return { templateType: template.templateType, subject, ...renderCustomHtmlEmail(bodySource!, safeContext, subject) };
+  }
+  if (template.templateType === 'react_email' && isVisualEmail(bodySource ?? '')) {
+    return { templateType: template.templateType, subject, ...renderVisualEmail(bodySource!, safeContext, subject) };
+  }
   const body = interpolateTemplate(bodySource ?? '', safeContext);
   const textBody = normalizeTextBody(body);
 

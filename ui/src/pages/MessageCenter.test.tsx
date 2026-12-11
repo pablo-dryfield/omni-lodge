@@ -1,13 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import { HTML_MARKER, parseDesign } from "../components/messageCenter/emailDesign";
 import MessageCenter, { safeEmailDocument } from "./MessageCenter";
 import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { automationApi } from '../api/messageAutomations';
 import userEvent from '@testing-library/user-event';
-jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
+jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),emailVariables:jest.fn(),templateBookings:jest.fn(),previewDraft:jest.fn(),previewTemplate:jest.fn(),saveTemplate:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
 jest.mock("../api/messageCenter", () => ({
   messageApi: {
     options: jest.fn(),
@@ -30,6 +31,7 @@ jest.mock("../api/messageCenter", () => ({
   messageError: (e: Error) => e.message || "Request failed",
 }));
 jest.mock("../hooks/useModuleAccess");
+jest.mock("../components/messageCenter/EmailRichText",()=>({__esModule:true,default:({value,onChange,label}:{value:{content?:{content?:{text?:string}[]}[]};onChange:(value:unknown)=>void;label:string})=><textarea aria-label={label} value={value.content?.[0]?.content?.[0]?.text??""} onChange={e=>onChange({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:e.currentTarget.value}]}]})}/> }));
 jest.mock("../components/access/PageAccessGuard", () => ({
   PageAccessGuard: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
@@ -90,6 +92,7 @@ const show = (url = "/message-center?tab=email") =>
       </QueryClientProvider>
     </MantineProvider>,
   );
+afterEach(()=>jest.useRealTimers());
 beforeEach(() => {
   jest.clearAllMocks();
   HTMLElement.prototype.scrollIntoView=jest.fn();
@@ -122,10 +125,17 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   };
+  let nextUuid=90;
   Object.defineProperty(window, "crypto", {
     configurable: true,
-    value: { randomUUID: () => "00000000-0000-4000-8000-000000000099" },
+    value: { randomUUID: () => `00000000-0000-4000-8000-${String(++nextUuid).padStart(12,"0")}` },
   });
+  (automationApi.emailVariables as jest.Mock).mockResolvedValue([{key:'guestFirstName',label:'Customer first name',kind:'text'}]);
+  (automationApi.templateBookings as jest.Mock).mockResolvedValue([]);
+  (automationApi.previewTemplate as jest.Mock).mockResolvedValue({subject:'Preview subject',textBody:'Preview body',htmlBody:'<p>Preview body</p>',previewHash:'preview-hash',sample:true});
+  (automationApi.previewDraft as jest.Mock).mockImplementation(async (draft)=>({subject:'Rendered subject',textBody:'Rendered body',htmlBody:'<p>Rendered body</p>',previewHash:'draft-hash',sample:!draft.bookingId}));
+  (automationApi.saveTemplate as jest.Mock).mockResolvedValue({id:9});
+  api.submit.mockResolvedValue({id:'sent-draft'} as never);
   api.options.mockResolvedValue(options);
   api.imports.mockResolvedValue({ rows: [], hasMore: false });
   api.bookings.mockResolvedValue({ rows: [], hasMore: false });
@@ -154,6 +164,7 @@ beforeEach(() => {
     ],
   });
   api.campaigns.mockResolvedValue({ rows: [], hasMore: false });
+  api.campaign.mockResolvedValue({id:'sent-draft',name:'Test draft',status:'completed',recipients:[],payload:{subject:'Test',text:'Test'}} as never);
   api.groups.mockResolvedValue([]);
   api.templates.mockResolvedValue({ simple: [], managed: [] });
   api.preview.mockResolvedValue({
@@ -351,3 +362,184 @@ it("shows stored HTML and exact ingestion errors even when Gmail is unavailable"
   ).toBeInTheDocument();
   expect(api.submit).not.toHaveBeenCalled();
 });
+
+it("keeps cached email imports out of WhatsApp after switching channels", async () => {
+  api.imports.mockResolvedValue({
+    rows: [
+      {
+        id: "51",
+        messageId: "archive",
+        threadId: "archive",
+        subject: "Stored email only",
+        fromAddress: "operator@example.test",
+        at: c.lastMessageAt,
+        ingestionStatus: "processed",
+        failureReason: null,
+      },
+    ],
+    hasMore: true,
+    nextCursor: "older-mail",
+  });
+  show();
+  expect(await screen.findByText("Stored email only")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "WhatsApp" }));
+  await waitFor(() =>
+    expect(api.list).toHaveBeenCalledWith({
+      channel: "whatsapp",
+      q: "",
+      offset: 0,
+    }),
+  );
+  expect(
+    await screen.findByRole("button", { name: /^Test guest/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Stored email only")).not.toBeInTheDocument();
+  expect(screen.queryByText("Booking question")).not.toBeInTheDocument();
+  expect(screen.queryByText("processed")).not.toBeInTheDocument();
+  expect(screen.queryByText("Mailbox")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Not in booking ingestion"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "More import history" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh inbox" }));
+  await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  expect(api.imports).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("tab", { name: "Emails" }));
+  expect(await screen.findByText("Stored email only")).toBeInTheDocument();
+  expect(api.submit).not.toHaveBeenCalled();
+});
+
+it("does not carry an email processing filter into WhatsApp", async () => {
+  show("/message-center?tab=email&processing=ignored");
+  await waitFor(() => expect(api.imports).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("tab", { name: "WhatsApp" }));
+  expect(
+    await screen.findByRole("button", { name: /^Test guest/ }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "Processing status" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Emails" }));
+  expect(
+    await screen.findByRole("textbox", { name: "Processing status" }),
+  ).toHaveValue("All processing");
+});
+
+it("ignores email-only URL parameters on a direct WhatsApp link", async () => {
+  show(
+    "/message-center?tab=whatsapp&import=51&processing=failed&folder=in:sent",
+  );
+  expect(
+    await screen.findByRole("button", { name: /^Test guest/ }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("textbox", { name: "Search conversations" }),
+  ).toBeInTheDocument();
+  expect(api.inbox).not.toHaveBeenCalled();
+  expect(api.imports).not.toHaveBeenCalled();
+  expect(api.importPreview).not.toHaveBeenCalled();
+  expect(screen.queryByText("Stored import")).not.toBeInTheDocument();
+});
+
+it("does not show cached import errors in WhatsApp", async () => {
+  api.imports.mockRejectedValue(new Error("Import history offline"));
+  show();
+  expect(await screen.findByText("Import history offline")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "WhatsApp" }));
+  expect(
+    await screen.findByRole("button", { name: /^Test guest/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Import history offline")).not.toBeInTheDocument();
+});
+
+it("uses conversation wording when WhatsApp is empty", async () => {
+  api.list.mockResolvedValue({ rows: [], hasMore: false });
+  show("/message-center?tab=whatsapp");
+  expect(
+    await screen.findByText("No conversations found."),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Select a conversation")).toBeInTheDocument();
+  expect(api.inbox).not.toHaveBeenCalled();
+  expect(api.imports).not.toHaveBeenCalled();
+});
+
+it("excludes cached archive-only mail when an email folder is selected", async () => {
+  api.imports.mockResolvedValue({
+    rows: [
+      {
+        id: "51",
+        messageId: "archive",
+        threadId: "archive",
+        subject: "Archive outside folder",
+        fromAddress: "operator@example.test",
+        at: c.lastMessageAt,
+        ingestionStatus: "ignored",
+        failureReason: null,
+      },
+    ],
+    hasMore: false,
+  });
+  show();
+  expect(await screen.findByText("Archive outside folder")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("textbox", { name: "Mail folder" }));
+  fireEvent.click(
+    await screen.findByRole("option", { name: "Sent", exact: true }),
+  );
+  await waitFor(() =>
+    expect(api.inbox).toHaveBeenLastCalledWith("primary", "in:sent", undefined),
+  );
+  expect(screen.queryByText("Archive outside folder")).not.toBeInTheDocument();
+  expect(await screen.findByText("Booking question")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh inbox" }));
+  await waitFor(() => expect(api.inbox).toHaveBeenCalledTimes(3));
+  expect(api.imports).toHaveBeenCalledTimes(1);
+});
+
+
+it("selects a saved email template, previews it, and sends a modified message snapshot without changing the saved template", async () => {
+  jest.useFakeTimers({advanceTimers:true});
+  const saved={id:9,name:"Saved HTML design",description:null,templateType:"react_email" as const,subjectTemplate:"Announcement",bodyTemplate:HTML_MARKER+JSON.stringify({html:"<h1>Original</h1>",css:"h1{color:red}"}),isActive:true};
+  (automationApi.templates as jest.Mock).mockResolvedValue([saved]);
+  show();fireEvent.click(screen.getByRole("button",{name:"New message"}));
+  fireEvent.change(await screen.findByLabelText("To"),{target:{value:"guest@example.test"}});
+  const templateSelect=await screen.findByRole("textbox",{name:"Email template"});await act(async()=>{jest.advanceTimersByTime(100);});await userEvent.type(templateSelect,"Saved HTML");fireEvent.click(await screen.findByRole("option",{name:"Saved HTML design"}));
+  expect(await screen.findByTitle("Email template preview")).toHaveAttribute("sandbox","");
+  fireEvent.click(screen.getByRole("button",{name:"Edit email"}));
+  fireEvent.change(screen.getByLabelText("HTML"),{target:{value:"<h1>Edited for this message</h1>"}});
+  await waitFor(()=>expect(automationApi.previewDraft).toHaveBeenLastCalledWith(expect.objectContaining({bodyTemplate:expect.stringContaining("Edited for this message")})),{timeout:5000});
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Send message"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button",{name:"Send message"}));
+  await waitFor(()=>expect(api.submit).toHaveBeenCalledWith(expect.objectContaining({payload:expect.objectContaining({emailDraft:expect.objectContaining({templateId:9,bodyTemplate:expect.stringContaining("Edited for this message")}),emailPreviewHash:"draft-hash"})})));
+  expect(automationApi.saveTemplate).not.toHaveBeenCalled();expect(saved.bodyTemplate).toContain("Original");
+},15000);
+
+it("blocks a personalized email until an actual booking is selected and previewed",async()=>{
+  jest.useFakeTimers({advanceTimers:true});
+  (automationApi.templates as jest.Mock).mockResolvedValue([{id:9,name:"Personalized",templateType:"plain_text",subjectTemplate:"Hi {{guestFirstName}}",bodyTemplate:"Welcome {{guestFirstName}}",isActive:true}]);
+  (automationApi.templateBookings as jest.Mock).mockResolvedValue([{id:123,reference:"REF-123",guestName:"Real customer",productName:"Pub Crawl",experienceAt:null}]);
+  show();fireEvent.click(screen.getByRole("button",{name:"New message"}));
+  const templateSelect=await screen.findByRole("textbox",{name:"Email template"});await act(async()=>{jest.advanceTimersByTime(100);});await userEvent.type(templateSelect,"Personalized");fireEvent.click(await screen.findByRole("option",{name:"Personalized"}));
+  expect(await screen.findByText("Sample data")).toBeInTheDocument();expect(screen.getByRole("button",{name:"Send message"})).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("To"),{target:{value:"guest@example.test"}});
+  const booking=screen.getByRole("textbox",{name:"Booking for variables"});await userEvent.type(booking,"Real");
+  fireEvent.click(await screen.findByRole("option",{name:/Real customer/}));
+  expect(await screen.findByText("Booking preview")).toBeInTheDocument();await waitFor(()=>expect(screen.getByRole("button",{name:"Send message"})).toBeEnabled());
+  expect(automationApi.previewDraft).toHaveBeenLastCalledWith(expect.objectContaining({bookingId:123}));
+  expect(api.submit).not.toHaveBeenCalled();
+},15000);
+
+it("saves visual layouts as editable sections with selected fonts and order",async()=>{
+  jest.useFakeTimers({advanceTimers:true});
+  (automationApi.templates as jest.Mock).mockResolvedValue([]);
+  show("/message-center?tab=email&view=templates");fireEvent.click(await screen.findByRole("button",{name:"New template"}));
+  fireEvent.change(await screen.findByRole("textbox",{name:/^Name/}),{target:{value:"Designed confirmation"}});
+  await userEvent.click(screen.getByRole("textbox",{name:"Font",exact:true}));fireEvent.click(await screen.findByRole("option",{name:"Georgia",exact:true}));
+  fireEvent.click(screen.getByRole("button",{name:"Move section 1 down"}));
+  await act(async()=>{jest.advanceTimersByTime(700);});
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Save template"})).toBeEnabled(),{timeout:5000});fireEvent.click(screen.getByRole("button",{name:"Save template"}));
+  await waitFor(()=>expect(automationApi.saveTemplate).toHaveBeenCalled());
+  const value=(automationApi.saveTemplate as jest.Mock).mock.calls[0][0];const design=parseDesign(value.bodyTemplate)!;expect(design.font).toBe("georgia");expect(design.blocks[0].content.content?.[0].content?.[0].text).toBe("BOOKING CONFIRMED");expect(design.blocks[1].content.content?.[0].content?.[0].text).toBe("KRAWL THROUGH KRAKOW");
+  expect(api.submit).not.toHaveBeenCalled();
+},15000);

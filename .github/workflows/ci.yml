@@ -151,6 +151,11 @@ jobs:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
         run: node --import tsx --test integration-tests/storefront-cache-refresh.test.mjs
 
+      - name: Test Message Center email rendering and dispatch against isolated PostgreSQL
+        env:
+          WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
+        run: node --import tsx --test integration-tests/message-center.test.mjs
+
       - name: Test Database Workspace against PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres

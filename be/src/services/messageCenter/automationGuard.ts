@@ -2,12 +2,10 @@ import type { Transaction } from "sequelize";
 import HttpError from "../../errors/HttpError.js";
 import EmailTemplate from "../../models/EmailTemplate.js";
 import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
-import { renderStoredEmailTemplate } from "../emailTemplates/emailTemplateRenderer.js";
 import {
   listManagedWhatsAppTemplates,
   previewManagedWhatsAppTemplate,
 } from "../whatsappTemplateManagementService.js";
-import { resolveWhatsAppTemplateVariables } from "../whatsappTemplateVariableService.js";
 import { assertMessageAccess, requestForActor } from "./access.js";
 import { rows } from "./store.js";
 import { channelOf, normalizeAddress, contactKey } from "./policy.js";
@@ -22,7 +20,6 @@ import {
   type BookingData,
   type Condition,
   type Timing,
-  bookingRuleFields,
 } from "./automationPolicy.js";
 import type { DispatchPayload, MessageChannel } from "./types.js";
 export type RuleDefinition = {
@@ -81,55 +78,8 @@ export async function automationBooking(
   if (!b) throw new HttpError(404, "Booking not found.");
   return enrichBooking(b);
 }
-export async function emailTemplatePreview(
-  template: EmailTemplate,
-  b: BookingData,
-) {
-  const context: Record<string, unknown> = {
-    ...b,
-    booking_reference: b.platformBookingId ?? b.id,
-    guest_name: b.guestFullName,
-  };
-  for (const f of bookingRuleFields) {
-    const value = b[f.key];
-    context[f.key] = value instanceof Date ? value.toISOString() : value;
-    context[`booking.${f.key}`] = context[f.key];
-    if (f.column) context[f.column] = context[f.key];
-  }
-  const variables = await resolveWhatsAppTemplateVariables(Number(b.id));
-  for (const v of variables) context[v.key] = v.value;
-  const tokens = [
-    ...`${template.subjectTemplate}\n${template.bodyTemplate}`.matchAll(
-      /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g,
-    ),
-  ].map((x) => x[1]);
-  const missing = [
-    ...new Set(
-      tokens.filter(
-        (k) =>
-          context[k] === null || context[k] === undefined || context[k] === "",
-      ),
-    ),
-  ];
-  if (missing.length)
-    throw new HttpError(
-      409,
-      `Missing template variables: ${missing.join(", ")}.`,
-    );
-  const rendered = await renderStoredEmailTemplate({ template, context });
-  if (
-    !rendered.subject.trim() ||
-    (!rendered.textBody.trim() && !rendered.htmlBody)
-  )
-    throw new HttpError(409, "Template has no subject or content.");
-  if (
-    rendered.subject.length > 998 ||
-    rendered.textBody.length > 50000 ||
-    (rendered.htmlBody?.length ?? 0) > 300000
-  )
-    throw new HttpError(409, "Rendered message is too large.");
-  return rendered;
-}
+export { renderBookingEmailTemplate as emailTemplatePreview } from './emailTemplates.js';
+import { renderBookingEmailTemplate as emailTemplatePreview } from './emailTemplates.js';
 export async function renderAutomation(
   def: RuleDefinition,
   b: BookingData,

@@ -18,6 +18,7 @@ import {
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import {
   IconArrowLeft,
+  IconBrandWhatsapp,
   IconMail,
   IconRefresh,
   IconSearch,
@@ -156,9 +157,10 @@ export default function UnifiedInbox({
   const mobile = useMediaQuery("(max-width:48em)"),
     [search, setSearch] = useState(params.get("q") ?? ""),
     [q] = useDebouncedValue(search, 350);
-  const folder = params.get("folder") ?? "",
-    status = params.get("processing") ?? "",
-    importId = params.get("import");
+  const folder = channel === "email" ? (params.get("folder") ?? "") : "",
+    status = channel === "email" ? (params.get("processing") ?? "") : "",
+    importId = channel === "email" ? params.get("import") : null;
+  const includeImports = channel === "email" && folder === "";
   const native = useInfiniteQuery({
     queryKey: ["mc-unified-mail", channel, account, q, folder],
     initialPageParam: undefined as string | undefined,
@@ -183,17 +185,21 @@ export default function UnifiedInbox({
     refetchOnWindowFocus: false,
   });
   const imported = useInfiniteQuery({
-    queryKey: ["mc-unified-imports", account, q, status],
+    queryKey: ["mc-unified-imports", channel, account, q, status],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       messageApi.imports(account, q, pageParam, status),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: channel === "email" && folder === "",
+    enabled: includeImports,
     retry: false,
     refetchOnWindowFocus: false,
   });
   const mails = native.data?.pages.flatMap((p) => p.rows) ?? [],
-    imports = imported.data?.pages.flatMap((p) => p.rows) ?? [];
+    // Disabled queries retain cached results: only merge the active email feed.
+    imports = includeImports
+      ? (imported.data?.pages.flatMap((p) => p.rows) ?? [])
+      : [];
+  const importsLoading = includeImports && imported.isLoading;
   const items = combineMail(mails, imports).filter(
     (r) => !status || r.imports.some((i) => i.ingestionStatus === status),
   );
@@ -204,7 +210,9 @@ export default function UnifiedInbox({
         <TextInput
           flex={1}
           miw={160}
-          aria-label="Search mail"
+          aria-label={
+            channel === "email" ? "Search mail" : "Search conversations"
+          }
           placeholder={
             channel === "email" ? "Search mail" : "Search name or +phone number"
           }
@@ -268,7 +276,7 @@ export default function UnifiedInbox({
           aria-label="Refresh inbox"
           onClick={() => {
             void native.refetch();
-            if (channel === "email") void imported.refetch();
+            if (includeImports) void imported.refetch();
           }}
         >
           <IconRefresh size={18} />
@@ -286,7 +294,7 @@ export default function UnifiedInbox({
           {w}
         </Alert>
       ))}
-      {imported.error && (
+      {includeImports && imported.error && (
         <Alert color="red" title="Import history unavailable">
           {messageError(imported.error)}
         </Alert>
@@ -305,7 +313,7 @@ export default function UnifiedInbox({
           <Paper withBorder radius="md" style={{ minWidth: 0 }}>
             <ScrollArea h="65vh">
               <Stack gap={0}>
-                {(native.isLoading || imported.isLoading) && (
+                {(native.isLoading || importsLoading) && (
                   <Center p="md">
                     <Loader size="sm" />
                   </Center>
@@ -356,44 +364,55 @@ export default function UnifiedInbox({
                             row.mail?.name ||
                             row.mail?.address}
                         </Text>
-                        <Text size="xs" c="dimmed" truncate>
-                          {row.mail?.name ||
-                            latest?.fromAddress ||
-                            row.mail?.address}
-                        </Text>
-                        <Text size="xs" c="dimmed" truncate>
-                          {row.mail?.address}
-                        </Text>
+                        {channel === "email" ? (
+                          <>
+                            <Text size="xs" c="dimmed" truncate>
+                              {row.mail?.name ||
+                                latest?.fromAddress ||
+                                row.mail?.address}
+                            </Text>
+                            <Text size="xs" c="dimmed" truncate>
+                              {row.mail?.address}
+                            </Text>
+                          </>
+                        ) : row.mail?.name &&
+                          row.mail?.address !== row.mail.name ? (
+                          <Text size="xs" c="dimmed" truncate>
+                            {row.mail?.address}
+                          </Text>
+                        ) : null}
                         <Text size="xs" c="dimmed">
                           {new Date(row.at).toLocaleString("en-GB")}
                         </Text>
-                        <Group gap={4} mt={4}>
-                          {row.mail && (
-                            <Badge size="xs" variant="outline">
-                              Mailbox
-                            </Badge>
-                          )}
-                          {latest ? (
-                            <Badge
-                              size="xs"
-                              color={
-                                latest.ingestionStatus === "failed"
-                                  ? "red"
-                                  : latest.ingestionStatus === "processed"
-                                    ? "teal"
-                                    : "gray"
-                              }
-                            >
-                              {latest.ingestionStatus}
-                            </Badge>
-                          ) : (
-                            <Badge size="xs" variant="outline" color="gray">
-                              {row.mail?.processingAvailable === false
-                                ? "Import status unavailable"
-                                : "Not in booking ingestion"}
-                            </Badge>
-                          )}
-                        </Group>
+                        {channel === "email" && (
+                          <Group gap={4} mt={4}>
+                            {row.mail && (
+                              <Badge size="xs" variant="outline">
+                                Mailbox
+                              </Badge>
+                            )}
+                            {latest ? (
+                              <Badge
+                                size="xs"
+                                color={
+                                  latest.ingestionStatus === "failed"
+                                    ? "red"
+                                    : latest.ingestionStatus === "processed"
+                                      ? "teal"
+                                      : "gray"
+                                }
+                              >
+                                {latest.ingestionStatus}
+                              </Badge>
+                            ) : (
+                              <Badge size="xs" variant="outline" color="gray">
+                                {row.mail?.processingAvailable === false
+                                  ? "Import status unavailable"
+                                  : "Not in booking ingestion"}
+                              </Badge>
+                            )}
+                          </Group>
+                        )}
                       </Box>
                       {!!row.imports.length && (
                         <Select
@@ -414,9 +433,13 @@ export default function UnifiedInbox({
                     </Box>
                   );
                 })}
-                {!items.length && !native.isLoading && !imported.isLoading && (
+                {!items.length && !native.isLoading && !importsLoading && (
                   <Center p="xl">
-                    <Text c="dimmed">No mail found.</Text>
+                    <Text c="dimmed">
+                      {channel === "email"
+                        ? "No mail found."
+                        : "No conversations found."}
+                    </Text>
                   </Center>
                 )}
               </Stack>
@@ -432,7 +455,7 @@ export default function UnifiedInbox({
                   More {channel === "email" ? "mail" : "conversations"}
                 </Button>
               )}
-              {channel === "email" && imported.hasNextPage && (
+              {includeImports && imported.hasNextPage && (
                 <Button
                   size="compact-xs"
                   variant="light"
@@ -459,7 +482,7 @@ export default function UnifiedInbox({
                 leftSection={<IconArrowLeft size={16} />}
                 onClick={() => update({ conversation: null, import: null })}
               >
-                All mail
+                {channel === "email" ? "All mail" : "All conversations"}
               </Button>
             )}
             {importId ? (
@@ -480,8 +503,16 @@ export default function UnifiedInbox({
             ) : (
               <Center mih={420}>
                 <Stack align="center" gap="xs">
-                  <IconMail size={40} color="#adb5bd" />
-                  <Text c="dimmed">Select an email or conversation</Text>
+                  {channel === "email" ? (
+                    <IconMail size={40} color="#adb5bd" />
+                  ) : (
+                    <IconBrandWhatsapp size={40} color="#adb5bd" />
+                  )}
+                  <Text c="dimmed">
+                    {channel === "email"
+                      ? "Select an email or conversation"
+                      : "Select a conversation"}
+                  </Text>
                 </Stack>
               </Center>
             )}

@@ -1,38 +1,32 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDebouncedValue } from "@mantine/hooks";
 import {
   Alert,
+  Badge,
   Button,
   Group,
   Loader,
   Modal,
-  NumberInput,
   Paper,
   Select,
   Stack,
   Switch,
   Text,
-  Textarea,
   TextInput,
 } from "@mantine/core";
-import { IconEye, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import {
   automationApi,
   type EmailTemplate,
 } from "../../api/messageAutomations";
 import { messageError, type Channel } from "../../api/messageCenter";
-import { safeEmailDocument } from "./MessageCard";
+import { serializeDesign, visualPreset, editorMode } from "./emailDesign";
+import EmailPreview from "./EmailPreview";
+const EmailBodyEditor = lazy(() => import("./EmailBodyEditor"));
 const WhatsAppTemplates = lazy(
   () => import("../../pages/settings/SettingsWhatsAppTemplates"),
 );
-const initial: Omit<EmailTemplate, "id"> = {
-  name: "",
-  description: null,
-  templateType: "plain_text",
-  subjectTemplate: "",
-  bodyTemplate: "",
-  isActive: true,
-};
 function Editor({
   template,
   onClose,
@@ -43,13 +37,30 @@ function Editor({
   canSave: boolean;
 }) {
   const [value, setValue] = useState<Omit<EmailTemplate, "id">>(
-      template ?? initial,
-    ),
-    [bookingId, setBookingId] = useState<number | string>(""),
-    cache = useQueryClient();
-  const fields = useQuery({
-    queryKey: ["mc-rule-fields"],
-    queryFn: automationApi.fields,
+    () =>
+      template ?? {
+        name: "",
+        description: null,
+        templateType: "react_email",
+        subjectTemplate: "Booking confirmed · {{product_name}}",
+        bodyTemplate: serializeDesign(visualPreset()),
+        isActive: true,
+      },
+  );
+  const [bookingId, setBookingId] = useState<number | undefined>(),
+    [search, setSearch] = useState(""),
+    [q] = useDebouncedValue(search, 350),
+    [debounced] = useDebouncedValue(value, 600),
+    cache = useQueryClient(),
+    subjectInput = useRef<HTMLInputElement>(null);
+  const variables = useQuery({
+    queryKey: ["mc-email-variables"],
+    queryFn: automationApi.emailVariables,
+  });
+  const bookings = useQuery({
+    queryKey: ["mc-template-bookings", q],
+    queryFn: () => automationApi.templateBookings(q),
+    enabled: !!q.trim(),
   });
   const save = useMutation({
     mutationFn: () => automationApi.saveTemplate(value, template?.id),
@@ -58,114 +69,135 @@ function Editor({
       onClose();
     },
   });
-  const preview = useMutation({
-    mutationFn: () => automationApi.previewTemplate(value, Number(bookingId)),
+  const synced = JSON.stringify(value) === JSON.stringify(debounced);
+  const preview = useQuery({
+    queryKey: ["mc-editor-preview", debounced, bookingId, template?.id],
+    queryFn: () =>
+      automationApi.previewTemplate(
+        { ...debounced, name: debounced.name || "Preview" },
+        bookingId,
+        template?.id,
+      ),
+    enabled: synced && !!debounced.bodyTemplate && !!debounced.subjectTemplate,
+    retry: false,
+    gcTime: 30000,
   });
-  const change = (patch: Partial<typeof value>) => {
-    setValue({ ...value, ...patch });
-    preview.reset();
-  };
+  const choices = (bookings.data ?? []).map((b) => ({
+    value: String(b.id),
+    label: `${b.guestName} · ${b.reference} · ${b.productName}`,
+  }));
+  if (bookingId && !choices.some((b) => b.value === String(bookingId)))
+    choices.push({ value: String(bookingId), label: `Booking #${bookingId}` });
   return (
     <Modal
       opened
       onClose={onClose}
       title={template ? "Edit email template" : "New email template"}
-      size="xl"
+      size="95%"
+      styles={{ content: { maxWidth: 1500 } }}
+      closeOnClickOutside={false}
     >
       <Stack>
+        <Group grow align="end">
+          <TextInput
+            label="Name"
+            required
+            value={value.name}
+            onChange={(e) =>
+              setValue({ ...value, name: e.currentTarget.value })
+            }
+          />
+          <Switch
+            label="Active"
+            checked={value.isActive}
+            onChange={(e) =>
+              setValue({ ...value, isActive: e.currentTarget.checked })
+            }
+          />
+        </Group>
         <TextInput
-          label="Name"
-          required
-          value={value.name}
-          onChange={(e) => change({ name: e.currentTarget.value })}
-        />
-        <Select
-          comboboxProps={{ withinPortal: false }}
-          label="Format"
-          data={[
-            { value: "plain_text", label: "Plain text" },
-            { value: "react_email", label: "React Email" },
-          ]}
-          value={value.templateType}
-          onChange={(v) =>
-            change({ templateType: v as EmailTemplate["templateType"] })
-          }
-        />
-        <Switch
-          label="Active"
-          checked={value.isActive}
-          onChange={(e) => change({ isActive: e.currentTarget.checked })}
-        />
-        <TextInput
+          ref={subjectInput}
           label="Subject"
           value={value.subjectTemplate}
-          onChange={(e) => change({ subjectTemplate: e.currentTarget.value })}
-        />
-        <Textarea
-          label="Content"
-          autosize
-          minRows={8}
-          maxRows={24}
-          value={value.bodyTemplate}
-          onChange={(e) => change({ bodyTemplate: e.currentTarget.value })}
+          onChange={(e) =>
+            setValue({ ...value, subjectTemplate: e.currentTarget.value })
+          }
         />
         <Select
           comboboxProps={{ withinPortal: false }}
-          label="Insert booking variable"
+          aria-label="Insert subject variable"
+          placeholder="Insert subject variable"
           searchable
           value={null}
-          data={(fields.data?.fields ?? []).map((f) => ({
-            value: f.key,
-            label: f.label,
+          data={(variables.data ?? []).map((v) => ({
+            value: v.key,
+            label: v.label,
           }))}
-          onChange={(v) =>
-            v && change({ bodyTemplate: value.bodyTemplate + `{{${v}}}` })
+          onChange={(v) => {
+            if (!v) return;
+            const input = subjectInput.current,
+              start = input?.selectionStart ?? value.subjectTemplate.length,
+              end = input?.selectionEnd ?? start,
+              token = `{{${v}}}`;
+            setValue({
+              ...value,
+              subjectTemplate:
+                value.subjectTemplate.slice(0, start) +
+                token +
+                value.subjectTemplate.slice(end),
+            });
+            requestAnimationFrame(() => {
+              input?.focus();
+              input?.setSelectionRange(
+                start + token.length,
+                start + token.length,
+              );
+            });
+          }}
+        />
+        <Suspense fallback={<Loader size="sm" />}>
+          <EmailBodyEditor
+            templateType={value.templateType}
+            body={value.bodyTemplate}
+            variables={variables.data ?? []}
+            canEditCode={canSave}
+            onChange={(templateType, bodyTemplate) =>
+              setValue({ ...value, templateType, bodyTemplate })
+            }
+          />
+        </Suspense>
+        <Select
+          comboboxProps={{ withinPortal: false }}
+          label="Preview booking"
+          placeholder="Sample data, or search for a booking"
+          searchable
+          clearable
+          searchValue={search}
+          onSearchChange={setSearch}
+          data={choices}
+          value={bookingId ? String(bookingId) : null}
+          onChange={(v) => setBookingId(v ? Number(v) : undefined)}
+          nothingFoundMessage={
+            bookings.isFetching
+              ? "Searching..."
+              : "Search customer, reference or booking ID"
           }
         />
-        <Group align="end">
-          <NumberInput
-            label="Preview booking ID"
-            min={1}
-            allowDecimal={false}
-            value={bookingId}
-            onChange={(v) => {
-              setBookingId(v);
-              preview.reset();
-            }}
-          />
-          <Button
-            leftSection={<IconEye size={16} />}
-            variant="light"
-            disabled={!Number(bookingId)}
-            loading={preview.isPending}
-            onClick={() => preview.mutate()}
-          >
-            Preview
-          </Button>
-        </Group>
-        {[save.error, preview.error].filter(Boolean).map((e, i) => (
-          <Alert key={i} color="red">
-            {messageError(e)}
-          </Alert>
-        ))}
-        {preview.data && (
-          <>
-            <Text fw={600}>{preview.data.subject}</Text>
-            {preview.data.htmlBody ? (
-              <iframe
-                title="Email template preview"
-                sandbox=""
-                srcDoc={safeEmailDocument(preview.data.htmlBody)}
-                style={{ width: "100%", height: 450, border: 0 }}
-              />
-            ) : (
-              <Paper withBorder p="md">
-                <Text style={{ whiteSpace: "pre-wrap" }}>
-                  {preview.data.textBody}
-                </Text>
-              </Paper>
-            )}
-          </>
+        {[
+          save.error,
+          variables.error,
+          bookings.error,
+          synced ? preview.error : null,
+        ]
+          .filter(Boolean)
+          .map((e, i) => (
+            <Alert key={i} color="red">
+              {messageError(e)}
+            </Alert>
+          ))}
+        {preview.isFetching && <Loader size="sm" />}
+        {synced && preview.data && !preview.error && (
+          <EmailPreview value={preview.data} />
         )}
         <Group justify="end">
           <Button variant="default" onClick={onClose}>
@@ -176,7 +208,10 @@ function Editor({
               !canSave ||
               !value.name.trim() ||
               !value.subjectTemplate.trim() ||
-              !value.bodyTemplate.trim()
+              !value.bodyTemplate.trim() ||
+              !!preview.error ||
+              !synced ||
+              preview.isFetching
             }
             loading={save.isPending}
             onClick={() => save.mutate()}
@@ -227,7 +262,13 @@ export default function Templates({
         <Paper key={t.id} withBorder p="sm">
           <Group justify="space-between">
             <div>
-              <Text fw={600}>{t.name}</Text>
+              <Group gap="xs">
+                <Text fw={600}>{t.name}</Text>
+                <Badge variant="light">
+                  {editorMode(t.templateType, t.bodyTemplate)}
+                </Badge>
+                {!t.isActive && <Badge color="gray">Inactive</Badge>}
+              </Group>
               <Text size="sm" c="dimmed">
                 {t.subjectTemplate}
               </Text>
