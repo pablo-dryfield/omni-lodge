@@ -10,7 +10,7 @@ import CounterChannelMetric from '../../models/CounterChannelMetric.js';
 import CounterRegistryService from '../counterRegistryService.js';
 import HttpError from '../../errors/HttpError.js';
 import { getStorefrontStripeClient } from '../../finance/services/stripeClient.js';
-import { balancePolicy, balanceRows, recordedXperienceDeposit, type BalanceCollection } from './bookingBalanceService.js';
+import { balancePolicy, balanceRows, recordedXperienceDeposit, savedCash, type BalanceCollection } from './bookingBalanceService.js';
 import { balanceFingerprint, minor, money } from './bookingBalancePolicy.js';
 
 const query = <T extends object>(sql: string, replacements: Record<string, unknown>, transaction?: Transaction) =>
@@ -57,7 +57,7 @@ export async function verifiedMergeReceipt(source: Booking, allowRefund = false)
 async function prepare(primary: Booking, source: Booking, transaction?: Transaction) {
   if (primary.platform !== 'xperiencepoland' || source.platform !== 'omnilodge')
     throw new HttpError(409, 'Keep the Xperience booking as primary and select its replacement storefront booking.');
-  if (!primary.productId || primary.productId !== source.productId || primary.experienceDate !== source.experienceDate ||
+  if (!primary.productId || !primary.experienceDate || primary.productId !== source.productId || primary.experienceDate !== source.experienceDate ||
       !primary.experienceStartAt || !source.experienceStartAt || new Date(primary.experienceStartAt).getTime() !== new Date(source.experienceStartAt).getTime() ||
       Number(primary.partySizeTotal) !== Number(source.partySizeTotal) || Number(primary.partySizeTotal) < 1 ||
       primary.currency !== 'PLN' || source.currency !== 'PLN' || ['cancelled','no_show'].includes(primary.status) || ['cancelled','no_show'].includes(source.status))
@@ -69,6 +69,11 @@ async function prepare(primary: Booking, source: Booking, transaction?: Transact
     : phone(primary.guestPhone) && phone(primary.guestPhone) === phone(source.guestPhone) ? 'phone'
       : name(primary) && name(primary) === name(source) ? 'name' : null;
   if (!matchedBy) throw new HttpError(409, 'The customer identity does not match by email, phone or exact full name.');
+  if (['paid','refunded'].includes(primary.paymentStatus))
+    throw new HttpError(409, 'The primary booking already records a settled payment. Reconcile it before assigning another receipt.');
+  const counters = await Counter.findAll({where:{productId:primary.productId,date:primary.experienceDate},transaction});
+  if (counters.some(c => {const cash=savedCash(c,Number(primary.id));return cash.guests>0 || cash.amount>0;}))
+    throw new HttpError(409, 'The counter already records cash for this booking. Reconcile that collection before assigning another payment.');
   const rows = await balanceRows(Number(primary.id), transaction);
   if (rows.some(r => ['creating','pending','unknown','refunded'].includes(r.status) || r.snapshot.reconciliationRequired === true))
     throw new HttpError(409, 'Resolve the primary booking’s pending payment or refund before merging.');

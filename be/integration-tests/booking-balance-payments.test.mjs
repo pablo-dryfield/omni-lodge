@@ -129,6 +129,12 @@ test('verified replacement merge preserves the primary channel, one guest group,
   const source=await booking({platform:'omnilodge',platformOrderId:order.publicId,partySizeTotal:1,priceNet:'90.00',baseAmount:'90.00',attendedTotal:1,
     experienceDate:primary.experienceDate,experienceStartAt:primary.experienceStartAt});
   intents.set('pi_Replacement',{id:'pi_Replacement',status:'succeeded',livemode:false,amount:9000,amount_received:9000,currency:'pln',latest_charge:{id:'ch_Replacement',payment_intent:'pi_Replacement',paid:true,captured:true,livemode:false,amount:9000,amount_captured:9000,amount_refunded:0,currency:'pln',created:Math.floor(Date.now()/1000)}});
+  await c.update({notes:'-- CASH-SNAPSHOT START --'+JSON.stringify({channels:{xp:{tickets:[{key:`booking-cash:xperiencepoland:${primary.id}`,currencies:[{currency:'PLN',people:1,cash:90}]}]}}})+'-- CASH-SNAPSHOT END --'});
+  await assert.rejects(merge.previewBookingMerge(Number(primary.id),Number(source.id)),/already records cash/);
+  await c.update({notes:''});
+  await primary.update({paymentStatus:'paid'});
+  await assert.rejects(merge.previewBookingMerge(Number(primary.id),Number(source.id)),/already records a settled payment/);
+  await primary.update({paymentStatus:'unpaid'});
   const preview=await merge.previewBookingMerge(Number(primary.id),Number(source.id));assert.equal(preview.receipt.amount,90);assert.equal(preview.resultingGuests,1);assert.equal(preview.bookingTotal,120);assert.equal(preview.recordedCustomerPayments,120);
   await merge.mergeBookings(Number(primary.id),Number(source.id),preview.fingerprint,'Replacement balance payment',false,1);
   const saved=await Booking.findByPk(primary.id);assert.equal(saved.platform,'xperiencepoland');assert.equal(saved.paymentStatus,'paid');assert.equal(saved.attendedTotal,1);

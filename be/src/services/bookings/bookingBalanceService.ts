@@ -163,7 +163,7 @@ const coverage = (rows: BalanceCollection[]) =>
       { amount: 0, guests: 0 },
     );
 
-function savedCash(counter: Counter, bookingId: number) {
+export function savedCash(counter: Counter, bookingId: number) {
   const start = "-- CASH-SNAPSHOT START --",
     end = "-- CASH-SNAPSHOT END --",
     notes = String(counter.notes ?? "");
