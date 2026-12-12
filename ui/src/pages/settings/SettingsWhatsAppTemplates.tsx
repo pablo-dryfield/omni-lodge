@@ -1,6 +1,7 @@
 import type {TemplateDelivery} from '../../api/whatsappMessages';
 import WhatsAppDeliveryEditor from '../../components/messageCenter/WhatsAppDeliveryEditor';
 import WhatsAppMessagePreview from '../../components/messageCenter/WhatsAppMessagePreview';
+import WhatsAppFormattedText from '../../components/messageCenter/WhatsAppFormattedText';
 import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
@@ -486,7 +487,7 @@ const PreviewPhone = ({ preview }: { preview: WhatsAppTemplatePreview }) => (
       ) : null}
       <Box className={classes.bubbleContent}>
         {preview.header?.text ? <Text fw={700} size="sm" mb={4}>{preview.header.text}</Text> : null}
-        <Text size="sm" className={classes.messageText}>{preview.body || "(Empty message body)"}</Text>
+        <Text size="sm" className={classes.messageText}><WhatsAppFormattedText>{preview.body || "(Empty message body)"}</WhatsAppFormattedText></Text>
         {preview.footer ? <Text size="xs" c="dimmed" mt={7}>{preview.footer}</Text> : null}
         <div className={classes.messageTime}>12:41 ✓✓</div>
       </Box>

@@ -149,6 +149,23 @@ describe("SettingsWhatsAppTemplates", () => {
     }));
   });
 
+  it("formats reminder labels in the phone preview without sending a message", async () => {
+    mockPreview.mockResolvedValue({
+      header: null,
+      body: "Hi Astrid!\n🎟️ *Booking:* TA54APCH\n⏰ *Start time:* 21:00",
+      footer: null,
+      buttons: [],
+      variables: [],
+      missingVariables: [],
+    });
+    renderPage();
+
+    expect((await screen.findByText("Booking:")).tagName).toBe("STRONG");
+    expect(screen.getByText("Start time:").tagName).toBe("STRONG");
+    expect(screen.queryByText("*Booking:*")).not.toBeInTheDocument();
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
   it("keeps category immutable when editing an approved template", async () => {
     renderPage();
     await screen.findByText("booking_confirmation");
