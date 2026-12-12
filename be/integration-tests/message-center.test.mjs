@@ -618,3 +618,10 @@ test('visual and HTML template drafts use one renderer, immutable individual sna
   const custom=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'HTML fixture',bodyTemplate:HTML_MARKER+JSON.stringify({html:'<h1 onclick="bad()">Hello {{guestFirstName}}</h1><script>bad()</script>',css:'h1{color:#ff168f}'}),bookingId:3});const html=await templates.renderEmailDraft(custom);assert.match(html.htmlBody,/Hello Casey/);assert.doesNotMatch(html.htmlBody,/onclick|<script/);
   const advanced=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'React fixture',bodyTemplate:'// @react-email-template-source\nreturn <div>{input.context.guestFirstName.toUpperCase()}</div>;',bookingId:3});assert.match((await templates.renderEmailDraft(advanced)).htmlBody,/CASEY/);
 });
+
+test('legacy saved customer templates render through the actual React email pipeline',async()=>{
+ const templates=await import('../src/services/messageCenter/emailTemplates.ts');
+ const draft=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'Update - {{productName}}',bodyTemplate:'Hi {{customerName}},\n\nWe are contacting you about {{productName}} on {{bookingDateDisplay}}. Booking {{bookingReference}}.',bookingId:3});
+ const rendered=await templates.renderEmailDraft(draft);
+ assert.match(rendered.subject,/Food tour/i);assert.match(rendered.textBody,/Hi Casey/);assert.match(rendered.textBody,/OL3/);assert.ok(rendered.htmlBody.includes('Casey'));assert.doesNotMatch(rendered.htmlBody,/\{\{(?:customerName|bookingDateDisplay|bookingReference)\}\}/);
+});

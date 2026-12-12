@@ -38,3 +38,17 @@ it('resolves meeting-point variables from the booking product instead of inventi
  expect((await renderBookingEmailTemplate(t,{id:5,productId:28,guestFirstName:'Alex'})).textBody).toBe('Real meeting point · Real street');expect(Product.findByPk).toHaveBeenCalledWith(28,{attributes:['storefrontConfig']});
 });
 it('provides unique booking and display-variable keys for the editor',()=>{const fields=emailVariableFields();expect(new Set(fields.map(f=>f.key)).size).toBe(fields.length);expect(fields).toEqual(expect.arrayContaining([expect.objectContaining({key:'guestFirstName'}),expect.objectContaining({key:'meeting_point_photo_url'})]));});
+
+it('supports legacy customer templates with verified recipient booking aliases',async()=>{
+ (resolveWhatsAppTemplateVariables as jest.Mock).mockResolvedValue([{key:'booking_reference',value:'BR-55'},{key:'experience_date',value:'31 December 2026'},{key:'experience_time',value:'20:00'},{key:'experience_datetime',value:'31 December 2026 at 20:00'}]);
+ const template={templateType:'plain_text',subjectTemplate:'Update - {{bookingReference}} / {{bookingId}}',bodyTemplate:'Hi {{customerName}}, {{tourName}} on {{bookingDateDisplay}} at {{bookingTime}} for {{peopleCount}}. {{customerEmail}}'} as EmailTemplate;
+ const result=await renderBookingEmailTemplate(template,{id:55,guestFullName:'Actual Customer',guestEmail:'actual@example.test',productName:'Actual Tour',experienceDate:'2026-12-31',partySizeTotal:0});
+ expect(result.subject).toBe('Update - BR-55 / 55');expect(result.textBody).toBe('Hi Actual Customer, Actual Tour on 31 December 2026 at 20:00 for 0. actual@example.test');
+ await expect(normalizeEmailDraft(req,{templateType:'plain_text',subjectTemplate:'{{bookingReference}}',bodyTemplate:'{{customerName}}'})).resolves.toBeDefined();
+});
+it('previews legacy aliases using samples but refuses missing customer data for actual sends',async()=>{
+ const template={templateType:'plain_text',subjectTemplate:'{{bookingReference}}',bodyTemplate:'{{customerName}}'} as EmailTemplate;
+ expect((await renderBookingEmailTemplate(template,null,true)).textBody).toBe('Alex Morgan');
+ await expect(renderBookingEmailTemplate(template,null,false)).rejects.toThrow('Missing template variables');
+ await expect(renderBookingEmailTemplate({...template,bodyTemplate:'{{customerPhone}}'} as EmailTemplate,{id:55,guestPhone:null})).rejects.toThrow('customerPhone');
+});
