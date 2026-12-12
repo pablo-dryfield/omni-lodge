@@ -26,6 +26,7 @@ export interface WhatsAppTemplateDefinition {
   messageSendTtlSeconds: number | null;
   components: WhatsAppTemplateComponent[];
   bookingBindings?: WhatsAppTemplateBookingBindings;
+  deliveryConfig?: Record<string, unknown>;
 }
 
 export interface WhatsAppTemplateVariableDefinition {
@@ -55,6 +56,10 @@ export interface WhatsAppTemplatePreview {
   header: {
     format: string;
     text: string | null;
+    mediaUrl?:string;
+    location?:Record<string,unknown>;
+    qrValue?:string;
+    qrField?:string;
   } | null;
   body: string;
   footer: string | null;

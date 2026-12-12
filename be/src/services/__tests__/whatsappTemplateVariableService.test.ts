@@ -1,3 +1,7 @@
+import Product from '../../models/Product.js';
+import {getConfigValue} from '../configService.js';
+jest.mock('../configService.js',()=>({refreshConfigCacheKeys:jest.fn().mockResolvedValue(undefined),getConfigValue:jest.fn(()=>({groups:[],weekdays:{},products:{}}))}));
+jest.mock('../../models/Product.js',()=>({__esModule:true,default:{findByPk:jest.fn().mockResolvedValue(null)}}));
 import { Op } from 'sequelize';
 
 import Booking from '../../models/Booking.js';
@@ -92,6 +96,7 @@ describe('whatsappTemplateVariableService', () => {
   it('publishes only the allowlisted booking variables with synthetic examples', () => {
     const variables = listWhatsAppTemplateVariables();
     expect(variables.map(({ key }) => key)).toEqual([
+      'whatsapp_group_url','whatsapp_group_code','whatsapp_group_name','meeting_point_name','meeting_point_address','meeting_point_instructions','meeting_point_map_url','meeting_point_photo_url','booking_id',
       'booking_reference',
       'guest_first_name',
       'guest_full_name',
@@ -113,7 +118,7 @@ describe('whatsappTemplateVariableService', () => {
     expect(variables.every(({ sampleValue }) => sampleValue.length > 0)).toBe(true);
 
     variables[0].label = 'mutated';
-    expect(listWhatsAppTemplateVariables()[0].label).toBe('Booking reference');
+    expect(listWhatsAppTemplateVariables()[0].label).toBe('WhatsApp group invite URL');
   });
 
   it('returns no bookings for an empty search without querying the database', async () => {
@@ -352,4 +357,11 @@ describe('whatsappTemplateVariableService', () => {
       code: 'BOOKING_NOT_FOUND',
     });
   });
+});
+
+it('resolves a real product meeting point and the experience-weekday invite',async()=>{
+ (Product.findByPk as jest.Mock).mockResolvedValue({storefrontConfig:{content:{meetingPoint:{name:'Monument',address:'Main square',mapUrl:'https://maps.google.com/?q=test'}}}});
+ (getConfigValue as jest.Mock).mockReturnValue({groups:[{id:'sunday',name:'Sunday crawl',url:'https://chat.whatsapp.com/abcdefghijklmnop'}],weekdays:{},products:{28:{sunday:'sunday'}}});
+ bookingFindByPk.mockResolvedValue({...completeBooking,productId:28,pickupLocation:null});bookingAddonFindAll.mockResolvedValue([]);
+ const values=await resolveWhatsAppTemplateVariables(42);expect(values.find(v=>v.key==='pickup_location')?.value).toBe('Monument — Main square');expect(values.find(v=>v.key==='whatsapp_group_url')?.value).toBe('https://chat.whatsapp.com/abcdefghijklmnop');
 });

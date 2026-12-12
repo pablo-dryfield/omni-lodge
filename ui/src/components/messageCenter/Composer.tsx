@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import type {WhatsAppDraft,WhatsAppPreview,TemplateDelivery} from '../../api/whatsappMessages';
+import { lazy, Suspense, useEffect, useState, useCallback } from "react";
 import type { EmailDraft, RenderedPreview } from "../../api/messageAutomations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -36,11 +37,14 @@ import {
   type Options,
 } from "../../api/messageCenter";
 
+const WhatsAppDraftForm=lazy(()=>import('./WhatsAppDraftForm'));
+const WhatsAppTemplateDraft=lazy(()=>import('./WhatsAppTemplateDraft'));
 const EmailDraftForm = lazy(() => import("./EmailDraftForm"));
 
 export type ComposeState = {
   mode: "new" | "reply" | "reply-all" | "forward";
   conversation?: Detail;
+  replyMessageId?: string;
   broadcast?: boolean;
   account?: string;
 };
@@ -59,6 +63,9 @@ export default function Composer({
   onSent,
 }: Props) {
   const cache = useQueryClient();
+  const[whatsappDraft,setWhatsAppDraft]=useState<WhatsAppDraft|null>(null),[whatsappPreview,setWhatsAppPreview]=useState<WhatsAppPreview|null>(null),[whatsappBookingId,setWhatsAppBookingId]=useState<number|undefined>(state.conversation?.bookingIds?.[0]),[templateDelivery,setTemplateDelivery]=useState<TemplateDelivery|undefined>(),[whatsappTemplateReady,setWhatsAppTemplateReady]=useState(false);
+  const changeWhatsApp=useCallback((value:WhatsAppDraft|null)=>{setWhatsAppDraft(value);setWhatsAppPreview(null);},[]);
+
   const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null),
     [emailRendered, setEmailRendered] = useState<RenderedPreview | null>(null);
   const changeEmailDraft = (draft: EmailDraft | null) => {
@@ -125,7 +132,7 @@ export default function Composer({
     consent,
     account,
     selected,
-    emailDraft,
+    emailDraft,whatsappDraft,whatsappBookingId,templateDelivery,
   ]);
   const parsedCriteria = (): Criteria => {
     const ids = bookings.trim() ? bookings.split(/[\s,;]+/).map(Number) : [];
@@ -207,6 +214,9 @@ export default function Composer({
         selectedKeys: state.broadcast ? selected : undefined,
         payload: {
           mode: state.mode,
+          whatsapp:channel==='whatsapp'&&!template?whatsappDraft:undefined,
+          whatsappBookingId:state.broadcast?undefined:whatsappBookingId,
+          templateDelivery:template?.startsWith('managed:')?templateDelivery:undefined,
           emailDraft: emailDraft
             ? {
                 ...emailDraft,
@@ -219,7 +229,7 @@ export default function Composer({
           cc,
           bcc,
           conversationId: state.conversation?.id,
-          messageId:
+          messageId: state.replyMessageId ??
             state.conversation?.messages
               .filter((m) => m.direction === "inbound")
               .at(-1)?.providerId ??
@@ -244,7 +254,7 @@ export default function Composer({
     !busy &&
     (state.broadcast || !!address.trim()) &&
     (!state.broadcast || (!!preview && selected.length > 0)) &&
-    (!!text.trim() || !!template || !!emailDraft) &&
+    (channel==='whatsapp'&&!template?!!whatsappPreview&&!!whatsappDraft&&(!whatsappPreview.sample||!JSON.stringify(whatsappDraft).includes('{{')):!!text.trim() || !!template || !!emailDraft) &&
     (!emailDraft ||
       (!!emailRendered &&
         (state.broadcast ||
@@ -252,7 +262,7 @@ export default function Composer({
           !/\{\{/.test(
             emailDraft.subjectTemplate + emailDraft.bodyTemplate,
           )))) &&
-    (channel !== "email" || !!subject.trim());
+    (channel !== "email" || !!subject.trim()) && (!template?.startsWith('managed:')||whatsappTemplateReady);
   const title = state.broadcast
     ? "New broadcast"
     : state.mode === "reply-all"
@@ -263,19 +273,12 @@ export default function Composer({
           ? "Forward email"
           : "New message";
   const templateOptions = [
-    { value: "", label: "Free-text message" },
-    ...(templates.data?.simple ?? []).map((t) => ({
+    { value: "", label: "Custom message" },
+    ...(templates.data?.simple ?? []).filter(t=>!(templates.data?.managed??[]).some(m=>m.name===t.name&&m.language===t.language)).map((t) => ({
       value: `simple:${t.name}:${t.language}`,
       label: `${t.name} · ${t.language}`,
     })),
-    ...(state.broadcast
-      ? (templates.data?.managed ?? [])
-          .filter((t) => t.status === "APPROVED" && t.bookingSendSupported)
-          .map((t) => ({
-            value: `managed:${t.metaTemplateId}`,
-            label: `${t.name} · ${t.language} · booking details`,
-          }))
-      : []),
+    ...(templates.data?.managed??[]).filter(t=>t.status==='APPROVED').map(t=>({value:`managed:${t.metaTemplateId}`,label:`${t.name} · ${t.language} · configurable`})),
   ];
   return (
     <Modal
@@ -613,7 +616,7 @@ export default function Composer({
               searchable
               data={templateOptions}
               value={template ?? ""}
-              onChange={(v) => setTemplate(v || null)}
+              onChange={(v) => {setTemplate(v||null);setTemplateDelivery(undefined);}}
             />
             {!template &&
               (!state.conversation?.lastInboundAt ||
@@ -633,6 +636,7 @@ export default function Composer({
                 }
               </Text>
             )}
+            {template?.startsWith('managed:')&&<Suspense fallback={<Text>Loading template…</Text>}><WhatsAppTemplateDraft template={templates.data?.managed.find(t=>t.metaTemplateId===template.slice(8))} bookingId={whatsappBookingId} onBooking={setWhatsAppBookingId} onDelivery={setTemplateDelivery} onReady={setWhatsAppTemplateReady}/></Suspense>}
             {template && (
               <Checkbox
                 label="These recipients have agreed to receive WhatsApp messages from us."
@@ -652,7 +656,8 @@ export default function Composer({
             />
           </Suspense>
         )}
-        {!template && !emailDraft && (
+        {channel==='whatsapp'&&!template&&<Suspense fallback={<Text>Loading message…</Text>}><WhatsAppDraftForm onChange={changeWhatsApp} onPreview={setWhatsAppPreview} onBooking={setWhatsAppBookingId} bookingId={whatsappBookingId} conversation={state.conversation} broadcast={state.broadcast}/></Suspense>}
+        {channel==='email' && !template && !emailDraft && (
           <Textarea
             label="Message"
             autosize

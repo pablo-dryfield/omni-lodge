@@ -83,7 +83,7 @@ export const emailVariableFields = () => [
   ...listWhatsAppTemplateVariables()
     .filter((f) => !bookingRuleFields.some((b) => b.key === f.key))
     .map((f) => ({ key: f.key, label: f.label, kind: "text" })),
-  ...extraFields.map(([key, label]) => ({ key, label, kind: "text" })),
+  ...extraFields.filter(([key])=>!listWhatsAppTemplateVariables().some(v=>v.key===key)).map(([key, label]) => ({ key, label, kind: "text" })),
   ...legacyBookingFields.map(([key, label, kind]) => ({ key, label, kind })),
 ];
 export const searchEmailTemplateBookings = searchWhatsAppTemplateBookings;

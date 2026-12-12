@@ -1,3 +1,5 @@
+import type { SaveOptions } from 'sequelize';
+import { defaultBookingPickup } from '../services/bookings/bookingPickupPolicy.js';
 import {
   Model,
   Table,
@@ -9,6 +11,7 @@ import {
   DataType,
   ForeignKey,
   BelongsTo,
+  BeforeSave,
 } from 'sequelize-typescript';
 import {
   BOOKING_ATTENDANCE_STATUSES,
@@ -247,6 +250,24 @@ export default class Booking extends Model<Booking> {
     type: DataType.TEXT,
   })
   declare pickupLocation: string | null;
+
+  @AllowNull(true)
+  @Column({field:'pickup_location_source',type:DataType.STRING(32)})
+  declare pickupLocationSource:string|null;
+
+  @BeforeSave
+  static async fillPickupLocation(booking:Booking,options:SaveOptions){
+    const hasPickup=typeof booking.pickupLocation==='string'&&booking.pickupLocation.trim().length>0;
+    if(hasPickup&&booking.changed('pickupLocation')){booking.pickupLocationSource='provided';if(options.fields&&!options.fields.includes('pickupLocationSource'))options.fields.push('pickupLocationSource');}
+    if(hasPickup&&!(booking.changed('productId')&&booking.pickupLocationSource==='product_meeting_point'))return;
+    if(!Number.isSafeInteger(Number(booking.productId))||Number(booking.productId)<=0)return;
+    const product=await Product.findByPk(Number(booking.productId),{attributes:['storefrontConfig'],transaction:options.transaction});
+    const fallback=defaultBookingPickup(product?.storefrontConfig);
+    if(!fallback)return;
+    booking.pickupLocation=fallback;booking.pickupLocationSource='product_meeting_point';
+    if(options.fields){for(const key of ['pickupLocation','pickupLocationSource'])if(!options.fields.includes(key))options.fields.push(key);}
+  }
+
 
   @AllowNull(true)
   @Column({

@@ -72,6 +72,11 @@ export default class WhatsAppTemplate extends Model {
   @Column({ field: 'booking_bindings', type: DataType.JSONB })
   declare bookingBindings: Record<string, unknown>;
 
+  @AllowNull(false)
+  @Default({})
+  @Column({field:'delivery_config',type:DataType.JSONB})
+  declare deliveryConfig:Record<string,unknown>;
+
   @AllowNull(true)
   @Column({ field: 'message_send_ttl_seconds', type: DataType.INTEGER })
   declare messageSendTtlSeconds: number | null;

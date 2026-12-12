@@ -1,3 +1,5 @@
+import type {WhatsAppTemplateCategory,WhatsAppTemplateParameterFormat,WhatsAppTemplateBookingBindings} from './whatsappTemplates';
+import type {TemplateDelivery,WhatsAppDraft} from './whatsappMessages';
 import axios from "../utils/axiosInstance";
 export type Channel = "email" | "whatsapp";
 export type Criteria = {
@@ -73,6 +75,8 @@ export type Message = {
   status: string | null;
   contextId: string | null;
   text: string;
+  whatsappTemplate?:{name?:string;language?:string;components?:Record<string,unknown>[];preview?:import('./whatsappTemplates').WhatsAppTemplatePreview};
+  whatsapp?:WhatsAppDraft;
   html?: string;
   headers?: Record<string, string>;
   processing?: Processing | null;
@@ -171,6 +175,7 @@ export type Templates = {
     language: string;
     status: string;
     bookingSendSupported: boolean;
+    category?:WhatsAppTemplateCategory;parameterFormat?:WhatsAppTemplateParameterFormat;messageSendTtlSeconds?:number|null;bookingBindings?:WhatsAppTemplateBookingBindings;deliveryConfig?:TemplateDelivery;
     components: Record<string, unknown>[];
   }[];
 };

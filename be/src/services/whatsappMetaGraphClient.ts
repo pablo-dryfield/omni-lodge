@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import { normalizeWhatsAppMessage, type WhatsAppMessageDraft } from './messageCenter/whatsappMessagePolicy.js';
 import type {
   WhatsAppTemplateComponent,
   WhatsAppTemplateDefinition,
@@ -356,6 +358,9 @@ export class WhatsAppMetaGraphClient {
       body?: JsonRecord;
       atMostOnceWrite?: boolean;
       unversionedApi?: boolean;
+      rawBody?: BodyInit;
+      extraHeaders?: Record<string, string>;
+      timeoutMs?: number;
     } = {},
   ): Promise<JsonRecord> {
     const url = new URL(options.unversionedApi
@@ -369,7 +374,7 @@ export class WhatsAppMetaGraphClient {
     const timeout = setTimeout(() => {
       timedOut = true;
       abortController.abort();
-    }, this.timeoutMs);
+    }, options.timeoutMs ?? this.timeoutMs);
 
     try {
       let response: Response;
@@ -380,8 +385,10 @@ export class WhatsAppMetaGraphClient {
           headers: {
             ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
             ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...options.extraHeaders,
           },
           ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+          ...(options.rawBody ? { body: options.rawBody } : {}),
         });
       } catch {
         throw new WhatsAppMetaGraphError(
@@ -565,15 +572,78 @@ export class WhatsAppMetaGraphClient {
     return requestId;
   }
 
-  async sendTextMessage(accessToken: string, phoneNumberId: string, request: { recipient: string; text: string; contextMessageId?: string }): Promise<string> {
-    if (!/^\+?[1-9]\d{7,14}$/.test(request.recipient) || !request.text.trim() || request.text.length > 4096 || (request.contextMessageId && /[\u0000-\u001f]/.test(request.contextMessageId))) throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID', null, false);
-    const payload = await this.requestJson(`${encodeURIComponent(phoneNumberId)}/messages`, {
-      method:'POST',accessToken,atMostOnceWrite:true,
-      body:{messaging_product:'whatsapp',recipient_type:'individual',to:request.recipient.replace(/^\+/,''),type:'text',text:{preview_url:false,body:request.text},...(request.contextMessageId?{context:{message_id:request.contextMessageId}}:{})},
-    });
-    const id = asRecord(Array.isArray(payload.messages)?payload.messages[0]:null)?.id;
-    if(typeof id!=='string'||!id||id.length>256||/[\u0000-\u001f]/.test(id))throw new WhatsAppMetaGraphError('META_MESSAGE_RESPONSE_INVALID',200,true);
+  async sendMessage(accessToken: string, phoneNumberId: string, request: {recipient: string; message: WhatsAppMessageDraft; contextMessageId?: string}): Promise<string> {
+    if (!META_ID.test(phoneNumberId) || !/^\+?[1-9]\d{7,14}$/.test(request.recipient) || (request.contextMessageId && !safeProviderString(request.contextMessageId,256))) throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID',null,false);
+    let message:WhatsAppMessageDraft;try{message=normalizeWhatsAppMessage(request.message);}catch{throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID',null,false);}
+    if(JSON.stringify(message).includes('{{'))throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID',null,false);
+    if ((JSON.stringify(message).includes('"assetId"')||JSON.stringify(message).includes('"bookingQr"'))) throw new WhatsAppMetaGraphError('META_MEDIA_ASSET_UNRESOLVED',null,false);
+    const payload=await this.requestJson(`${phoneNumberId}/messages`,{method:'POST',accessToken,atMostOnceWrite:true,body:{messaging_product:'whatsapp',recipient_type:'individual',to:request.recipient.replace(/^\+/,''),type:message.type,[message.type]:message.content,...(request.contextMessageId&&message.type!=='reaction'?{context:{message_id:request.contextMessageId}}:{})}});
+    const id=asRecord(Array.isArray(payload.messages)?payload.messages[0]:null)?.id;
+    if(typeof id!=='string'||!safeProviderString(id,256))throw new WhatsAppMetaGraphError('META_MESSAGE_RESPONSE_INVALID',200,true);
     return id;
+  }
+  async sendTextMessage(accessToken: string, phoneNumberId: string, request: {recipient: string; text: string; contextMessageId?: string}): Promise<string> {
+    return this.sendMessage(accessToken,phoneNumberId,{recipient:request.recipient,contextMessageId:request.contextMessageId,message:{type:'text',content:{body:request.text,preview_url:false}}});
+  }
+  async markMessageRead(accessToken:string,phoneNumberId:string,messageId:string):Promise<void>{
+    if(!META_ID.test(phoneNumberId)||!safeProviderString(messageId,256))throw new WhatsAppMetaGraphError('META_MESSAGE_REQUEST_INVALID',null,false);
+    const payload=await this.requestJson(`${phoneNumberId}/messages`,{method:'POST',accessToken,body:{messaging_product:'whatsapp',status:'read',message_id:messageId}});
+    assertMutationSuccess(payload,'META_READ_RESPONSE_INVALID');
+  }
+  async uploadMedia(accessToken:string,phoneNumberId:string,file:{data:Buffer;mimeType:string;filename:string;timeoutMs?:number}):Promise<string>{
+    if(!META_ID.test(phoneNumberId)||!file.data.length)throw new WhatsAppMetaGraphError('META_MEDIA_REQUEST_INVALID',null,false);
+    const form=new FormData();form.append('messaging_product','whatsapp');form.append('type',file.mimeType);form.append('file',new Blob([Uint8Array.from(file.data)],{type:file.mimeType}),file.filename);
+    const payload=await this.requestJson(`${phoneNumberId}/media`,{method:'POST',accessToken,rawBody:form,timeoutMs:file.timeoutMs??60000});
+    const id=payload.id;if(typeof id!=='string'||!META_ID.test(id))throw new WhatsAppMetaGraphError('META_MEDIA_RESPONSE_INVALID',200,false);return id;
+  }
+  async uploadTemplateExample(accessToken:string,file:{data:Buffer;mimeType:string;filename:string;timeoutMs?:number}):Promise<string>{
+    if(!META_ID.test(this.appId)||!file.data.length)throw new WhatsAppMetaGraphError('META_MEDIA_REQUEST_INVALID',null,false);
+    const session=await this.requestJson(`${this.appId}/uploads`,{method:'POST',accessToken,query:{file_name:file.filename,file_length:String(file.data.length),file_type:file.mimeType}});
+    const id=session.id;if(typeof id!=='string'||!id.startsWith('upload:')||!safeProviderString(id,4096))throw new WhatsAppMetaGraphError('META_UPLOAD_SESSION_INVALID',200,false);
+    const result=await this.requestJson(encodeURIComponent(id),{method:'POST',accessToken,rawBody:Uint8Array.from(file.data),extraHeaders:{'file_offset':'0','Content-Type':'application/octet-stream'},timeoutMs:file.timeoutMs??60000});
+    if(typeof result.h!=='string'||!safeProviderString(result.h,8192))throw new WhatsAppMetaGraphError('META_UPLOAD_HANDLE_INVALID',200,false);return result.h;
+  }
+  async getMediaInfo(accessToken:string,phoneNumberId:string,mediaId:string):Promise<{url:string;mimeType:string;size:number;sha256:string|null}>{
+    if(!META_ID.test(phoneNumberId)||!META_ID.test(mediaId))throw new WhatsAppMetaGraphError('META_MEDIA_REQUEST_INVALID',null,false);
+    const result=await this.requestJson(mediaId,{accessToken,query:{phone_number_id:phoneNumberId}});
+    if(typeof result.url!=='string'||typeof result.mime_type!=='string'||!Number.isFinite(Number(result.file_size)))throw new WhatsAppMetaGraphError('META_MEDIA_RESPONSE_INVALID',200,false);
+    return {url:result.url,mimeType:result.mime_type,size:Number(result.file_size),sha256:typeof result.sha256==='string'?result.sha256:null};
+  }
+
+  async downloadMedia(accessToken:string,phoneNumberId:string,mediaId:string,maxBytes=100*1024**2){
+    const metadata=await this.getMediaInfo(accessToken,phoneNumberId,mediaId);
+    if(metadata.size<1||metadata.size>maxBytes)throw new WhatsAppMetaGraphError('META_MEDIA_SIZE_LIMIT',null,false);
+    let url:URL;try{url=new URL(metadata.url);}catch{throw new WhatsAppMetaGraphError('META_MEDIA_URL_INVALID',null,false);}
+    if(url.protocol!=='https:'||url.port||url.username||url.password||!['lookaside.fbsbx.com','lookaside.facebook.com'].includes(url.hostname)&&!url.hostname.endsWith('.fbcdn.net'))throw new WhatsAppMetaGraphError('META_MEDIA_URL_INVALID',null,false);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);
+    try{
+      const response=await this.fetchImpl(url,{headers:{Authorization:`Bearer ${accessToken}`},signal:controller.signal,redirect:'error'});
+      if(!response.ok||!response.body)throw new WhatsAppMetaGraphError('META_MEDIA_DOWNLOAD_FAILED',response.status,false);
+      const chunks:Buffer[]=[];let size=0;const reader=response.body.getReader();
+      try{for(;;){const result=await reader.read();if(result.done)break;size+=result.value.byteLength;if(size>maxBytes||size>metadata.size){await reader.cancel();throw new WhatsAppMetaGraphError('META_MEDIA_SIZE_LIMIT',null,false);}chunks.push(Buffer.from(result.value));}}finally{reader.releaseLock();}
+      const buffer=Buffer.concat(chunks);
+      if(buffer.length!==metadata.size)throw new WhatsAppMetaGraphError('META_MEDIA_DOWNLOAD_INCOMPLETE',null,false);
+      if(metadata.sha256){const hash=createHash('sha256').update(buffer);const actual=/^[a-f0-9]{64}$/i.test(metadata.sha256)?hash.digest('hex'):hash.digest('base64');if(actual!==metadata.sha256)throw new WhatsAppMetaGraphError('META_MEDIA_DIGEST_INVALID',null,false);}
+      return {buffer,mimeType:metadata.mimeType};
+    }catch(error){if(error instanceof WhatsAppMetaGraphError)throw error;throw new WhatsAppMetaGraphError('META_MEDIA_DOWNLOAD_FAILED',null,false);}finally{clearTimeout(timer);}
+  }
+
+  async getPricingAnalytics(accessToken:string,wabaId:string,phoneNumberId:string,start:number,end:number){
+    if(!META_ID.test(wabaId)||!META_ID.test(phoneNumberId)||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end)throw new WhatsAppMetaGraphError('META_ANALYTICS_REQUEST_INVALID',null,false);
+    const [account,phone]=await Promise.all([this.requestJson(wabaId,{accessToken,query:{fields:'currency'}}),this.requestJson(phoneNumberId,{accessToken,query:{fields:'display_phone_number'}})]);
+    const currency=String(account.currency??'');const number=String(phone.display_phone_number??'').replace(/\D/g,'');
+    if(!/^[A-Z]{3}$/.test(currency)||!/^\d{7,15}$/.test(number))throw new WhatsAppMetaGraphError('META_ANALYTICS_ACCOUNT_INVALID',200,false);
+    const points:JsonRecord[]=[];let after:string|undefined;const cursors=new Set<string>();
+    for(let page=0;page<100;page++){
+      const data=await this.requestJson(`${wabaId}/pricing_analytics`,{accessToken,query:{start:String(start),end:String(end),granularity:'DAILY',phone_numbers:JSON.stringify([number]),dimensions:JSON.stringify(['PHONE','COUNTRY','PRICING_CATEGORY','PRICING_TYPE','TIER']),metric_types:JSON.stringify(['COST','VOLUME']),...(after?{after}:{})}});
+      if(!Array.isArray(data.data))throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);
+      for(const row of data.data){const node=asRecord(row);if(!node)throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);const values=Array.isArray(node.data_points)?node.data_points:[node];for(const raw of values){const point=asRecord(raw);if(!point||!Number.isFinite(point.start)||!Number.isFinite(point.end)||!Number.isFinite(point.volume)||Number(point.volume)<0||point.cost!==undefined&&(!Number.isFinite(point.cost)||Number(point.cost)<0))throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);if(point.phone_number!==undefined&&String(point.phone_number).replace(/\D/g,'')!==number)throw new WhatsAppMetaGraphError('META_ANALYTICS_PHONE_MISMATCH',200,false);points.push(point);}}
+      const paging=asRecord(data.paging),cursor=asRecord(paging?.cursors)?.after;
+      if(!paging?.next)return {currency,phoneNumber:number,points};
+      if(typeof cursor!=='string'||!safeProviderString(cursor,4096)||cursors.has(cursor))throw new WhatsAppMetaGraphError('META_ANALYTICS_PAGINATION_INVALID',200,false);
+      cursors.add(cursor);after=cursor;
+    }
+    throw new WhatsAppMetaGraphError('META_ANALYTICS_PAGE_LIMIT',200,false);
   }
 
   async sendTemplateMessage(

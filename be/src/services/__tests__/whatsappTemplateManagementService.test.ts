@@ -16,6 +16,7 @@ jest.mock('../../config/whatsappConfig.js', () => ({
 
 jest.mock('../configService.js', () => ({
   refreshConfigCacheKeys: jest.fn().mockResolvedValue(undefined),
+  getConfigValue: jest.fn(()=>undefined),
   getConfigValueRaw: jest.fn((key: string) => ({
     WHATSAPP_BUSINESS_ACCESS_TOKEN: 't'.repeat(64),
     WHATSAPP_WABA_ID: '123456789',
@@ -230,6 +231,7 @@ describe('whatsappTemplateManagementService', () => {
           },
         ],
       })).toEqual({
+        deliveryConfig: {},
         name: 'booking_confirmation',
         language: 'en_US',
         category: 'UTILITY',
@@ -638,17 +640,7 @@ describe('whatsappTemplateManagementService', () => {
           { type: 'BODY', text: 'Hi {{guest_first_name}}' },
         ],
       },
-      'IMAGE headers need media or location values',
-    ],
-    [
-      'specialized quick-reply buttons',
-      {
-        components: [
-          { type: 'BODY', text: 'Hi {{guest_first_name}}' },
-          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Confirm' }] },
-        ],
-      },
-      'QUICK_REPLY buttons need specialized send-time data',
+      'Configure the image header in template delivery settings',
     ],
   ])('gates booking sends for %s', async (_label, overrides, expectedReason) => {
     const row = makeTemplate(overrides);
@@ -690,7 +682,7 @@ describe('whatsappTemplateManagementService', () => {
       bookingId: 42,
       actorId: 91,
       graphClient: graph as never,
-    })).resolves.toEqual({ messageId: 'wamid.template-1' });
+    })).resolves.toMatchObject({ messageId: 'wamid.template-1' });
 
     expect(graph.sendTemplateMessage).toHaveBeenCalledWith(
       't'.repeat(64),
@@ -747,7 +739,7 @@ describe('whatsappTemplateManagementService', () => {
       bookingId: 42,
       actorId: 91,
       graphClient: graph as never,
-    })).resolves.toEqual({ messageId: 'wamid.accepted-before-db-error' });
+    })).resolves.toMatchObject({ messageId: 'wamid.accepted-before-db-error' });
 
     expect(graph.sendTemplateMessage).toHaveBeenCalledTimes(1);
     expect(auditLogModel.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -923,4 +915,11 @@ describe('whatsappTemplateManagementService', () => {
 
     expect(templateSendModel.update).toHaveBeenCalledTimes(3);
   });
+ it('tracks a static template sent without a booking for usage reporting',async()=>{
+  const row=makeTemplate({components:[{type:'BODY',text:'Hello from the team'}]});templateModel.findOne.mockResolvedValue(row);buildSendComponents.mockResolvedValue([]);
+  const graph=makeGraphClient();graph.sendTemplateMessage.mockResolvedValue('wamid.static');
+  await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,recipient:'+48123456789',actorId:91,graphClient:graph as never})).resolves.toMatchObject({messageId:'wamid.static'});
+  expect(templateSendModel.create).toHaveBeenCalledWith(expect.objectContaining({bookingId:null,providerMessageId:'wamid.static'}));
+ });
+
 });

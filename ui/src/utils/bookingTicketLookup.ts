@@ -1,6 +1,6 @@
 import type { UnifiedOrder } from '../store/bookingPlatformsTypes';
 
-export type BookingTicketKind = 'numeric' | 'viator' | 'getyourguide' | 'getyourguide_ticket';
+export type BookingTicketKind = 'numeric' | 'viator' | 'getyourguide' | 'getyourguide_ticket' | 'reference';
 export type BookingTicketCode = { kind: BookingTicketKind; code: string };
 export type BookingScanKind = 'found' | 'checked_in' | 'not_found' | 'ambiguous' | 'unmapped_ticket';
 
@@ -16,6 +16,7 @@ export function parseBookingTicketCode(value: string): BookingTicketCode | null 
   // GetYourGuide's standard QR contains an opaque token, NOT the printed GYG
   // booking reference. Recognize it to explain the missing lookup accurately.
   if (/^[A-Z0-9]{32}-[A-Z0-9]{5}$/.test(code)) return { kind: 'getyourguide_ticket', code: value.trim() };
+  if (/^[A-Z0-9][A-Z0-9._/-]{1,191}$/.test(code) && /[A-Z]/.test(code) && !/^HTTPS?:/i.test(code)) return {kind:'reference',code};
   return null;
 }
 
@@ -46,6 +47,7 @@ export function lookupBookingTicket(orders: readonly UnifiedOrder[], value: stri
       const viatorReference = ticket.kind === 'numeric' ? `BR-${ticket.code}` : ticket.code;
       if (reference === viatorReference || `BR-${reference}` === viatorReference) matches.set(bookingId, viatorReference);
     }
+    if ((ticket.kind === 'reference' || ticket.kind === 'numeric') && reference === ticket.code) matches.set(bookingId, reference);
     if (platform === 'getyourguide' && ticket.kind === 'getyourguide' && reference === ticket.code) {
       matches.set(bookingId, reference);
     }

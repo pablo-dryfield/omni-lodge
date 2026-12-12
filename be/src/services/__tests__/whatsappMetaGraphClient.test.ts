@@ -616,3 +616,37 @@ describe('WhatsApp Meta Graph client', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
+
+
+describe('rich WhatsApp provider boundaries',()=>{
+ const client=(fetchImpl:typeof fetch)=>new WhatsAppMetaGraphClient({appId,appSecret,graphApiVersion:'v25.0',fetchImpl});
+ it('uploads multipart media and resumable approval samples without putting tokens in URLs',async()=>{
+  const mock=jest.fn().mockResolvedValueOnce(response(200,{id:'123'})).mockResolvedValueOnce(response(200,{id:'upload:example'})).mockResolvedValueOnce(response(200,{h:'approved-handle'}));
+  const c=client(mock);await expect(c.uploadMedia(accessToken,'987654321',{data:Buffer.from('test'),mimeType:'image/png',filename:'image.png'})).resolves.toBe('123');
+  expect(mock.mock.calls[0][1].body).toBeInstanceOf(FormData);expect(mock.mock.calls[0][1].headers).not.toHaveProperty('Content-Type');
+  await expect(c.uploadTemplateExample(accessToken,{data:Buffer.from('sample'),mimeType:'image/png',filename:'sample.png'})).resolves.toBe('approved-handle');
+  expect(mock.mock.calls[2][1].headers).toMatchObject({file_offset:'0'});expect(String(mock.mock.calls[2][0])).not.toContain(accessToken);
+ });
+ it('sends a structured message once, with the selected quoted-message context',async()=>{
+  const mock=jest.fn().mockResolvedValue(response(200,{messages:[{id:'wamid.image'}]}));
+  await client(mock).sendMessage(accessToken,'987654321',{recipient:'+48123456789',message:{type:'image',content:{id:'123',caption:'Ticket'}},contextMessageId:'wamid.in'});
+  expect(JSON.parse(mock.mock.calls[0][1].body)).toMatchObject({type:'image',image:{id:'123',caption:'Ticket'},context:{message_id:'wamid.in'}});expect(mock).toHaveBeenCalledTimes(1);
+ });
+ it('never sends an unresolved local asset or QR marker to Meta',async()=>{
+  const mock=jest.fn();const c=client(mock);
+  await expect(c.sendMessage(accessToken,'987654321',{recipient:'+48123456789',message:{type:'image',content:{assetId:'1202a2a3-4f4b-4bfc-98be-4336608a87a1'}}})).rejects.toMatchObject({safeCode:'META_MEDIA_ASSET_UNRESOLVED'});expect(mock).not.toHaveBeenCalled();
+ });
+ it('reads pricing data using fixed authenticated account and pagination paths',async()=>{
+  const mock=jest.fn().mockResolvedValueOnce(response(200,{currency:'EUR'})).mockResolvedValueOnce(response(200,{display_phone_number:'+48 123 456 789'})).mockResolvedValueOnce(response(200,{data:[{data_points:[{start:1,end:2,volume:3,cost:0.03,country:'PL',pricing_type:'REGULAR',pricing_category:'UTILITY'}]}]}));
+  const r=await client(mock).getPricingAnalytics(accessToken,'123456789','987654321',1,3);expect(r).toMatchObject({currency:'EUR',points:[{volume:3,cost:0.03}]});
+  const u=new URL(String(mock.mock.calls[2][0]));expect(JSON.parse(u.searchParams.get('phone_numbers')!)).toEqual(['48123456789']);expect(u.searchParams.get('granularity')).toBe('DAILY');
+ });
+ it('does not forward a token to an untrusted media URL or follow redirects',async()=>{
+  const mock=jest.fn().mockResolvedValue(response(200,{url:'https://evil.example/file',mime_type:'image/png',file_size:4}));
+  await expect(client(mock).downloadMedia(accessToken,'987654321','123')).rejects.toMatchObject({safeCode:'META_MEDIA_URL_INVALID'});expect(mock).toHaveBeenCalledTimes(1);
+ });
+ it('bounds downloads and returns only matching media bytes',async()=>{
+  const mock=jest.fn().mockResolvedValueOnce(response(200,{url:'https://lookaside.fbsbx.com/whatsapp_business/file',mime_type:'image/png',file_size:4})).mockResolvedValueOnce(new Response(new Uint8Array([1,2,3,4])));
+  const r=await client(mock).downloadMedia(accessToken,'987654321','123');expect(r.buffer).toEqual(Buffer.from([1,2,3,4]));expect(mock.mock.calls[1][1].redirect).toBe('error');
+ });
+});

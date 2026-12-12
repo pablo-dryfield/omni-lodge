@@ -128,6 +128,18 @@ before(async () => {
   for (const model of ["BookingEmail", "BookingEvent"]) {
     await (await import(`../src/models/${model}.ts`)).default.sync();
   }
+  await(await import('../src/models/AuditLog.ts')).default.sync();
+  await(await import('../src/migrations/202609280003-whatsapp-template-management.ts')).up({context:db.getQueryInterface()});
+  await db.query(' ALTER TABLE bookings ADD COLUMN pickup_location text; ALTER TABLE bookings ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now()');
+  await db.query(`UPDATE products SET storefront_config='{"content":{"meetingPoint":{"name":"Migration point","address":"Main square"}}}' WHERE id=28;
+    INSERT INTO bookings(id,product_id,experience_date,pickup_location) VALUES(9001,28,CURRENT_DATE,NULL),(9002,28,'2000-01-01',NULL),(9003,28,CURRENT_DATE,'Provider pickup'),(9004,29,CURRENT_DATE,NULL)`);
+  await(await import('../src/migrations/202612120001-whatsapp-rich-messages.ts')).up({context:db.getQueryInterface()});
+  const [pickupRows]=await db.query('SELECT id,pickup_location,pickup_location_source FROM bookings WHERE id BETWEEN 9001 AND 9004 ORDER BY id');
+  assert.equal(pickupRows[0].pickup_location,'Migration point — Main square');assert.equal(pickupRows[0].pickup_location_source,'product_meeting_point');
+  assert.equal(pickupRows[1].pickup_location,null);assert.equal(pickupRows[2].pickup_location,'Provider pickup');assert.equal(pickupRows[3].pickup_location,null);
+  const [pickupAudit]=await db.query("SELECT count(*)::integer n FROM audit_logs WHERE action='booking.pickup.defaulted' AND entity_id='9001'");assert.equal(pickupAudit[0].n,1);
+  await db.query(`DELETE FROM bookings WHERE id BETWEEN 9001 AND 9004; UPDATE products SET storefront_config='{"timeZone":"Europe/Warsaw"}' WHERE id=28`);
+
   console.log("Message Center fixtures ready");
   store = await import("../src/services/messageCenter/store.ts");
   console.log("Message store loaded");
@@ -624,4 +636,25 @@ test('legacy saved customer templates render through the actual React email pipe
  const draft=await templates.normalizeEmailDraft(req(),{templateType:'react_email',subjectTemplate:'Update - {{productName}}',bodyTemplate:'Hi {{customerName}},\n\nWe are contacting you about {{productName}} on {{bookingDateDisplay}}. Booking {{bookingReference}}.',bookingId:3});
  const rendered=await templates.renderEmailDraft(draft);
  assert.match(rendered.subject,/Food tour/i);assert.match(rendered.textBody,/Hi Casey/);assert.match(rendered.textBody,/OL3/);assert.ok(rendered.htmlBody.includes('Casey'));assert.doesNotMatch(rendered.htmlBody,/\{\{(?:customerName|bookingDateDisplay|bookingReference)\}\}/);
+});
+
+
+test('rich WhatsApp migration, QR pixels, usage deduplication and pickup provenance use the real database',async()=>{
+ const usage=await import('../src/services/messageCenter/whatsappUsage.ts');
+ const status={kind:'status',source:'messages',wabaId:'123',phoneNumberId:'123456789',messageId:'wamid.usage',status:'delivered',timestamp:new Date(),pricing:{billable:true,category:'utility',type:'regular',model:'PMP',subtype:'new'}};
+ await usage.recordWhatsAppUsage(status);await usage.recordWhatsAppUsage(status);
+ await usage.recordWhatsAppUsage({...status,status:'read',timestamp:new Date(status.timestamp.getTime()-1000),pricing:{billable:false,category:'service',type:'old',model:'old',subtype:'old'}});
+ const ledger=(await store.rows("SELECT * FROM message_center_whatsapp_usage WHERE provider_message_id='wamid.usage'"))[0];
+ assert.equal(ledger.billable,true);assert.equal(ledger.pricing_type,'regular');assert.equal(ledger.pricing_subtype,'new');
+ assert.equal((await store.rows("SELECT count(*)::integer n FROM message_center_whatsapp_usage WHERE provider_message_id='wamid.usage'"))[0].n,1);
+ const media=await import('../src/services/messageCenter/whatsappMedia.ts');
+ const qr=await media.bookingQrPreview(1);assert.equal(qr.qr.value,'BR-1');assert.equal(qr.qr.field,'platform_booking_id');
+ const first=await media.bookingQrAsset(1,1),second=await media.bookingQrAsset(1,1);assert.equal(first,second);
+ assert.equal((await media.readWhatsAppMedia(first)).buffer.equals(qr.buffer),true);
+ const Booking=(await import('../src/models/Booking.ts')).default;
+ const b=await Booking.findByPk(1,{attributes:['id','productId','pickupLocation','pickupLocationSource']});
+ b.pickupLocation='';await b.save({fields:['pickupLocation']});await b.reload({attributes:['id','productId','pickupLocation','pickupLocationSource']});
+ assert.equal(b.pickupLocation,'Fixture meeting point');assert.equal(b.pickupLocationSource,'product_meeting_point');
+ b.pickupLocation='Provider pickup';await b.save({fields:['pickupLocation']});await b.reload({attributes:['id','productId','pickupLocation','pickupLocationSource']});assert.equal(b.pickupLocationSource,'provided');
+ const migration=await import('../src/migrations/202612120001-whatsapp-rich-messages.ts');await assert.rejects(migration.down({context:db.getQueryInterface()}),/Preserve/);
 });

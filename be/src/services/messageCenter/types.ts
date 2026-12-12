@@ -1,3 +1,4 @@
+import type { WhatsAppMessageDraft } from './whatsappMessagePolicy.js';
 import type { EmailDraft } from './emailTemplates.js';
 export type MessageChannel = "email" | "whatsapp";
 export type AudienceCriteria = {
@@ -15,6 +16,8 @@ export type AudienceCriteria = {
   search?: string;
 };
 export type MessageContent = {
+  whatsappTemplate?:Record<string,unknown>;
+  whatsapp?: WhatsAppMessageDraft;
   text: string;
   html?: string | null;
   subject?: string;
@@ -36,6 +39,9 @@ export type MessageContent = {
   revoked?: boolean;
 };
 export type DispatchPayload = {
+  whatsapp?: WhatsAppMessageDraft;
+  whatsappBookingId?: number;
+  templateDelivery?: Record<string,unknown>;
   emailDraft?: EmailDraft;
   emailPreviewHash?: string;
   text: string;

@@ -1,3 +1,4 @@
+import type {TemplateDelivery} from './whatsappMessages';
 import axiosInstance from "../utils/axiosInstance";
 
 const BASE_PATH = "/integrations/whatsapp/admin/templates";
@@ -22,6 +23,7 @@ export type WhatsAppTemplateDefinition = {
   messageSendTtlSeconds: number | null;
   components: WhatsAppTemplateComponent[];
   bookingBindings?: WhatsAppTemplateBookingBindings;
+  deliveryConfig?:TemplateDelivery;
 };
 
 export type WhatsAppManagedTemplate = WhatsAppTemplateDefinition & {
@@ -72,7 +74,9 @@ export type WhatsAppTemplatePreviewButton = {
 };
 
 export type WhatsAppTemplatePreview = {
-  header: { format: string; text: string | null } | null;
+  header: { format: string; text: string | null;mediaUrl?:string;location?:Record<string,unknown>;qrValue?:string;qrField?:string } | null;
+  sendSupported?:boolean;
+  sendSupportReason?:string|null;
   body: string;
   footer: string | null;
   buttons: WhatsAppTemplatePreviewButton[];

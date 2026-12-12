@@ -1,3 +1,5 @@
+import { normalizeWhatsAppMessage } from './whatsappMessagePolicy.js';
+import { normalizeTemplateDelivery } from './whatsappDraft.js';
 import { normalizeEmailDraft, renderEmailDraft } from './emailTemplates.js';
 import { randomUUID } from "node:crypto";
 import sequelize from "../../config/database.js";
@@ -89,13 +91,20 @@ export async function submitDispatch(
   };
   for (const key of ["templateId", "templateName", "templateLanguage"] as const)
     if (value[key]) payload[key] = textField(value[key], 512, key);
+  if (value.whatsapp) {
+    if(channel!=='whatsapp')throw new HttpError(400,'WhatsApp content cannot be used for email.');
+    payload.whatsapp=normalizeWhatsAppMessage(value.whatsapp);
+    if(kind==='broadcast'&&payload.whatsapp.type==='reaction')throw new HttpError(400,'Reactions apply to one conversation, not a broadcast.');
+  }
+  if(value.templateDelivery){if(channel!=='whatsapp')throw new HttpError(400,'Choose WhatsApp for template delivery settings.');payload.templateDelivery=normalizeTemplateDelivery(value.templateDelivery) as Record<string,unknown>;}
+  if(kind==='individual'&&value.whatsappBookingId!==undefined){const bookingId=Number(value.whatsappBookingId);if(!Number.isSafeInteger(bookingId)||bookingId<=0)throw new HttpError(400,'Choose a valid WhatsApp booking.');payload.whatsappBookingId=bookingId;}
   if (value.emailDraft) {
     if (channel !== 'email') throw new HttpError(400, 'Email templates cannot be used for WhatsApp.');
     payload.emailDraft = await normalizeEmailDraft(req, value.emailDraft);
     if (kind === 'broadcast') delete payload.emailDraft.bookingId;
     if (kind === 'individual') payload.emailPreviewHash=textField(value.emailPreviewHash,100,'Email preview',true);
   }
-  if (!payload.emailDraft && !payload.text && !payload.templateId && !payload.templateName)
+  if (!payload.whatsapp && !payload.emailDraft && !payload.text && !payload.templateId && !payload.templateName)
     throw new HttpError(400, "Write a message or choose a WhatsApp template.");
   if (value.conversationId)
     payload.conversationId = requireUuid(value.conversationId);
@@ -196,7 +205,7 @@ export async function submitDispatch(
         key: contactKey(channel, address),
         address,
         name: address,
-        bookingIds: payload.emailDraft?.bookingId ? [payload.emailDraft.bookingId] : [],
+        bookingIds: payload.emailDraft?.bookingId ? [payload.emailDraft.bookingId] : payload.whatsappBookingId?[payload.whatsappBookingId]:[],
         productNames: [],
         guestCount: 0,
       },

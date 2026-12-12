@@ -1,3 +1,6 @@
+import type {TemplateDelivery} from '../../api/whatsappMessages';
+import WhatsAppDeliveryEditor from '../../components/messageCenter/WhatsAppDeliveryEditor';
+import WhatsAppMessagePreview from '../../components/messageCenter/WhatsAppMessagePreview';
 import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
@@ -103,6 +106,8 @@ type BuilderState = {
   parameterFormat: WhatsAppTemplateParameterFormat;
   ttl: number | string;
   headerText: string;
+  headerFormat: string;
+  deliveryConfig: TemplateDelivery;
   body: string;
   footer: string;
   buttons: SimpleButton[];
@@ -160,6 +165,8 @@ const createEmptyBuilder = (): BuilderState => ({
   parameterFormat: "NAMED",
   ttl: "",
   headerText: "",
+  headerFormat: "TEXT",
+  deliveryConfig: {},
   body: "",
   footer: "",
   buttons: [],
@@ -204,6 +211,7 @@ const simpleComponentsFrom = (
       })
     : [];
   return {
+    headerFormat: stringValue(header?.format).toUpperCase() || "TEXT",
     headerText: header && stringValue(header.format).toUpperCase() === "TEXT" ? stringValue(header.text) : "",
     body: stringValue(body?.text),
     footer: stringValue(footer?.text),
@@ -215,7 +223,7 @@ const hasAdvancedComponents = (components: WhatsAppTemplateComponent[]): boolean
   components.some((component) => {
     const type = componentType(component);
     if (!["HEADER", "BODY", "FOOTER", "BUTTONS"].includes(type)) return true;
-    if (type === "HEADER" && stringValue(component.format).toUpperCase() !== "TEXT") return true;
+    if (type === "HEADER" && !["TEXT","IMAGE","VIDEO","DOCUMENT","LOCATION"].includes(stringValue(component.format).toUpperCase())) return true;
     if (type === "BUTTONS" && Array.isArray(component.buttons)) {
       return component.buttons.some((button) => {
         if (!isRecord(button)) return true;
@@ -239,6 +247,7 @@ const builderFromTemplate = (template: WhatsAppManagedTemplate): BuilderState =>
     parameterFormat: template.parameterFormat === "NAMED" ? "NAMED" : "POSITIONAL",
     ttl: template.messageSendTtlSeconds ?? "",
     ...simple,
+    deliveryConfig: template.deliveryConfig ?? {},
     componentsJson: JSON.stringify(template.components, null, 2),
     bookingBindings,
     bindingSourceComponents: template.components,
@@ -250,7 +259,9 @@ const builderFromTemplate = (template: WhatsAppManagedTemplate): BuilderState =>
 
 const visualComponents = (builder: BuilderState): WhatsAppTemplateComponent[] => {
   const components: WhatsAppTemplateComponent[] = [];
-  if (builder.headerText.trim()) {
+  if (builder.headerFormat !== "TEXT") {
+    components.push({type: "HEADER", format: builder.headerFormat});
+  } else if (builder.headerText.trim()) {
     components.push({ type: "HEADER", format: "TEXT", text: builder.headerText.trim() });
   }
   components.push({ type: "BODY", text: builder.body.trim() });
@@ -333,6 +344,7 @@ const definitionFromBuilder = (builder: BuilderState): WhatsAppTemplateDefinitio
     parameterFormat: builder.parameterFormat,
     messageSendTtlSeconds: builder.ttl === "" ? null : Number(builder.ttl),
     components,
+    deliveryConfig: builder.deliveryConfig,
     bookingBindings: builder.editorMode === "visual"
       ? {...builder.bookingBindings,...(Object.keys(visualButtonBindings).length > 0 ? { buttons: visualButtonBindings } : {buttons:undefined})}
       : reconciledBookingBindings(
@@ -461,7 +473,7 @@ const legacyBookingSendBlockReason = (template: WhatsAppManagedTemplate): string
 const PreviewPhone = ({ preview }: { preview: WhatsAppTemplatePreview }) => (
   <Box className={classes.phone} aria-label="Approximate WhatsApp message preview">
     <Box className={classes.bubble}>
-      {preview.header && preview.header.format !== "TEXT" ? (
+      {preview.header?.mediaUrl ? <WhatsAppMessagePreview message={{type:preview.header.format.toLowerCase() as 'image'|'video'|'document',content:{link:preview.header.mediaUrl}}} qr={preview.header.qrValue?{value:preview.header.qrValue,field:preview.header.qrField??'id',dataUrl:preview.header.mediaUrl}:undefined}/> : preview.header?.location ? <WhatsAppMessagePreview message={{type:'location',content:preview.header.location}}/> : preview.header && preview.header.format !== "TEXT" ? (
         <Box className={classes.mediaPlaceholder}>
           <Stack align="center" gap={4}>
             {preview.header.format === "IMAGE" ? <IconPhoto size={34} /> : null}
@@ -557,6 +569,7 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
   const [selectedBooking, setSelectedBooking] = useState<WhatsAppTemplateBooking | null>(null);
   const [builder, setBuilder] = useState<BuilderState | null>(null);
   const [builderPassword, setBuilderPassword] = useState("");
+  const [deliveryValid,setDeliveryValid] = useState(true);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [builderPreview, setBuilderPreview] = useState<{
     signature: string;
@@ -599,22 +612,7 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
   const visibleBuilderPreview = builderPreview?.signature === currentBuilderPreviewSignature
     ? builderPreview.preview
     : null;
-  const builderContainsAdvancedComponents = useMemo(() => {
-    if (!builder || builder.editorMode !== "json") return false;
-    try {
-      const parsed = JSON.parse(builder.componentsJson) as unknown;
-      return Array.isArray(parsed)
-        && parsed.every(isRecord)
-        && hasAdvancedComponents(parsed as WhatsAppTemplateComponent[]);
-    } catch {
-      return false;
-    }
-  }, [builder]);
-  const existingAdvancedDefinitionLocked = Boolean(
-    builder?.editingId
-    && builder.category !== "AUTHENTICATION"
-    && builderContainsAdvancedComponents,
-  );
+  const existingAdvancedDefinitionLocked = false;
 
   useEffect(() => {
     if (!selectedId || !templates.some((template) => template.metaTemplateId === selectedId)) {
@@ -1375,7 +1373,8 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
 
                 {builder.editorMode === "visual" ? (
                   <Stack gap="md">
-                    <Textarea
+                    <Select label="Header" comboboxProps={{withinPortal:false}} data={[{value:'TEXT',label:'Text (optional)'},{value:'IMAGE',label:'Image / booking QR'},{value:'VIDEO',label:'Video'},{value:'DOCUMENT',label:'Document'},{value:'LOCATION',label:'Location'}]} value={builder.headerFormat} onChange={v=>setBuilder({...builder,headerFormat:v??'TEXT',deliveryConfig:{...builder.deliveryConfig,header:undefined,sampleAssetId:undefined}})}/>
+                    {builder.headerFormat === 'TEXT' && <Textarea
                       label="Text header"
                       description="Optional, maximum 60 characters and one variable"
                       maxLength={60}
@@ -1383,7 +1382,7 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
                       minRows={2}
                       value={builder.headerText}
                       onChange={(event) => setBuilder({ ...builder, headerText: event.currentTarget.value })}
-                    />
+                    />}
                     <Textarea
                       label="Message body"
                       description={`${builder.body.length}/1024 characters`}
@@ -1571,6 +1570,7 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
                   onChange={(event) => setBuilderPassword(event.currentTarget.value)}
                   autoComplete="current-password"
                 />
+                <WhatsAppDeliveryEditor key={builder.editingId??'new'} value={builder.deliveryConfig} format={builder.editorMode==='visual'?builder.headerFormat:(()=>{try{return (JSON.parse(builder.componentsJson) as WhatsAppTemplateComponent[]).find(c=>componentType(c)==='HEADER')?.format as string??'TEXT';}catch{return 'TEXT';}})()} onChange={deliveryConfig=>setBuilder({...builder,deliveryConfig})} onValid={setDeliveryValid}/>
                 {builderError ? <Alert color="red" icon={<IconAlertCircle size={18} />}>{builderError}</Alert> : null}
                 <Group justify="flex-end">
                   <Button variant="default" onClick={() => setBuilder(null)} disabled={writeMutation.isPending}>Cancel</Button>
@@ -1578,7 +1578,7 @@ const SettingsWhatsAppTemplates = ({embedded=false}:{embedded?:boolean}) => {
                     color="teal"
                     onClick={handleSaveBuilder}
                     loading={writeMutation.isPending}
-                    disabled={existingAdvancedDefinitionLocked}
+                    disabled={existingAdvancedDefinitionLocked || !deliveryValid}
                   >
                     {builder.editingId ? "Submit update" : "Submit for review"}
                   </Button>

@@ -1,3 +1,6 @@
+import {parseWhatsAppGroups} from './messageCenter/whatsappGroupPolicy.js';
+import { normalizeTemplateDelivery, interpolateWhatsAppData, buildTemplateDeliveryComponents, mergeTemplateComponents } from './messageCenter/whatsappDraft.js';
+import { templateMediaExample, bookingQrReviewExample, bookingQrPreview, type MediaConnection } from './messageCenter/whatsappMedia.js';
 import { createHash } from 'node:crypto';
 import { Op, UniqueConstraintError } from 'sequelize';
 import {
@@ -21,7 +24,7 @@ import type {
   WhatsAppTemplateParameterFormat,
 } from '../types/whatsappTemplates.js';
 import logger from '../utils/logger.js';
-import { getConfigValueRaw, refreshConfigCacheKeys } from './configService.js';
+import { getConfigValue, getConfigValueRaw, refreshConfigCacheKeys } from './configService.js';
 import {
   WhatsAppMetaGraphClient,
   WhatsAppMetaGraphError,
@@ -41,6 +44,7 @@ const CONFIG_KEYS = [
   'WHATSAPP_BUSINESS_ACCESS_TOKEN',
   'WHATSAPP_WABA_ID',
   'WHATSAPP_PHONE_NUMBER_ID',
+  'MESSAGE_CENTER_WHATSAPP_GROUPS',
 ] as const;
 
 const META_ID = /^\d{1,64}$/;
@@ -63,7 +67,7 @@ type TemplateGraphClient = Pick<
   | 'unarchiveMessageTemplates'
   | 'unpauseMessageTemplate'
   | 'sendTemplateMessage'
->;
+> & Partial<Pick<WhatsAppMetaGraphClient,'uploadMedia'|'uploadTemplateExample'>>;
 
 interface TemplateConnection {
   accessToken: string;
@@ -83,6 +87,7 @@ export interface WhatsAppManagedTemplate {
   parameterFormat: string;
   components: Record<string, unknown>[];
   bookingBindings: WhatsAppTemplateBookingBindings;
+  deliveryConfig: Record<string,unknown>;
   messageSendTtlSeconds: number | null;
   previousCategory: string | null;
   correctCategory: string | null;
@@ -359,6 +364,7 @@ export const normalizeWhatsAppTemplateDefinition = (value: unknown): WhatsAppTem
       category,
     ),
     components,
+    deliveryConfig:normalizeTemplateDelivery(record.deliveryConfig) as Record<string,unknown>,
     bookingBindings: normalizedBookingBindings(
       record.bookingBindings ?? record.booking_bindings,
       components,
@@ -375,6 +381,8 @@ const placeholderNames = (text: string, format: WhatsAppTemplateParameterFormat)
 
 const withReviewExamples = (definition: WhatsAppTemplateDefinition): WhatsAppTemplateDefinition => {
   const samples = new Map(listWhatsAppTemplateVariables().map((variable) => [variable.key, variable.sampleValue]));
+  const group=parseWhatsAppGroups(getConfigValue('MESSAGE_CENTER_WHATSAPP_GROUPS')).groups[0];
+  if(group){samples.set('whatsapp_group_url',group.url);samples.set('whatsapp_group_code',group.url.split('/').at(-1)!);samples.set('whatsapp_group_name',group.name);}
   const components = definition.components.map((component) => {
     const type = String(component.type).toUpperCase();
     if (type === 'BUTTONS' && Array.isArray(component.buttons)) {
@@ -549,10 +557,12 @@ const bookingTemplateCapability = (
       reason: 'Authentication codes need a dedicated secure code source and cannot use booking data.',
     };
   }
+  const delivery=normalizeTemplateDelivery(definition.deliveryConfig);
+  const configured=(type:string,index?:number)=>(delivery.components??[]).some(c=>String(c.type).toLowerCase()===type&&(index===undefined||String(c.index)===String(index)));
   const knownVariables = new Set(listWhatsAppTemplateVariables().map((variable) => variable.key));
   for (const component of definition.components) {
     const type = String(component.type ?? '').toUpperCase();
-    if (!['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(type)) {
+    if (!['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(type) && mode==='send' && !configured(type.toLowerCase())) {
       return {
         supported: false,
         reason: `${type || 'Unknown'} components are viewable but do not yet support booking-data delivery.`,
@@ -568,10 +578,10 @@ const bookingTemplateCapability = (
     ANY_PLACEHOLDER.lastIndex = 0;
     if (mode === 'send' && type === 'HEADER') {
       const format = String(component.format ?? 'TEXT').toUpperCase();
-      if (format !== 'TEXT') {
+      if (format !== 'TEXT' && delivery.header?.type!==format.toLowerCase() && !configured('header')) {
         return {
           supported: false,
-          reason: `${format} headers need media or location values and cannot be sent from a booking yet.`,
+          reason: `Configure the ${format.toLowerCase()} header in template delivery settings.`,
         };
       }
     }
@@ -579,10 +589,10 @@ const bookingTemplateCapability = (
       for (const [buttonIndex, rawButton] of component.buttons.entries()) {
         const button = recordValue(rawButton);
         const buttonType = String(button?.type ?? '').toUpperCase();
-        if (mode === 'send' && !['URL', 'PHONE_NUMBER'].includes(buttonType)) {
+        if (mode === 'send' && !['URL', 'PHONE_NUMBER','QUICK_REPLY','CATALOG'].includes(buttonType) && !configured('button',buttonIndex)) {
           return {
             supported: false,
-            reason: `${buttonType || 'Unknown'} buttons need specialized send-time data and cannot be sent from a booking yet.`,
+            reason: `Configure the send-time parameters for ${buttonType || 'this'} button ${buttonIndex+1}.`,
           };
         }
         if (buttonType === 'URL' && typeof button?.url === 'string' && button.url.includes('{{')) {
@@ -649,6 +659,7 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
     messageSendTtlSeconds: template.messageSendTtlSeconds,
     components: template.components as WhatsAppTemplateComponent[],
     bookingBindings: template.bookingBindings as WhatsAppTemplateBookingBindings,
+    deliveryConfig:template.deliveryConfig??{},
   };
   const previewCapability = bookingTemplateCapability(definition, 'preview');
   const sendCapability = bookingTemplateCapability(definition, 'send');
@@ -664,6 +675,7 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
     parameterFormat: template.parameterFormat,
     components: template.components,
     bookingBindings: definition.bookingBindings ?? {},
+    deliveryConfig:definition.deliveryConfig??{},
     messageSendTtlSeconds: template.messageSendTtlSeconds,
     previousCategory: template.previousCategory,
     correctCategory: template.correctCategory,
@@ -913,13 +925,26 @@ export const syncManagedWhatsAppTemplates = async (
     left.name.localeCompare(right.name) || left.language.localeCompare(right.language));
 };
 
+const templateMediaConnection=(connection:TemplateConnection):MediaConnection=>({
+ token:connection.accessToken,phone:connection.phoneNumberId,account:`managed:${connection.phoneNumberId}`,
+ client:{uploadMedia:(...args)=>{if(!connection.graphClient.uploadMedia)throw new HttpError(503,'Media upload is unavailable.');return connection.graphClient.uploadMedia(...args);},uploadTemplateExample:(...args)=>{if(!connection.graphClient.uploadTemplateExample)throw new HttpError(503,'Template sample upload is unavailable.');return connection.graphClient.uploadTemplateExample(...args);}},
+});
+async function withUploadedMediaExample(definition:WhatsAppTemplateDefinition,connection:TemplateConnection){
+ const mediaHeader=definition.components.find(c=>String(c.type).toUpperCase()==='HEADER'&&['IMAGE','VIDEO','DOCUMENT'].includes(String(c.format).toUpperCase()));
+ if(!mediaHeader)return definition;
+ const header=normalizeTemplateDelivery(definition.deliveryConfig).header;
+ const asset=header?.media?.assetId??normalizeTemplateDelivery(definition.deliveryConfig).sampleAssetId;
+ if(!asset&&!header?.media?.bookingQr)return definition;
+ const handle=asset?await templateMediaExample(String(asset),templateMediaConnection(connection)):await bookingQrReviewExample(templateMediaConnection(connection));
+ return {...definition,components:definition.components.map(c=>String(c.type).toUpperCase()==='HEADER'&&String(c.format).toUpperCase()!=='TEXT'?{...c,example:{header_handle:[handle]}}:c)};
+}
 export const createManagedWhatsAppTemplate = async (
   input: unknown,
   actorId: number,
   graphClient?: TemplateGraphClient,
 ): Promise<WhatsAppManagedTemplate> => {
-  const definition = withReviewExamples(normalizeWhatsAppTemplateDefinition(input));
   const connection = await resolveConnection(graphClient);
+  const definition = await withUploadedMediaExample(withReviewExamples(normalizeWhatsAppTemplateDefinition(input)),connection);
   let result;
   try {
     result = await connection.graphClient.createMessageTemplate(
@@ -962,6 +987,7 @@ export const createManagedWhatsAppTemplate = async (
   } catch {
     return localReconciliationFailure('creation');
   }
+  await template.update({deliveryConfig:definition.deliveryConfig??{}});
   await settleOperationTracking([
     event({ template, metaTemplateId: provider.id, eventType: 'created', eventValue: provider.status, source: 'operation', actorId }),
     AuditLog.create({
@@ -1023,6 +1049,7 @@ export const updateManagedWhatsAppTemplate = async (
   const requested = normalizeWhatsAppTemplateDefinition({
     ...inputRecord,
     category: requestedCategory,
+    deliveryConfig:inputRecord.deliveryConfig??existing.deliveryConfig??{},
     name: existing.name,
     language: existing.language,
     parameterFormat: existing.parameterFormat,
@@ -1038,7 +1065,7 @@ export const updateManagedWhatsAppTemplate = async (
       ?? inputRecord.booking_bindings
       ?? existing.bookingBindings,
   });
-  const definition = withReviewExamples(requested);
+  let definition = withReviewExamples(requested);
   const contentIdentity = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(contentIdentity);
     const record = recordValue(value);
@@ -1054,18 +1081,19 @@ export const updateManagedWhatsAppTemplate = async (
     const bindings = requested.bookingBindings ?? {};
     await sequelize.transaction(async transaction => {
       await existing.update({
-        bookingBindings: bindings, updatedBy: actorId,
+        bookingBindings: bindings, deliveryConfig:requested.deliveryConfig??{}, updatedBy: actorId,
         definitionHash: definitionHash({category:existing.category,components:existing.components,
           bookingBindings:bindings,parameterFormat:existing.parameterFormat,
           messageSendTtlSeconds:existing.messageSendTtlSeconds}),
       }, {transaction});
       await AuditLog.create({actorId,action:'whatsapp.template.bindings.updated',
         entity:'whatsapp_template',entityId:existing.metaTemplateId,
-        metaJson:{bookingBindings:bindings}}, {transaction});
+        metaJson:{bookingBindings:bindings,deliveryConfig:requested.deliveryConfig??{}}}, {transaction});
     });
     return dto(existing);
   }
   const connection = await resolveConnection(graphClient);
+  definition=await withUploadedMediaExample(definition,connection);
   try {
     await connection.graphClient.updateMessageTemplate(
       connection.accessToken,
@@ -1117,6 +1145,7 @@ export const updateManagedWhatsAppTemplate = async (
   } catch {
     return localReconciliationFailure('update');
   }
+  await template.update({deliveryConfig:definition.deliveryConfig??{}});
   await settleOperationTracking([
     event({
       template,
@@ -1301,6 +1330,7 @@ export const previewManagedWhatsAppTemplate = async (params: {
   metaTemplateId?: unknown;
   definition?: unknown;
   bookingId?: unknown;
+  deliveryConfig?:unknown;
 }) => {
   let definition: WhatsAppTemplateDefinition;
   if (params.definition !== undefined) {
@@ -1315,6 +1345,7 @@ export const previewManagedWhatsAppTemplate = async (params: {
       messageSendTtlSeconds: template.messageSendTtlSeconds,
       components: template.components as WhatsAppTemplateComponent[],
       bookingBindings: template.bookingBindings as WhatsAppTemplateBookingBindings,
+    deliveryConfig:template.deliveryConfig??{},
     };
   }
   const bookingId = params.bookingId === undefined || params.bookingId === null || params.bookingId === ''
@@ -1323,10 +1354,31 @@ export const previewManagedWhatsAppTemplate = async (params: {
   if (bookingId !== undefined && (!Number.isInteger(bookingId) || bookingId <= 0)) {
     throw new HttpError(400, 'Booking ID is invalid.');
   }
-  return renderWhatsAppTemplatePreview(definition, {
-    bookingId,
-    positionalBindings: definition.bookingBindings,
-  });
+  if(params.deliveryConfig!==undefined)definition.deliveryConfig=normalizeTemplateDelivery(params.deliveryConfig) as Record<string,unknown>;
+  const preview=await renderWhatsAppTemplatePreview(definition,{bookingId,positionalBindings:definition.bookingBindings});
+  const delivery=normalizeTemplateDelivery(await interpolateWhatsAppData(definition.deliveryConfig??{},bookingId,!bookingId));
+  const overrides=delivery.components??[];
+  for(const section of ['header','body'] as const){
+    const override=overrides.find(c=>String(c.type).toLowerCase()===section),params=Array.isArray(override?.parameters)?override.parameters as Record<string,unknown>[]:[];
+    const original=definition.components.find(c=>String(c.type).toLowerCase()===section);
+    if(params.length&&typeof original?.text==='string'){
+      const rendered=original.text.replace(/\{\{([^{}]+)\}\}/g,(token,key:string)=>{const p=params.find(x=>x.parameter_name===key)??(/^\d+$/.test(key)?params[Number(key)-1]:undefined);return p?.type==='text'?String(p.text??''):token;});
+      if(section==='body')preview.body=rendered;else if(preview.header)preview.header.text=rendered;
+    }
+  }
+  const rawHeader=overrides.find(c=>String(c.type).toLowerCase()==='header');
+  const parameter=Array.isArray(rawHeader?.parameters)?rawHeader.parameters[0] as Record<string,unknown>|undefined:undefined;
+  const kind=String(parameter?.type??'');
+  const h=delivery.header??(parameter&&['image','video','document','location'].includes(kind)?{type:kind,...(kind==='location'?{location:parameter[kind] as Record<string,unknown>}:{media:parameter[kind] as Record<string,unknown>})}:undefined);
+  if(h&&preview.header){
+    if(h.location)preview.header.location=h.location;
+    if(h.media){
+      preview.header.mediaUrl=h.media.assetId?`/api/message-center/whatsapp/media/${h.media.assetId}`:h.media.link?String(h.media.link):h.media.id?`/api/message-center/whatsapp/meta-media/${h.media.id}`:undefined;
+      if(h.media.bookingQr&&bookingId){const qr=await bookingQrPreview(bookingId);preview.header.mediaUrl=qr.dataUrl;preview.header.qrValue=qr.qr.value;preview.header.qrField=qr.qr.field;}
+    }
+  }
+  const capability=bookingTemplateCapability(definition,'send');
+  return {...preview,sendSupported:capability.supported&&(!h?.media?.bookingQr||!!bookingId),sendSupportReason:h?.media?.bookingQr&&!bookingId?'Choose a booking for its QR code.':capability.reason};
 };
 
 const templateDefinitionFromRow = (template: WhatsAppTemplate): WhatsAppTemplateDefinition => ({
@@ -1337,6 +1389,7 @@ const templateDefinitionFromRow = (template: WhatsAppTemplate): WhatsAppTemplate
   messageSendTtlSeconds: template.messageSendTtlSeconds,
   components: template.components as WhatsAppTemplateComponent[],
   bookingBindings: template.bookingBindings as WhatsAppTemplateBookingBindings,
+  deliveryConfig:template.deliveryConfig??{},
 });
 
 const keysFromComponents = (
@@ -1361,34 +1414,38 @@ const keysFromComponents = (
 
 export const sendManagedWhatsAppTemplate = async (params: {
   metaTemplateId: unknown;
-  bookingId: unknown;
+  bookingId?: unknown;
   recipient?: unknown;
   actorId: number;
   graphClient?: TemplateGraphClient;
-}): Promise<{ messageId: string }> => {
+  deliveryConfig?:unknown;
+}): Promise<{ messageId: string; snapshot?:Record<string,unknown> }> => {
   const template = await loadManagedTemplate(params.metaTemplateId);
   assertSynchronizedTemplate(template);
   if (template.status !== 'APPROVED') throw new HttpError(409, 'Only approved WhatsApp templates can be sent.');
-  const bookingId = Number(params.bookingId);
-  if (!Number.isInteger(bookingId) || bookingId <= 0) throw new HttpError(400, 'Booking ID is invalid.');
-  const booking = await Booking.findByPk(bookingId, { attributes: ['id', 'guestPhone'] });
-  if (!booking) throw new HttpError(404, 'Booking was not found.');
-  const recipient = exactString(params.recipient) ?? booking.guestPhone?.trim() ?? null;
+  const bookingId=params.bookingId===undefined||params.bookingId===null?undefined:Number(params.bookingId);
+  if(bookingId!==undefined&&(!Number.isSafeInteger(bookingId)||bookingId<=0))throw new HttpError(400,'Booking ID is invalid.');
+  const booking=bookingId?await Booking.findByPk(bookingId,{attributes:['id','guestPhone']}):null;
+  if(bookingId&&!booking)throw new HttpError(404,'Booking was not found.');
+  if(!bookingId&&/\{\{/.test(JSON.stringify(template.components)))throw new HttpError(409,'Choose a booking to resolve this template’s parameters.');
+  const recipient = exactString(params.recipient) ?? booking?.guestPhone?.trim() ?? null;
   if (!recipient || !E164.test(recipient)) {
     throw new HttpError(400, 'The booking needs a valid E.164 WhatsApp recipient.');
   }
   const definition = templateDefinitionFromRow(template);
+  if(params.deliveryConfig!==undefined)definition.deliveryConfig=normalizeTemplateDelivery(params.deliveryConfig) as Record<string,unknown>;
   const capability = bookingTemplateCapability(definition, 'send');
   if (!capability.supported) {
     throw new HttpError(409, capability.reason ?? 'This template cannot be sent with booking data.', {
       code: 'UNSUPPORTED_BOOKING_TEMPLATE',
     });
   }
-  const components = await buildWhatsAppTemplateSendComponents(definition, {
+  const baseComponents = await buildWhatsAppTemplateSendComponents(definition, {
     bookingId,
     positionalBindings: definition.bookingBindings,
   });
   const connection = await resolveConnection(params.graphClient);
+  const components=mergeTemplateComponents(baseComponents,await buildTemplateDeliveryComponents(normalizeTemplateDelivery(definition.deliveryConfig),templateMediaConnection(connection),bookingId,params.actorId));
   let messageId: string;
   try {
     messageId = await connection.graphClient.sendTemplateMessage(
@@ -1420,7 +1477,7 @@ export const sendManagedWhatsAppTemplate = async (params: {
   const persistenceResults = await Promise.allSettled([
     WhatsAppTemplateSend.create({
       templateId: template.id,
-      bookingId,
+      bookingId:bookingId??null,
       providerMessageId: messageId,
       templateName: template.name,
       language: template.language,
@@ -1440,7 +1497,7 @@ export const sendManagedWhatsAppTemplate = async (params: {
   if (persistenceResults.some((result) => result.status === 'rejected')) {
     logger.error('[whatsapp-template] Meta accepted a message but local send tracking was incomplete.');
   }
-  return { messageId };
+  return { messageId, snapshot:{name:template.name,language:template.language,components} };
 };
 
 export const ingestWhatsAppTemplateEvents = async (

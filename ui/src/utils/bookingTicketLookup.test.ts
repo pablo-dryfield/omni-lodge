@@ -78,12 +78,20 @@ it('reports a standard GetYourGuide token as unmapped rather than inventing a bo
   }));
 });
 
-it.each(['https://example.com/42', '<script>42</script>', '0', '-1', '1.5', '9007199254740992', 'arbitrary-text'])
+it.each(['https://example.com/42', '<script>42</script>', '0', '-1', '1.5', '9007199254740992'])
 ('does not accept unrelated payload %s', code => {
   expect(parseBookingTicketCode(code)).toBeNull();
 });
 
 it('uses only the supplied counter scope and does not query or mutate external platforms', () => {
   expect(lookupBookingTicket([], 'BR-1234567890')).toEqual({ kind: 'not_found', searchValue: 'BR-1234567890' });
-  expect(lookupBookingTicket([order(42, 'airbnb', '1234567890')], '1234567890').kind).toBe('not_found');
+  expect(lookupBookingTicket([order(42, 'airbnb', '1234567890')], '1234567890')).toMatchObject({kind:'found',bookingId:42});
+});
+
+it('matches configured platform-reference QRs without loose substring or name matching',()=>{
+ const b=[order(42,'airbnb','HM-A1B2C3'),order(43,'civitatis','CRT/ABC_123')];
+ expect(lookupBookingTicket(b,'hm-a1b2c3')).toMatchObject({kind:'found',bookingId:42});
+ expect(lookupBookingTicket(b,'CRT/ABC_123')).toMatchObject({kind:'found',bookingId:43});
+ expect(lookupBookingTicket(b,'ABC_123').kind).toBe('not_found');
+ expect(lookupBookingTicket([...b,order(44,'airbnb','HM-A1B2C3')],'HM-A1B2C3').kind).toBe('ambiguous');
 });

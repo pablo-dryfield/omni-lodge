@@ -269,7 +269,7 @@ describe('parseWhatsAppWebhookPayload', () => {
       }),
     );
     expect(result[2]).not.toHaveProperty('mediaId');
-    expect(JSON.stringify(result)).not.toContain('discard-this-media-id');
+    expect(result[2]).toMatchObject({content:{id:'discard-this-media-id',caption:'Broken shower'}});
   });
 
   it('chooses one bounded and redacted diagnostic from a failed message status', () => {
@@ -531,7 +531,7 @@ describe('parseWhatsAppWebhookPayload', () => {
         text: 'Your receipt',
       }),
     ]);
-    expect(JSON.stringify(result)).not.toContain('discard-document-id');
+    expect(result.at(-1)).toMatchObject({content:{id:'discard-document-id',caption:'Your receipt'}});
   });
 
   it('surfaces declined history sharing without retaining error details', () => {
