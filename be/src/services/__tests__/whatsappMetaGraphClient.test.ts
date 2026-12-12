@@ -627,6 +627,22 @@ describe('rich WhatsApp provider boundaries',()=>{
   await expect(c.uploadTemplateExample(accessToken,{data:Buffer.from('sample'),mimeType:'image/png',filename:'sample.png'})).resolves.toBe('approved-handle');
   expect(mock.mock.calls[2][1].headers).toMatchObject({file_offset:'0'});expect(String(mock.mock.calls[2][0])).not.toContain(accessToken);
  });
+ it('preserves the signed query returned by real Meta resumable upload sessions',async()=>{
+  const session='upload:MTphdHRhY2htZW50?sig=abc%2Fdef%2Bghi%3D';
+  const mock=jest.fn().mockResolvedValueOnce(response(200,{id:session})).mockResolvedValueOnce(response(200,{h:'approved-signed-handle'}));
+  await expect(client(mock).uploadTemplateExample(accessToken,{data:Buffer.from('sample'),mimeType:'image/png',filename:'sample.png'})).resolves.toBe('approved-signed-handle');
+  const url=new URL(String(mock.mock.calls[1][0]));
+  expect(url.pathname).toBe('/v25.0/upload:MTphdHRhY2htZW50');
+  expect(url.search).toBe('?sig=abc%2Fdef%2Bghi%3D');
+  expect(url.searchParams.get('sig')).toBe('abc/def+ghi=');
+  expect(url.origin).toBe('https://graph.facebook.com');
+  expect(mock.mock.calls[1][1].headers).toMatchObject({Authorization:`Bearer ${accessToken}`,file_offset:'0'});
+ });
+ it.each(['upload:abc?sig=','upload:abc?sig=value&access_token=other','upload:abc#fragment','upload:../other','upload:abc?sig=%ZZ','https://other.example/upload:abc'])('rejects unsafe upload session reference %s before uploading content',async id=>{
+  const mock=jest.fn().mockResolvedValueOnce(response(200,{id}));
+  await expect(client(mock).uploadTemplateExample(accessToken,{data:Buffer.from('sample'),mimeType:'image/png',filename:'sample.png'})).rejects.toMatchObject({safeCode:'META_UPLOAD_SESSION_INVALID'});
+  expect(mock).toHaveBeenCalledTimes(1);
+ });
  it('sends a structured message once, with the selected quoted-message context',async()=>{
   const mock=jest.fn().mockResolvedValue(response(200,{messages:[{id:'wamid.image'}]}));
   await client(mock).sendMessage(accessToken,'987654321',{recipient:'+48123456789',message:{type:'image',content:{id:'123',caption:'Ticket'}},contextMessageId:'wamid.in'});
