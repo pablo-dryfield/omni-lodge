@@ -30,6 +30,42 @@ export type EmailDraft = {
   bodyTemplate: string;
   bookingId?: number;
 };
+// Names used by existing manifest email templates. Keep these backed by booking
+// data; refund/change-event details must not be inferred from current totals.
+const legacyBookingFields = [
+  ["customerName", "Customer name (legacy)", "text"],
+  ["guestName", "Guest name (legacy)", "text"],
+  ["customerEmail", "Customer email (legacy)", "text"],
+  ["customerPhone", "Customer phone (legacy)", "text"],
+  ["bookingId", "Booking ID (legacy)", "number"],
+  ["bookingReference", "Booking reference (legacy)", "text"],
+  ["reservationId", "Reservation reference (legacy)", "text"],
+  ["bookingDate", "Experience date (legacy)", "date"],
+  ["bookingDateDisplay", "Formatted experience date (legacy)", "text"],
+  ["bookingTime", "Experience time (legacy)", "text"],
+  ["experienceDateTime", "Experience date and time (legacy)", "text"],
+  ["tourName", "Tour name (legacy)", "text"],
+  ["peopleCount", "Guest count (legacy)", "number"],
+  ["quantity", "Guest quantity (legacy)", "number"],
+] as const;
+function addLegacyBookingAliases(context: Record<string, unknown>) {
+  Object.assign(context, {
+    customerName: context.guestFullName ?? context.guest_full_name,
+    guestName: context.guestFullName ?? context.guest_full_name,
+    customerEmail: context.guestEmail,
+    customerPhone: context.guestPhone,
+    bookingId: context.id,
+    bookingReference: context.booking_reference,
+    reservationId: context.booking_reference,
+    bookingDate: context.experienceDate,
+    bookingDateDisplay: context.experience_date,
+    bookingTime: context.experience_time,
+    experienceDateTime: context.experience_datetime,
+    tourName: context.productName,
+    peopleCount: context.partySizeTotal,
+    quantity: context.partySizeTotal,
+  });
+}
 const extraFields = [
   ["meeting_point_name", "Meeting point name"],
   ["meeting_point_address", "Meeting point address"],
@@ -48,6 +84,7 @@ export const emailVariableFields = () => [
     .filter((f) => !bookingRuleFields.some((b) => b.key === f.key))
     .map((f) => ({ key: f.key, label: f.label, kind: "text" })),
   ...extraFields.map(([key, label]) => ({ key, label, kind: "text" })),
+  ...legacyBookingFields.map(([key, label, kind]) => ({ key, label, kind })),
 ];
 export const searchEmailTemplateBookings = searchWhatsAppTemplateBookings;
 function knownVariables(source: string) {
@@ -123,7 +160,7 @@ function samples(): Record<string, unknown> {
     meeting_point_map_url:
       "https://maps.google.com/?q=Adam+Mickiewicz+Monument+Krakow",
     meeting_point_photo_url: "",
-    bookings_summary: "Krakow Pub Crawl ? 31 December 2026 ? 3 guests",
+    bookings_summary: "Krakow Pub Crawl · 31 December 2026 · 3 guests",
   });
   return c;
 }
@@ -171,6 +208,7 @@ export async function renderBookingEmailTemplate(
     }
     context.bookings_summary = `${context.product_name ?? b.productName ?? ""} · ${context.experience_datetime ?? b.experienceDate ?? ""} · ${b.partySizeTotal ?? 0} guests`;
   }
+  if (b || sample) addLegacyBookingAliases(context);
   Object.assign(context, extra);
   validateEmailBody(template.templateType, template.bodyTemplate);
   const sources =
