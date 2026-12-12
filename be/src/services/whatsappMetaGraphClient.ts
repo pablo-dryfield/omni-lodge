@@ -599,8 +599,11 @@ export class WhatsAppMetaGraphClient {
   async uploadTemplateExample(accessToken:string,file:{data:Buffer;mimeType:string;filename:string;timeoutMs?:number}):Promise<string>{
     if(!META_ID.test(this.appId)||!file.data.length)throw new WhatsAppMetaGraphError('META_MEDIA_REQUEST_INVALID',null,false);
     const session=await this.requestJson(`${this.appId}/uploads`,{method:'POST',accessToken,query:{file_name:file.filename,file_length:String(file.data.length),file_type:file.mimeType}});
-    const id=session.id;if(typeof id!=='string'||!id.startsWith('upload:')||!safeProviderString(id,4096))throw new WhatsAppMetaGraphError('META_UPLOAD_SESSION_INVALID',200,false);
-    const result=await this.requestJson(encodeURIComponent(id),{method:'POST',accessToken,rawBody:Uint8Array.from(file.data),extraHeaders:{'file_offset':'0','Content-Type':'application/octet-stream'},timeoutMs:file.timeoutMs??60000});
+    const id=session.id;
+    // Meta can return a signed session reference. Its sig must remain a query
+    // parameter rather than becoming part of the encoded Graph object ID.
+    if(typeof id!=='string'||!safeProviderString(id,4096)||!/^upload:[A-Za-z0-9_+=-]+(?:\?sig=[A-Za-z0-9._~%+/=-]+)?$/.test(id)||/%(?![0-9a-fA-F]{2})/.test(id))throw new WhatsAppMetaGraphError('META_UPLOAD_SESSION_INVALID',200,false);
+    const result=await this.requestJson(id,{method:'POST',accessToken,rawBody:Uint8Array.from(file.data),extraHeaders:{'file_offset':'0','Content-Type':'application/octet-stream'},timeoutMs:file.timeoutMs??60000});
     if(typeof result.h!=='string'||!safeProviderString(result.h,8192))throw new WhatsAppMetaGraphError('META_UPLOAD_HANDLE_INVALID',200,false);return result.h;
   }
   async getMediaInfo(accessToken:string,phoneNumberId:string,mediaId:string):Promise<{url:string;mimeType:string;size:number;sha256:string|null}>{
