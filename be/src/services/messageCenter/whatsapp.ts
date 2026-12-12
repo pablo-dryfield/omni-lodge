@@ -1,3 +1,6 @@
+import {recordWhatsAppUsage} from './whatsappUsage.js';
+import {renderWhatsAppDraft,materializeWhatsAppData,normalizeTemplateDelivery} from './whatsappDraft.js';
+import {whatsappRecord, type WhatsAppMessageDraft} from './whatsappMessagePolicy.js';
 import { createHash } from "node:crypto";
 import {
   getWhatsAppEmbeddedSignupConfig,
@@ -73,6 +76,7 @@ export async function archiveWhatsAppEvents(batch: WhatsAppWebhookBatch) {
     if (event.kind !== "message" && event.kind !== "status") continue;
     if (event.phoneNumberId !== configuredPhone) continue;
     if (event.kind === "status") {
+      await recordWhatsAppUsage(event);
       const ranks: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
       const status = ranks[event.status]
         ? event.status
@@ -158,6 +162,7 @@ export async function archiveWhatsAppEvents(batch: WhatsAppWebhookBatch) {
       contextId: event.contextMessageId,
       content: {
         text: event.text ?? `[${event.messageType}]`,
+        ...(event.content?{whatsapp:{type:event.messageType as WhatsAppMessageDraft['type'],content:event.content}}:{}),
         type: event.messageType,
       },
     });
@@ -218,6 +223,9 @@ export async function sendWhatsApp(input: {
   const p = input.payload;
   let providerId: string;
   let sentText = p.text;
+  let archivedWhatsApp:WhatsAppMessageDraft|undefined;
+  let archivedTemplate:Record<string,unknown>|undefined;
+  const bookingId=p.whatsappBookingId??input.bookingIds[0];
   if (p.templateId || p.templateName) {
     if (!input.consent && !existing?.opted_in_at)
       throw new HttpError(
@@ -225,23 +233,23 @@ export async function sendWhatsApp(input: {
         "WhatsApp opt-in must be recorded before starting a conversation.",
       );
     if (p.templateId) {
-      if (!input.bookingIds[0])
-        throw new HttpError(400, "This template requires a booking.");
       const preview = await previewManagedWhatsAppTemplate({
         metaTemplateId: p.templateId,
-        bookingId: input.bookingIds[0],
+        bookingId: bookingId,
+        deliveryConfig:p.templateDelivery,
       });
+      if(preview.header?.qrValue&&!p.whatsappBookingId&&input.bookingIds.length!==1)throw new HttpError(409,'A booking QR message needs exactly one selected booking per contact. Narrow the audience or select one booking.');
       sentText = [preview.header?.text, preview.body, preview.footer]
         .filter(Boolean)
         .join("\n\n");
-      providerId = (
-        await sendManagedWhatsAppTemplate({
+      const accepted = await sendManagedWhatsAppTemplate({
           metaTemplateId: p.templateId,
-          bookingId: input.bookingIds[0],
+          bookingId: bookingId,
           recipient: input.address,
           actorId: input.actorId,
-        })
-      ).messageId;
+          deliveryConfig:p.templateDelivery,
+        });
+      providerId=accepted.messageId;archivedTemplate={...accepted.snapshot,preview};
     } else {
       const available = await listWhatsAppMessageTemplates(undefined, true);
       const selected = available.find(
@@ -281,11 +289,18 @@ export async function sendWhatsApp(input: {
       if (!m) throw new HttpError(400, "Quoted message not found.");
       context = p.messageId;
     }
-    providerId = await connection.client.sendTextMessage(
-      connection.token,
-      connection.phone,
-      { recipient: input.address, text: p.text, contextMessageId: context },
-    );
+    const raw=p.whatsapp??{type:'text',content:{body:p.text,preview_url:false}};
+    if(JSON.stringify(raw).includes('"bookingQr":true')&&!p.whatsappBookingId&&input.bookingIds.length!==1)throw new HttpError(409,'A booking QR message needs exactly one selected booking per contact. Narrow the audience or select one booking.');
+    const rendered=await renderWhatsAppDraft(raw,bookingId);
+    if(rendered.message.type==='reaction'){
+      const target=String(whatsappRecord(rendered.message.content).message_id);
+      if(!existing||!p.conversationId||existing.id!==p.conversationId)throw new HttpError(400,'Choose the conversation for this reaction.');
+      const[m]=await rows('SELECT id FROM message_center_messages WHERE conversation_id=:id AND provider_message_id=:provider',{id:existing.id,provider:target});
+      if(!m)throw new HttpError(400,'The reaction target is not in this conversation.');
+    }
+    const message=await materializeWhatsAppData(rendered.message,connection,bookingId,input.actorId);
+    providerId=await connection.client.sendMessage(connection.token,connection.phone,{recipient:input.address,message,contextMessageId:context});
+    sentText=rendered.text;archivedWhatsApp=message;
   }
   const c = await archiveMessage({
     channel: "whatsapp",
@@ -299,6 +314,8 @@ export async function sendWhatsApp(input: {
     contextId: p.messageId,
     content: {
       text: sentText,
+      ...(archivedWhatsApp?{type:archivedWhatsApp.type,whatsapp:archivedWhatsApp}:{}),
+      ...(archivedTemplate?{whatsappTemplate:archivedTemplate}:{}),
       templateName: p.templateName,
       templateLanguage: p.templateLanguage,
     },

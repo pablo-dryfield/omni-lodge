@@ -1,3 +1,7 @@
+import Product from '../models/Product.js';
+import { productBookingMeetingPoint, defaultBookingPickup } from './bookings/bookingPickupPolicy.js';
+import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
+import { parseWhatsAppGroups, bookingWhatsAppGroup } from './messageCenter/whatsappGroupPolicy.js';
 import Addon from '../models/Addon.js';
 import Booking from '../models/Booking.js';
 import BookingAddon from '../models/BookingAddon.js';
@@ -65,6 +69,15 @@ export interface WhatsAppTemplateSendComponent {
 }
 
 const VARIABLE_DEFINITIONS: readonly WhatsAppTemplateVariableDefinition[] = Object.freeze([
+  {"key": "whatsapp_group_url", "label": "WhatsApp group invite URL", "description": "Full invite link selected by product and booked experience weekday.", "source": "MESSAGE_CENTER_WHATSAPP_GROUPS + bookings.product_id + bookings.experience_date", "dataType": "text", "sampleValue": "https://chat.whatsapp.com/ExampleGroupInviteCode", "sensitivity": "booking", "nullable": true},
+  {"key": "whatsapp_group_code", "label": "WhatsApp group invite code", "description": "Invite-code suffix for a Meta URL button ending in /{{1}}.", "source": "MESSAGE_CENTER_WHATSAPP_GROUPS + bookings.experience_date", "dataType": "text", "sampleValue": "ExampleGroupInviteCode", "sensitivity": "booking", "nullable": true},
+  {"key": "whatsapp_group_name", "label": "WhatsApp group name", "description": "Name of the configured group for this experience day.", "source": "MESSAGE_CENTER_WHATSAPP_GROUPS + bookings.experience_date", "dataType": "text", "sampleValue": "Friday Pub Crawl", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_name", "label": "Meeting point name", "description": "Configured meeting point for the booked product.", "source": "products.storefront_config.content.meetingPoint.name", "dataType": "text", "sampleValue": "Adam Mickiewicz Monument", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_address", "label": "Meeting point address", "description": "Configured meeting point address.", "source": "products.storefront_config.content.meetingPoint.address", "dataType": "text", "sampleValue": "Krakow Main Square", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_instructions", "label": "Meeting point instructions", "description": "Arrival instructions configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.instructions", "dataType": "text", "sampleValue": "Look for the pink umbrella", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_map_url", "label": "Meeting point map URL", "description": "Map link configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.mapUrl", "dataType": "text", "sampleValue": "https://maps.google.com/?q=Krakow", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_photo_url", "label": "Meeting point photo URL", "description": "Meeting point image configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.photoUrl", "dataType": "text", "sampleValue": "https://example.com/meeting-point.jpg", "sensitivity": "booking", "nullable": true},
+  {"key": "booking_id", "label": "Booking ID", "description": "Internal OmniLodge booking identifier.", "source": "bookings.id", "dataType": "text", "sampleValue": "12345", "sensitivity": "booking", "nullable": false},
   {
     key: 'booking_reference',
     label: 'Booking reference',
@@ -304,6 +317,7 @@ const formatMoney = (amount: unknown, currency: unknown): string | null => {
 const variableBookingAttributes = [
   'id',
   'platformBookingId',
+  'productId',
   'guestFirstName',
   'guestLastName',
   'productName',
@@ -416,7 +430,14 @@ export const resolveWhatsAppTemplateVariables = async (
   const start = instant(booking.experienceStartAt);
   const date = dateOnlyInstant(booking.experienceDate) ?? start;
   const currency = compactText(booking.currency)?.toUpperCase() ?? null;
+  await refreshConfigCacheKeys(['MESSAGE_CENTER_WHATSAPP_GROUPS']);
+  const group=bookingWhatsAppGroup(parseWhatsAppGroups(getConfigValue('MESSAGE_CENTER_WHATSAPP_GROUPS')),booking);
+  const product=positiveBookingId(booking.productId)?await Product.findByPk(Number(booking.productId),{attributes:['storefrontConfig']}):null;
+  const point=productBookingMeetingPoint(product?.storefrontConfig);
   const values: Record<string, string | null> = {
+    booking_id:String(id),
+    whatsapp_group_url:group?.url??null,whatsapp_group_code:group?.code??null,whatsapp_group_name:group?.name??null,
+    meeting_point_name:point?.name||null,meeting_point_address:point?.address||null,meeting_point_instructions:point?.instructions||null,meeting_point_map_url:point?.mapUrl||null,meeting_point_photo_url:point?.photoUrl||null,
     booking_reference: compactText(booking.platformBookingId) ?? `#${id}`,
     guest_first_name: firstName,
     guest_full_name: [firstName, lastName].filter(Boolean).join(' ') || null,
@@ -428,7 +449,7 @@ export const resolveWhatsAppTemplateVariables = async (
     party_size_total: integerText(booking.partySizeTotal),
     party_size_adults: integerText(booking.partySizeAdults),
     party_size_children: integerText(booking.partySizeChildren),
-    pickup_location: compactText(booking.pickupLocation),
+    pickup_location: compactText(booking.pickupLocation) ?? defaultBookingPickup(product?.storefrontConfig),
     hotel_name: compactText(booking.hotelName),
     currency,
     total_amount: formatMoney(booking.priceGross ?? booking.baseAmount, currency),

@@ -88,6 +88,7 @@ const renderPage = () => {
 
 describe("SettingsWhatsAppTemplates", () => {
   beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView=jest.fn();
     Object.defineProperty(global, "ResizeObserver", {
       configurable: true,
       writable: true,
@@ -277,6 +278,7 @@ describe("SettingsWhatsAppTemplates", () => {
         parameterFormat: "POSITIONAL",
         messageSendTtlSeconds: null,
         components: authenticationTemplate.components,
+        deliveryConfig: {},
         bookingBindings: {},
       },
       bookingId: null,
@@ -357,4 +359,12 @@ describe("SettingsWhatsAppTemplates", () => {
     )).toBeInTheDocument();
     expect(mockPreview).not.toHaveBeenCalled();
   });
+
+it('configures an image header and a booking QR within the visual template builder',async()=>{
+ mockFetchTemplates.mockResolvedValue([template]);renderPage();await screen.findByText('booking_confirmation');fireEvent.click(await screen.findByRole('button',{name:'New template'}));
+ fireEvent.change(await screen.findByLabelText('Template name'),{target:{value:'booking_qr'}});fireEvent.change(screen.getByLabelText('Message body'),{target:{value:'Your booking ticket'}});
+ fireEvent.click(screen.getByRole('textbox',{name:'Header',exact:true}));fireEvent.click(await screen.findByRole('option',{name:'Image / booking QR'}));fireEvent.click(await screen.findByText('Booking QR'));
+ fireEvent.click(screen.getByRole('button',{name:'Render preview'}));await waitFor(()=>expect(mockPreview).toHaveBeenCalledWith(expect.objectContaining({definition:expect.objectContaining({components:expect.arrayContaining([{type:'HEADER',format:'IMAGE'}]),deliveryConfig:{header:{type:'image',media:{bookingQr:true}}}})})));
+});
+
 });

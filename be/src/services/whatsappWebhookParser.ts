@@ -330,6 +330,7 @@ const normalizeMessage = (
     contactName: context.contactName,
     messageType,
     text,
+    ...(action==='create'&&['image','audio','video','document','sticker','location','contacts','reaction','interactive'].includes(messageType)&&message[messageType]&&JSON.stringify(message[messageType]).length<=100000?{content:message[messageType] as Record<string,unknown>|Record<string,unknown>[]} :{}),
     contextMessageId,
     timestamp,
   };
@@ -346,6 +347,8 @@ const normalizeStatus = (
   if (!messageId || !statusName || !timestamp) return null;
 
   const deliveryError = normalizeDeliveryError(status, statusName);
+  const pricing=nestedRecord(status,'pricing');
+  const safePrice=(v:unknown)=>typeof v==='string'&&/^[a-zA-Z0-9_]{1,64}$/.test(v)?v:null;
 
   return {
     kind: 'status',
@@ -358,6 +361,7 @@ const normalizeStatus = (
     conversationId: nonEmptyString(nestedRecord(status, 'conversation')?.id),
     timestamp,
     ...deliveryError,
+    ...(pricing?{pricing:{billable:typeof pricing.billable==='boolean'?pricing.billable:null,category:safePrice(pricing.category),type:safePrice(pricing.type),model:safePrice(pricing.pricing_model),subtype:safePrice(pricing.subtype)}}:{}),
   };
 };
 

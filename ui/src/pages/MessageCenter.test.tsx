@@ -1,3 +1,4 @@
+import {whatsappApi} from '../api/whatsappMessages';
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { automationApi } from '../api/messageAutomations';
 import userEvent from '@testing-library/user-event';
+jest.mock('../api/whatsappMessages',()=>({whatsappApi:{preview:jest.fn(),upload:jest.fn(),markRead:jest.fn(),usage:jest.fn()},mediaPreviewUrl:(m:Record<string,unknown>)=>m.link??(m.id?'/api/message-center/whatsapp/meta-media/'+m.id:undefined)}));
 jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),emailVariables:jest.fn(),templateBookings:jest.fn(),previewDraft:jest.fn(),previewTemplate:jest.fn(),saveTemplate:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
 jest.mock("../api/messageCenter", () => ({
   messageApi: {
@@ -95,6 +97,8 @@ const show = (url = "/message-center?tab=email") =>
 afterEach(()=>jest.useRealTimers());
 beforeEach(() => {
   jest.clearAllMocks();
+  (whatsappApi.usage as jest.Mock).mockResolvedValue({available:false,source:"unavailable",currency:null,error:"Meta pricing analytics permission is missing.",fetchedAt:null,points:[],local:[]});
+  (whatsappApi.preview as jest.Mock).mockImplementation(async(message,bookingId)=>({message,text:"Preview",sample:!bookingId}));
   HTMLElement.prototype.scrollIntoView=jest.fn();
   (automationApi.fields as jest.Mock).mockResolvedValue({fields:[{key:'partySizeTotal',label:'Guests',kind:'number'},{key:'createdAt',label:'Created in OmniLodge at',kind:'datetime'},{key:'experienceStartAt',label:'Experience start',kind:'datetime'}],operators:{number:['gt','eq'],datetime:['gt','eq']}});
   (automationApi.list as jest.Mock).mockResolvedValue({rows:[],hasMore:false});
@@ -556,3 +560,18 @@ it("previews and reactivates an inactive visual template without treating it as 
   await waitFor(()=>expect(automationApi.saveTemplate).toHaveBeenCalledWith(expect.objectContaining({isActive:true,name:"Inactive visual design"}),9));
   expect(api.submit).not.toHaveBeenCalled();
 },15000);
+
+it('shows missing cost permission instead of inventing zero spending',async()=>{
+ show('/message-center?tab=whatsapp&view=usage&costStart=2026-12-01&costEnd=2026-12-12');
+ expect(await screen.findByText('Meta pricing analytics permission is missing.')).toBeInTheDocument();expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);expect(screen.queryByText('PLN 0.00')).not.toBeInTheDocument();expect(api.submit).not.toHaveBeenCalled();
+});
+it('renders WhatsApp media and quotes the chosen message rather than the latest message',async()=>{
+ api.detail.mockResolvedValue({...c,channel:'whatsapp',address:'+48123456789',hasMore:false,messages:[{id:'one',providerId:'wamid.photo',direction:'inbound',status:'delivered',contextId:null,at:c.lastMessageAt,text:'Ticket image',whatsapp:{type:'image',content:{link:'https://example.com/ticket.png'}}},{id:'two',providerId:'wamid.latest',direction:'outbound',status:'sent',contextId:null,at:c.lastMessageAt,text:'Most recent'}]});
+ show('/message-center?tab=whatsapp&conversation='+c.id);expect(await screen.findByAltText('WhatsApp image')).toBeInTheDocument();fireEvent.click(screen.getAllByRole('button',{name:'Reply to message'})[0]);
+ fireEvent.change(await screen.findByLabelText('Message'),{target:{value:'Thanks for the ticket'}});await waitFor(()=>expect(screen.getByRole('button',{name:'Send message'})).toBeEnabled(),{timeout:5000});fireEvent.click(screen.getByRole('button',{name:'Send message'}));await waitFor(()=>expect(api.submit).toHaveBeenCalledWith(expect.objectContaining({payload:expect.objectContaining({messageId:'wamid.photo',whatsapp:{type:'text',content:{body:'Thanks for the ticket',preview_url:false}}})})));
+});
+
+it('keeps verified volume visible when spending access is unavailable',async()=>{
+ (whatsappApi.usage as jest.Mock).mockResolvedValue({available:true,costAvailable:false,source:'meta',currency:'EUR',error:'Meta provides counts but withholds cost amounts.',fetchedAt:null,points:[{date:'2026-12-11',start:1,volume:3,cost:null,pln:null,country:'PL',pricing_category:'UTILITY',pricing_type:'REGULAR'}],local:[]});
+ show('/message-center?tab=whatsapp&view=usage&costStart=2026-12-01&costEnd=2026-12-12');expect(await screen.findByText('Meta provides counts but withholds cost amounts.')).toBeInTheDocument();expect(screen.getAllByText('3').length).toBeGreaterThan(0);expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);expect(screen.queryByText('€0.00')).not.toBeInTheDocument();expect(api.submit).not.toHaveBeenCalled();
+});

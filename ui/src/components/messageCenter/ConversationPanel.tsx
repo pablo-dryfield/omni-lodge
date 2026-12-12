@@ -192,6 +192,8 @@ export default function ConversationPanel({
                   message={m}
                   conversation={id}
                   onError={setError}
+                  canMarkRead={active.channel==='whatsapp'&&access.canUpdate}
+                  onReply={active.channel==='whatsapp'&&access.canCreate?()=>setCompose({mode:"reply",conversation:active,replyMessageId:m.providerId}):undefined}
                 />
               ))}
             </Stack>

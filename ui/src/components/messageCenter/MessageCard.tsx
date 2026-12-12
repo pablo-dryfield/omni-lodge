@@ -9,7 +9,9 @@ import {
   Alert,
   Stack,
 } from "@mantine/core";
-import { IconDownload } from "@tabler/icons-react";
+import WhatsAppMessagePreview from "./WhatsAppMessagePreview";
+import {whatsappApi} from "../../api/whatsappMessages";
+import { IconArrowBackUp, IconChecks, IconDownload } from "@tabler/icons-react";
 import {
   messageApi,
   messageError,
@@ -72,10 +74,14 @@ export default function MessageCard({
   message,
   conversation,
   onError,
+  onReply,
+  canMarkRead,
 }: {
   message: Message;
   conversation?: string;
   onError: (s: string) => void;
+  onReply?: () => void;
+  canMarkRead?: boolean;
 }) {
   const [design, setDesign] = useState(true);
   return (
@@ -130,7 +136,7 @@ export default function MessageCard({
           {design ? "Plain text" : "Email design"}
         </Button>
       )}
-      {design && message.html ? (
+      {message.whatsappTemplate && !message.revoked ? <Stack gap="xs"><Badge variant="light">{message.whatsappTemplate.name}</Badge>{message.whatsappTemplate.preview?.header?.mediaUrl&&<WhatsAppMessagePreview message={{type:message.whatsappTemplate.preview.header.format.toLowerCase() as 'image'|'video'|'document',content:{link:message.whatsappTemplate.preview.header.mediaUrl}}}/>}<Text style={{whiteSpace:'pre-wrap'}}>{message.whatsappTemplate.preview?.body??message.text}</Text><details><summary>Sent template parameters</summary><Code block>{JSON.stringify(message.whatsappTemplate.components,null,2)}</Code></details></Stack> : message.whatsapp && !message.revoked ? <WhatsAppMessagePreview message={message.whatsapp}/> : design && message.html ? (
         <iframe
           title={`Email ${message.id}`}
           sandbox=""
@@ -146,6 +152,8 @@ export default function MessageCard({
               "No plain-text content. Open Email design to view this message."}
         </Text>
       )}
+      {onReply&&<Button mt="xs" size="compact-xs" variant="subtle" leftSection={<IconArrowBackUp size={14}/>} onClick={onReply}>Reply to message</Button>}
+      {canMarkRead&&conversation&&message.direction==='inbound'&&<Button mt="xs" size="compact-xs" variant="subtle" leftSection={<IconChecks size={14}/>} onClick={()=>void whatsappApi.markRead(conversation,message.providerId).catch(e=>onError(messageError(e)))}>Mark read in WhatsApp</Button>}
       {message.html && (
         <details>
           <summary>HTML source</summary>

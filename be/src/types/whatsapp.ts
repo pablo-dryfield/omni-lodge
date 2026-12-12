@@ -21,10 +21,12 @@ export interface NormalizedWhatsAppMessageEvent extends WhatsAppWebhookScope {
   messageType: string;
   text: string | null;
   contextMessageId: string | null;
+  content?:Record<string,unknown>|Record<string,unknown>[];
 }
 
 export interface NormalizedWhatsAppStatusEvent extends WhatsAppWebhookScope {
   kind: 'status';
+  pricing?:{billable:boolean|null;category:string|null;type:string|null;model:string|null;subtype:string|null};
   source: 'messages';
   messageId: string;
   recipientWaId: string | null;

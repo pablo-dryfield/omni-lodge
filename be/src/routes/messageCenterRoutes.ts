@@ -1,3 +1,9 @@
+import {withMediaCapacity} from '../services/messageCenter/mediaCapacity.js';
+import {whatsappUsageReport} from '../services/messageCenter/whatsappUsage.js';
+import multer from 'multer';
+import {storeWhatsAppMedia,readWhatsAppMedia,bookingQrPreview,whatsAppUploadLimit} from '../services/messageCenter/whatsappMedia.js';
+import {renderWhatsAppDraft} from '../services/messageCenter/whatsappDraft.js';
+import {whatsappConnection} from '../services/messageCenter/whatsapp.js';
 import { emailVariableFields, searchEmailTemplateBookings, normalizeEmailDraft, renderEmailDraft } from '../services/messageCenter/emailTemplates.js';
 import { Router, type Response, type NextFunction } from "express";
 import { randomUUID } from "node:crypto";
@@ -107,6 +113,43 @@ router.patch('/automations/:id',route('update',async(req,res)=>{
 router.get('/automations/:id/history',route('view',async(req,res)=>{
   const list=await rows(`SELECT d.*,b.platform_booking_id reference,b.guest_first_name,b.guest_last_name,r.status delivery_status,r.last_error,r.conversation_id,r.replied_at FROM message_automation_deliveries d JOIN bookings b ON b.id=d.booking_id LEFT JOIN message_center_recipients r ON r.campaign_id=d.campaign_id WHERE d.rule_id = :id ORDER BY d.updated_at DESC,d.id LIMIT 26 OFFSET :offset`,{id:requireUuid(req.params.id),offset:offset(req.query.offset)});
   res.json({rows:list.slice(0,25),hasMore:list.length>25});
+}));
+router.get('/whatsapp/usage',route('view',async(req,res)=>res.json(await whatsappUsageReport(req.query.start,req.query.end,req.query.refresh==='1'))));
+router.post('/whatsapp/media',route('create',async(req,res)=>withMediaCapacity(async()=>{
+  const mediaUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:await whatsAppUploadLimit(),files:1}}).single('file');
+  await new Promise<void>((resolve,reject)=>mediaUpload(req,res,error=>error?reject(new HttpError(400,'The upload exceeds the file limit or is invalid.')):resolve()));
+  if(!req.file)throw new HttpError(400,'Choose a media file.');
+  res.status(201).json(await storeWhatsAppMedia(req.file,req.authContext!.id));
+})));
+router.get('/whatsapp/media/:id',route('view',async(req,res)=>withMediaCapacity(async()=>{
+ const result=await readWhatsAppMedia(requireUuid(req.params.id));
+ res.setHeader('Content-Type',result.metadata.mimeType);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, max-age=60');
+ res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(result.metadata.filename)}`);res.send(result.buffer);
+})));
+router.post('/whatsapp/preview',route('view',async(req,res)=>{
+ const id=req.body.bookingId===undefined||req.body.bookingId===null?undefined:Number(req.body.bookingId);
+ if(id!==undefined&&(!Number.isSafeInteger(id)||id<=0))throw new HttpError(400,'Choose a booking.');
+ res.json(await renderWhatsAppDraft(req.body.message,id,!id));
+}));
+router.get('/whatsapp/meta-media/:id',route('view',async(req,res)=>withMediaCapacity(async()=>{
+ const id=textField(req.params.id,64,'Media ID',true);if(!/^\d+$/.test(id))throw new HttpError(400,'Use a valid Meta media ID.');
+ const c=await whatsappConnection();
+ // The Graph call binds the ID to this business phone; no arbitrary URL is accepted.
+ const result=await c.client.downloadMedia(c.token,c.phone,id);
+ const inline=['image/jpeg','image/png','image/webp','audio/aac','audio/amr','audio/mpeg','audio/mp4','audio/ogg','video/mp4','video/3gpp'].includes(result.mimeType);
+ res.setHeader('Content-Type',result.mimeType);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, max-age=60');res.setHeader('Content-Disposition',inline?'inline':'attachment');res.send(result.buffer);
+})));
+router.get('/whatsapp/bookings/:id/qr',route('view',async(req,res)=>{
+ const preview=await bookingQrPreview(Number(req.params.id));res.json({qr:preview.qr,dataUrl:preview.dataUrl});
+}));
+router.post('/conversations/:id/messages/:provider/read',route('update',async(req,res)=>{
+ const c=await conversation(requireUuid(req.params.id)),connection=await whatsappConnection();
+ if(c.channel!=='whatsapp'||c.account_key!==connection.account)throw new HttpError(409,'Choose a conversation from the current WhatsApp connection.');
+ const provider=textField(req.params.provider,256,'Message',true);
+ const[m]=await rows('SELECT id FROM message_center_messages WHERE conversation_id=:id AND provider_message_id=:provider AND direction=\'inbound\'',{id:c.id,provider});
+ if(!m)throw new HttpError(404,'Incoming WhatsApp message not found.');
+ await connection.client.markMessageRead(connection.token,connection.phone,provider);
+ await AuditLog.create({actorId:req.authContext!.id,action:'whatsapp.message.read',entity:'message_center_conversation',entityId:c.id,metaJson:{providerMessageId:provider}});res.json({read:true});
 }));
 router.get('/templates/email',route('view',async(req,res)=>listEmailTemplates(req,res)));
 router.post('/templates/email',route('create',async(req,res)=>createEmailTemplate(req,res)));
