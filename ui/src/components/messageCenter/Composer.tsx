@@ -616,7 +616,7 @@ export default function Composer({
               searchable
               data={templateOptions}
               value={template ?? ""}
-              onChange={(v) => {setTemplate(v||null);setTemplateDelivery(undefined);}}
+              onChange={(v) => {setTemplate(v||null);setTemplateDelivery(undefined);setWhatsAppTemplateReady(false);}}
             />
             {!template &&
               (!state.conversation?.lastInboundAt ||
@@ -636,7 +636,7 @@ export default function Composer({
                 }
               </Text>
             )}
-            {template?.startsWith('managed:')&&<Suspense fallback={<Text>Loading template…</Text>}><WhatsAppTemplateDraft template={templates.data?.managed.find(t=>t.metaTemplateId===template.slice(8))} bookingId={whatsappBookingId} onBooking={setWhatsAppBookingId} onDelivery={setTemplateDelivery} onReady={setWhatsAppTemplateReady}/></Suspense>}
+            {template?.startsWith('managed:')&&<Suspense fallback={<Text>Loading template…</Text>}><WhatsAppTemplateDraft key={template} template={templates.data?.managed.find(t=>t.metaTemplateId===template.slice(8))} bookingId={whatsappBookingId} onBooking={setWhatsAppBookingId} onDelivery={setTemplateDelivery} onReady={setWhatsAppTemplateReady}/></Suspense>}
             {template && (
               <Checkbox
                 label="These recipients have agreed to receive WhatsApp messages from us."

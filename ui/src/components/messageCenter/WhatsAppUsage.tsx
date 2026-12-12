@@ -48,6 +48,7 @@ type Local = {
   unknown: number;
 };
 type Report = {
+  costAvailable?:boolean;
   available: boolean;
   source: string;
   error: string | null;
@@ -127,11 +128,11 @@ export default function WhatsAppUsage() {
   }, [start, end, category]);
   const ready = query.data?.available ?? false,
     native =
-      ready && filtered.every((p) => p.cost !== null)
+      ready && query.data?.costAvailable!==false && filtered.every((p) => p.cost !== null)
         ? filtered.reduce((s, p) => s + (p.cost ?? 0), 0)
         : null,
     pln =
-      ready && filtered.every((p) => p.pln !== null)
+      ready && query.data?.costAvailable!==false && filtered.every((p) => p.pln !== null)
         ? filtered.reduce((s, p) => s + (p.pln ?? 0), 0)
         : null;
   const categories = [

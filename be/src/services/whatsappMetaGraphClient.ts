@@ -633,13 +633,16 @@ export class WhatsAppMetaGraphClient {
     const [account,phone]=await Promise.all([this.requestJson(wabaId,{accessToken,query:{fields:'currency'}}),this.requestJson(phoneNumberId,{accessToken,query:{fields:'display_phone_number'}})]);
     const currency=String(account.currency??'');const number=String(phone.display_phone_number??'').replace(/\D/g,'');
     if(!/^[A-Z]{3}$/.test(currency)||!/^\d{7,15}$/.test(number))throw new WhatsAppMetaGraphError('META_ANALYTICS_ACCOUNT_INVALID',200,false);
-    const points:JsonRecord[]=[];let after:string|undefined;const cursors=new Set<string>();
+    const points:JsonRecord[]=[];let includeCost=true;let costError:string|null=null;let after:string|undefined;const cursors=new Set<string>();
     for(let page=0;page<100;page++){
-      const data=await this.requestJson(`${wabaId}/pricing_analytics`,{accessToken,query:{start:String(start),end:String(end),granularity:'DAILY',phone_numbers:JSON.stringify([number]),dimensions:JSON.stringify(['PHONE','COUNTRY','PRICING_CATEGORY','PRICING_TYPE','TIER']),metric_types:JSON.stringify(['COST','VOLUME']),...(after?{after}:{})}});
+      const query={start:String(start),end:String(end),granularity:'DAILY',phone_numbers:JSON.stringify([number]),dimensions:JSON.stringify(['PHONE','COUNTRY','PRICING_CATEGORY','PRICING_TYPE','TIER']),metric_types:JSON.stringify(includeCost?['COST','VOLUME']:['VOLUME']),...(after?{after}:{})};
+      let data:JsonRecord;
+      try{data=await this.requestJson(`${wabaId}/pricing_analytics`,{accessToken,query});}
+      catch(error){if(!includeCost||page!==0||!(error instanceof WhatsAppMetaGraphError)||!error.safeCode.includes('_10_'))throw error;includeCost=false;costError=error.safeCode;data=await this.requestJson(`${wabaId}/pricing_analytics`,{accessToken,query:{...query,metric_types:JSON.stringify(['VOLUME'])}});}
       if(!Array.isArray(data.data))throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);
-      for(const row of data.data){const node=asRecord(row);if(!node)throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);const values=Array.isArray(node.data_points)?node.data_points:[node];for(const raw of values){const point=asRecord(raw);if(!point||!Number.isFinite(point.start)||!Number.isFinite(point.end)||!Number.isFinite(point.volume)||Number(point.volume)<0||point.cost!==undefined&&(!Number.isFinite(point.cost)||Number(point.cost)<0))throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);if(point.phone_number!==undefined&&String(point.phone_number).replace(/\D/g,'')!==number)throw new WhatsAppMetaGraphError('META_ANALYTICS_PHONE_MISMATCH',200,false);points.push(point);}}
+      for(const row of data.data){const node=asRecord(row);if(!node)throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);const values=Array.isArray(node.data_points)?node.data_points:[node];for(const raw of values){const point=asRecord(raw);if(!point||!Number.isFinite(point.start)||!Number.isFinite(point.end)||!Number.isFinite(point.volume)||Number(point.volume)<0||point.cost!=null&&(!Number.isFinite(point.cost)||Number(point.cost)<0))throw new WhatsAppMetaGraphError('META_ANALYTICS_RESPONSE_INVALID',200,false);if(point.phone_number!==undefined&&String(point.phone_number).replace(/\D/g,'')!==number)throw new WhatsAppMetaGraphError('META_ANALYTICS_PHONE_MISMATCH',200,false);points.push(point);}}
       const paging=asRecord(data.paging),cursor=asRecord(paging?.cursors)?.after;
-      if(!paging?.next)return {currency,phoneNumber:number,points};
+      if(!paging?.next)return {currency,phoneNumber:number,points,costError};
       if(typeof cursor!=='string'||!safeProviderString(cursor,4096)||cursors.has(cursor))throw new WhatsAppMetaGraphError('META_ANALYTICS_PAGINATION_INVALID',200,false);
       cursors.add(cursor);after=cursor;
     }

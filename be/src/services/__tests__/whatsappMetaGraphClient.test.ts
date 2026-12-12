@@ -650,3 +650,9 @@ describe('rich WhatsApp provider boundaries',()=>{
   const r=await client(mock).downloadMedia(accessToken,'987654321','123');expect(r.buffer).toEqual(Buffer.from([1,2,3,4]));expect(mock.mock.calls[1][1].redirect).toBe('error');
  });
 });
+
+it('falls back to verified volume when Meta denies COST, without inventing spending',async()=>{
+ const mock=jest.fn().mockResolvedValueOnce(response(200,{currency:'EUR'})).mockResolvedValueOnce(response(200,{display_phone_number:'+48123456789'})).mockResolvedValueOnce(response(400,{error:{type:'OAuthException',code:10,error_subcode:2388184}})).mockResolvedValueOnce(response(200,{data:[{data_points:[{start:1,end:2,volume:3,cost:null,pricing_type:'REGULAR'}]}]}));
+ const r=await new WhatsAppMetaGraphClient({appId,appSecret,graphApiVersion:'v25.0',fetchImpl:mock}).getPricingAnalytics(accessToken,'123456789','987654321',1,3);
+ expect(r).toMatchObject({currency:'EUR',points:[{volume:3}],costError:expect.stringContaining('_10_')});expect(new URL(String(mock.mock.calls[3][0])).searchParams.get('metric_types')).toBe('["VOLUME"]');
+});

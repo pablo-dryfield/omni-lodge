@@ -30,3 +30,8 @@ it('retains the last successful provider snapshot when refresh fails',async()=>{
  query.mockImplementation(async(sql:string)=>sql.includes('SELECT * FROM message_center_whatsapp_report_cache')?[{payload:{currency:'PLN',points:[{start:1797030000,end:1797116400,volume:2,cost:1}]},fetched_at:'2026-12-10T00:00:00Z'}]:[]);connection.mockRejectedValue(new Error('unavailable'));
  const r=await whatsappUsageReport('2026-12-01','2026-12-12',true);expect(r).toMatchObject({source:'stale',available:true,totals:{cost:1,pln:1}});
 });
+
+it('shows native volume but no cost when Meta only permits volume analytics',async()=>{
+ query.mockResolvedValue([]);connection.mockResolvedValue({token:'test',phone:'123',client:{getPricingAnalytics:jest.fn().mockResolvedValue({currency:'EUR',phoneNumber:'48123456789',costError:'META_400_OAUTHEXCEPTION_10_2388184',points:[{start:1797030000,end:1797116400,volume:3,pricing_type:'REGULAR'}]})}});
+ const r=await whatsappUsageReport('2026-12-01','2026-12-12');expect(r).toMatchObject({available:true,costAvailable:false,totals:{delivered:3,cost:null,pln:null}});expect(r.error).toContain('withholds cost amounts');
+});

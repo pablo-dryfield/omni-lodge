@@ -570,3 +570,8 @@ it('renders WhatsApp media and quotes the chosen message rather than the latest 
  show('/message-center?tab=whatsapp&conversation='+c.id);expect(await screen.findByAltText('WhatsApp image')).toBeInTheDocument();fireEvent.click(screen.getAllByRole('button',{name:'Reply to message'})[0]);
  fireEvent.change(await screen.findByLabelText('Message'),{target:{value:'Thanks for the ticket'}});await waitFor(()=>expect(screen.getByRole('button',{name:'Send message'})).toBeEnabled(),{timeout:5000});fireEvent.click(screen.getByRole('button',{name:'Send message'}));await waitFor(()=>expect(api.submit).toHaveBeenCalledWith(expect.objectContaining({payload:expect.objectContaining({messageId:'wamid.photo',whatsapp:{type:'text',content:{body:'Thanks for the ticket',preview_url:false}}})})));
 });
+
+it('keeps verified volume visible when spending access is unavailable',async()=>{
+ (whatsappApi.usage as jest.Mock).mockResolvedValue({available:true,costAvailable:false,source:'meta',currency:'EUR',error:'Meta provides counts but withholds cost amounts.',fetchedAt:null,points:[{date:'2026-12-11',start:1,volume:3,cost:null,pln:null,country:'PL',pricing_category:'UTILITY',pricing_type:'REGULAR'}],local:[]});
+ show('/message-center?tab=whatsapp&view=usage&costStart=2026-12-01&costEnd=2026-12-12');expect(await screen.findByText('Meta provides counts but withholds cost amounts.')).toBeInTheDocument();expect(screen.getAllByText('3').length).toBeGreaterThan(0);expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);expect(screen.queryByText('€0.00')).not.toBeInTheDocument();expect(api.submit).not.toHaveBeenCalled();
+});

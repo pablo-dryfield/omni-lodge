@@ -30,9 +30,7 @@ export default function WhatsAppTemplateDraft({
     [valid, setValid] = useState(true),
     [q] = useDebouncedValue(search, 350),
     [debounced] = useDebouncedValue(value, 400);
-  useEffect(() => {
-    setValue(template?.deliveryConfig ?? {});
-  }, [template?.metaTemplateId]);
+
   useEffect(() => {
     onDelivery(value);
     onReady(false);
@@ -61,7 +59,7 @@ export default function WhatsAppTemplateDraft({
     gcTime: 30000,
   });
   const needsBooking =
-    JSON.stringify(definition).includes("{{") ||
+    JSON.stringify(definition ?? {}).includes("{{") ||
     JSON.stringify(value).includes('"bookingQr":true');
   useEffect(() => {
     onReady(

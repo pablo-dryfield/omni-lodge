@@ -90,6 +90,7 @@ type PricingPoint = {
   cost?: number;
 };
 type PricingData = {
+  costError?:string|null;
   currency: string;
   phoneNumber: string;
   points: PricingPoint[];
@@ -157,6 +158,7 @@ export async function whatsappUsageReport(
       source = cached ? "stale" : "unavailable";
     }
   }
+  if(data?.costError)error=`Meta provides message counts but withholds cost amounts (${data.costError}). Check pricing access with Meta or the billing provider.`;
   const fx = new Map<
     string,
     { rate: number; effectiveAt: string; source: string | null } | null
@@ -192,7 +194,7 @@ export async function whatsappUsageReport(
       }
     }
     const conversion = fx.get(date),
-      cost = point.cost ?? null;
+      cost = data?.costError ? null : point.cost ?? null;
     points.push({
       ...point,
       date,
@@ -222,7 +224,7 @@ export async function whatsappUsageReport(
  WHERE u.phone_number_id=:phone AND u.delivered_at>=to_timestamp(:start) AND u.delivered_at<to_timestamp(:end) GROUP BY 1,2 ORDER BY count(*) DESC`,
     { phone, start: period.start, end: period.end },
   );
-  const missingCost = points.filter((p) => p.cost === null).length,
+  const missingCost = data?.costError ? Math.max(1,points.length) : points.filter((p) => p.cost === null).length,
     missingFx = points.filter((p) => p.pln === null).length;
   return {
     ...period,
@@ -233,6 +235,7 @@ export async function whatsappUsageReport(
     error,
     currency: data?.currency ?? null,
     approximate: true,
+    costAvailable:!!data&&!missingCost,
     points,
     local,
     totals: {
@@ -252,7 +255,7 @@ export async function whatsappUsageReport(
           ? points.reduce((s, p) => s + (p.cost ?? 0), 0)
           : null,
       pln:
-        data && !missingFx
+        data && !missingCost && !missingFx
           ? points.reduce((s, p) => s + (p.pln ?? 0), 0)
           : null,
       missingCost,
