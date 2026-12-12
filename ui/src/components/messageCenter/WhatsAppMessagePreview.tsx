@@ -14,6 +14,7 @@ import {
   type WhatsAppDraft,
   type WhatsAppPreview,
 } from "../../api/whatsappMessages";
+import WhatsAppFormattedText from "./WhatsAppFormattedText";
 export default function WhatsAppMessagePreview({
   message,
   qr,
@@ -39,7 +40,7 @@ export default function WhatsAppMessagePreview({
     >
       <Stack gap="sm">
         {message.type === "text" ? (
-          <Text style={{ whiteSpace: "pre-wrap" }}>{String(c.body ?? "")}</Text>
+          <Text style={{ whiteSpace: "pre-wrap" }}><WhatsAppFormattedText>{String(c.body ?? "")}</WhatsAppFormattedText></Text>
         ) : ["image", "sticker"].includes(message.type) ? (
           <>
             <Image
@@ -141,7 +142,7 @@ export default function WhatsAppMessagePreview({
               )}
             {body?.text && (
               <Text style={{ whiteSpace: "pre-wrap" }}>
-                {String(body.text)}
+                <WhatsAppFormattedText>{String(body.text)}</WhatsAppFormattedText>
               </Text>
             )}
             {String(c.type) === "button" && (
@@ -210,7 +211,7 @@ export default function WhatsAppMessagePreview({
           </>
         )}
         {!!c.caption && (
-          <Text style={{ whiteSpace: "pre-wrap" }}>{String(c.caption)}</Text>
+          <Text style={{ whiteSpace: "pre-wrap" }}><WhatsAppFormattedText>{String(c.caption)}</WhatsAppFormattedText></Text>
         )}
         {!!c.footer && (
           <Text size="xs" c="dimmed">

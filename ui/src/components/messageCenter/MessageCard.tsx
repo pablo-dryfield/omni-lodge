@@ -10,6 +10,7 @@ import {
   Stack,
 } from "@mantine/core";
 import WhatsAppMessagePreview from "./WhatsAppMessagePreview";
+import WhatsAppFormattedText from "./WhatsAppFormattedText";
 import {whatsappApi} from "../../api/whatsappMessages";
 import { IconArrowBackUp, IconChecks, IconDownload } from "@tabler/icons-react";
 import {
@@ -136,7 +137,7 @@ export default function MessageCard({
           {design ? "Plain text" : "Email design"}
         </Button>
       )}
-      {message.whatsappTemplate && !message.revoked ? <Stack gap="xs"><Badge variant="light">{message.whatsappTemplate.name}</Badge>{message.whatsappTemplate.preview?.header?.mediaUrl&&<WhatsAppMessagePreview message={{type:message.whatsappTemplate.preview.header.format.toLowerCase() as 'image'|'video'|'document',content:{link:message.whatsappTemplate.preview.header.mediaUrl}}}/>}<Text style={{whiteSpace:'pre-wrap'}}>{message.whatsappTemplate.preview?.body??message.text}</Text><details><summary>Sent template parameters</summary><Code block>{JSON.stringify(message.whatsappTemplate.components,null,2)}</Code></details></Stack> : message.whatsapp && !message.revoked ? <WhatsAppMessagePreview message={message.whatsapp}/> : design && message.html ? (
+      {message.whatsappTemplate && !message.revoked ? <Stack gap="xs"><Badge variant="light">{message.whatsappTemplate.name}</Badge>{message.whatsappTemplate.preview?.header?.mediaUrl&&<WhatsAppMessagePreview message={{type:message.whatsappTemplate.preview.header.format.toLowerCase() as 'image'|'video'|'document',content:{link:message.whatsappTemplate.preview.header.mediaUrl}}}/>}<Text style={{whiteSpace:'pre-wrap'}}><WhatsAppFormattedText>{message.whatsappTemplate.preview?.body??message.text}</WhatsAppFormattedText></Text><details><summary>Sent template parameters</summary><Code block>{JSON.stringify(message.whatsappTemplate.components,null,2)}</Code></details></Stack> : message.whatsapp && !message.revoked ? <WhatsAppMessagePreview message={message.whatsapp}/> : design && message.html ? (
         <iframe
           title={`Email ${message.id}`}
           sandbox=""

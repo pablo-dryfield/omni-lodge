@@ -10,6 +10,7 @@ import { messageError, type Templates } from "../../api/messageCenter";
 import type { TemplateDelivery } from "../../api/whatsappMessages";
 import WhatsAppDeliveryEditor from "./WhatsAppDeliveryEditor";
 import WhatsAppMessagePreview from "./WhatsAppMessagePreview";
+import WhatsAppFormattedText from "./WhatsAppFormattedText";
 export default function WhatsAppTemplateDraft({
   template,
   bookingId,
@@ -143,7 +144,7 @@ export default function WhatsAppTemplateDraft({
             {preview.data.header?.text && (
               <Text fw={700}>{preview.data.header.text}</Text>
             )}
-            <Text style={{ whiteSpace: "pre-wrap" }}>{preview.data.body}</Text>
+            <Text style={{ whiteSpace: "pre-wrap" }}><WhatsAppFormattedText>{preview.data.body}</WhatsAppFormattedText></Text>
             {preview.data.footer && (
               <Text size="xs" c="dimmed">
                 {preview.data.footer}
