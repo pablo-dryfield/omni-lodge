@@ -14,6 +14,7 @@ export type RuleDefinition = {
   channel: Channel;
   account: "primary" | "backup";
   templateId: string;
+  bookingConsent?: { confirmed: true; source: string };
   conditions: Condition;
   timing: {
     field: string;
@@ -70,6 +71,8 @@ export type RulePreview = {
 export type Delivery = {
   id: string;
   booking_id: string;
+  experience_date: string | null;
+  experience_start_at: string | null;
   reference: string;
   status: string;
   reason: string | null;

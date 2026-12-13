@@ -606,6 +606,36 @@ test('dynamic automation uses real booking fields, queues once, rechecks edits a
 });
 
 
+test('initial scans omit expired history, keep scheduled bookings and sort by experience date descending',async()=>{
+  const automations=await import('../src/services/messageCenter/automationService.ts');
+  const now=new Date(Date.now()+600000),past=new Date(now.getTime()-86400000),next=new Date(now.getTime()+86400000),later=new Date(now.getTime()+172800000);
+  await db.query(`INSERT INTO bookings(id,platform,platform_booking_id,status,experience_date,experience_start_at,product_id,guest_email,party_size_total,created_at)
+    VALUES(52,'viator','BR-EXPIRED','confirmed',CAST(:past AS timestamptz)::date,:past,28,'past@example.test',1,now()),
+    (53,'viator','BR-NEXT','confirmed',CAST(:next AS timestamptz)::date,:next,28,'next@example.test',1,now()),
+    (54,'viator','BR-LATER','confirmed',CAST(:later AS timestamptz)::date,:later,28,'later@example.test',1,now())`,{replacements:{past,next,later}});
+  const template=(await (await import('../src/models/EmailTemplate.ts')).default.findAll())[0];
+  const definition={channel:'email',templateId:String(template.id),conditions:{field:'id',operator:'in',value:[52,53,54]},timing:{field:'experienceStartAt',offsetMinutes:-15,late:'send',maxLateMinutes:95}};
+  const rule=await automations.saveAutomation({name:'History fixture',enabled:true,definition,eligibleFrom:'2026-01-01T00:00:00Z'},1);
+  process.env.DISABLE_OUTBOUND_MESSAGES='false';process.env.DISABLE_BACKGROUND_JOBS='false';
+  try {
+    await automations.processMessageAutomations(now);
+    const history=await automations.listAutomationHistory(rule.id,0);
+    assert.deepEqual(history.rows.map(d=>Number(d.booking_id)),[54,53]);
+    assert.ok(history.rows.every(d=>d.status==='scheduled'&&!d.campaign_id));
+    assert.equal(history.hasMore,false);
+    await db.query(`INSERT INTO message_automation_deliveries(id,rule_id,booking_id,rule_version,anchor_value,due_at,discovered_at,status,reason)
+      VALUES(:id,:rule,52,1,:past,CAST(:past AS timestamptz)-interval '15 minutes',:now,'scheduled','Late-message window has expired.')`,{replacements:{id:randomUUID(),rule:rule.id,past,now}});
+    await automations.processMessageAutomations(new Date(now.getTime()+120000));
+    assert.equal((await store.rows('SELECT status FROM message_automation_deliveries WHERE rule_id=:id AND booking_id=52',{id:rule.id}))[0].status,'skipped');
+    await automations.saveAutomation({name:rule.name,enabled:false,definition,eligibleFrom:rule.eligible_from,version:rule.version},1,rule.id);
+    const bounded={...definition,conditions:{all:[definition.conditions,{field:'experienceDate',operator:'gte',value:next.toISOString().slice(0,10)}]}};
+    const boundedRule=await automations.saveAutomation({name:'Date-bounded scan fixture',enabled:true,definition:bounded,eligibleFrom:rule.eligible_from},1);
+    await automations.processMessageAutomations(new Date(now.getTime()+240000));
+    assert.deepEqual((await automations.listAutomationHistory(boundedRule.id,0)).rows.map(d=>Number(d.booking_id)),[54,53]);
+    await automations.saveAutomation({name:boundedRule.name,enabled:false,definition:bounded,eligibleFrom:boundedRule.eligible_from,version:boundedRule.version},1,boundedRule.id);
+  } finally {process.env.DISABLE_OUTBOUND_MESSAGES='true';process.env.DISABLE_BACKGROUND_JOBS='true';}
+});
+
 test('visual and HTML template drafts use one renderer, immutable individual snapshots and recipient-specific broadcast data',async()=>{
   const templates=await import('../src/services/messageCenter/emailTemplates.ts');
   const {visualPreset,serializeDesign,HTML_MARKER}=await import('../../ui/src/components/messageCenter/emailDesign.ts');

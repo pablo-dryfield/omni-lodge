@@ -1,5 +1,6 @@
 import {
   automationTiming,
+  automationExperienceLowerBound,
   evaluateConditions,
   normalizeConditions,
   normalizeTiming,
@@ -22,6 +23,13 @@ const b = {
 const testRule = (c: unknown) =>
   evaluateConditions(normalizeConditions(c), b, now).matches;
 describe("dynamic booking automation policy", () => {
+  it('only narrows a scan to experience-date limits enforced by AND, without dropping OR matches', () => {
+    const bound={field:'experienceDate',operator:'gte',value:'2026-12-13'};
+    expect(automationExperienceLowerBound(normalizeConditions({all:[bound,{field:'productId',operator:'eq',value:28}]}))).toBe('2026-12-13');
+    expect(automationExperienceLowerBound(normalizeConditions({any:[bound,{field:'productId',operator:'eq',value:28}]}))).toBeNull();
+    expect(automationExperienceLowerBound(normalizeConditions({all:[bound,{...bound,value:'2026-12-14'}]}))).toBe('2026-12-14');
+    expect(automationExperienceLowerBound(normalizeConditions({field:'experienceDate',operator:'gte',valueField:'experienceDate'}))).toBeNull();
+  });
   it("implements the owner’s group condition with nested AND/OR and field comparisons", () => {
     expect(
       testRule({
@@ -157,5 +165,12 @@ describe("dynamic booking automation policy", () => {
     expect(() =>
       normalizeTiming({ field: "createdAt", offsetMinutes: 0.5 }),
     ).toThrow();
+  });
+  it('distinguishes expired bookings from future scheduled reminders at the 80-minute cutoff', () => {
+    const timing = normalizeTiming({field:'experienceStartAt',offsetMinutes:-15,late:'send',maxLateMinutes:95});
+    const booking = {experienceStartAt:'2026-12-13T20:00:00Z'};
+    expect(automationTiming(timing,booking,new Date('2026-12-12T20:00:00Z')).expired).toBeUndefined();
+    expect(automationTiming(timing,booking,new Date('2026-12-13T21:20:00Z')).ready).toBe(true);
+    expect(automationTiming(timing,booking,new Date('2026-12-13T21:20:00.001Z'))).toMatchObject({ready:false,expired:true});
   });
 });

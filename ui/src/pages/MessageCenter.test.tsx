@@ -211,6 +211,22 @@ it('previews a dynamic group rule and saves it disabled without sending',async()
   await waitFor(()=>expect(automationApi.save).toHaveBeenCalledWith(expect.objectContaining({enabled:false,name:'Large groups'}),undefined));
   expect(api.submit).not.toHaveBeenCalled();
 },20000);
+it('records a consent source on a WhatsApp rule without granting it to email rules or sending a message',async()=>{
+  (api.templates as jest.Mock).mockResolvedValue({managed:[{metaTemplateId:'123',name:'Booking reminder',language:'en_US',status:'APPROVED',category:'UTILITY',bookingSendSupported:true}]});
+  show('/message-center?tab=whatsapp&view=automations');
+  fireEvent.click(await screen.findByRole('button',{name:'New rule'}));
+  fireEvent.change(await screen.findByRole('textbox',{name:/Rule name/}),{target:{value:'Pub Crawl reminder'}});
+  await waitFor(()=>expect(screen.getByRole('textbox',{name:/^Template/})).not.toBeDisabled());
+  await userEvent.click(screen.getByRole('textbox',{name:/^Template/}));
+  fireEvent.click(await screen.findByRole('option',{name:/Booking reminder/}));
+  expect(screen.queryByRole('textbox',{name:/Consent source/})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('switch',{name:'Ticket holders consented to WhatsApp booking reminders'}));
+  expect(screen.getByRole('button',{name:'Save disabled'})).toBeDisabled();
+  fireEvent.change(await screen.findByRole('textbox',{name:/Consent source/}),{target:{value:'Owner confirmed consent when purchasing a ticket.'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save disabled'}));
+  await waitFor(()=>expect(automationApi.save).toHaveBeenCalledWith(expect.objectContaining({enabled:false,definition:expect.objectContaining({bookingConsent:{confirmed:true,source:'Owner confirmed consent when purchasing a ticket.'}})}),undefined));
+  expect(api.submit).not.toHaveBeenCalled();
+},20000);
 it("does not request mailbox or customer data without access", async () => {
   (useModuleAccess as jest.Mock).mockReturnValue({
     ready: true,

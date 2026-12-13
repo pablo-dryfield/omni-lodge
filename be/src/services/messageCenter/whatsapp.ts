@@ -321,7 +321,7 @@ export async function sendWhatsApp(input: {
     },
     status: "sent",
   });
-  if (c && input.consent)
+  if (c && input.consent && !p.bookingConsentOnly)
     await rows(
       "UPDATE message_center_conversations SET opted_in_at=COALESCE(opted_in_at,now()) WHERE id=:id RETURNING id",
       { id: c.id },

@@ -156,6 +156,17 @@ export type Timing = {
   maxLateMinutes: number | null;
 };
 export type BookingData = Record<string, unknown>;
+// Conservative scan optimization: an AND branch can enforce a lower bound;
+// an OR branch cannot. Live evaluation still checks the complete condition tree.
+export function automationExperienceLowerBound(condition: Condition): string | null {
+  if ('all' in condition) {
+    const bounds = condition.all.map(automationExperienceLowerBound).filter((v): v is string => v !== null);
+    return bounds.length ? bounds.sort()[bounds.length - 1] : null;
+  }
+  if ('any' in condition) return null;
+  return condition.field === 'experienceDate' && condition.operator === 'gte' && !condition.valueField && typeof condition.value === 'string'
+    ? condition.value : null;
+}
 const fail = (message: string): never => {
   throw new HttpError(400, message);
 };
@@ -454,12 +465,14 @@ export function automationTiming(
       dueAt: new Date(due).toISOString(),
       ready: false,
       reason: "Late-message window has expired.",
+      expired: true,
     };
   if (discoveredAt.getTime() > due && t.late === "skip")
     return {
       dueAt: new Date(due).toISOString(),
       ready: false,
       reason: "Scheduled time passed before this booking matched.",
+      expired: true,
     };
   if (lateness > 0 && t.late === "send_if_upcoming") {
     const start = b.experienceStartAt
@@ -470,6 +483,7 @@ export function automationTiming(
         dueAt: new Date(due).toISOString(),
         ready: false,
         reason: "The experience has started or its start time is missing.",
+        expired: true,
       };
   }
   return {

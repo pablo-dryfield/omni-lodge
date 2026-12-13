@@ -1,0 +1,70 @@
+jest.mock('../../config/database.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/EmailTemplate.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
+jest.mock('../configService.js', () => ({ getConfigValue: jest.fn(() => true), refreshConfigCacheKeys: jest.fn() }));
+jest.mock('../whatsappTemplateManagementService.js', () => ({ listManagedWhatsAppTemplates: jest.fn(), previewManagedWhatsAppTemplate: jest.fn() }));
+jest.mock('./access.js', () => ({ assertMessageAccess: jest.fn(), requestForActor: jest.fn() }));
+jest.mock('./store.js', () => ({ rows: jest.fn() }));
+jest.mock('./whatsapp.js', () => ({ whatsappAccount: () => 'current-account' }));
+jest.mock('./emailTemplates.js', () => ({ renderBookingEmailTemplate: jest.fn() }));
+import { normalizeRule, renderAutomation, guardAutomationDispatch } from './automationGuard.js';
+import { rows } from './store.js';
+import { listManagedWhatsAppTemplates, previewManagedWhatsAppTemplate } from '../whatsappTemplateManagementService.js';
+
+const raw = {
+  channel: 'whatsapp', templateId: '123',
+  conditions: { field: 'productId', operator: 'eq', value: 28 },
+  timing: { field: 'experienceStartAt', offsetMinutes: -15, late: 'send', maxLateMinutes: 95 },
+};
+const consent = { confirmed: true, source: 'Owner confirmed ticket holders consented to booking reminders.' };
+const booking = { id: 42, productId: 28, guestPhone: '+48123456789', status: 'confirmed' };
+let preference: Record<string, unknown> | undefined;
+let conversation: Record<string, unknown> | undefined;
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.CONFIG_ENCRYPTION_KEY = 'test-only-consent-key';
+  preference = undefined; conversation = undefined;
+  (rows as jest.Mock).mockImplementation(async (sql: string) => sql.includes('contact_preferences') ? (preference ? [preference] : []) : (conversation ? [conversation] : []));
+  (listManagedWhatsAppTemplates as jest.Mock).mockResolvedValue([{ metaTemplateId: '123', category: 'UTILITY', status: 'APPROVED', bookingSendSupported: true }]);
+  (previewManagedWhatsAppTemplate as jest.Mock).mockResolvedValue({ body: 'Reminder', missingVariables: [] });
+});
+it('keeps existing rules opt-in-only unless ticket consent is explicitly recorded', async () => {
+  const definition = normalizeRule(raw);
+  expect(definition).not.toHaveProperty('bookingConsent');
+  await expect(renderAutomation(definition, booking)).rejects.toThrow('opt-in has not been recorded');
+});
+it.each([null, false, {}, { confirmed: false, source: 'Ticket' }, { confirmed: true, source: '' }, { confirmed: true, source: 'x'.repeat(1001) }])('rejects malformed or undocumented consent %p', bookingConsent => {
+  expect(() => normalizeRule({ ...raw, bookingConsent })).toThrow();
+});
+it('does not accept ticket consent on email rules', () => {
+  expect(() => normalizeRule({ ...raw, channel: 'email', bookingConsent: consent })).toThrow();
+});
+it('allows an approved utility reminder and carries verified consent into first-message dispatch', async () => {
+  const definition = normalizeRule({ ...raw, bookingConsent: consent });
+  expect(definition.bookingConsent).toEqual(consent);
+  await expect(renderAutomation(definition, booking)).resolves.toMatchObject({ account: 'current-account', payload: { templateId: '123', consentConfirmed: true, bookingConsentOnly: true } });
+  expect(rows).toHaveBeenCalledTimes(2); // reads only: no blanket contact opt-in writes
+});
+it('rejects a marketing template even with an owner-confirmed ticket consent source', async () => {
+  (listManagedWhatsAppTemplates as jest.Mock).mockResolvedValue([{ metaTemplateId: '123', category: 'MARKETING', status: 'APPROVED', bookingSendSupported: true }]);
+  await expect(renderAutomation(normalizeRule({ ...raw, bookingConsent: consent }), booking)).rejects.toThrow('utility booking template');
+});
+it.each(['preference', 'conversation'])('preserves a later opt-out in %s', async source => {
+  const opted = { opted_in_at: '2026-12-01T10:00:00Z', opted_out_at: '2026-12-02T10:00:00Z' };
+  if (source === 'preference') preference = opted; else conversation = opted;
+  await expect(renderAutomation(normalizeRule({ ...raw, bookingConsent: consent }), booking)).rejects.toThrow('opted out');
+});
+it('passes recorded contact consent to the provider when no conversation exists yet', async () => {
+  preference = { opted_in_at: '2026-12-01T10:00:00Z', opted_out_at: null };
+  await expect(renderAutomation(normalizeRule(raw), booking)).resolves.toMatchObject({ payload: { consentConfirmed: true } });
+});
+it('rechecks opt-out immediately before a queued automation can send', async () => {
+  const definition = normalizeRule({ ...raw, bookingConsent: consent });
+  (rows as jest.Mock).mockImplementation(async (sql: string) => {
+    if (sql.includes('message_automation_deliveries')) return [{ rule_id: 'rule', booking_id: 42, rule_version: 2, discovered_at: new Date().toISOString() }];
+    if (sql.includes('message_automation_rules')) return [{ id: 'rule', enabled: true, version: 2, updated_by: 1, eligible_from: '2025-01-01T00:00:00Z', definition }];
+    if (sql.includes('FROM bookings b')) return [{ ...booking, createdAt: '2026-12-01T00:00:00Z', experienceStartAt: new Date().toISOString() }];
+    if (sql.includes('contact_preferences')) return [{ opted_out_at: new Date().toISOString(), opted_in_at: null }];
+    return [];
+  });
+  await expect(guardAutomationDispatch('delivery', 'contact', 1)).rejects.toThrow('opted out');
+});
