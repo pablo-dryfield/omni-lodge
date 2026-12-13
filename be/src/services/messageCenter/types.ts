@@ -57,6 +57,8 @@ export type DispatchPayload = {
   templateName?: string;
   templateLanguage?: string;
   consentConfirmed?: boolean;
+  // Server-only rule attestation must not become a general contact opt-in.
+  bookingConsentOnly?: boolean;
 };
 export type AudienceRecipient = {
   key: string;

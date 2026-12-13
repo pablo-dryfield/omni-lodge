@@ -8,7 +8,7 @@ import {
 } from "../whatsappTemplateManagementService.js";
 import { assertMessageAccess, requestForActor } from "./access.js";
 import { rows } from "./store.js";
-import { channelOf, normalizeAddress, contactKey } from "./policy.js";
+import { channelOf, normalizeAddress, contactKey, textField } from "./policy.js";
 import { whatsappAccount } from "./whatsapp.js";
 import {
   normalizeConditions,
@@ -27,6 +27,7 @@ export type RuleDefinition = {
   channel: MessageChannel;
   account: "primary" | "backup";
   templateId: string;
+  bookingConsent?: { confirmed: true; source: string };
   conditions: Condition;
   timing: Timing;
 };
@@ -57,11 +58,25 @@ export function normalizeRule(raw: unknown): RuleDefinition {
   const account = v.account ?? "primary";
   if (!["primary", "backup"].includes(String(account)))
     throw new HttpError(400, "Choose an email mailbox.");
+  let bookingConsent: RuleDefinition["bookingConsent"];
+  if (v.bookingConsent !== undefined) {
+    const consent = v.bookingConsent as Record<string, unknown> | null;
+    if (
+      channel !== "whatsapp" || !consent ||
+      Array.isArray(consent) || consent.confirmed !== true
+    )
+      throw new HttpError(400, "Confirm ticket-holder consent for WhatsApp booking reminders.");
+    bookingConsent = {
+      confirmed: true,
+      source: textField(consent.source, 1000, "Consent source", true),
+    };
+  }
   return {
     includeCancelled: v.includeCancelled === true,
     channel,
     account: account as RuleDefinition["account"],
     templateId,
+    ...(bookingConsent ? { bookingConsent } : {}),
     conditions: normalizeConditions(v.conditions),
     timing: normalizeTiming(v.timing),
   };
@@ -128,11 +143,14 @@ export async function renderAutomation(
     };
   }
   const [opted] = await rows(
-    "SELECT id FROM message_center_conversations WHERE channel='whatsapp' AND account_key = :account AND contact_key = :key AND opted_in_at IS NOT NULL AND (opted_out_at IS NULL OR opted_in_at>opted_out_at) LIMIT 1",
+    "SELECT id,opted_in_at,opted_out_at FROM message_center_conversations WHERE channel='whatsapp' AND account_key = :account AND contact_key = :key ORDER BY updated_at DESC LIMIT 1",
     { account: whatsappAccount(), key },
   );
-  if (enforceEligibility && !pref?.opted_in_at && !opted)
-    throw new HttpError(409, "WhatsApp opt-in has not been recorded.");
+  if (
+    opted?.opted_out_at &&
+    (!opted.opted_in_at || Date.parse(String(opted.opted_out_at)) >= Date.parse(String(opted.opted_in_at)))
+  )
+    throw new HttpError(409, "This contact has opted out.");
   const template = (await listManagedWhatsAppTemplates()).find(
     (t) => t.metaTemplateId === def.templateId,
   );
@@ -146,6 +164,10 @@ export async function renderAutomation(
       template?.bookingSupportReason ??
         "Choose a synchronized, approved WhatsApp template.",
     );
+  if (def.bookingConsent && template.category !== "UTILITY")
+    throw new HttpError(409, "Ticket-holder consent can only be used with an approved utility booking template.");
+  if (enforceEligibility && !pref?.opted_in_at && !opted?.opted_in_at && !def.bookingConsent)
+    throw new HttpError(409, "WhatsApp opt-in has not been recorded.");
   const preview = await previewManagedWhatsAppTemplate({
     metaTemplateId: def.templateId,
     bookingId: b.id,
@@ -165,6 +187,8 @@ export async function renderAutomation(
       subject: "",
       mode: "new",
       templateId: def.templateId,
+      consentConfirmed: true,
+      bookingConsentOnly: !!def.bookingConsent,
     } as DispatchPayload,
     preview,
   };

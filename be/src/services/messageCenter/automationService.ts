@@ -38,6 +38,19 @@ type Delivery = {
 };
 const terminal = ["sent", "delivered", "read", "failed", "unknown"];
 const instant = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
+export async function listAutomationHistory(id: string, offset: number) {
+  const list = await rows(
+    `SELECT d.*,b.platform_booking_id reference,b.guest_first_name,b.guest_last_name,
+      b.experience_date,b.experience_start_at,r.status delivery_status,r.last_error,r.conversation_id,r.replied_at
+      FROM message_automation_deliveries d JOIN bookings b ON b.id=d.booking_id
+      LEFT JOIN message_center_recipients r ON r.campaign_id=d.campaign_id
+      WHERE d.rule_id = :id
+      ORDER BY b.experience_date DESC NULLS LAST,b.experience_start_at DESC NULLS LAST,b.id DESC,d.id DESC
+      LIMIT 26 OFFSET :offset`,
+    { id: requireUuid(id), offset },
+  );
+  return { rows: list.slice(0, 25), hasMore: list.length > 25 };
+}
 export async function saveAutomation(
   raw: Record<string, unknown>,
   actorId: number,
@@ -243,6 +256,17 @@ async function evaluateBooking(r: AutomationRule, b: BookingData, now: Date) {
         ? new Date(d.discovered_at)
         : now;
     const timing = automationTiming(r.definition.timing, b, now, discovered);
+    // An initial historical scan is not a delivery attempt. Keep real scheduled
+    // deliveries that later expire, but do not materialize already-expired history.
+    if (timing.expired) {
+      if (d)
+        await rows(
+          "UPDATE message_automation_deliveries SET status='skipped',reason=:reason,updated_at=now() WHERE id = :id RETURNING id",
+          { id: d.id, reason: timing.reason },
+          tx,
+        );
+      return;
+    }
     const id = d?.id ?? randomUUID();
     await rows(
       `INSERT INTO message_automation_deliveries(id,rule_id,booking_id,rule_version,anchor_value,due_at,discovered_at,status,reason) VALUES(:id,:rule,:booking,:version,:anchor,:due,:discovered,'scheduled',:reason) ON CONFLICT(rule_id,booking_id) DO UPDATE SET rule_version=EXCLUDED.rule_version,anchor_value=EXCLUDED.anchor_value,due_at=EXCLUDED.due_at,discovered_at=EXCLUDED.discovered_at,status='scheduled',reason=EXCLUDED.reason,updated_at=now() RETURNING id`,

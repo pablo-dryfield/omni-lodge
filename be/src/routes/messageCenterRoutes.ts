@@ -55,7 +55,7 @@ import {
   bookingConversations,
 } from "../services/messageCenter/context.js";
 import { bookingRuleFields,operators } from '../services/messageCenter/automationPolicy.js';
-import { previewAutomation,saveAutomation } from '../services/messageCenter/automationService.js';
+import { previewAutomation,saveAutomation,listAutomationHistory } from '../services/messageCenter/automationService.js';
 import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
 
 const router = Router();
@@ -111,8 +111,7 @@ router.patch('/automations/:id',route('update',async(req,res)=>{
   res.json(await saveAutomation(req.body,req.authContext!.id,req.params.id));
 }));
 router.get('/automations/:id/history',route('view',async(req,res)=>{
-  const list=await rows(`SELECT d.*,b.platform_booking_id reference,b.guest_first_name,b.guest_last_name,r.status delivery_status,r.last_error,r.conversation_id,r.replied_at FROM message_automation_deliveries d JOIN bookings b ON b.id=d.booking_id LEFT JOIN message_center_recipients r ON r.campaign_id=d.campaign_id WHERE d.rule_id = :id ORDER BY d.updated_at DESC,d.id LIMIT 26 OFFSET :offset`,{id:requireUuid(req.params.id),offset:offset(req.query.offset)});
-  res.json({rows:list.slice(0,25),hasMore:list.length>25});
+  res.json(await listAutomationHistory(req.params.id,offset(req.query.offset)));
 }));
 router.get('/whatsapp/usage',route('view',async(req,res)=>res.json(await whatsappUsageReport(req.query.start,req.query.end,req.query.refresh==='1'))));
 router.post('/whatsapp/media',route('create',async(req,res)=>withMediaCapacity(async()=>{

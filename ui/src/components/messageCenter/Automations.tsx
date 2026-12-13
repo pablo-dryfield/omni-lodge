@@ -20,6 +20,7 @@ import {
   Table,
   Text,
   TextInput,
+  Textarea,
 } from "@mantine/core";
 import { IconBolt, IconEye, IconHistory, IconPlus } from "@tabler/icons-react";
 import {
@@ -220,6 +221,7 @@ function RuleEditor({
                 ...definition,
                 channel: v as Channel,
                 templateId: "",
+                bookingConsent: undefined,
               })
             }
           />
@@ -257,6 +259,30 @@ function RuleEditor({
             setDefinition({ ...definition, templateId: v ?? "" })
           }
         />
+        {definition.channel === "whatsapp" && (
+          <>
+            <Switch
+              label="Ticket holders consented to WhatsApp booking reminders"
+              checked={definition.bookingConsent?.confirmed === true}
+              onChange={(e) => setDefinition({
+                ...definition,
+                bookingConsent: e.currentTarget.checked ? { confirmed: true, source: "" } : undefined,
+              })}
+            />
+            {definition.bookingConsent && (
+              <Textarea
+                label="Consent source"
+                required
+                maxLength={1000}
+                value={definition.bookingConsent.source}
+                onChange={(e) => setDefinition({
+                  ...definition,
+                  bookingConsent: { confirmed: true, source: e.currentTarget.value },
+                })}
+              />
+            )}
+          </>
+        )}
         <Group justify="space-between">
           <Text fw={600}>Booking conditions</Text>
           <Switch
@@ -411,6 +437,7 @@ function RuleEditor({
             disabled={
               !name.trim() ||
               !definition.templateId ||
+              (!!definition.bookingConsent && !definition.bookingConsent.source.trim()) ||
               (advanced && !parseConditionJson(json)) ||
               (rule ? !canUpdate : !canCreate)
             }
@@ -449,7 +476,7 @@ function History({
           <Table miw={620}>
             <Table.Thead>
               <Table.Tr>
-                {["Booking", "Due", "Status", "Details", ""].map((t) => (
+                {["Booking", "Experience", "Due", "Status", "Details", ""].map((t) => (
                   <Table.Th key={t}>{t}</Table.Th>
                 ))}
               </Table.Tr>
@@ -460,10 +487,18 @@ function History({
                   <Table.Td>
                     <Anchor
                       component="button"
-                      onClick={() => onBooking(Number(d.booking_id))}
+                      onClick={() => {
+                        onClose();
+                        onBooking(Number(d.booking_id));
+                      }}
                     >
                       {d.reference || `#${d.booking_id}`}
                     </Anchor>
+                  </Table.Td>
+                  <Table.Td>
+                    {d.experience_start_at
+                      ? new Date(d.experience_start_at).toLocaleString(undefined, { timeZone: "Europe/Warsaw" })
+                      : d.experience_date ?? ""}
                   </Table.Td>
                   <Table.Td>
                     {d.due_at ? new Date(d.due_at).toLocaleString() : ""}

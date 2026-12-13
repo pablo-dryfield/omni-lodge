@@ -158,4 +158,11 @@ describe("dynamic booking automation policy", () => {
       normalizeTiming({ field: "createdAt", offsetMinutes: 0.5 }),
     ).toThrow();
   });
+  it('distinguishes expired bookings from future scheduled reminders at the 80-minute cutoff', () => {
+    const timing = normalizeTiming({field:'experienceStartAt',offsetMinutes:-15,late:'send',maxLateMinutes:95});
+    const booking = {experienceStartAt:'2026-12-13T20:00:00Z'};
+    expect(automationTiming(timing,booking,new Date('2026-12-12T20:00:00Z')).expired).toBeUndefined();
+    expect(automationTiming(timing,booking,new Date('2026-12-13T21:20:00Z')).ready).toBe(true);
+    expect(automationTiming(timing,booking,new Date('2026-12-13T21:20:00.001Z'))).toMatchObject({ready:false,expired:true});
+  });
 });

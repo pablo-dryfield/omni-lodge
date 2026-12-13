@@ -454,12 +454,14 @@ export function automationTiming(
       dueAt: new Date(due).toISOString(),
       ready: false,
       reason: "Late-message window has expired.",
+      expired: true,
     };
   if (discoveredAt.getTime() > due && t.late === "skip")
     return {
       dueAt: new Date(due).toISOString(),
       ready: false,
       reason: "Scheduled time passed before this booking matched.",
+      expired: true,
     };
   if (lateness > 0 && t.late === "send_if_upcoming") {
     const start = b.experienceStartAt
@@ -470,6 +472,7 @@ export function automationTiming(
         dueAt: new Date(due).toISOString(),
         ready: false,
         reason: "The experience has started or its start time is missing.",
+        expired: true,
       };
   }
   return {
