@@ -25,6 +25,7 @@ import {
   bookingSelectSql,
   evaluateConditions,
   automationTiming,
+  automationExperienceLowerBound,
   type BookingData,
 } from "./automationPolicy.js";
 type Delivery = {
@@ -380,9 +381,10 @@ export async function processMessageAutomations(now = new Date()) {
         );
         const batch = Number(getConfigValue("MESSAGE_AUTOMATION_SCAN_BATCH"));
         const source = await rows<BookingData>(
-          `SELECT ${bookingSelectSql} FROM bookings b WHERE NOT EXISTS(SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id) AND b.created_at >= :since AND b.id > :after AND NOT EXISTS(SELECT 1 FROM message_automation_deliveries d WHERE d.rule_id = :rule AND d.booking_id=b.id AND d.status IN('sent','delivered','read','failed','unknown')) ORDER BY b.id LIMIT :limit`,
+          `SELECT ${bookingSelectSql} FROM bookings b WHERE NOT EXISTS(SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id) AND b.created_at >= :since AND b.id > :after AND (:experienceSince IS NULL OR b.experience_date >= CAST(:experienceSince AS date)) AND NOT EXISTS(SELECT 1 FROM message_automation_deliveries d WHERE d.rule_id = :rule AND d.booking_id=b.id AND d.status IN('sent','delivered','read','failed','unknown')) ORDER BY b.id LIMIT :limit`,
           {
             since: r.eligible_from,
+            experienceSince: automationExperienceLowerBound(r.definition.conditions),
             after: r.scan_after_id,
             limit: batch,
             rule: r.id,

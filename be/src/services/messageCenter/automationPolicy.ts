@@ -156,6 +156,17 @@ export type Timing = {
   maxLateMinutes: number | null;
 };
 export type BookingData = Record<string, unknown>;
+// Conservative scan optimization: an AND branch can enforce a lower bound;
+// an OR branch cannot. Live evaluation still checks the complete condition tree.
+export function automationExperienceLowerBound(condition: Condition): string | null {
+  if ('all' in condition) {
+    const bounds = condition.all.map(automationExperienceLowerBound).filter((v): v is string => v !== null);
+    return bounds.length ? bounds.sort()[bounds.length - 1] : null;
+  }
+  if ('any' in condition) return null;
+  return condition.field === 'experienceDate' && condition.operator === 'gte' && !condition.valueField && typeof condition.value === 'string'
+    ? condition.value : null;
+}
 const fail = (message: string): never => {
   throw new HttpError(400, message);
 };

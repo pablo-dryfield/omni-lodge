@@ -628,6 +628,11 @@ test('initial scans omit expired history, keep scheduled bookings and sort by ex
     await automations.processMessageAutomations(new Date(now.getTime()+120000));
     assert.equal((await store.rows('SELECT status FROM message_automation_deliveries WHERE rule_id=:id AND booking_id=52',{id:rule.id}))[0].status,'skipped');
     await automations.saveAutomation({name:rule.name,enabled:false,definition,eligibleFrom:rule.eligible_from,version:rule.version},1,rule.id);
+    const bounded={...definition,conditions:{all:[definition.conditions,{field:'experienceDate',operator:'gte',value:next.toISOString().slice(0,10)}]}};
+    const boundedRule=await automations.saveAutomation({name:'Date-bounded scan fixture',enabled:true,definition:bounded,eligibleFrom:rule.eligible_from},1);
+    await automations.processMessageAutomations(new Date(now.getTime()+240000));
+    assert.deepEqual((await automations.listAutomationHistory(boundedRule.id,0)).rows.map(d=>Number(d.booking_id)),[54,53]);
+    await automations.saveAutomation({name:boundedRule.name,enabled:false,definition:bounded,eligibleFrom:boundedRule.eligible_from,version:boundedRule.version},1,boundedRule.id);
   } finally {process.env.DISABLE_OUTBOUND_MESSAGES='true';process.env.DISABLE_BACKGROUND_JOBS='true';}
 });
 
