@@ -14,7 +14,7 @@ Add a verified subsequent card before the current one expires; the default delib
 
 The report uses NBP Table A's latest published EUR quote on or before each reporting date, with a seven-day holiday lookback. The quote includes its publication date and table number. Reporting quotes are cached separately in the existing Message Center report cache; they never overwrite finance's currency-exchange ledger. Successful quotes may be reused during an outage only within their own dated coverage.
 
-The NBP endpoint and request timeout use the existing Control Panel. The endpoint must remain HTTPS on `api.nbp.pl`. Long periods are split into requests of at most 93 days. Provider reports retain their existing cache/refresh behavior; FX snapshots refresh hourly.
+The NBP endpoint and request timeout use the existing Control Panel. The endpoint must remain HTTPS on `api.nbp.pl`. Long periods are split into requests of at most 93 days. Provider reports retain their existing cache/refresh behavior; FX snapshots use the same configurable cost-report cache duration (60 minutes by default).
 
 ## Affiliates
 

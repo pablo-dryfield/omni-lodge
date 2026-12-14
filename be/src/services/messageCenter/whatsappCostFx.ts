@@ -52,7 +52,7 @@ export async function whatsappCostFx(
     );
     let rates: NbpRate[] = cached?.payload?.rates ?? [];
     const expired =
-      !cached || Date.now() - new Date(cached.fetched_at).getTime() > 3600000;
+      !cached || Date.now() - new Date(cached.fetched_at).getTime() > Number(getConfigValue('MESSAGE_CENTER_WHATSAPP_COST_CACHE_MINUTES') ?? 60) * 60000;
     if (expired) {
       try {
         const response = await axios.get(
