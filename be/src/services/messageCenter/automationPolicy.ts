@@ -1,4 +1,8 @@
 import HttpError from "../../errors/HttpError.js";
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc.js';
+import timezone from 'dayjs/plugin/timezone.js';
+dayjs.extend(utc); dayjs.extend(timezone);
 
 export type FieldKind =
   | "text"
@@ -154,8 +158,12 @@ export type Timing = {
   offsetMinutes: number;
   late: "skip" | "send_if_upcoming" | "send";
   maxLateMinutes: number | null;
+  calendar?: { daysAfter: number; time: string; timeZone: string };
 };
 export type BookingData = Record<string, unknown>;
+// Old releases cannot resolve this anchor, so a rollback pauses calendar rules
+// instead of treating their minute offset as the requested local sending time.
+export const timingAnchorField = (t: Timing) => t.calendar && t.field.startsWith('calendar:') ? t.field.slice(9) : t.field;
 // Conservative scan optimization: an AND branch can enforce a lower bound;
 // an OR branch cannot. Live evaluation still checks the complete condition tree.
 export function automationExperienceLowerBound(condition: Condition): string | null {
@@ -424,7 +432,8 @@ export function evaluateConditions(
 }
 export function normalizeTiming(raw: unknown): Timing {
   if (!record(raw)) return fail("Choose a timing field.");
-  const field = String(raw.field ?? "");
+  const rawField = String(raw.field ?? "");
+  const field = raw.calendar && rawField.startsWith('calendar:') ? rawField.slice(9) : rawField;
   if (fieldByKey(field).kind !== "datetime")
     return fail("Choose a booking date/time field as the timing anchor.");
   const offsetMinutes = raw.offsetMinutes,
@@ -446,7 +455,16 @@ export function normalizeTiming(raw: unknown): Timing {
       maxLateMinutes > 525600)
   )
     return fail("Invalid late-message window.");
-  return { field, offsetMinutes, late: late as Timing["late"], maxLateMinutes };
+  let calendar: Timing['calendar'];
+  if (raw.calendar !== undefined) {
+    const c = raw.calendar;
+    if (!record(c) || !Number.isInteger(c.daysAfter) || Number(c.daysAfter) < 0 || Number(c.daysAfter) > 90
+      || typeof c.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time) || typeof c.timeZone !== 'string')
+      return fail('Choose a valid calendar day offset, time and timezone.');
+    try { new Intl.DateTimeFormat('en', { timeZone: c.timeZone }).format(); } catch { return fail('Choose a valid calendar timezone.'); }
+    calendar = { daysAfter: Number(c.daysAfter), time: c.time, timeZone: c.timeZone };
+  }
+  return { field: calendar ? 'calendar:' + field : field, offsetMinutes, late: late as Timing["late"], maxLateMinutes, ...(calendar ? { calendar } : {}) };
 }
 export function automationTiming(
   t: Timing,
@@ -454,11 +472,13 @@ export function automationTiming(
   now = new Date(),
   discoveredAt = now,
 ) {
-  const value = b[t.field],
+  const value = b[timingAnchorField(t)],
     anchor = empty(value) ? NaN : new Date(String(value)).getTime();
   if (!Number.isFinite(anchor))
     return { dueAt: null, ready: false, reason: "Timing field is missing." };
-  const due = anchor + t.offsetMinutes * 60000,
+  const c = t.calendar;
+  const localDate = c ? dayjs(anchor).tz(c.timeZone).format('YYYY-MM-DD') : '';
+  const due = c ? dayjs.tz(dayjs.utc(localDate).add(c.daysAfter,'day').format('YYYY-MM-DD') + ' ' + c.time,c.timeZone).valueOf() : anchor + t.offsetMinutes * 60000,
     lateness = now.getTime() - due;
   if (t.maxLateMinutes !== null && lateness > t.maxLateMinutes * 60000)
     return {

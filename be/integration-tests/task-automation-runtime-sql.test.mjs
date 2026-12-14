@@ -81,3 +81,38 @@ test('stationary task queries execute, clear/set completion fields, and safely r
     });
   } finally { await db.close(); }
 });
+
+test('only linked provider-confirmed feedback for the current experience completes planner work', async () => {
+  const file = process.env.TASK_AUTOMATION_TEST_ENV || '.env.dev';
+  const env = { ...(fs.existsSync(file) ? dotenv.parse(fs.readFileSync(file)) : {}), ...process.env };
+  assert.ok(['localhost','127.0.0.1','::1'].includes(env.DB_HOST), 'Local test PostgreSQL only');
+  const db = new Sequelize(env.DB_NAME,env.DB_USER,env.DB_PASSWORD,{dialect:'postgres',host:env.DB_HOST,port:Number(env.DB_PORT||5432),logging:false,pool:{max:1,min:0}});
+  const source = ts.createSourceFile('taskAutomationService.ts',fs.readFileSync(new URL('../src/services/taskAutomationService.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
+  const literals=[];
+  function visit(node){ if(ts.isStringLiteralLike(node))literals.push(node.text);ts.forEachChild(node,visit); } visit(source);
+  const receipt=literals.find(s=>s.startsWith('SELECT d.id delivery_id'));
+  const enqueue=literals.find(s=>s.startsWith('INSERT INTO task_automation_queue') && s.includes('message_automation_deliveries'));
+  assert.ok(receipt && enqueue,'Execute the actual receipt and worker statements');
+  try { await db.transaction(async transaction=>{
+    const query=(sql,replacements={})=>db.query(sql,{replacements,transaction});
+    await query(`CREATE TEMP TABLE bookings(id bigint,experience_start_at timestamptz) ON COMMIT DROP;
+      CREATE TEMP TABLE task_automation_items(booking_id bigint,rule_id text,kind text,status text) ON COMMIT DROP;
+      CREATE TEMP TABLE task_automation_queue(kind text,entity_id bigint,UNIQUE(kind,entity_id)) ON COMMIT DROP;
+      CREATE TEMP TABLE message_automation_deliveries(id text,rule_id text,booking_id bigint,anchor_value timestamptz,task_planner_rule_id text,campaign_id text) ON COMMIT DROP;
+      CREATE TEMP TABLE message_center_recipients(campaign_id text,provider_message_id text,conversation_id text,status text,updated_at timestamptz) ON COMMIT DROP;
+      INSERT INTO bookings VALUES(42,'2026-12-14T20:00:00Z');
+      INSERT INTO task_automation_items VALUES(42,'booking-review','booking_review','pending');
+      INSERT INTO message_automation_deliveries VALUES('delivery','rule',42,'2026-12-14T20:00:00Z','booking-review','campaign');
+      INSERT INTO message_center_recipients VALUES('campaign','wamid.proof','conversation','queued',NOW());`);
+    const read=async()=> (await query(receipt,{id:42,rule:'booking-review',anchor:'2026-12-14T20:00:00Z'}))[0];
+    for(const state of ['scheduled','queued','sending','sent','failed','unknown']){
+      await query('UPDATE message_center_recipients SET status=:state',{state});assert.equal((await read()).length,0,state+' is not delivery proof');
+      await query(enqueue);assert.equal((await query('SELECT * FROM task_automation_queue'))[0].length,0,state+' must not enqueue completion');
+    }
+    await query("UPDATE message_center_recipients SET status='delivered'");assert.equal((await read()).length,1);
+    await query(enqueue);await query(enqueue);assert.equal((await query('SELECT * FROM task_automation_queue'))[0].length,1,'Repeated webhooks enqueue one booking');
+    await query('DELETE FROM task_automation_queue');await query("UPDATE bookings SET experience_start_at='2026-12-15T20:00:00Z'");
+    await query(enqueue);assert.equal((await query('SELECT * FROM task_automation_queue'))[0].length,0,'An old-night message cannot satisfy a rescheduled experience');
+    assert.equal((await query(receipt,{id:42,rule:'another-task',anchor:'2026-12-14T20:00:00Z'}))[0].length,0,'A different task rule cannot claim this evidence');
+  }); } finally { await db.close(); }
+});

@@ -1,5 +1,6 @@
 import type { Transaction } from "sequelize";
 import HttpError from "../../errors/HttpError.js";
+import { parseTaskAutomationRules } from '../../config/taskAutomationConfig.js';
 import EmailTemplate from "../../models/EmailTemplate.js";
 import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
 import {
@@ -28,6 +29,7 @@ export type RuleDefinition = {
   account: "primary" | "backup";
   templateId: string;
   bookingConsent?: { confirmed: true; source: string };
+  taskPlannerRuleId?: string;
   conditions: Condition;
   timing: Timing;
 };
@@ -59,6 +61,12 @@ export function normalizeRule(raw: unknown): RuleDefinition {
   if (!["primary", "backup"].includes(String(account)))
     throw new HttpError(400, "Choose an email mailbox.");
   let bookingConsent: RuleDefinition["bookingConsent"];
+  let taskPlannerRuleId: string | undefined;
+  if (v.taskPlannerRuleId !== undefined) {
+    if (channel !== 'whatsapp' || typeof v.taskPlannerRuleId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.taskPlannerRuleId))
+      throw new HttpError(400, 'Choose a valid WhatsApp feedback Task Planner rule ID.');
+    taskPlannerRuleId = v.taskPlannerRuleId;
+  }
   if (v.bookingConsent !== undefined) {
     const consent = v.bookingConsent as Record<string, unknown> | null;
     if (
@@ -77,6 +85,7 @@ export function normalizeRule(raw: unknown): RuleDefinition {
     account: account as RuleDefinition["account"],
     templateId,
     ...(bookingConsent ? { bookingConsent } : {}),
+    ...(taskPlannerRuleId ? { taskPlannerRuleId } : {}),
     conditions: normalizeConditions(v.conditions),
     timing: normalizeTiming(v.timing),
   };
@@ -100,6 +109,13 @@ export async function renderAutomation(
   b: BookingData,
   enforceEligibility = true,
 ) {
+  if (def.taskPlannerRuleId && enforceEligibility) {
+    await refreshConfigCacheKeys(['TASK_AUTOMATION_RULES']);
+    const linked = parseTaskAutomationRules(getConfigValue('TASK_AUTOMATION_RULES') ?? []).find(r => r.id === def.taskPlannerRuleId && r.kind === 'booking_review');
+    if (!linked?.enabled) throw new HttpError(409, 'The linked customer-feedback task rule is disabled.');
+    const [closed] = await rows("SELECT id FROM task_automation_items WHERE booking_id=:booking AND rule_id=:rule AND status IN ('waived','completed') LIMIT 1", { booking: b.id, rule: def.taskPlannerRuleId });
+    if (closed) throw new HttpError(409, 'This customer follow-up was already completed or waived in Task Planner.');
+  }
   const address = normalizeAddress(
     def.channel,
     b[def.channel === "email" ? "guestEmail" : "guestPhone"],
@@ -154,6 +170,7 @@ export async function renderAutomation(
   const template = (await listManagedWhatsAppTemplates()).find(
     (t) => t.metaTemplateId === def.templateId,
   );
+  if (template?.name?.startsWith('ktk_staff_groups_')) throw new HttpError(409, 'Staff group invitations cannot be sent by a booking automation.');
   if (
     !template ||
     template.status !== "APPROVED" ||

@@ -36,6 +36,7 @@ import {
 } from "../../api/messageCenter";
 import RuleConditions, { parseConditionJson } from "./RuleConditions";
 import { safeEmailDocument } from "./MessageCard";
+import StaffInvitations from './StaffInvitations';
 const fresh = (channel: Channel): RuleDefinition => ({
   channel,
   account: "primary",
@@ -207,6 +208,16 @@ function RuleEditor({
             })
           }
         />
+        {definition.channel === 'whatsapp' && <Select label="Complete Task Planner follow-up" clearable searchable data={fields.data?.feedbackTasks ?? []}
+          value={definition.taskPlannerRuleId ?? null} onChange={v => setDefinition({ ...definition, taskPlannerRuleId: v || undefined })} />}
+        <Switch label="Send at a local calendar time" checked={!!definition.timing.calendar} onChange={e => setDefinition({ ...definition, timing: { ...definition.timing,
+          field: definition.timing.field.replace(/^calendar:/,''),
+          calendar: e.currentTarget.checked ? { daysAfter: 1, time: '12:00', timeZone: 'Europe/Warsaw' } : undefined } })} />
+        {definition.timing.calendar && <SimpleGrid cols={{ base: 1, sm: 3 }}>
+          <NumberInput label="Days after anchor date" min={0} max={90} allowDecimal={false} value={definition.timing.calendar.daysAfter} onChange={v => setDefinition({ ...definition, timing: { ...definition.timing, calendar: { ...definition.timing.calendar!, daysAfter: Number(v) } } })} />
+          <TextInput label="Local sending time" type="time" value={definition.timing.calendar.time} onChange={e => setDefinition({ ...definition, timing: { ...definition.timing, calendar: { ...definition.timing.calendar!, time: e.currentTarget.value } } })} />
+          <TextInput label="Calendar timezone" value={definition.timing.calendar.timeZone} onChange={e => setDefinition({ ...definition, timing: { ...definition.timing, calendar: { ...definition.timing.calendar!, timeZone: e.currentTarget.value } } })} />
+        </SimpleGrid>}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <Select
             comboboxProps={{ withinPortal: false }}
@@ -222,6 +233,7 @@ function RuleEditor({
                 channel: v as Channel,
                 templateId: "",
                 bookingConsent: undefined,
+                taskPlannerRuleId: undefined,
               })
             }
           />
@@ -335,7 +347,7 @@ function RuleEditor({
             data={(fields.data?.fields ?? [])
               .filter((f) => f.kind === "datetime")
               .map((f) => ({ value: f.key, label: f.label }))}
-            value={definition.timing.field}
+            value={definition.timing.field.replace(/^calendar:/,'')}
             onChange={(v) =>
               setDefinition({
                 ...definition,
@@ -348,6 +360,7 @@ function RuleEditor({
           />
           <NumberInput
             label="Offset in minutes (negative = before)"
+            disabled={!!definition.timing.calendar}
             value={definition.timing.offsetMinutes}
             min={-525600}
             max={525600}
@@ -660,6 +673,7 @@ export default function Automations({
           Next
         </Button>
       </Group>
+      {channel === 'whatsapp' && <StaffInvitations onConversation={onConversation} />}
       {editor !== undefined && (
         <RuleEditor
           rule={editor}

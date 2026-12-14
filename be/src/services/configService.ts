@@ -1,5 +1,6 @@
 import { parseBookingQrRules } from './messageCenter/bookingQrPolicy.js';
 import { parseWhatsAppRateCards } from '../config/whatsappPricingConfig.js';
+import { parseStaffInviteSettings } from '../config/staffWhatsAppInvites.js';
 import { parseWhatsAppGroups } from './messageCenter/whatsappGroupPolicy.js';
 import { parseXperienceResaleSenders } from '../config/xperienceParserConfig.js';
 import { validateSystemManagementValue, validateManagementOrigin } from '../config/systemManagementConfig.js';
@@ -213,6 +214,7 @@ const validateWhatsAppQueueKeyEntries = (
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
   const rules = definition.validation ?? {};
   if (raw !== null && rules.format === 'booking-qr-rules') parseBookingQrRules(raw);
+  if (raw !== null && rules.format === 'staff-whatsapp-invites') parseStaffInviteSettings(raw);
   if (raw !== null && rules.format === 'whatsapp-rate-cards') parseWhatsAppRateCards(raw);
   if (raw !== null && rules.format === 'whatsapp-weekday-groups') parseWhatsAppGroups(raw);
   if (raw !== null && rules.format === 'marketing-product-scopes') {
@@ -579,6 +581,8 @@ export const restoreMissingConfigValues = async (actorId?: number | null): Promi
 export const listConfigSeedRuns = async (limit = 5): Promise<ConfigSeedRun[]> => {
   return listSeedRuns(limit);
 };
+
+export const getConfigValueActor = (key: string): number | null => configCache.get(key)?.updatedBy ?? null;
 
 export const getConfigValueRaw = (key: string): string | null => {
   const definition = resolveDefinition(key);

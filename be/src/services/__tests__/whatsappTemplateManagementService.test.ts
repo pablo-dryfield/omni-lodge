@@ -921,5 +921,10 @@ describe('whatsappTemplateManagementService', () => {
   await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,recipient:'+48123456789',actorId:91,graphClient:graph as never})).resolves.toMatchObject({messageId:'wamid.static'});
   expect(templateSendModel.create).toHaveBeenCalledWith(expect.objectContaining({bookingId:null,providerMessageId:'wamid.static'}));
  });
+ it('prevents staff-only invitation templates from being sent to a booking or through a generic send',async()=>{
+  const row=makeTemplate({name:'ktk_staff_groups_private',components:[{type:'BODY',text:'Staff-only groups'}]});templateModel.findOne.mockResolvedValue(row);
+  await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,recipient:'+48123456789',actorId:91})).rejects.toThrow('staff-arrival automation');
+  await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,bookingId:42,recipient:'+48123456789',actorId:91,staffInvitationValidated:true})).rejects.toThrow('staff-arrival automation');
+ });
 
 });

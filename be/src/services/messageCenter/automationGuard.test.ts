@@ -32,6 +32,13 @@ it('keeps existing rules opt-in-only unless ticket consent is explicitly recorde
   expect(definition).not.toHaveProperty('bookingConsent');
   await expect(renderAutomation(definition, booking)).rejects.toThrow('opt-in has not been recorded');
 });
+it('blocks customer feedback that staff already completed or waived',async()=>{
+  const definition={...normalizeRule(raw),taskPlannerRuleId:'booking-review'};
+  const config=await import('../configService.js');
+  jest.mocked(config.getConfigValue).mockImplementation(key=>key==='TASK_AUTOMATION_RULES'?[{id:'booking-review',name:'Feedback',kind:'booking_review',enabled:true,startDate:'2026-12-14',platforms:['airbnb'],productIds:[28],staffTypes:[],offsetDays:1,shiftTemplateIds:[7],shiftRoleSlugs:['manager'],instructions:'Feedback'}]:true);
+  jest.mocked(rows).mockResolvedValue([{id:7}] as never);
+  await expect(renderAutomation(definition,booking)).rejects.toThrow('already completed or waived');
+});
 it.each([null, false, {}, { confirmed: false, source: 'Ticket' }, { confirmed: true, source: '' }, { confirmed: true, source: 'x'.repeat(1001) }])('rejects malformed or undocumented consent %p', bookingConsent => {
   expect(() => normalizeRule({ ...raw, bookingConsent })).toThrow();
 });

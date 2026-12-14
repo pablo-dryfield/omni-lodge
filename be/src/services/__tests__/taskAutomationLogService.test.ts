@@ -43,6 +43,18 @@ describe('automation creates normal planner work', () => {
     expect(await canAutoCompletePhoneTask(DEFAULT_TASK_AUTOMATION_RULES[0], tx)).toBe(false);
     expect(await canAutoCompletePhoneTask({ ...DEFAULT_TASK_AUTOMATION_RULES[0], taskTemplateId: 30 }, tx)).toBe(false);
   });
+  it('automatically completes a configured phone-only template, but never skips additional evidence', async () => {
+    const explicit = { ...DEFAULT_TASK_AUTOMATION_RULES[0], taskTemplateId: 36 };
+    jest.mocked(Template.findByPk).mockResolvedValue({ isActive: true, scheduleConfig: { automationKind: 'booking_phone' } } as never);
+    expect(await canAutoCompletePhoneTask(explicit,tx)).toBe(true);
+    jest.mocked(Template.findByPk).mockResolvedValue({ isActive: true, scheduleConfig: { automationKind: 'booking_phone', evidenceRules: [{ type: 'image', required: true }] } } as never);
+    expect(await canAutoCompletePhoneTask(explicit,tx)).toBe(false);
+  });
+  it('records automatic delivery evidence without awarding manual task points', async () => {
+    jest.mocked(Log.create).mockResolvedValue({ id: 41 } as never);
+    await syncAutomationTaskLog({ ...task, task_log_id: null, status: 'completed', meta: { automaticCompletion: { type: 'whatsapp_delivery', provider_message_id: 'wamid.proof' } } },rule,tx);
+    expect(Log.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed',meta:expect.objectContaining({ points:0,automaticCompletion:expect.objectContaining({provider_message_id:'wamid.proof'}) }) }),expect.anything());
+  });
   it('reuses the same log and preserves uploaded evidence through replay, swaps and reopening the schedule', async () => {
     const meta = { evidenceItems: [{ id: 'photo', storagePath: '/private/photo' }], points: 3 };
     const log = { id: 41, templateId: 30, status: 'pending', meta, update: jest.fn() };

@@ -4,6 +4,10 @@ import type { AssistantManagerTaskEvidenceItem } from '../../types/assistantMana
 const screenshot: AssistantManagerTaskEvidenceItem = { id: 'uploaded', ruleKey: 'booking_feedback_screenshot', type: 'image', storagePath: '/private/task/message.webp', mimeType: 'image/webp' };
 
 describe('booking follow-up completion', () => {
+  it('uses the verified automatic delivery instead of adding a manual screenshot rule', () => {
+    expect(bookingFeedbackEvidenceRules([], 'booking_review', true)).toEqual([]);
+    expect(bookingFeedbackEvidenceRules([], 'booking_review')).toEqual([expect.objectContaining({ type: 'image', required: true })]);
+  });
   it.each(['', '   ', 'Unavailable', '123', '+000000000', '0000000', '+48abc123456789', '123456789', '0044 (7700) 900-123'])(
     'blocks phone collection without an international number: %j', phone => {
       expect(getAutomationCompletionBlockReason('booking_phone', phone, [])).toMatch(/country code/);

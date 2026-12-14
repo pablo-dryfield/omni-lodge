@@ -50,6 +50,7 @@ export async function getTaskOwnerCandidates(taskDate: string, transaction?: Tra
 async function saveTask(rule: TaskAutomationRule, subject: {
   key: string; bookingId?: number; userId?: number; templateId?: number; date: string | null; productId?: number | null;
   matches: boolean; waiver: string | null; hasPhone?: boolean; sourceMeta?: Record<string, unknown>;
+  completionReceipt?: Record<string, unknown>;
 }, transaction: Transaction): Promise<void> {
   let [task] = await select<AutomationTask>('SELECT * FROM task_automation_items WHERE rule_id=:rule AND subject_key=:key FOR UPDATE',
     { rule: rule.id, key: subject.key }, transaction);
@@ -75,8 +76,9 @@ async function saveTask(rule: TaskAutomationRule, subject: {
   const meta: Record<string, unknown> = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
     assignmentIssue: manual ? null : owner.issue,
     waitingForPhone: rule.kind === 'booking_review' && !subject.hasPhone };
-  const status = subject.waiver ? 'waived' : rule.kind === 'booking_phone' && subject.hasPhone
-    && await canAutoCompletePhoneTask(rule, transaction) ? 'completed' : 'pending';
+  const phoneComplete = rule.kind === 'booking_phone' && subject.hasPhone && await canAutoCompletePhoneTask(rule, transaction);
+  const status = subject.waiver ? 'waived' : phoneComplete || subject.completionReceipt ? 'completed' : 'pending';
+  if (status === 'completed') meta.automaticCompletion = subject.completionReceipt ?? { type: 'saved_phone' };
   meta.dashboardAwaitingOwner = status === 'completed' && ownerId === null && !task.task_log_id;
   const changed = task.status !== status || task.task_date !== date || task.owner_id !== ownerId
     || task.shift_assignment_id !== assignmentId || task.title !== rule.name
@@ -106,9 +108,14 @@ async function syncBooking(id: number, rules: TaskAutomationRule[], transaction:
         : !decision.hasPhone && linkedWaivers.some(t => t.kind === 'booking_phone' && t.meta.waiverReason === 'contact_unavailable') ? 'contact_unavailable' : null
       : null;
     const subjectLabel = booking ? [booking.guestFirstName, booking.guestLastName, booking.platformBookingId].filter(Boolean).join(' ') : '';
+    const [receipt] = rule.kind === 'booking_review' && booking ? await select<Record<string, unknown>>(`SELECT d.id delivery_id,d.rule_id message_rule_id,r.provider_message_id,r.conversation_id,r.status delivery_status
+      FROM message_automation_deliveries d JOIN message_center_recipients r ON r.campaign_id=d.campaign_id
+      WHERE d.booking_id=:id AND d.task_planner_rule_id=:rule AND r.status IN ('delivered','read') AND r.provider_message_id IS NOT NULL
+      AND d.anchor_value=:anchor ORDER BY r.updated_at DESC LIMIT 1`, { id, rule: rule.id, anchor: booking.experienceStartAt ?? null }, transaction) : [];
     await saveTask(subjectLabel ? { ...rule, name: (rule.name + ' - ' + subjectLabel).slice(0,700) } : rule, { key: taskSubjectKey('booking', id), bookingId: booking ? id : undefined,
       date: decision.taskDate, matches: decision.matches, waiver: decision.waiver ?? (notOperating ? 'activity_did_not_operate' : contactWaiver),
-      hasPhone: decision.hasPhone, productId: booking?.productId, sourceMeta: { guestPhone: booking?.guestPhone ?? null } }, transaction);
+      hasPhone: decision.hasPhone, productId: booking?.productId, sourceMeta: { guestPhone: booking?.guestPhone ?? null },
+      completionReceipt: receipt ? { type: 'whatsapp_delivery', ...receipt } : undefined }, transaction);
   }
 }
 async function syncStaff(id: number, rules: TaskAutomationRule[], transaction: Transaction): Promise<void> {
@@ -199,6 +206,14 @@ export async function processTaskAutomationQueue(): Promise<{ processed: number;
     await sequelize.query('UPDATE task_automation_state SET rules_hash=:hash WHERE id=1', { replacements: { hash }, transaction });
   });
   const limit = Math.min(200, Math.max(1, Number(getConfigValue('TASK_AUTOMATION_BATCH_SIZE')) || 50));
+  // Delivery webhooks update Message Center, not the booking. Reconcile only confirmed
+  // deliveries linked when the message was scheduled; never infer proof from a rule rename.
+  await sequelize.query(`INSERT INTO task_automation_queue(kind,entity_id) SELECT DISTINCT 'booking',i.booking_id
+    FROM task_automation_items i JOIN message_automation_deliveries d ON d.booking_id=i.booking_id AND d.task_planner_rule_id=i.rule_id
+    JOIN bookings b ON b.id=i.booking_id AND d.anchor_value=b.experience_start_at
+    JOIN message_center_recipients r ON r.campaign_id=d.campaign_id
+    WHERE i.kind='booking_review' AND i.status='pending' AND r.status IN ('delivered','read') AND r.provider_message_id IS NOT NULL
+    ON CONFLICT(kind,entity_id) DO NOTHING`);
   const queue = await select<QueueEntry>('SELECT kind,entity_id,revision FROM task_automation_queue WHERE attempts<5 ORDER BY updated_at,kind,entity_id LIMIT :limit', { limit });
   let processed = 0, failed = 0;
   const deadline = Date.now() + 45000;

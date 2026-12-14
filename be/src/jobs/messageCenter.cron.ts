@@ -6,6 +6,7 @@ import { rows } from "../services/messageCenter/store.js";
 import { getConfigValue } from "../services/configService.js";
 import logger from "../utils/logger.js";
 import { processMessageAutomations } from '../services/messageCenter/automationService.js';
+import { processStaffInvitations } from '../services/messageCenter/staffInvitations.js';
 let started = false,
   lastSync = 0,
   lastCleanup = 0;
@@ -20,6 +21,7 @@ export function startMessageCenterJob() {
       await processMessageQueue();
       if (getConfigValue("MESSAGE_CENTER_ENABLED") !== true) return;
       await processMessageAutomations();
+      await processStaffInvitations().catch(error => logger.warn('[staff-invitations] ' + (error instanceof Error ? error.message : 'Staff invitation scheduling failed.')));
       if (Date.now() - lastSync > 60000) {
         lastSync = Date.now();
         await refreshEmailResponses();

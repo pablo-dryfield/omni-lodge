@@ -1419,9 +1419,13 @@ export const sendManagedWhatsAppTemplate = async (params: {
   actorId: number;
   graphClient?: TemplateGraphClient;
   deliveryConfig?:unknown;
+  // Server-only: set after the Message Center staff eligibility guard.
+  staffInvitationValidated?: boolean;
 }): Promise<{ messageId: string; snapshot?:Record<string,unknown> }> => {
   const template = await loadManagedTemplate(params.metaTemplateId);
   assertSynchronizedTemplate(template);
+  if (template.name.startsWith('ktk_staff_groups_') && (!params.staffInvitationValidated || params.bookingId != null))
+    throw new HttpError(403, 'Staff group templates can only be sent by the staff-arrival automation.');
   if (template.status !== 'APPROVED') throw new HttpError(409, 'Only approved WhatsApp templates can be sent.');
   const bookingId=params.bookingId===undefined||params.bookingId===null?undefined:Number(params.bookingId);
   if(bookingId!==undefined&&(!Number.isSafeInteger(bookingId)||bookingId<=0))throw new HttpError(400,'Booking ID is invalid.');

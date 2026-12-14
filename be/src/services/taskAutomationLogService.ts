@@ -19,9 +19,11 @@ const isManager = (req: AuthenticatedRequest) => ['admin','administrator','owner
   (req.authContext?.roleSlug ?? '').toLowerCase().replace(/[\s_-]+/g, ''));
 
 export async function canAutoCompletePhoneTask(rule: TaskAutomationRule, transaction: Transaction): Promise<boolean> {
-  if (rule.taskTemplateId) return false;
-  const template = await AssistantManagerTaskTemplate.findOne({ where: { scheduleConfig: { automationKind: 'booking_phone' } }, transaction });
+  const template = rule.taskTemplateId
+    ? await AssistantManagerTaskTemplate.findByPk(rule.taskTemplateId, { transaction })
+    : await AssistantManagerTaskTemplate.findOne({ where: { scheduleConfig: { automationKind: 'booking_phone' } }, transaction });
   return Boolean(template?.isActive && supportsStationaryTemplate(template.scheduleConfig)
+    && (!rule.taskTemplateId || template.scheduleConfig?.automationKind === 'booking_phone')
     && !(Array.isArray(template.scheduleConfig?.evidenceRules) && template.scheduleConfig.evidenceRules.length));
 }
 
@@ -48,8 +50,9 @@ export async function syncAutomationTaskLog(task: AutomationTask, rule: TaskAuto
   }
   const defaults = template.scheduleConfig ?? {};
   const meta = { ...log?.meta, automationItemId: String(task.id), automationKind: task.kind,
+    ...(task.meta.automaticCompletion ? { automaticCompletion: task.meta.automaticCompletion, points: 0 } : {}),
     automationTitle: task.title, automationPhone: task.meta.guestPhone ?? null, automationDetached: false, requireShift: false,
-    ...(!log ? { points: Number(defaults.points ?? defaults.pointValue ?? 1), time: defaults.time ?? null,
+    ...(!log ? { points: task.meta.automaticCompletion ? 0 : Number(defaults.points ?? defaults.pointValue ?? 1), time: defaults.time ?? null,
       durationHours: Number(defaults.durationHours ?? 1), priority: defaults.priority ?? 'medium' } : {}) };
   // Midnight closure may have marked this pending task missed. Keep that status
   // until a normal planner reopen, a changed source date or an automatic waiver.

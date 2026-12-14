@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import { experienceStaffFirstNames } from './experienceStaffNames.js';
 import { productBookingMeetingPoint, defaultBookingPickup } from './bookings/bookingPickupPolicy.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { parseWhatsAppGroups, bookingWhatsAppGroup } from './messageCenter/whatsappGroupPolicy.js';
@@ -238,6 +239,8 @@ const VARIABLE_DEFINITIONS: readonly WhatsAppTemplateVariableDefinition[] = Obje
     sensitivity: 'booking',
     nullable: true,
   },
+  {key:'experience_staff_first_names',label:'Experience staff first names',description:'First names of the manager and staff recorded on the matching experience counter.',source:'counters + counterUsers + users',dataType:'text',sampleValue:'Jamie, Veronica',sensitivity:'booking',nullable:true},
+  {key:'review_platform_name',label:'Review platform name',description:'Customer-facing platform name for GetYourGuide, Airbnb or Civitatis.',source:'bookings.platform',dataType:'text',sampleValue:'GetYourGuide',sensitivity:'booking',nullable:true},
 ]);
 
 const definitionByKey = new Map(VARIABLE_DEFINITIONS.map((definition) => [definition.key, definition]));
@@ -316,6 +319,7 @@ const formatMoney = (amount: unknown, currency: unknown): string | null => {
 
 const variableBookingAttributes = [
   'id',
+  'platform',
   'platformBookingId',
   'productId',
   'guestFirstName',
@@ -404,6 +408,7 @@ const resolvedVariable = (
 
 export const resolveWhatsAppTemplateVariables = async (
   bookingId: number,
+  includeExperienceStaff = false,
 ): Promise<WhatsAppTemplateResolvedVariable[]> => {
   const safeBookingId = positiveBookingId(bookingId);
   if (safeBookingId === null) {
@@ -435,6 +440,8 @@ export const resolveWhatsAppTemplateVariables = async (
   const product=positiveBookingId(booking.productId)?await Product.findByPk(Number(booking.productId),{attributes:['storefrontConfig']}):null;
   const point=productBookingMeetingPoint(product?.storefrontConfig);
   const values: Record<string, string | null> = {
+    experience_staff_first_names: includeExperienceStaff ? await experienceStaffFirstNames(booking.productId,booking.experienceDate) : null,
+    review_platform_name: ({getyourguide:'GetYourGuide',airbnb:'Airbnb',civitatis:'Civitatis'} as Record<string,string>)[String(booking.platform).toLowerCase()] ?? null,
     booking_id:String(id),
     whatsapp_group_url:group?.url??null,whatsapp_group_code:group?.code??null,whatsapp_group_name:group?.name??null,
     meeting_point_name:point?.name||null,meeting_point_address:point?.address||null,meeting_point_instructions:point?.instructions||null,meeting_point_map_url:point?.mapUrl||null,meeting_point_photo_url:point?.photoUrl||null,
@@ -583,7 +590,7 @@ const buildRenderContext = async (
 ): Promise<RenderContext> => {
   const variables = options.bookingId === null || options.bookingId === undefined
     ? sampleVariables()
-    : await resolveWhatsAppTemplateVariables(options.bookingId);
+    : await resolveWhatsAppTemplateVariables(options.bookingId,JSON.stringify([definition,options.positionalBindings]).includes('experience_staff_first_names'));
   return {
     values: new Map(variables.map((variable) => [variable.key, variable])),
     format: definition.parameterFormat,

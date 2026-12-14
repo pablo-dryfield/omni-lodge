@@ -124,7 +124,7 @@ export async function interpolateWhatsAppData<T>(
       )
     : bookingId
       ? new Map(
-          (await resolveWhatsAppTemplateVariables(bookingId)).map((v) => [
+          (await resolveWhatsAppTemplateVariables(bookingId,tokens.includes('experience_staff_first_names'))).map((v) => [
             v.key,
             v.value,
           ]),

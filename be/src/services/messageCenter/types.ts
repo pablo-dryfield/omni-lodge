@@ -47,6 +47,7 @@ export type DispatchPayload = {
   text: string;
   html?: string;
   automationDeliveryId?: string;
+  staffInviteDeliveryId?: string;
   subject: string;
   mode: "new" | "reply" | "reply-all" | "forward";
   conversationId?: string;
