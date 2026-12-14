@@ -225,6 +225,15 @@ describe('getAffiliateOverview affiliate payout history', () => {
     expect(bookingFindAll.mock.calls[0][0].attributes).toEqual(expect.arrayContaining(['discountAmount', 'discountCode']));
   });
 
+  it('retains inactive assignment identities for managers without exposing the directory to affiliate viewers', async () => {
+    userFindAll.mockResolvedValue([{ id:24, firstName:'Cristian', lastName:'Iaderosa', status:false, affiliateCommissionRate:20, role:{slug:'guide',name:'Guide'} }]);
+    payoutLogFindAll.mockResolvedValue([]);
+    const manager = await loadOverview();
+    expect(manager.assignmentUsers).toEqual([expect.objectContaining({id:24,fullName:'Cristian Iaderosa',status:false})]);
+    const affiliate = await getAffiliateOverview({startDate:'2026-07-01',endDate:'2026-07-31',currentUserId:24,currentRoleSlug:'affiliate',includeStaffAffiliateAssignments:true});
+    expect(affiliate.assignmentUsers).toEqual([]);
+  });
+
   it('preserves recorded payout amounts on discounted historical bookings', async () => {
     payoutLogFindAll.mockResolvedValue([buildCristianPayoutLog()]);
     bookingFindAll.mockResolvedValue(buildCristianBookings().map(booking => ({ ...booking, discountAmount: 20, discountCode: 'OLD' })));

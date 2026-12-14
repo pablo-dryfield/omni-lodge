@@ -1,4 +1,5 @@
 import { parseBookingQrRules } from './messageCenter/bookingQrPolicy.js';
+import { parseWhatsAppRateCards } from '../config/whatsappPricingConfig.js';
 import { parseWhatsAppGroups } from './messageCenter/whatsappGroupPolicy.js';
 import { parseXperienceResaleSenders } from '../config/xperienceParserConfig.js';
 import { validateSystemManagementValue, validateManagementOrigin } from '../config/systemManagementConfig.js';
@@ -212,6 +213,7 @@ const validateWhatsAppQueueKeyEntries = (
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
   const rules = definition.validation ?? {};
   if (raw !== null && rules.format === 'booking-qr-rules') parseBookingQrRules(raw);
+  if (raw !== null && rules.format === 'whatsapp-rate-cards') parseWhatsAppRateCards(raw);
   if (raw !== null && rules.format === 'whatsapp-weekday-groups') parseWhatsAppGroups(raw);
   if (raw !== null && rules.format === 'marketing-product-scopes') {
     try { parseMarketingProductScopes(raw); }
