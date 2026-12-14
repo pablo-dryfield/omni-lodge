@@ -112,6 +112,7 @@ const confirmedActor = async (
   }
   return actorId;
 };
+export { confirmedActor as confirmWhatsAppAdminActor };
 
 export const getWhatsAppAdminStatusController = async (
   _req: AuthenticatedRequest,

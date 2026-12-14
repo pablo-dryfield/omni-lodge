@@ -52,6 +52,7 @@ import {
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest';
 import {
   completeWhatsAppEmbeddedSignupAttemptController,
+  confirmWhatsAppAdminActor,
   createManagedWhatsAppTemplateController,
   createWhatsAppEmbeddedSignupAttemptController,
   getWhatsAppAdminStatusController,
@@ -80,6 +81,13 @@ const mockCreateManagedTemplate = createManagedWhatsAppTemplate as jest.Mock;
 const mockSyncManagedTemplates = syncManagedWhatsAppTemplates as jest.Mock;
 
 describe('WhatsApp admin controller', () => {
+  it('shares the same password confirmation gate with Message Center staff template submission',async()=>{
+    const req={authContext:{id:7},body:{password:'synthetic-confirmation'}} as unknown as AuthenticatedRequest;
+    mockCompare.mockResolvedValue(false);const denied=response();
+    expect(await confirmWhatsAppAdminActor(req,denied as unknown as Response,'create a WhatsApp template')).toBeNull();
+    expect(denied.status).toHaveBeenCalledWith(403);
+    mockCompare.mockResolvedValue(true);expect(await confirmWhatsAppAdminActor(req,response() as unknown as Response,'create a WhatsApp template')).toBe(7);
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     userModel.findByPk.mockResolvedValue({ id: 7, password: 'password-hash' });

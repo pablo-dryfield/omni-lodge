@@ -12,5 +12,5 @@ const base = '/message-center/staff-invitations';
 export const staffInvitesApi = {
   read: async (offset = 0) => (await axios.get<StaffInviteData>(base, { params: { offset } })).data,
   save: async (settings: StaffInviteSettings) => (await axios.put<{ settings: StaffInviteSettings; body: string }>(base, { settings })).data,
-  submitTemplate: async (settings: StaffInviteSettings) => (await axios.post<{ templateId: string; status: string }>(`${base}/template`, { settings })).data,
+  submitTemplate: async (settings: StaffInviteSettings,password:string) => (await axios.post<{ templateId: string; status: string }>(`${base}/template`, { settings,password })).data,
 };

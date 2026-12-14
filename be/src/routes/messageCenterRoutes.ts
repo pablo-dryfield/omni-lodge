@@ -58,6 +58,8 @@ import { bookingRuleFields,operators } from '../services/messageCenter/automatio
 import { previewAutomation,saveAutomation,listAutomationHistory } from '../services/messageCenter/automationService.js';
 import { staffInvitationSettings,saveStaffInvitationSettings,submitStaffInvitationTemplate } from '../services/messageCenter/staffInvitations.js';
 import { getTaskAutomationRules } from '../services/taskAutomationService.js';
+import { confirmWhatsAppAdminActor } from '../controllers/whatsappAdminController.js';
+import { reauthenticationFailureLimiter, templateMutationLimiter } from './whatsappAdminRoutes.js';
 import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
 
 const router = Router();
@@ -98,7 +100,8 @@ router.get('/staff-invitations',route('view',async(req,res)=>{
 router.put('/staff-invitations',route('update',async(req,res)=>{
   res.json(await saveStaffInvitationSettings(req));
 }));
-router.post('/staff-invitations/template',route('create',async(req,res)=>{
+router.post('/staff-invitations/template',reauthenticationFailureLimiter,templateMutationLimiter,route('create',async(req,res)=>{
+  if (await confirmWhatsAppAdminActor(req,res,'create a WhatsApp template') === null) return;
   res.json(await submitStaffInvitationTemplate(req));
 }));
 router.get('/automations/fields',route('view',async (_req,res)=>{

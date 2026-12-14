@@ -65,7 +65,7 @@ const outboundMessageLimiter = rateLimit({
   message: [{ message: 'Too many WhatsApp message attempts. Try again in a minute.' }],
 });
 
-const templateMutationLimiter = rateLimit({
+export const templateMutationLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   standardHeaders: true,
@@ -74,7 +74,7 @@ const templateMutationLimiter = rateLimit({
   message: [{ message: 'Too many WhatsApp template changes. Try again in a minute.' }],
 });
 
-const reauthenticationFailureLimiter = rateLimit({
+export const reauthenticationFailureLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   standardHeaders: true,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ActionIcon, Alert, Badge, Button, Group, Modal, MultiSelect, NumberInput, Paper, ScrollArea, SimpleGrid, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Alert, Badge, Button, Group, Modal, MultiSelect, NumberInput, Paper, PasswordInput, ScrollArea, SimpleGrid, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
 import { IconBrandWhatsapp, IconSettings, IconTrash } from '@tabler/icons-react';
 import { staffInvitesApi, type StaffInviteSettings } from '../../api/staffInvitations';
 import { messageError } from '../../api/messageCenter';
@@ -13,11 +13,13 @@ export function invitationBody(settings: StaffInviteSettings) {
 }
 function Editor({ initial, onClose }: { initial: StaffInviteSettings; onClose: () => void }) {
   const [settings, setSettings] = useState(initial), cache = useQueryClient();
+  const [password,setPassword] = useState('');
   const update = (value: Partial<StaffInviteSettings>) => setSettings(s => ({ ...s, ...value }));
   const save = useMutation({ mutationFn: () => staffInvitesApi.save(settings), onSuccess: () => {
     void cache.invalidateQueries({ queryKey: ['mc-staff-invitations'] }); onClose();
   } });
-  const template = useMutation({ mutationFn: () => staffInvitesApi.submitTemplate(settings), onSuccess: result => {
+  const template = useMutation({ mutationFn: () => staffInvitesApi.submitTemplate(settings,password), onSuccess: result => {
+    setPassword('');
     update({ templateId: result.templateId, enabled: false }); void cache.invalidateQueries({ queryKey: ['mc-templates'] });
   } });
   const body = invitationBody(settings), tooLong = Array.from(body).length > 1024;
@@ -51,8 +53,9 @@ function Editor({ initial, onClose }: { initial: StaffInviteSettings; onClose: (
       {tooLong && <Alert color="red">Shorten the message to fit Meta's template limit.</Alert>}
       {template.data && <Alert color="teal">Meta template: {template.data.status}. Invitations remain paused until you enable and save them.</Alert>}
       {(save.error || template.error) && <Alert color="red">{messageError(save.error || template.error)}</Alert>}
+      <PasswordInput label="Confirm password to submit template" autoComplete="current-password" value={password} onChange={e=>setPassword(e.currentTarget.value)} />
       <Group justify="space-between">
-        <Group><Button variant="light" loading={template.isPending} disabled={tooLong || !settings.groups.length} onClick={() => template.mutate()}>Submit template to Meta</Button>
+        <Group><Button variant="light" loading={template.isPending} disabled={tooLong || !settings.groups.length || !password} onClick={() => template.mutate()}>Submit template to Meta</Button>
           {settings.templateId && <Badge>Template linked</Badge>}</Group>
         <Button loading={save.isPending} disabled={tooLong} onClick={() => save.mutate()}>Save</Button>
       </Group>

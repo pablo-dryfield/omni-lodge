@@ -19,6 +19,9 @@ it('previews the staff-only message and saves the configurable next-day noon sch
   expect(screen.getByLabelText('Send at')).toHaveValue('12:00');
   expect(screen.getByLabelText('Group 1 name')).toHaveValue('KTK Promotion');
   expect(screen.getByText(/Welcome to KTK!/)).toHaveTextContent('KTK General Chat');
+  expect(screen.getByRole('button',{name:'Submit template to Meta'})).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Confirm password to submit template'),{target:{value:'synthetic-confirmation'}});
+  expect(screen.getByRole('button',{name:'Submit template to Meta'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button',{name:'Save'}));await waitFor(()=>expect(staffInvitesApi.save).toHaveBeenCalledWith(settings));
   expect(staffInvitesApi.submitTemplate).not.toHaveBeenCalled();
 });
