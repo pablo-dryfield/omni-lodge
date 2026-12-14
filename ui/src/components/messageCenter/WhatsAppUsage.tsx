@@ -215,7 +215,7 @@ export default function WhatsAppUsage() {
       {query.isLoading && <Loader />}
       <Text size="xs" c="dimmed" ta="center">
         {query.data?.estimation
-          ? "PLN estimate: Meta rate card ? delivered messages ? dated NBP rate. Excludes taxes and provider fees."
+          ? "PLN estimate: Meta rate card x delivered messages x dated NBP rate. Excludes taxes and provider fees."
           : "Meta costs are approximate, before final invoice adjustments. PLN uses recorded exchange rates."}
       </Text>
       <Group justify="center">
