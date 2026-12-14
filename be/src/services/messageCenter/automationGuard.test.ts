@@ -55,6 +55,18 @@ it('rejects a marketing template even with an owner-confirmed ticket consent sou
   (listManagedWhatsAppTemplates as jest.Mock).mockResolvedValue([{ metaTemplateId: '123', category: 'MARKETING', status: 'APPROVED', bookingSendSupported: true }]);
   await expect(renderAutomation(normalizeRule({ ...raw, bookingConsent: consent }), booking)).rejects.toThrow('utility booking template');
 });
+it.each([false,true])('accepts Marketing only for a currently active feedback task and preserves scoped consent: %s', async active => {
+  const config=await import('../configService.js');
+  jest.mocked(config.getConfigValue).mockImplementation(key=>key==='TASK_AUTOMATION_RULES'?[{id:'booking-review',name:'Feedback',kind:'booking_review',enabled:active,startDate:'2026-12-14',platforms:['airbnb'],productIds:[28],staffTypes:[],offsetDays:1,shiftTemplateIds:[7],shiftRoleSlugs:['manager'],instructions:'Feedback'}]:true);
+  (listManagedWhatsAppTemplates as jest.Mock).mockResolvedValue([{metaTemplateId:'123',category:'MARKETING',status:'APPROVED',bookingSendSupported:true}]);
+  const definition=normalizeRule({...raw,taskPlannerRuleId:'booking-review',bookingConsent:{confirmed:true,source:'Owner confirmed ticket consent covers next-day feedback requests.'}});
+  if(!active) await expect(renderAutomation(definition,booking)).rejects.toThrow('feedback task rule is disabled');
+  else {
+    await expect(renderAutomation(definition,booking)).resolves.toMatchObject({payload:{consentConfirmed:true,bookingConsentOnly:true}});
+    preference={opted_out_at:new Date().toISOString(),opted_in_at:null};
+    await expect(renderAutomation(definition,booking)).rejects.toThrow('opted out');
+  }
+});
 it.each(['preference', 'conversation'])('preserves a later opt-out in %s', async source => {
   const opted = { opted_in_at: '2026-12-01T10:00:00Z', opted_out_at: '2026-12-02T10:00:00Z' };
   if (source === 'preference') preference = opted; else conversation = opted;

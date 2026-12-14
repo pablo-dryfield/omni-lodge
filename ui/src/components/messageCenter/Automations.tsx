@@ -209,7 +209,7 @@ function RuleEditor({
           }
         />
         {definition.channel === 'whatsapp' && <Select label="Complete Task Planner follow-up" clearable searchable data={fields.data?.feedbackTasks ?? []}
-          value={definition.taskPlannerRuleId ?? null} onChange={v => setDefinition({ ...definition, taskPlannerRuleId: v || undefined })} />}
+          value={definition.taskPlannerRuleId ?? null} onChange={v => setDefinition({ ...definition, taskPlannerRuleId: v || undefined, bookingConsent: undefined })} />}
         <Switch label="Send at a local calendar time" checked={!!definition.timing.calendar} onChange={e => setDefinition({ ...definition, timing: { ...definition.timing,
           field: definition.timing.field.replace(/^calendar:/,''),
           calendar: e.currentTarget.checked ? { daysAfter: 1, time: '12:00', timeZone: 'Europe/Warsaw' } : undefined } })} />
@@ -274,7 +274,7 @@ function RuleEditor({
         {definition.channel === "whatsapp" && (
           <>
             <Switch
-              label="Ticket holders consented to WhatsApp booking reminders"
+              label={definition.taskPlannerRuleId ? "Ticket holders consented to WhatsApp feedback requests" : "Ticket holders consented to WhatsApp booking reminders"}
               checked={definition.bookingConsent?.confirmed === true}
               onChange={(e) => setDefinition({
                 ...definition,
