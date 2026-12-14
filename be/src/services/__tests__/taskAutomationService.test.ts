@@ -28,11 +28,11 @@ const User = userStub as { findByPk: jest.Mock };
 
 describe('stationary task source and owner synchronization', () => {
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
-  let items: AutomationTask[], approvals: object[], queue: object[], rules: typeof DEFAULT_TASK_AUTOMATION_RULES;
+  let items: AutomationTask[], approvals: object[], queue: object[], rules: typeof DEFAULT_TASK_AUTOMATION_RULES, feedbackReceipt: object[];
   let insideTransaction: boolean;
   beforeEach(() => {
     jest.resetAllMocks();
-    items = []; approvals = []; queue = []; insideTransaction = false;
+    items = []; approvals = []; queue = []; feedbackReceipt = []; insideTransaction = false;
     rules = DEFAULT_TASK_AUTOMATION_RULES.map(r => ({ ...r, enabled: true, startDate: '2026-12-01', shiftTemplateIds: [7] }));
     jest.mocked(getConfigValue).mockImplementation(key => key === 'TASK_AUTOMATION_RULES' ? rules : key === 'SCHED_TZ' ? 'Europe/Warsaw' : 50);
     (sequelize.transaction as jest.Mock).mockImplementation(async run => {
@@ -42,6 +42,7 @@ describe('stationary task source and owner synchronization', () => {
     (sequelize.query as jest.Mock).mockImplementation(async (sql: string, options: { replacements?: Record<string, any> } = {}) => {
       const p = options.replacements ?? {};
       if (sql.startsWith('SELECT rules_hash')) return [{ rules_hash: null }];
+      if (sql.startsWith('SELECT d.id delivery_id')) return feedbackReceipt;
       if (sql.startsWith('SELECT kind,entity_id,revision')) return queue;
       if (sql.startsWith('SELECT * FROM task_automation_approvals')) return approvals;
       if (sql.startsWith('SELECT * FROM task_automation_items WHERE rule_id=')) return items.filter(t => t.rule_id === p.rule && t.subject_key === p.key);
@@ -117,6 +118,16 @@ describe('stationary task source and owner synchronization', () => {
       shiftRole: { slug: 'manager' }, shiftInstance: { date: '2026-12-04', shiftTemplateId: 7, scheduleWeek: { state: 'published' } } }]);
     await synchronizeTaskOwners(transaction as never);
     expect(items[0]).toMatchObject({ status: 'completed', owner_id: 70, task_date: '2026-12-04', meta: { dashboardAwaitingOwner: false } });
+  });
+  it('uses a linked confirmed delivery as feedback evidence while preserving manual waivers and completed history', async () => {
+    rules=rules.slice(1,2);
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ id:42,productId:28,platform:'airbnb',experienceDate:'2026-12-03',experienceStartAt:'2026-12-03T20:00:00Z',status:'confirmed',attendanceStatus:'checked_in',attendedTotal:1,guestPhone:'+48123456789' });
+    await synchronizeBookingTasksNow(42,transaction as never);expect(items[0].status).toBe('pending');
+    feedbackReceipt=[{delivery_id:'verified',provider_message_id:'wamid.proof',delivery_status:'delivered'}];
+    await synchronizeBookingTasksNow(42,transaction as never);
+    expect(items[0]).toMatchObject({status:'completed',meta:{automaticCompletion:{type:'whatsapp_delivery',provider_message_id:'wamid.proof'}}});
+    items[0].status='waived';items[0].meta.manualWaiver=true;
+    await synchronizeBookingTasksNow(42,transaction as never);expect(items[0].status).toBe('waived');
   });
   it('retains failed queue work and creates one task when synchronization is retried successfully', async () => {
     rules = rules.slice(0, 1);

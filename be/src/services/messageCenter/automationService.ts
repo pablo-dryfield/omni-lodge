@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import sequelize from "../../config/database.js";
 import HttpError from "../../errors/HttpError.js";
+import { parseTaskAutomationRules } from '../../config/taskAutomationConfig.js';
 import AuditLog from "../../models/AuditLog.js";
 import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
 import { MESSAGE_AUTOMATION_CONFIG_KEYS } from "../../config/messageAutomationConfig.js";
@@ -25,6 +26,7 @@ import {
   bookingSelectSql,
   evaluateConditions,
   automationTiming,
+  timingAnchorField,
   automationExperienceLowerBound,
   type BookingData,
 } from "./automationPolicy.js";
@@ -59,6 +61,11 @@ export async function saveAutomation(
 ) {
   const definition = normalizeRule(raw.definition),
     name = textField(raw.name, 160, "Rule name", true);
+  if (definition.taskPlannerRuleId) {
+    await refreshConfigCacheKeys(['TASK_AUTOMATION_RULES']);
+    if (!parseTaskAutomationRules(getConfigValue('TASK_AUTOMATION_RULES') ?? []).some(r => r.id === definition.taskPlannerRuleId && r.kind === 'booking_review'))
+      throw new HttpError(400, 'Select an existing customer-feedback Task Planner rule.');
+  }
   if (typeof raw.enabled !== "boolean")
     throw new HttpError(400, "Choose whether this rule is enabled.");
   const eligibleFrom =
@@ -251,7 +258,7 @@ async function evaluateBooking(r: AutomationRule, b: BookingData, now: Date) {
         );
       return;
     }
-    const anchor = instant(b[r.definition.timing.field]);
+    const anchor = instant(b[timingAnchorField(r.definition.timing)]);
     const discovered =
       d && d.status !== "skipped" && instant(d.anchor_value) === anchor
         ? new Date(d.discovered_at)
@@ -270,12 +277,13 @@ async function evaluateBooking(r: AutomationRule, b: BookingData, now: Date) {
     }
     const id = d?.id ?? randomUUID();
     await rows(
-      `INSERT INTO message_automation_deliveries(id,rule_id,booking_id,rule_version,anchor_value,due_at,discovered_at,status,reason) VALUES(:id,:rule,:booking,:version,:anchor,:due,:discovered,'scheduled',:reason) ON CONFLICT(rule_id,booking_id) DO UPDATE SET rule_version=EXCLUDED.rule_version,anchor_value=EXCLUDED.anchor_value,due_at=EXCLUDED.due_at,discovered_at=EXCLUDED.discovered_at,status='scheduled',reason=EXCLUDED.reason,updated_at=now() RETURNING id`,
+      `INSERT INTO message_automation_deliveries(id,rule_id,booking_id,rule_version,anchor_value,due_at,discovered_at,status,reason,task_planner_rule_id) VALUES(:id,:rule,:booking,:version,:anchor,:due,:discovered,'scheduled',:reason,:taskRule) ON CONFLICT(rule_id,booking_id) DO UPDATE SET rule_version=EXCLUDED.rule_version,anchor_value=EXCLUDED.anchor_value,due_at=EXCLUDED.due_at,discovered_at=EXCLUDED.discovered_at,status='scheduled',reason=EXCLUDED.reason,task_planner_rule_id=EXCLUDED.task_planner_rule_id,updated_at=now() RETURNING id`,
       {
         id,
         rule: r.id,
         booking: b.id,
         version: r.version,
+        taskRule: r.definition.taskPlannerRuleId ?? null,
         anchor,
         due: timing.dueAt,
         discovered,

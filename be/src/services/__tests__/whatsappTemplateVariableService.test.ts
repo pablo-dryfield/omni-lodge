@@ -1,4 +1,6 @@
 import Product from '../../models/Product.js';
+import { experienceStaffFirstNames } from '../experienceStaffNames.js';
+jest.mock('../experienceStaffNames.js',()=>({experienceStaffFirstNames:jest.fn().mockResolvedValue('Jamie, Veronica')}));
 import {getConfigValue} from '../configService.js';
 jest.mock('../configService.js',()=>({refreshConfigCacheKeys:jest.fn().mockResolvedValue(undefined),getConfigValue:jest.fn(()=>({groups:[],weekdays:{},products:{}}))}));
 jest.mock('../../models/Product.js',()=>({__esModule:true,default:{findByPk:jest.fn().mockResolvedValue(null)}}));
@@ -113,6 +115,7 @@ describe('whatsappTemplateVariableService', () => {
       'currency',
       'total_amount',
       'addons_summary',
+      'experience_staff_first_names','review_platform_name',
     ]);
     expect(variables.every(({ source }) => !source.includes('raw_payload'))).toBe(true);
     expect(variables.every(({ sampleValue }) => sampleValue.length > 0)).toBe(true);
@@ -204,6 +207,12 @@ describe('whatsappTemplateVariableService', () => {
       'party_size_total',
     ]));
     expect(booking.missingVariables).toEqual([]);
+  });
+  it('resolves feedback names from the experience counter only when the template needs them', async () => {
+    bookingFindByPk.mockResolvedValue({ ...completeBooking, platform: 'getyourguide', productId: 28 });
+    const preview = await renderWhatsAppTemplatePreview(namedTemplate('Hi {{guest_first_name}}, review us on {{review_platform_name}}. Staff: {{experience_staff_first_names}}.'), { bookingId: 42 });
+    expect(preview.body).toBe('Hi Alex, review us on GetYourGuide. Staff: Jamie, Veronica.');
+    expect(experienceStaffFirstNames).toHaveBeenCalledWith(28,completeBooking.experienceDate);
   });
 
   it('shows missing booking data in preview but blocks creation of a send payload', async () => {

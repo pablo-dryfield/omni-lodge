@@ -25,6 +25,7 @@ import {
 import { addressList, mailbox, sendEmail, syncEmailThread } from "./email.js";
 import { sendWhatsApp, whatsappConnection } from "./whatsapp.js";
 import { guardAutomationDispatch } from './automationGuard.js';
+import { guardStaffInvitationDispatch } from './staffInvitations.js';
 import type {
   AudienceCriteria,
   AudienceRecipient,
@@ -427,6 +428,9 @@ export async function processMessageQueue(
         payload = await guardAutomationDispatch(payload.automationDeliveryId,claim.contact_key,campaign.created_by);
         await rows('UPDATE message_center_campaigns SET payload_encrypted=CAST(:payload AS jsonb) WHERE id = :id RETURNING id',
           {id:campaign.id,payload:seal(payload)});
+      }
+      if (payload.staffInviteDeliveryId) {
+        payload = await guardStaffInvitationDispatch(payload.staffInviteDeliveryId,claim.contact_key,campaign.created_by);
       }
       if (campaign.kind === "broadcast") {
         const live = await audience(

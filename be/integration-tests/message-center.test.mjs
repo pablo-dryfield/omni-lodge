@@ -562,6 +562,13 @@ test('dynamic automation uses real booking fields, queues once, rechecks edits a
   await db.query('ALTER TABLE booking_addons ADD COLUMN platform_addon_name text');
   for(const model of ['AuditLog','EmailTemplate']) await (await import(`../src/models/${model}.ts`)).default.sync();
   await migration.up({context:db.getQueryInterface()});
+  // This fixture applies a deliberately small schema instead of the full app
+  // migration chain. Apply the real follow-up delivery migration as well.
+  await db.query(`CREATE TABLE task_automation_items(id bigserial PRIMARY KEY,booking_id bigint,rule_id text,kind text,status text);
+    CREATE TABLE task_automation_queue(kind text,entity_id bigint,PRIMARY KEY(kind,entity_id));`);
+  const staffMigration=await import('../src/migrations/202612140001-staff-whatsapp-invitations.ts');
+  await staffMigration.up({context:db.getQueryInterface()});
+  assert.equal((await staffMigration.verify({context:db.getQueryInterface()})).ok,true);
   const EmailTemplate=(await import('../src/models/EmailTemplate.ts')).default;
   const template=EmailTemplate.build();Object.assign(template,{name:'Synthetic reminder',templateType:'plain_text',subjectTemplate:'Booking {{platformBookingId}}',bodyTemplate:'Hello {{guestFirstName}}, {{partySizeTotal}} guests.',isActive:true});await template.save();
   const now=new Date(),earlier=new Date(now.getTime()-2*3600000),tomorrow=new Date(now.getTime()+86400000);

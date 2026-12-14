@@ -4002,7 +4002,8 @@ const AssistantManagerTaskPlanner = () => {
     [selectedLog],
   );
   const selectedLogEvidenceRules = useMemo(
-    () => bookingFeedbackEvidenceRules(getTemplateEvidenceRules(selectedLog ? templateMap.get(selectedLog.templateId) : null), selectedLog?.meta.automationKind),
+    () => bookingFeedbackEvidenceRules(getTemplateEvidenceRules(selectedLog ? templateMap.get(selectedLog.templateId) : null), selectedLog?.meta.automationKind,
+      selectedLog?.status === 'completed' && (selectedLog.meta.automaticCompletion as Record<string,unknown>)?.type === 'whatsapp_delivery'),
     [selectedLog, templateMap],
   );
   const selectedLogExpectedEvidenceItems = useMemo(
@@ -12198,6 +12199,10 @@ const AssistantManagerTaskPlanner = () => {
             )}
             {selectedLog && Boolean(selectedLog.meta.automationItemId) && <Paper withBorder p="md" radius="md"><Stack gap="sm">
               <Text fw={600}>Booking / staff follow-up</Text>
+              {Boolean(selectedLog.meta.automaticCompletion) && <Group justify="center"><Badge color="teal">Completed automatically</Badge>
+                {Boolean((selectedLog.meta.automaticCompletion as Record<string, unknown>)?.conversation_id) && <Button component={Link} variant="light" size="xs"
+                  to={'/message-center?tab=whatsapp&view=inbox&conversation=' + String((selectedLog.meta.automaticCompletion as Record<string, unknown>).conversation_id)}>View WhatsApp delivery</Button>}
+              </Group>}
               {selectedLog.meta.automationKind === 'booking_phone' && <TextInput required type="tel" label="Customer phone number" placeholder="+48..." value={automationPhone}
                 description={selectedLog.status !== 'completed' ? 'Saved to the booking when you complete this task.' : undefined}
                 error={automationPhone.trim() && !hasUsableTaskPhone(automationPhone) ? 'Use + followed by the country code and phone number.' : undefined}

@@ -3,6 +3,12 @@ import { assertStoredTaskImagesUnchanged, assertWorkflowMetadataUnchanged } from
 const image = { id: 'photo-1', ruleKey: 'photo', type: 'image', subjectUserId: 10,
   storagePath: 'drive:abc', driveFileId: 'abc', uploadedBy: 10, uploadedAt: '2026-09-07T10:00:00.000Z' };
 describe('task image integrity outside upload endpoints', () => {
+  it('protects verified delivery evidence from client creation, alteration or removal', () => {
+    const meta={automaticCompletion:{type:'whatsapp_delivery',provider_message_id:'wamid.verified'}};
+    expect(()=>assertWorkflowMetadataUnchanged({},meta)).toThrow();
+    expect(()=>assertWorkflowMetadataUnchanged(meta,{})).toThrow();
+    expect(()=>assertWorkflowMetadataUnchanged(meta,{...meta,notes:'Comment'})).not.toThrow();
+  });
   it('accepts unchanged uploaded evidence and normal link edits', () => {
     expect(() => assertStoredTaskImagesUnchanged({ evidenceItems: [image] }, {
       evidenceItems: [{ ...image, valid: true, subjectName: 'Display name' }, { id: 'link', type: 'link', url: 'https://example.com' }],

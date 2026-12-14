@@ -664,6 +664,7 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
   const previewCapability = bookingTemplateCapability(definition, 'preview');
   const sendCapability = bookingTemplateCapability(definition, 'send');
   const syncReason = synchronizationReason(template);
+  const staffOnly = template.name.startsWith('ktk_staff_groups_');
   return {
     id: Number(template.id),
     metaTemplateId: template.metaTemplateId,
@@ -686,8 +687,8 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
     lastSyncedAt: template.lastSyncedAt.toISOString(),
     localState: template.localState,
     bookingPreviewSupported: previewCapability.supported && syncReason === null,
-    bookingSendSupported: sendCapability.supported && syncReason === null,
-    bookingSupportReason: syncReason ?? sendCapability.reason ?? previewCapability.reason,
+    bookingSendSupported: !staffOnly && sendCapability.supported && syncReason === null,
+    bookingSupportReason: staffOnly ? 'Staff group templates are reserved for staff-arrival messages.' : syncReason ?? sendCapability.reason ?? previewCapability.reason,
   };
 };
 
@@ -1419,9 +1420,13 @@ export const sendManagedWhatsAppTemplate = async (params: {
   actorId: number;
   graphClient?: TemplateGraphClient;
   deliveryConfig?:unknown;
+  // Server-only: set after the Message Center staff eligibility guard.
+  staffInvitationValidated?: boolean;
 }): Promise<{ messageId: string; snapshot?:Record<string,unknown> }> => {
   const template = await loadManagedTemplate(params.metaTemplateId);
   assertSynchronizedTemplate(template);
+  if (template.name.startsWith('ktk_staff_groups_') && (!params.staffInvitationValidated || params.bookingId != null))
+    throw new HttpError(403, 'Staff group templates can only be sent by the staff-arrival automation.');
   if (template.status !== 'APPROVED') throw new HttpError(409, 'Only approved WhatsApp templates can be sent.');
   const bookingId=params.bookingId===undefined||params.bookingId===null?undefined:Number(params.bookingId);
   if(bookingId!==undefined&&(!Number.isSafeInteger(bookingId)||bookingId<=0))throw new HttpError(400,'Booking ID is invalid.');

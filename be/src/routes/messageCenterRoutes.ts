@@ -56,6 +56,10 @@ import {
 } from "../services/messageCenter/context.js";
 import { bookingRuleFields,operators } from '../services/messageCenter/automationPolicy.js';
 import { previewAutomation,saveAutomation,listAutomationHistory } from '../services/messageCenter/automationService.js';
+import { staffInvitationSettings,saveStaffInvitationSettings,submitStaffInvitationTemplate } from '../services/messageCenter/staffInvitations.js';
+import { getTaskAutomationRules } from '../services/taskAutomationService.js';
+import { confirmWhatsAppAdminActor } from '../controllers/whatsappAdminController.js';
+import { reauthenticationFailureLimiter, templateMutationLimiter } from './whatsappAdminRoutes.js';
 import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
 
 const router = Router();
@@ -90,8 +94,19 @@ router.use(authMiddleware, (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
 });
+router.get('/staff-invitations',route('view',async(req,res)=>{
+  res.json(await staffInvitationSettings(req,offset(req.query.offset)));
+}));
+router.put('/staff-invitations',route('update',async(req,res)=>{
+  res.json(await saveStaffInvitationSettings(req));
+}));
+router.post('/staff-invitations/template',reauthenticationFailureLimiter,templateMutationLimiter,route('create',async(req,res)=>{
+  if (await confirmWhatsAppAdminActor(req,res,'create a WhatsApp template') === null) return;
+  res.json(await submitStaffInvitationTemplate(req));
+}));
 router.get('/automations/fields',route('view',async (_req,res)=>{
-  res.json({fields:bookingRuleFields.map(({column,...field})=>field),operators});
+  const feedbackTasks=(await getTaskAutomationRules()).filter(r=>r.kind==='booking_review').map(r=>({value:r.id,label:r.name+(r.enabled?'':' (paused)')}));
+  res.json({fields:bookingRuleFields.map(({column,...field})=>field),operators,feedbackTasks});
 }));
 router.get('/automations',route('view',async (req,res)=>{
   const list=await rows(`SELECT r.*,count(d.id)::integer matches,count(d.id) FILTER(WHERE d.status IN('sent','delivered','read'))::integer sent,count(d.id) FILTER(WHERE d.status IN('blocked','failed','unknown'))::integer issues FROM message_automation_rules r LEFT JOIN message_automation_deliveries d ON d.rule_id=r.id GROUP BY r.id ORDER BY r.updated_at DESC,r.id LIMIT 26 OFFSET :offset`,{offset:offset(req.query.offset)});

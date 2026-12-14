@@ -248,9 +248,11 @@ export async function sendWhatsApp(input: {
           recipient: input.address,
           actorId: input.actorId,
           deliveryConfig:p.templateDelivery,
+          staffInvitationValidated: !!p.staffInviteDeliveryId,
         });
       providerId=accepted.messageId;archivedTemplate={...accepted.snapshot,preview};
     } else {
+      if (p.templateName?.startsWith('ktk_staff_groups_')) throw new HttpError(403, 'Staff group templates can only be sent by the staff-arrival automation.');
       const available = await listWhatsAppMessageTemplates(undefined, true);
       const selected = available.find(
         (t) => t.name === p.templateName && t.language === p.templateLanguage,

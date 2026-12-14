@@ -15,12 +15,14 @@ export type RuleDefinition = {
   account: "primary" | "backup";
   templateId: string;
   bookingConsent?: { confirmed: true; source: string };
+  taskPlannerRuleId?: string;
   conditions: Condition;
   timing: {
     field: string;
     offsetMinutes: number;
     late: "skip" | "send_if_upcoming" | "send";
     maxLateMinutes: number | null;
+    calendar?: { daysAfter: number; time: string; timeZone: string };
   };
 };
 export type Rule = {
@@ -94,6 +96,7 @@ export const automationApi = {
       await axios.get<{
         fields: Field[];
         operators: Record<Field["kind"], string[]>;
+        feedbackTasks?: Array<{value:string;label:string}>;
       }>(`${base}/automations/fields`)
     ).data,
   list: async (offset = 0) =>

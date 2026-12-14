@@ -9,6 +9,7 @@ import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { automationApi } from '../api/messageAutomations';
 import userEvent from '@testing-library/user-event';
+jest.mock('../api/staffInvitations',()=>({staffInvitesApi:{read:jest.fn().mockResolvedValue({canConfigure:false})}}));
 jest.mock('../api/whatsappMessages',()=>({whatsappApi:{preview:jest.fn(),upload:jest.fn(),markRead:jest.fn(),usage:jest.fn()},mediaPreviewUrl:(m:Record<string,unknown>)=>m.link??(m.id?'/api/message-center/whatsapp/meta-media/'+m.id:undefined)}));
 jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),emailVariables:jest.fn(),templateBookings:jest.fn(),previewDraft:jest.fn(),previewTemplate:jest.fn(),saveTemplate:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
 jest.mock("../api/messageCenter", () => ({

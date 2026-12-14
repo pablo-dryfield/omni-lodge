@@ -6,6 +6,7 @@ import { automationApi } from '../../api/messageAutomations';
 jest.mock('../../api/messageAutomations', () => ({ automationApi: { list: jest.fn(), history: jest.fn() } }));
 jest.mock('../../api/messageCenter', () => ({ messageApi: {}, messageError: (e: Error) => e.message }));
 jest.mock('./MessageCard', () => ({ safeEmailDocument: (s: string) => s }));
+jest.mock('./StaffInvitations',()=>({__esModule:true,default:()=>null}));
 beforeEach(() => {
   window.matchMedia = jest.fn().mockImplementation(() => ({ matches: false, addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn() }));
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };

@@ -23,6 +23,19 @@ const b = {
 const testRule = (c: unknown) =>
   evaluateConditions(normalizeConditions(c), b, now).matches;
 describe("dynamic booking automation policy", () => {
+  it.each([['2027-03-27T20:00:00Z','2027-03-28T10:00:00.000Z'],['2027-10-30T19:00:00Z','2027-10-31T11:00:00.000Z']])('sends next-day noon using calendar days across DST %s', (start, dueAt) => {
+    const timing = normalizeTiming({ field: 'experienceStartAt', offsetMinutes: 0, late: 'send', calendar: { daysAfter: 1, time: '12:00', timeZone: 'Europe/Warsaw' } });
+    expect(automationTiming(timing,{experienceStartAt:start},new Date(dueAt))).toMatchObject({dueAt,ready:true});
+  });
+  it('rejects invalid calendar controls', () => {
+    expect(() => normalizeTiming({ field: 'experienceStartAt', offsetMinutes: 0, calendar: { daysAfter: 1, time: '25:00', timeZone: 'Europe/Warsaw' } })).toThrow();
+  });
+  it('fails closed on an older release that cannot interpret calendar anchors', () => {
+    const timing=normalizeTiming({field:'experienceStartAt',offsetMinutes:0,calendar:{daysAfter:1,time:'12:00',timeZone:'Europe/Warsaw'}});
+    expect(timing.field).toBe('calendar:experienceStartAt');
+    expect(b[timing.field as keyof typeof b]).toBeUndefined();
+    expect(normalizeTiming(timing)).toEqual(timing);
+  });
   it('only narrows a scan to experience-date limits enforced by AND, without dropping OR matches', () => {
     const bound={field:'experienceDate',operator:'gte',value:'2026-12-13'};
     expect(automationExperienceLowerBound(normalizeConditions({all:[bound,{field:'productId',operator:'eq',value:28}]}))).toBe('2026-12-13');

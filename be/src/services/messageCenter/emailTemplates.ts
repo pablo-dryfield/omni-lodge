@@ -186,7 +186,7 @@ export async function renderBookingEmailTemplate(
     if (f.column) context[f.column] = context[f.key];
   }
   if (b) {
-    for (const v of await resolveWhatsAppTemplateVariables(Number(b.id)))
+    for (const v of await resolveWhatsAppTemplateVariables(Number(b.id),(template.bodyTemplate + template.subjectTemplate).includes('experience_staff_first_names')))
       context[v.key] = v.value;
     if (
       /meeting_point_/.test(
