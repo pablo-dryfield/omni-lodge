@@ -923,6 +923,8 @@ describe('whatsappTemplateManagementService', () => {
  });
  it('prevents staff-only invitation templates from being sent to a booking or through a generic send',async()=>{
   const row=makeTemplate({name:'ktk_staff_groups_private',components:[{type:'BODY',text:'Staff-only groups'}]});templateModel.findOne.mockResolvedValue(row);
+  templateModel.findAll.mockResolvedValue([row]);
+  expect((await listManagedWhatsAppTemplates())[0]).toMatchObject({bookingSendSupported:false,bookingSupportReason:expect.stringContaining('reserved for staff')});
   await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,recipient:'+48123456789',actorId:91})).rejects.toThrow('staff-arrival automation');
   await expect(sendManagedWhatsAppTemplate({metaTemplateId:row.metaTemplateId,bookingId:42,recipient:'+48123456789',actorId:91,staffInvitationValidated:true})).rejects.toThrow('staff-arrival automation');
  });

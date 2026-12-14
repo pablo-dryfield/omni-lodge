@@ -664,6 +664,7 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
   const previewCapability = bookingTemplateCapability(definition, 'preview');
   const sendCapability = bookingTemplateCapability(definition, 'send');
   const syncReason = synchronizationReason(template);
+  const staffOnly = template.name.startsWith('ktk_staff_groups_');
   return {
     id: Number(template.id),
     metaTemplateId: template.metaTemplateId,
@@ -686,8 +687,8 @@ const dto = (template: WhatsAppTemplate): WhatsAppManagedTemplate => {
     lastSyncedAt: template.lastSyncedAt.toISOString(),
     localState: template.localState,
     bookingPreviewSupported: previewCapability.supported && syncReason === null,
-    bookingSendSupported: sendCapability.supported && syncReason === null,
-    bookingSupportReason: syncReason ?? sendCapability.reason ?? previewCapability.reason,
+    bookingSendSupported: !staffOnly && sendCapability.supported && syncReason === null,
+    bookingSupportReason: staffOnly ? 'Staff group templates are reserved for staff-arrival messages.' : syncReason ?? sendCapability.reason ?? previewCapability.reason,
   };
 };
 
