@@ -106,6 +106,7 @@ export type AffiliateOverviewResponse = {
     canManageAssignments: boolean;
   };
   affiliateUsers: AffiliateUserSummary[];
+  assignmentUsers: AffiliateUserSummary[];
   assignments: AffiliateAssignmentsConfig;
   summary: {
     bookingCount: number;
@@ -922,6 +923,7 @@ export const getAffiliateOverview = async (params: {
       canManageAssignments,
     },
     affiliateUsers,
+    assignmentUsers: canManageAssignments ? attributionUsers : [],
     assignments,
     summary: {
       bookingCount: bookingsWithPayoutState.length,

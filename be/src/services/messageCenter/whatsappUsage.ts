@@ -12,6 +12,8 @@ import { rows } from "./store.js";
 import { payloadHash } from "./policy.js";
 import { whatsappConnection } from "./whatsapp.js";
 import { WhatsAppMetaGraphError } from "../whatsappMetaGraphClient.js";
+import { DEFAULT_WHATSAPP_RATE_CARDS, parseWhatsAppRateCards, priceWhatsAppPoint, WHATSAPP_RATE_CARDS_KEY } from '../../config/whatsappPricingConfig.js';
+import { whatsappCostFx } from './whatsappCostFx.js';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 export async function recordWhatsAppUsage(
@@ -103,6 +105,9 @@ export async function whatsappUsageReport(
   const period = whatsappReportPeriod(start, end);
   await refreshConfigCacheKeys([
     "MESSAGE_CENTER_WHATSAPP_COST_CACHE_MINUTES",
+    WHATSAPP_RATE_CARDS_KEY,
+    'MESSAGE_CENTER_WHATSAPP_NBP_URL',
+    'MESSAGE_CENTER_WHATSAPP_FX_TIMEOUT_MS',
     "WHATSAPP_WABA_ID",
     "WHATSAPP_PHONE_NUMBER_ID",
     "WHATSAPP_META_GRAPH_API_VERSION",
@@ -159,6 +164,9 @@ export async function whatsappUsageReport(
     }
   }
   if(data?.costError)error=`Meta provides message counts but withholds cost amounts (${data.costError}). Check pricing access with Meta or the billing provider.`;
+  const rateCards = parseWhatsAppRateCards(getConfigValue(WHATSAPP_RATE_CARDS_KEY) ?? DEFAULT_WHATSAPP_RATE_CARDS).cards;
+  const reportDates = (data?.points ?? []).map(p => dayjs.unix(p.start).tz('Europe/Warsaw').format('YYYY-MM-DD'));
+  const estimatedFx = await whatsappCostFx(reportDates);
   const fx = new Map<
     string,
     { rate: number; effectiveAt: string; source: string | null } | null
@@ -172,6 +180,7 @@ export async function whatsappUsageReport(
     if (!fx.has(date)) {
       if (data?.currency === "PLN")
         fx.set(date, { rate: 1, effectiveAt: date, source: "PLN" });
+      else if (data?.currency === 'EUR') fx.set(date, estimatedFx.get(date) ?? null);
       else {
         const [rate] = await rows<{
           exchange_rate_to_pln: string;
@@ -195,6 +204,9 @@ export async function whatsappUsageReport(
     }
     const conversion = fx.get(date),
       cost = data?.costError ? null : point.cost ?? null;
+    const priced = priceWhatsAppPoint({ ...point, date }, rateCards);
+    const quote = estimatedFx.get(date) ?? null;
+    const estimate = { ...priced, fx: quote, pln: priced.eur === 0 ? 0 : priced.eur != null && quote ? Number((priced.eur * quote.rate).toFixed(10)) : null };
     points.push({
       ...point,
       date,
@@ -206,6 +218,7 @@ export async function whatsappUsageReport(
             ? cost * conversion.rate
             : null,
       fx: conversion,
+      estimate,
     });
   }
   const local = await rows<{
@@ -236,6 +249,7 @@ export async function whatsappUsageReport(
     currency: data?.currency ?? null,
     approximate: true,
     costAvailable:!!data&&!missingCost,
+    estimation: { currency: 'EUR', rateCards: rateCards.map(c => ({ from: c.from, through: c.through, source: c.source, verifiedOn: c.verifiedOn })), excludes: 'Taxes, provider fees and invoice adjustments' },
     points,
     local,
     totals: {
@@ -260,6 +274,9 @@ export async function whatsappUsageReport(
           : null,
       missingCost,
       missingFx,
+      estimatedPln: data && points.every(p => p.estimate.pln !== null) ? points.reduce((s,p) => s + (p.estimate.pln ?? 0), 0) : null,
+      pricedMessages: points.filter(p => p.estimate.pln !== null).reduce((s,p) => s + p.volume, 0),
+      unpricedMessages: points.filter(p => p.estimate.pln === null).reduce((s,p) => s + p.volume, 0),
     },
   };
 }

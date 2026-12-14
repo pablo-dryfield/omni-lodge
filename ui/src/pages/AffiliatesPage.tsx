@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Alert,
   Modal,
@@ -12,16 +19,16 @@ import {
   Select,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   TextInput,
   PasswordInput,
   NumberInput,
   Title,
   ThemeIcon,
-  ScrollArea,
   Accordion,
   ActionIcon,
+  Badge,
+  Tabs,
 } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { useMediaQuery } from "@mantine/hooks";
@@ -31,12 +38,15 @@ import {
   IconDeviceFloppy,
   IconPlus,
   IconTrash,
+  IconPencil,
   IconUsers,
 } from "@tabler/icons-react";
 import { isAxiosError } from "axios";
 import dayjs from "dayjs";
 import { navigateToPage } from "../actions/navigationActions";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
+import AffiliateTable from "../components/affiliates/AffiliateTable";
+import AffiliateDirectory from "../components/affiliates/AffiliateDirectory";
 import AffiliateChartSection from "../components/affiliates/AffiliateChartSection";
 import { AffiliateCommissionRules } from "../components/affiliates/AffiliateCommissionRules";
 import { PAGE_SLUGS } from "../constants/pageSlugs";
@@ -126,17 +136,6 @@ const formatCount = (value: number): string =>
     maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
   }).format(value);
 
-const centeredTableStyles = {
-  th: {
-    textAlign: "center" as const,
-    verticalAlign: "middle" as const,
-  },
-  td: {
-    textAlign: "center" as const,
-    verticalAlign: "middle" as const,
-  },
-};
-
 const formatDisplayRange = (range: DateRangeValue): string => {
   const [start, end] = range;
   if (!start || !end) {
@@ -149,7 +148,10 @@ const formatDisplayRange = (range: DateRangeValue): string => {
 
 const createRange = (start: Date, end: Date): DateRangeValue => [start, end];
 
-const getPresetRange = (preset: Exclude<DatePreset, "custom">, reference: dayjs.Dayjs = dayjs()): DateRangeValue => {
+const getPresetRange = (
+  preset: Exclude<DatePreset, "custom">,
+  reference: dayjs.Dayjs = dayjs(),
+): DateRangeValue => {
   const today = reference.startOf("day");
   switch (preset) {
     case "today":
@@ -162,21 +164,33 @@ const getPresetRange = (preset: Exclude<DatePreset, "custom">, reference: dayjs.
       return createRange(today.startOf("week").toDate(), today.toDate());
     case "last_week": {
       const lastWeekEnd = today.startOf("week").subtract(1, "day");
-      return createRange(lastWeekEnd.startOf("week").toDate(), lastWeekEnd.toDate());
+      return createRange(
+        lastWeekEnd.startOf("week").toDate(),
+        lastWeekEnd.toDate(),
+      );
     }
     case "last_7_days": {
       const yesterday = today.subtract(1, "day");
-      return createRange(yesterday.subtract(6, "day").toDate(), yesterday.toDate());
+      return createRange(
+        yesterday.subtract(6, "day").toDate(),
+        yesterday.toDate(),
+      );
     }
     case "last_14_days": {
       const yesterday = today.subtract(1, "day");
-      return createRange(yesterday.subtract(13, "day").toDate(), yesterday.toDate());
+      return createRange(
+        yesterday.subtract(13, "day").toDate(),
+        yesterday.toDate(),
+      );
     }
     case "this_month":
       return createRange(today.startOf("month").toDate(), today.toDate());
     case "last_month": {
       const lastMonthEnd = today.startOf("month").subtract(1, "day");
-      return createRange(lastMonthEnd.startOf("month").toDate(), lastMonthEnd.toDate());
+      return createRange(
+        lastMonthEnd.startOf("month").toDate(),
+        lastMonthEnd.toDate(),
+      );
     }
     case "all_time":
       return createRange(new Date("2000-01-01T00:00:00.000Z"), today.toDate());
@@ -196,13 +210,22 @@ const MetricCard = ({
 }) => (
   <Card withBorder radius="lg" p="md" shadow="xs">
     <Stack gap={8} align="center">
-      <ThemeIcon radius="xl" variant="light" size="lg">
-        {icon}
-      </ThemeIcon>
-      <Text size="xs" tt="uppercase" fw={700} c="dimmed" ta="center" style={{ letterSpacing: "0.12em" }}>
-        {label}
-      </Text>
-      <Text fw={800} fz={{ base: 24, sm: 28 }} ta="center">
+      <Group gap={6} justify="center">
+        <ThemeIcon radius="md" variant="light" size="sm">
+          {icon}
+        </ThemeIcon>
+        <Text
+          size="xs"
+          tt="uppercase"
+          fw={700}
+          c="dimmed"
+          ta="center"
+          style={{ letterSpacing: "0.08em" }}
+        >
+          {label}
+        </Text>
+      </Group>
+      <Text fw={800} fz={{ base: 20, sm: 28 }} ta="center">
         {value}
       </Text>
       {description ? (
@@ -221,14 +244,24 @@ const BookingsPeopleCard = ({
   bookingCount: string;
   peopleCount: string;
 }) => (
-  <Card withBorder radius="lg" p="md" shadow="xs">
+  <Card
+    withBorder
+    radius="lg"
+    p="md"
+    shadow="xs"
+    style={{ gridColumn: "span 2" }}
+  >
     <SimpleGrid cols={2} spacing="md" w="100%">
       <Stack gap={6} align="center">
-        <ThemeIcon radius="xl" variant="light" size="lg">
-          <IconCalendarEvent size={18} />
-        </ThemeIcon>
         <Stack gap={2} align="center">
-          <Text size="xs" tt="uppercase" fw={700} c="dimmed" ta="center" style={{ letterSpacing: "0.08em" }}>
+          <Text
+            size="xs"
+            tt="uppercase"
+            fw={700}
+            c="dimmed"
+            ta="center"
+            style={{ letterSpacing: "0.08em" }}
+          >
             Bookings
           </Text>
           <Text fw={800} fz={{ base: 24, sm: 28 }} ta="center">
@@ -237,11 +270,15 @@ const BookingsPeopleCard = ({
         </Stack>
       </Stack>
       <Stack gap={6} align="center">
-        <ThemeIcon radius="xl" variant="light" size="lg">
-          <IconUsers size={18} />
-        </ThemeIcon>
         <Stack gap={2} align="center">
-          <Text size="xs" tt="uppercase" fw={700} c="dimmed" ta="center" style={{ letterSpacing: "0.08em" }}>
+          <Text
+            size="xs"
+            tt="uppercase"
+            fw={700}
+            c="dimmed"
+            ta="center"
+            style={{ letterSpacing: "0.08em" }}
+          >
             People
           </Text>
           <Text fw={800} fz={{ base: 24, sm: 28 }} ta="center">
@@ -253,10 +290,20 @@ const BookingsPeopleCard = ({
   </Card>
 );
 
-const SectionCard = ({ title, icon, right, children }: { title: string; icon: ReactNode; right?: ReactNode; children: ReactNode }) => (
+const SectionCard = ({
+  title,
+  icon,
+  right,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  right?: ReactNode;
+  children: ReactNode;
+}) => (
   <Card withBorder radius="lg" p="md" shadow="xs">
     <Stack gap="md">
-      <div style={{ position: "relative", minHeight: 44 }}>
+      <Group justify="center" gap="sm" wrap="wrap">
         <Group gap="sm" wrap="nowrap" justify="center">
           <ThemeIcon radius="xl" variant="light" size="lg">
             {icon}
@@ -266,11 +313,11 @@ const SectionCard = ({ title, icon, right, children }: { title: string; icon: Re
           </Text>
         </Group>
         {right ? (
-          <div style={{ position: "absolute", top: 0, right: 0 }}>
+          <Group justify="center" wrap="wrap">
             {right}
-          </div>
+          </Group>
         ) : null}
-      </div>
+      </Group>
       {children}
     </Stack>
   </Card>
@@ -311,7 +358,9 @@ const formatBookingDateTime = (value: string | null): string => {
     : "-";
 };
 
-const normalizeRule = (rule: AffiliateAssignmentRule): AffiliateAssignmentRule => ({
+const normalizeRule = (
+  rule: AffiliateAssignmentRule,
+): AffiliateAssignmentRule => ({
   ...rule,
   utmSource: rule.utmSource?.trim() ? rule.utmSource.trim() : null,
   utmMedium: rule.utmMedium?.trim() ? rule.utmMedium.trim() : null,
@@ -322,16 +371,21 @@ const normalizeRule = (rule: AffiliateAssignmentRule): AffiliateAssignmentRule =
 const parseCsvValues = (value: string | null): string[] =>
   value
     ? value
-        .split(',')
+        .split(",")
         .map((entry) => entry.trim())
         .filter((entry) => entry.length > 0)
     : [];
 
 const makeRuleId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `rule-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `rule-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const buildEmptyRule = (
-  source: Pick<AffiliateOverviewResponse, "affiliateUsers" | "currentUser"> | null | undefined,
+  source:
+    | Pick<AffiliateOverviewResponse, "affiliateUsers" | "currentUser">
+    | null
+    | undefined,
 ): AffiliateAssignmentRule => ({
   id: makeRuleId(),
   userId: source?.affiliateUsers?.[0]?.id ?? source?.currentUser.id ?? 0,
@@ -379,7 +433,11 @@ const extractErrorMessage = (error: unknown): string => {
   if (isAxiosError(error)) {
     const payload = error.response?.data as unknown;
 
-    if (Array.isArray(payload) && payload[0] && typeof payload[0] === "object") {
+    if (
+      Array.isArray(payload) &&
+      payload[0] &&
+      typeof payload[0] === "object"
+    ) {
       const firstEntry = payload[0] as { message?: unknown };
       if (typeof firstEntry.message === "string" && firstEntry.message.trim()) {
         return firstEntry.message;
@@ -391,15 +449,24 @@ const extractErrorMessage = (error: unknown): string => {
         message?: unknown;
         errors?: Array<{ msg?: unknown; message?: unknown }>;
       };
-      if (typeof normalizedPayload.message === "string" && normalizedPayload.message.trim()) {
+      if (
+        typeof normalizedPayload.message === "string" &&
+        normalizedPayload.message.trim()
+      ) {
         return normalizedPayload.message;
       }
-      if (Array.isArray(normalizedPayload.errors) && normalizedPayload.errors[0]) {
+      if (
+        Array.isArray(normalizedPayload.errors) &&
+        normalizedPayload.errors[0]
+      ) {
         const firstError = normalizedPayload.errors[0];
         if (typeof firstError.msg === "string" && firstError.msg.trim()) {
           return firstError.msg;
         }
-        if (typeof firstError.message === "string" && firstError.message.trim()) {
+        if (
+          typeof firstError.message === "string" &&
+          firstError.message.trim()
+        ) {
           return firstError.message;
         }
       }
@@ -431,7 +498,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   const dispatch = useAppDispatch();
   const isMobile = useMediaQuery("(max-width: 48em)");
   const [preset, setPreset] = useState<DatePreset>("this_month");
-  const [range, setRange] = useState<DateRangeValue>(() => getPresetRange("this_month"));
+  const [range, setRange] = useState<DateRangeValue>(() =>
+    getPresetRange("this_month"),
+  );
+  const [section, setSection] = useState<string | null>("overview");
+  const [editingRule, setEditingRule] = useState<string | null>(null);
+  const [accountStatus, setAccountStatus] = useState("active");
   const [affiliateFilter, setAffiliateFilter] = useState<string>("all");
   const [data, setData] = useState<AffiliateOverviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -440,22 +512,36 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   const [saving, setSaving] = useState(false);
   const [draftRules, setDraftRules] = useState<AffiliateAssignmentRule[]>([]);
   const [createAffiliateUserOpen, setCreateAffiliateUserOpen] = useState(false);
-  const [createAffiliateUserForm, setCreateAffiliateUserForm] = useState<AffiliateUserFormState>(INITIAL_AFFILIATE_USER_FORM);
-  const [createAffiliateUserError, setCreateAffiliateUserError] = useState<string | null>(null);
-  const [createAffiliateUserLoading, setCreateAffiliateUserLoading] = useState(false);
+  const [createAffiliateUserForm, setCreateAffiliateUserForm] =
+    useState<AffiliateUserFormState>(INITIAL_AFFILIATE_USER_FORM);
+  const [createAffiliateUserError, setCreateAffiliateUserError] = useState<
+    string | null
+  >(null);
+  const [createAffiliateUserLoading, setCreateAffiliateUserLoading] =
+    useState(false);
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
-  const [payoutForm, setPayoutForm] = useState<AffiliatePayoutFormState>(INITIAL_AFFILIATE_PAYOUT_FORM);
+  const [payoutForm, setPayoutForm] = useState<AffiliatePayoutFormState>(
+    INITIAL_AFFILIATE_PAYOUT_FORM,
+  );
   const [payoutError, setPayoutError] = useState<string | null>(null);
   const [payoutSuccess, setPayoutSuccess] = useState<string | null>(null);
-  const [payoutReceiptAccessPath, setPayoutReceiptAccessPath] = useState<string | null>(null);
+  const [payoutReceiptAccessPath, setPayoutReceiptAccessPath] = useState<
+    string | null
+  >(null);
   const [payoutLoading, setPayoutLoading] = useState(false);
   const [undoPayoutId, setUndoPayoutId] = useState<number | null>(null);
   const [financeAccounts, setFinanceAccounts] = useState<FinanceAccount[]>([]);
-  const [financeCategories, setFinanceCategories] = useState<FinanceCategory[]>([]);
+  const [financeCategories, setFinanceCategories] = useState<FinanceCategory[]>(
+    [],
+  );
   const [userTypes, setUserTypes] = useState<Partial<UserType>[]>([]);
   const initializedDraftRulesRef = useRef(false);
   const lastLoadedOverviewKeyRef = useRef<string | null>(null);
   const canManageAssignments = Boolean(data?.currentUser.canManageAssignments);
+  const assignmentsChanged =
+    Boolean(data) &&
+    JSON.stringify(draftRules.map(normalizeRule)) !==
+      JSON.stringify((data?.assignments.rules ?? []).map(normalizeRule));
   const activeUsersQuery = useActiveUsers({ enabled: canManageAssignments });
 
   useEffect(() => {
@@ -467,13 +553,17 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
 
     const loadUserTypes = async () => {
       try {
-        const response = await axiosInstance.get<Array<{ data?: Partial<UserType>[] }>>("/userTypes", {
+        const response = await axiosInstance.get<
+          Array<{ data?: Partial<UserType>[] }>
+        >("/userTypes", {
           withCredentials: true,
         });
         if (!active) {
           return;
         }
-        const nextUserTypes = Array.isArray(response.data?.[0]?.data) ? response.data[0].data : [];
+        const nextUserTypes = Array.isArray(response.data?.[0]?.data)
+          ? response.data[0].data
+          : [];
         setUserTypes(nextUserTypes);
       } catch {
         if (!active) {
@@ -490,42 +580,71 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     };
   }, []);
 
-  const selectedAffiliateUserId = affiliateFilter === "all" ? null : Number(affiliateFilter);
-  const startDate = useMemo(() => dayjs(range[0] ?? new Date()).format("YYYY-MM-DD"), [range]);
-  const endDate = useMemo(() => dayjs(range[1] ?? range[0] ?? new Date()).format("YYYY-MM-DD"), [range]);
+  const selectedAffiliateUserId =
+    affiliateFilter === "all" ? null : Number(affiliateFilter);
+  const startDate = useMemo(
+    () => dayjs(range[0] ?? new Date()).format("YYYY-MM-DD"),
+    [range],
+  );
+  const endDate = useMemo(
+    () => dayjs(range[1] ?? range[0] ?? new Date()).format("YYYY-MM-DD"),
+    [range],
+  );
   const overviewKey = useMemo(
-    () => `${startDate}|${endDate}|${selectedAffiliateUserId == null ? "all" : selectedAffiliateUserId}`,
+    () =>
+      `${startDate}|${endDate}|${selectedAffiliateUserId == null ? "all" : selectedAffiliateUserId}`,
     [endDate, selectedAffiliateUserId, startDate],
+  );
+  const directoryUsers = useMemo(
+    () => data?.assignmentUsers ?? data?.affiliateUsers ?? [],
+    [data?.assignmentUsers, data?.affiliateUsers],
   );
   const affiliateOptions = useMemo(
     () => [
       { value: "all", label: "All affiliates" },
-      ...(data?.affiliateUsers ?? []).map((affiliate) => ({
-        value: String(affiliate.id),
-        label: affiliate.fullName,
-      })),
+      ...directoryUsers
+        .filter(
+          (u) =>
+            accountStatus === "all" ||
+            u.status === (accountStatus === "active") ||
+            u.id === selectedAffiliateUserId,
+        )
+        .map((affiliate) => ({
+          value: String(affiliate.id),
+          label: `${affiliate.fullName || `User ${affiliate.id}`}${affiliate.status ? "" : " (inactive)"}`,
+        })),
     ],
-    [data?.affiliateUsers],
+    [directoryUsers, accountStatus, selectedAffiliateUserId],
   );
   const assignmentUserOptions = useMemo(() => {
     const optionMap = new Map<string, string>();
 
-    (data?.affiliateUsers ?? []).forEach((affiliate) => {
-      optionMap.set(String(affiliate.id), affiliate.fullName);
+    directoryUsers.forEach((affiliate) => {
+      optionMap.set(
+        String(affiliate.id),
+        `${affiliate.fullName || `User ${affiliate.id}`}${affiliate.status ? "" : " (inactive)"}`,
+      );
     });
 
     (activeUsersQuery.data ?? []).forEach((user) => {
-      const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
+      const fullName = [user.firstName, user.lastName]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
       const label = fullName || user.email || `User ${user.id}`;
       if (!optionMap.has(String(user.id))) {
         optionMap.set(String(user.id), label);
       }
     });
 
+    draftRules.forEach((rule) => {
+      if (!optionMap.has(String(rule.userId)))
+        optionMap.set(String(rule.userId), `Unavailable user #${rule.userId}`);
+    });
     return Array.from(optionMap.entries())
       .map(([value, label]) => ({ value, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [activeUsersQuery.data, data?.affiliateUsers]);
+  }, [activeUsersQuery.data, directoryUsers, draftRules]);
   const affiliateUserTypeId = useMemo(() => {
     const affiliateType = userTypes.find((userType) => {
       const slug = normalizeText(userType.slug).toLowerCase();
@@ -535,44 +654,49 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     return typeof affiliateType?.id === "number" ? affiliateType.id : null;
   }, [userTypes]);
 
-  const loadOverview = useCallback(async (
-    start: string,
-    end: string,
-    affiliateUserId: number | null,
-    options?: { force?: boolean; keepCurrentData?: boolean },
-  ) => {
-    const nextKey = `${start}|${end}|${affiliateUserId == null ? "all" : affiliateUserId}`;
-    if (!options?.force && lastLoadedOverviewKeyRef.current === nextKey) {
-      return null;
-    }
+  const loadOverview = useCallback(
+    async (
+      start: string,
+      end: string,
+      affiliateUserId: number | null,
+      options?: { force?: boolean; keepCurrentData?: boolean },
+    ) => {
+      const nextKey = `${start}|${end}|${affiliateUserId == null ? "all" : affiliateUserId}`;
+      if (!options?.force && lastLoadedOverviewKeyRef.current === nextKey) {
+        return null;
+      }
 
-    lastLoadedOverviewKeyRef.current = nextKey;
-    setLoading(true);
-    setError(null);
+      lastLoadedOverviewKeyRef.current = nextKey;
+      setLoading(true);
+      setError(null);
 
-    try {
-      const next = await fetchAffiliateOverview(start, end, affiliateUserId);
-      setData(next);
-      if (!initializedDraftRulesRef.current) {
-        setDraftRules(next.assignments.rules.length > 0 ? next.assignments.rules : [buildEmptyRule(next)]);
-        initializedDraftRulesRef.current = true;
+      try {
+        const next = await fetchAffiliateOverview(start, end, affiliateUserId);
+        setData(next);
+        if (!initializedDraftRulesRef.current) {
+          setDraftRules(next.assignments.rules);
+          initializedDraftRulesRef.current = true;
+        }
+        if (!next.currentUser.canManageAssignments) {
+          setAffiliateFilter("all");
+        }
+        return next;
+      } catch (err: unknown) {
+        lastLoadedOverviewKeyRef.current = null;
+        const message = isAxiosError(err)
+          ? (err.response?.data?.message ?? err.message)
+          : "Unable to load affiliate overview";
+        setError(message);
+        if (!options?.keepCurrentData) {
+          setData(null);
+        }
+        return null;
+      } finally {
+        setLoading(false);
       }
-      if (!next.currentUser.canManageAssignments) {
-        setAffiliateFilter("all");
-      }
-      return next;
-    } catch (err: unknown) {
-      lastLoadedOverviewKeyRef.current = null;
-      const message = isAxiosError(err) ? err.response?.data?.message ?? err.message : "Unable to load affiliate overview";
-      setError(message);
-      if (!options?.keepCurrentData) {
-        setData(null);
-      }
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!canManageAssignments) {
@@ -586,16 +710,26 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     const loadFinanceOptions = async () => {
       try {
         const [accountsResponse, categoriesResponse] = await Promise.all([
-          axiosInstance.get<FinanceAccount[]>("/finance/accounts", { withCredentials: true }),
-          axiosInstance.get<FinanceCategory[]>("/finance/categories", { withCredentials: true }),
+          axiosInstance.get<FinanceAccount[]>("/finance/accounts", {
+            withCredentials: true,
+          }),
+          axiosInstance.get<FinanceCategory[]>("/finance/categories", {
+            withCredentials: true,
+          }),
         ]);
         if (!active) {
           return;
         }
-        setFinanceAccounts(Array.isArray(accountsResponse.data) ? accountsResponse.data.filter((account) => account.isActive) : []);
+        setFinanceAccounts(
+          Array.isArray(accountsResponse.data)
+            ? accountsResponse.data.filter((account) => account.isActive)
+            : [],
+        );
         setFinanceCategories(
           Array.isArray(categoriesResponse.data)
-            ? categoriesResponse.data.filter((category) => category.isActive && category.kind === "expense")
+            ? categoriesResponse.data.filter(
+                (category) => category.isActive && category.kind === "expense",
+              )
             : [],
         );
       } catch {
@@ -618,7 +752,11 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     let active = true;
 
     const load = async () => {
-      const next = await loadOverview(startDate, endDate, selectedAffiliateUserId);
+      const next = await loadOverview(
+        startDate,
+        endDate,
+        selectedAffiliateUserId,
+      );
       if (!active || !next) {
         return;
       }
@@ -631,27 +769,28 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     };
   }, [loadOverview, overviewKey, selectedAffiliateUserId, startDate, endDate]);
 
-  useEffect(() => {
-    if (!canManageAssignments) {
-      return;
-    }
-    if (draftRules.length === 0) {
-      setDraftRules([buildEmptyRule(data)]);
-    }
-  }, [canManageAssignments, data, draftRules.length]);
-
   const applyPreset = (value: Exclude<DatePreset, "custom">) => {
     setPreset(value);
     setRange(getPresetRange(value));
   };
 
   const addRule = () => {
-    setDraftRules((current) => [...current, buildEmptyRule(data)]);
+    const rule = buildEmptyRule({
+      affiliateUsers: directoryUsers.filter((u) => u.status),
+      currentUser: data!.currentUser,
+    });
+    setDraftRules((current) => [...current, rule]);
+    setEditingRule(rule.id);
   };
 
-  const updateRule = (ruleId: string, patch: Partial<AffiliateAssignmentRule>) => {
+  const updateRule = (
+    ruleId: string,
+    patch: Partial<AffiliateAssignmentRule>,
+  ) => {
     setDraftRules((current) =>
-      current.map((rule) => (rule.id === ruleId ? normalizeRule({ ...rule, ...patch }) : rule)),
+      current.map((rule) =>
+        rule.id === ruleId ? normalizeRule({ ...rule, ...patch }) : rule,
+      ),
     );
   };
 
@@ -663,16 +802,27 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     try {
       setSaving(true);
       setSaveError(null);
-      const cleanedRules = draftRules.map((rule) => normalizeRule(rule)).filter((rule) => rule.userId > 0);
+      const cleanedRules = draftRules
+        .map((rule) => normalizeRule(rule))
+        .filter((rule) => rule.userId > 0);
       await saveAffiliateAssignments(cleanedRules);
-      const refreshed = await loadOverview(startDate, endDate, selectedAffiliateUserId, { force: true, keepCurrentData: true });
+      const refreshed = await loadOverview(
+        startDate,
+        endDate,
+        selectedAffiliateUserId,
+        { force: true, keepCurrentData: true },
+      );
       if (!refreshed) {
-        throw new Error("Unable to refresh affiliate overview after saving assignments");
+        throw new Error(
+          "Unable to refresh affiliate overview after saving assignments",
+        );
       }
       setData(refreshed);
-      setDraftRules(refreshed.assignments.rules.length > 0 ? refreshed.assignments.rules : [buildEmptyRule(refreshed)]);
+      setDraftRules(refreshed.assignments.rules);
     } catch (err: unknown) {
-      const message = isAxiosError(err) ? err.response?.data?.message ?? err.message : "Unable to save affiliate assignments";
+      const message = isAxiosError(err)
+        ? (err.response?.data?.message ?? err.message)
+        : "Unable to save affiliate assignments";
       setSaveError(message);
     } finally {
       setSaving(false);
@@ -685,7 +835,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     const email = createAffiliateUserForm.email.trim();
     const username = createAffiliateUserForm.username.trim();
     const password = createAffiliateUserForm.password.trim();
-    const affiliateCommissionPerPerson = Number(createAffiliateUserForm.affiliateCommissionPerPerson);
+    const affiliateCommissionPerPerson = Number(
+      createAffiliateUserForm.affiliateCommissionPerPerson,
+    );
 
     if (!firstName) {
       setCreateAffiliateUserError("First name is required.");
@@ -707,12 +859,19 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       setCreateAffiliateUserError("Password must be at least 8 characters.");
       return;
     }
-    if (!Number.isFinite(affiliateCommissionPerPerson) || affiliateCommissionPerPerson < 0) {
-      setCreateAffiliateUserError("Commission per person must be a valid positive amount.");
+    if (
+      !Number.isFinite(affiliateCommissionPerPerson) ||
+      affiliateCommissionPerPerson < 0
+    ) {
+      setCreateAffiliateUserError(
+        "Commission per person must be a valid positive amount.",
+      );
       return;
     }
     if (!affiliateUserTypeId) {
-      setCreateAffiliateUserError("Affiliate role was not found. Check the user type catalog.");
+      setCreateAffiliateUserError(
+        "Affiliate role was not found. Check the user type catalog.",
+      );
       return;
     }
 
@@ -733,7 +892,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       const createdUserId = extractCreatedUserId(createResult);
 
       if (!createdUserId) {
-        throw new Error("The new affiliate user was created without a valid ID.");
+        throw new Error(
+          "The new affiliate user was created without a valid ID.",
+        );
       }
 
       await dispatch(
@@ -747,12 +908,19 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
         }),
       ).unwrap();
 
-      const refreshed = await loadOverview(startDate, endDate, selectedAffiliateUserId, { force: true, keepCurrentData: true });
+      const refreshed = await loadOverview(
+        startDate,
+        endDate,
+        selectedAffiliateUserId,
+        { force: true, keepCurrentData: true },
+      );
       if (!refreshed) {
-        throw new Error("Unable to refresh affiliate overview after creating the affiliate user");
+        throw new Error(
+          "Unable to refresh affiliate overview after creating the affiliate user",
+        );
       }
       setData(refreshed);
-      setDraftRules(refreshed.assignments.rules.length > 0 ? refreshed.assignments.rules : [buildEmptyRule(refreshed)]);
+      setDraftRules(refreshed.assignments.rules);
       setCreateAffiliateUserForm(INITIAL_AFFILIATE_USER_FORM);
       setCreateAffiliateUserOpen(false);
     } catch (err: unknown) {
@@ -802,7 +970,10 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
         paidDate: dayjs(payoutForm.paidDate).format("YYYY-MM-DD"),
         note: payoutForm.note.trim() || null,
       });
-      await loadOverview(startDate, endDate, selectedAffiliateUserId, { force: true, keepCurrentData: true });
+      await loadOverview(startDate, endDate, selectedAffiliateUserId, {
+        force: true,
+        keepCurrentData: true,
+      });
       setPayoutModalOpen(false);
       setPayoutForm(INITIAL_AFFILIATE_PAYOUT_FORM);
       setPayoutSuccess(
@@ -827,8 +998,13 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       setPayoutSuccess(null);
       setPayoutReceiptAccessPath(null);
       await undoAffiliatePayout(payoutLogId);
-      await loadOverview(startDate, endDate, selectedAffiliateUserId, { force: true, keepCurrentData: true });
-      setPayoutSuccess("Payout undone. Any linked confirmation request was cancelled; existing evidence remains in its audit record.");
+      await loadOverview(startDate, endDate, selectedAffiliateUserId, {
+        force: true,
+        keepCurrentData: true,
+      });
+      setPayoutSuccess(
+        "Payout undone. Any linked confirmation request was cancelled; existing evidence remains in its audit record.",
+      );
     } catch (err: unknown) {
       setPayoutSuccess(null);
       setPayoutReceiptAccessPath(null);
@@ -838,10 +1014,16 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     }
   };
 
-  const revenueCurrency = data?.bookings.find((booking) => booking.currency)?.currency ?? "PLN";
-  const isAffiliateViewer = (data?.currentUser.roleSlug ?? "").trim().toLowerCase() === "affiliate";
+  const revenueCurrency =
+    data?.bookings.find((booking) => booking.currency)?.currency ?? "PLN";
+  const isAffiliateViewer =
+    (data?.currentUser.roleSlug ?? "").trim().toLowerCase() === "affiliate";
   const showRevenueDetails = !isAffiliateViewer;
-  const utmCatalog = data?.utmCatalog ?? { utmSource: [], utmMedium: [], utmCampaign: [] };
+  const utmCatalog = data?.utmCatalog ?? {
+    utmSource: [],
+    utmMedium: [],
+    utmCampaign: [],
+  };
   const payoutAccountOptions = financeAccounts.map((account) => ({
     value: String(account.id),
     label: `${account.name} (${account.currency})`,
@@ -850,19 +1032,22 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     value: String(category.id),
     label: category.name,
   }));
-  const selectedAffiliate = data?.affiliateUsers.find((affiliate) => affiliate.id === selectedAffiliateUserId) ?? null;
+  const selectedAffiliate =
+    directoryUsers.find(
+      (affiliate) => affiliate.id === selectedAffiliateUserId,
+    ) ?? null;
   const selectedStaffAffiliateRequiresPays = Boolean(
-    canManageAssignments
-    && selectedAffiliate?.hasStaffProfile
-    && data
-    && data.summary.commissionOutstandingTotal > 0,
+    canManageAssignments &&
+      selectedAffiliate?.hasStaffProfile &&
+      data &&
+      data.summary.commissionOutstandingTotal > 0,
   );
   const canPaySelectedAffiliate = Boolean(
-    canManageAssignments
-    && selectedAffiliateUserId != null
-    && !selectedAffiliate?.hasStaffProfile
-    && data
-    && data.summary.commissionOutstandingTotal > 0,
+    canManageAssignments &&
+      selectedAffiliateUserId != null &&
+      !selectedAffiliate?.hasStaffProfile &&
+      data &&
+      data.summary.commissionOutstandingTotal > 0,
   );
 
   const sourceRows = data?.sourceBreakdown ?? [];
@@ -870,24 +1055,34 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   const campaignRows = data?.campaignBreakdown ?? [];
   const bookings = useMemo(() => data?.bookings ?? [], [data?.bookings]);
   const peopleCount = useMemo(
-    () => bookings.reduce((sum, booking) => sum + (Number.isFinite(booking.partySizeTotal) ? booking.partySizeTotal : 0), 0),
+    () =>
+      bookings.reduce(
+        (sum, booking) =>
+          sum +
+          (Number.isFinite(booking.partySizeTotal)
+            ? booking.partySizeTotal
+            : 0),
+        0,
+      ),
     [bookings],
   );
 
   return (
     <PageAccessGuard pageSlug={PAGE_SLUG}>
-      <Stack gap="lg">
-        <Paper withBorder radius="xl" p={isMobile ? "md" : "lg"} shadow="sm">
+      <Stack gap="md" maw={1600} mx="auto" w="100%">
+        <Paper withBorder radius="lg" p="md" shadow="xs">
           <Stack gap="md">
             <Group justify="center" align="center">
               <Group gap="sm" wrap="nowrap" justify="center">
-                <ThemeIcon size={isMobile ? 42 : 48} radius="xl" variant="filled" color="dark">
+                <ThemeIcon
+                  size={isMobile ? 42 : 48}
+                  radius="xl"
+                  variant="filled"
+                  color="dark"
+                >
                   <IconChartBar size={isMobile ? 22 : 26} />
                 </ThemeIcon>
                 <Stack gap={0} align="center">
-                  <Text size="xs" tt="uppercase" fw={700} c="dimmed" style={{ letterSpacing: "0.08em" }}>
-                    Affiliate Sales
-                  </Text>
                   <Title order={isMobile ? 2 : 1}>{title}</Title>
                 </Stack>
               </Group>
@@ -896,6 +1091,20 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
             {canManageAssignments ? (
               <Group justify="center">
                 <Select
+                  aria-label="Account status"
+                  value={accountStatus}
+                  onChange={(v) => setAccountStatus(v ?? "active")}
+                  data={[
+                    { value: "active", label: "Active accounts" },
+                    { value: "inactive", label: "Inactive accounts" },
+                    { value: "all", label: "All accounts" },
+                  ]}
+                  allowDeselect={false}
+                  styles={{ input: { textAlign: "center" } }}
+                />
+                <Select
+                  aria-label="Affiliate account"
+                  searchable
                   data={affiliateOptions}
                   value={affiliateFilter}
                   onChange={(value) => setAffiliateFilter(value ?? "all")}
@@ -906,7 +1115,11 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                     input: { textAlign: "center", fontWeight: 700 },
                     dropdown: { textAlign: "center" },
                     options: { textAlign: "center" },
-                    option: { justifyContent: "center", textAlign: "center", fontWeight: 600 },
+                    option: {
+                      justifyContent: "center",
+                      textAlign: "center",
+                      fontWeight: 600,
+                    },
                   }}
                 />
               </Group>
@@ -936,7 +1149,11 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                     input: { textAlign: "center", fontWeight: 700 },
                     dropdown: { textAlign: "center" },
                     options: { textAlign: "center" },
-                    option: { justifyContent: "center", textAlign: "center", fontWeight: 600 },
+                    option: {
+                      justifyContent: "center",
+                      textAlign: "center",
+                      fontWeight: 600,
+                    },
                   }}
                 />
                 {preset === "custom" && (
@@ -944,7 +1161,10 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                     type="range"
                     value={range}
                     onChange={(nextRange) => {
-                      const normalized: DateRangeValue = [nextRange[0] ?? null, nextRange[1] ?? null];
+                      const normalized: DateRangeValue = [
+                        nextRange[0] ?? null,
+                        nextRange[1] ?? null,
+                      ];
                       setPreset("custom");
                       setRange(normalized);
                     }}
@@ -985,458 +1205,790 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
           </Group>
         ) : null}
 
-            {data ? (
+        {data ? (
           <>
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: showRevenueDetails ? 5 : 4 }} spacing="md">
-              <BookingsPeopleCard bookingCount={formatCount(data.summary.bookingCount)} peopleCount={formatCount(peopleCount)} />
+            <SimpleGrid
+              cols={{ base: 2, sm: 3, lg: showRevenueDetails ? 6 : 5 }}
+              spacing="md"
+            >
+              <BookingsPeopleCard
+                bookingCount={formatCount(data.summary.bookingCount)}
+                peopleCount={formatCount(peopleCount)}
+              />
               {showRevenueDetails ? (
                 <MetricCard
                   label="Revenue"
-                  value={formatMoney(data.summary.revenueTotal, revenueCurrency)}
+                  value={formatMoney(
+                    data.summary.revenueTotal,
+                    revenueCurrency,
+                  )}
                   icon={<IconChartBar size={18} />}
                 />
               ) : null}
               <MetricCard
                 label="Commission"
-                value={formatMoney(data.summary.commissionTotal, revenueCurrency)}
+                value={formatMoney(
+                  data.summary.commissionTotal,
+                  revenueCurrency,
+                )}
                 icon={<IconDeviceFloppy size={18} />}
               />
               <MetricCard
                 label="Outstanding"
-                value={formatMoney(data.summary.commissionOutstandingTotal, revenueCurrency)}
+                value={formatMoney(
+                  data.summary.commissionOutstandingTotal,
+                  revenueCurrency,
+                )}
                 icon={<IconChartBar size={18} />}
               />
               <MetricCard
                 label="Paid"
-                value={formatMoney(data.summary.commissionPaidTotal, revenueCurrency)}
+                value={formatMoney(
+                  data.summary.commissionPaidTotal,
+                  revenueCurrency,
+                )}
                 icon={<IconUsers size={18} />}
               />
             </SimpleGrid>
 
-            <AffiliateChartSection
-              data={data.dailySeries}
-              formatCount={formatCount}
-              formatMoney={formatMoney}
-              revenueCurrency={revenueCurrency}
-              isMobile={Boolean(isMobile)}
-              showRevenue={showRevenueDetails}
-              sectionCard={(children) => (
-                <SectionCard title={showRevenueDetails ? "Sales trend" : "Commission trend"} icon={<IconChartBar size={18} />}>
-                  {children}
-                </SectionCard>
-              )}
-            />
-
-            <SectionCard title="Bookings" icon={<IconUsers size={18} />}
-              right={<AffiliateCommissionRules rules={data.commissionRules ?? []} />}>
-              <ScrollArea h={520}>
-                <Table stickyHeader withColumnBorders highlightOnHover styles={centeredTableStyles}>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th style={{ minWidth: 190 }}>Date &amp; time (Warsaw)</Table.Th>
-                      <Table.Th>Booking</Table.Th>
-                      <Table.Th>Guest</Table.Th>
-                      <Table.Th>Product</Table.Th>
-                      <Table.Th>Guests</Table.Th>
-                      <Table.Th>Rate Per Person</Table.Th>
-                      {showRevenueDetails ? <Table.Th>Revenue</Table.Th> : null}
-                      <Table.Th>Commission</Table.Th>
-                      <Table.Th>Status</Table.Th>
-                      <Table.Th>Affiliate</Table.Th>
-                      <Table.Th>UTM</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {bookings.length === 0 ? (
-                      <Table.Tr>
-                        <Table.Td colSpan={showRevenueDetails ? 11 : 10}>
-                          <Text c="dimmed" ta="center">
-                            No bookings found for this range
-                          </Text>
-                        </Table.Td>
-                      </Table.Tr>
-                    ) : (
-                      bookings.map((booking) => (
-                        <Table.Tr key={booking.id}>
-                          <Table.Td style={{ whiteSpace: "nowrap" }}>
-                            {formatBookingDateTime(booking.sourceReceivedAt)}
-                          </Table.Td>
-                          <Table.Td>{booking.platformBookingId}</Table.Td>
-                          <Table.Td>{booking.guestName}</Table.Td>
-                          <Table.Td>{booking.productName ?? "-"}</Table.Td>
-                          <Table.Td>{formatCount(booking.partySizeTotal)}</Table.Td>
-                          <Table.Td>
-                            {booking.affiliateCommissionPerPerson != null
-                              ? formatMoney(booking.affiliateCommissionPerPerson, booking.currency ?? revenueCurrency)
-                              : "-"}
-                          </Table.Td>
-                          {showRevenueDetails ? (
-                            <Table.Td>{formatMoney(booking.baseAmount, booking.currency ?? revenueCurrency)}</Table.Td>
-                          ) : null}
-                          <Table.Td>
-                            {booking.affiliateCommissionEligible
-                              ? formatMoney(booking.affiliateCommissionAmount, booking.currency ?? revenueCurrency)
-                              : "No commission"}
-                          </Table.Td>
-                          <Table.Td>
-                            {booking.affiliateCommissionEligible
-                              ? booking.isCommissionPaid
+            <Tabs
+              value={section}
+              onChange={setSection}
+              keepMounted={false}
+              radius="md"
+            >
+              <Tabs.List
+                grow
+                mb="md"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${isMobile ? (canManageAssignments ? 2 : 3) : canManageAssignments ? 4 : 3},minmax(0,1fr))`,
+                }}
+              >
+                <Tabs.Tab value="overview">Overview</Tabs.Tab>
+                <Tabs.Tab value="bookings">
+                  Bookings{" "}
+                  <Badge size="sm" variant="light">
+                    {bookings.length}
+                  </Badge>
+                </Tabs.Tab>
+                <Tabs.Tab value="payouts">Payouts</Tabs.Tab>
+                {canManageAssignments && (
+                  <Tabs.Tab value="assignments">
+                    Assignments{" "}
+                    <Badge size="sm" variant="light">
+                      {draftRules.length}
+                      {assignmentsChanged ? " · unsaved" : ""}
+                    </Badge>
+                  </Tabs.Tab>
+                )}
+              </Tabs.List>
+              <Tabs.Panel value="overview">
+                <Stack gap="md">
+                  {canManageAssignments && (
+                    <SectionCard
+                      title="Affiliate directory"
+                      icon={<IconUsers size={18} />}
+                      right={
+                        <Button
+                          size="sm"
+                          leftSection={<IconPlus size={16} />}
+                          onClick={() => {
+                            setCreateAffiliateUserError(null);
+                            setCreateAffiliateUserForm(
+                              INITIAL_AFFILIATE_USER_FORM,
+                            );
+                            setCreateAffiliateUserOpen(true);
+                          }}
+                        >
+                          Create affiliate
+                        </Button>
+                      }
+                    >
+                      <AffiliateDirectory
+                        users={directoryUsers}
+                        rules={draftRules}
+                        bookings={bookings}
+                        currency={revenueCurrency}
+                        status={accountStatus}
+                        onSelect={(id) => {
+                          setAffiliateFilter(String(id));
+                          setSection("bookings");
+                        }}
+                      />
+                    </SectionCard>
+                  )}
+                  <AffiliateChartSection
+                    data={data.dailySeries}
+                    formatCount={formatCount}
+                    formatMoney={formatMoney}
+                    revenueCurrency={revenueCurrency}
+                    isMobile={Boolean(isMobile)}
+                    showRevenue={showRevenueDetails}
+                    sectionCard={(children) => (
+                      <SectionCard
+                        title={
+                          showRevenueDetails
+                            ? "Sales trend"
+                            : "Commission trend"
+                        }
+                        icon={<IconChartBar size={18} />}
+                      >
+                        {children}
+                      </SectionCard>
+                    )}
+                  />
+                </Stack>
+              </Tabs.Panel>
+              <Tabs.Panel value="bookings">
+                <Stack gap="md">
+                  <SectionCard
+                    title="Bookings"
+                    icon={<IconUsers size={18} />}
+                    right={
+                      <AffiliateCommissionRules
+                        rules={data.commissionRules ?? []}
+                      />
+                    }
+                  >
+                    <AffiliateTable
+                      name="bookings"
+                      rows={bookings}
+                      rowKey={(b) => b.id}
+                      initialSort="date"
+                      initialDescending
+                      columns={[
+                        {
+                          key: "date",
+                          label: "Booked \u00b7 Warsaw",
+                          value: (b) => b.sourceReceivedAt,
+                          render: (b) =>
+                            formatBookingDateTime(b.sourceReceivedAt),
+                        },
+                        {
+                          key: "reference",
+                          label: "Booking",
+                          value: (b) => b.platformBookingId,
+                        },
+                        {
+                          key: "guest",
+                          label: "Guest",
+                          value: (b) => b.guestName,
+                        },
+                        {
+                          key: "product",
+                          label: "Experience",
+                          value: (b) => b.productName,
+                        },
+                        {
+                          key: "guests",
+                          label: "Guests",
+                          value: (b) => b.partySizeTotal,
+                        },
+                        {
+                          key: "rate",
+                          label: "Rate / guest",
+                          value: (b) => b.affiliateCommissionPerPerson,
+                          render: (b) =>
+                            b.affiliateCommissionPerPerson == null
+                              ? "\u2014"
+                              : formatMoney(
+                                  b.affiliateCommissionPerPerson,
+                                  b.currency,
+                                ),
+                        },
+                        ...(showRevenueDetails
+                          ? [
+                              {
+                                key: "revenue",
+                                label: "Revenue",
+                                value: (
+                                  b: AffiliateOverviewResponse["bookings"][number],
+                                ) => b.baseAmount,
+                                render: (
+                                  b: AffiliateOverviewResponse["bookings"][number],
+                                ) => formatMoney(b.baseAmount, b.currency),
+                              },
+                            ]
+                          : []),
+                        {
+                          key: "commission",
+                          label: "Commission",
+                          value: (b) => b.affiliateCommissionAmount,
+                          render: (b) =>
+                            formatMoney(
+                              b.affiliateCommissionAmount,
+                              b.currency,
+                            ),
+                        },
+                        {
+                          key: "status",
+                          label: "Status",
+                          value: (b) =>
+                            !b.affiliateCommissionEligible
+                              ? (b.affiliateCommissionIneligibleReason ??
+                                "No commission")
+                              : b.isCommissionPaid
                                 ? "Paid"
-                                : "Outstanding"
-                              : booking.affiliateCommissionIneligibleReason ?? "No commission"}
-                          </Table.Td>
-                          <Table.Td>{booking.affiliateUserName ?? "-"}</Table.Td>
-                          <Table.Td>
-                            <Stack gap={4} align="center">
-                              <Text size="xs" c="dimmed" ta="center">
-                                Source: {booking.utmSource ?? "-"}
-                              </Text>
-                              <Text size="xs" c="dimmed" ta="center">
-                                Medium: {booking.utmMedium ?? "-"}
-                              </Text>
-                              <Text size="xs" c="dimmed" ta="center">
-                                Campaign: {booking.utmCampaign ?? "-"}
+                                : "Outstanding",
+                          render: (b) => (
+                            <Stack gap={2} align="center">
+                              <Badge
+                                color={
+                                  !b.affiliateCommissionEligible
+                                    ? "gray"
+                                    : b.isCommissionPaid
+                                      ? "teal"
+                                      : "orange"
+                                }
+                                variant="light"
+                              >
+                                {!b.affiliateCommissionEligible
+                                  ? "No commission"
+                                  : b.isCommissionPaid
+                                    ? "Paid"
+                                    : "Outstanding"}
+                              </Badge>
+                              {!b.affiliateCommissionEligible && (
+                                <Text size="xs" c="dimmed">
+                                  {b.affiliateCommissionIneligibleReason}
+                                </Text>
+                              )}
+                            </Stack>
+                          ),
+                        },
+                        {
+                          key: "affiliate",
+                          label: "Affiliate",
+                          value: (b) => b.affiliateUserName,
+                        },
+                        {
+                          key: "utm",
+                          label: "Tracking",
+                          value: (b) =>
+                            [b.utmSource, b.utmMedium, b.utmCampaign]
+                              .filter(Boolean)
+                              .join(" \u00b7 "),
+                          render: (b) => (
+                            <Stack gap={0}>
+                              <Text size="xs">{b.utmSource ?? "\u2014"}</Text>
+                              <Text size="xs" c="dimmed">
+                                {[b.utmMedium, b.utmCampaign]
+                                  .filter(Boolean)
+                                  .join(" \u00b7 ")}
                               </Text>
                             </Stack>
-                          </Table.Td>
-                        </Table.Tr>
-                      ))
-                    )}
-                  </Table.Tbody>
-                </Table>
-              </ScrollArea>
-            </SectionCard>
-
-            {showRevenueDetails ? (
-              <>
-                <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
-                  <SectionCard title="Breakdown by source" icon={<IconCalendarEvent size={18} />}>
-                    <ScrollArea h={320}>
-                      <Table stickyHeader withColumnBorders highlightOnHover styles={centeredTableStyles}>
-                        <Table.Thead>
-                          <Table.Tr>
-                            <Table.Th>Source</Table.Th>
-                            <Table.Th>Bookings</Table.Th>
-                            <Table.Th>Revenue</Table.Th>
-                          </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
-                          {sourceRows.length === 0 ? (
-                            <Table.Tr>
-                              <Table.Td colSpan={3}>
-                                <Text c="dimmed" ta="center">
-                                  No source data
-                                </Text>
-                              </Table.Td>
-                            </Table.Tr>
-                          ) : (
-                            sourceRows.map((row) => (
-                              <Table.Tr key={row.label}>
-                                <Table.Td>{row.label}</Table.Td>
-                                <Table.Td>{formatCount(row.bookingCount)}</Table.Td>
-                                <Table.Td>{formatMoney(row.revenue, revenueCurrency)}</Table.Td>
-                              </Table.Tr>
-                            ))
-                          )}
-                        </Table.Tbody>
-                      </Table>
-                    </ScrollArea>
+                          ),
+                        },
+                      ]}
+                    />
                   </SectionCard>
 
-                  <SectionCard title="Breakdown by campaign" icon={<IconCalendarEvent size={18} />}>
-                    <ScrollArea h={320}>
-                      <Table stickyHeader withColumnBorders highlightOnHover styles={centeredTableStyles}>
-                        <Table.Thead>
-                          <Table.Tr>
-                            <Table.Th>Campaign</Table.Th>
-                            <Table.Th>Bookings</Table.Th>
-                            <Table.Th>Revenue</Table.Th>
-                          </Table.Tr>
-                        </Table.Thead>
-                        <Table.Tbody>
-                          {campaignRows.length === 0 ? (
-                            <Table.Tr>
-                              <Table.Td colSpan={3}>
-                                <Text c="dimmed" ta="center">
-                                  No campaign data
-                                </Text>
-                              </Table.Td>
-                            </Table.Tr>
-                          ) : (
-                            campaignRows.map((row) => (
-                              <Table.Tr key={row.label}>
-                                <Table.Td>{row.label}</Table.Td>
-                                <Table.Td>{formatCount(row.bookingCount)}</Table.Td>
-                                <Table.Td>{formatMoney(row.revenue, revenueCurrency)}</Table.Td>
-                              </Table.Tr>
-                            ))
-                          )}
-                        </Table.Tbody>
-                      </Table>
-                    </ScrollArea>
-                  </SectionCard>
-                </SimpleGrid>
+                  {showRevenueDetails ? (
+                    <>
+                      <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
+                        <SectionCard
+                          title="Breakdown by source"
+                          icon={<IconCalendarEvent size={18} />}
+                        >
+                          <AffiliateTable
+                            name="source breakdown"
+                            rows={sourceRows}
+                            rowKey={(r) => r.label}
+                            initialSort="bookings"
+                            initialDescending
+                            columns={[
+                              {
+                                key: "label",
+                                label: "Source",
+                                value: (r) => r.label,
+                              },
+                              {
+                                key: "bookings",
+                                label: "Bookings",
+                                value: (r) => r.bookingCount,
+                              },
+                              {
+                                key: "revenue",
+                                label: "Revenue",
+                                value: (r) => r.revenue,
+                                render: (r) =>
+                                  formatMoney(r.revenue, revenueCurrency),
+                              },
+                            ]}
+                          />
+                        </SectionCard>
 
-                <SectionCard title="Breakdown by medium" icon={<IconCalendarEvent size={18} />}>
-                  <ScrollArea h={280}>
-                    <Table stickyHeader withColumnBorders highlightOnHover styles={centeredTableStyles}>
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>Medium</Table.Th>
-                          <Table.Th>Bookings</Table.Th>
-                          <Table.Th>Revenue</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {mediumRows.length === 0 ? (
-                          <Table.Tr>
-                            <Table.Td colSpan={3}>
-                              <Text c="dimmed" ta="center">
-                                No medium data
-                              </Text>
-                            </Table.Td>
-                          </Table.Tr>
-                        ) : (
-                          mediumRows.map((row) => (
-                            <Table.Tr key={row.label}>
-                              <Table.Td>{row.label}</Table.Td>
-                              <Table.Td>{formatCount(row.bookingCount)}</Table.Td>
-                              <Table.Td>{formatMoney(row.revenue, revenueCurrency)}</Table.Td>
-                            </Table.Tr>
-                          ))
-                        )}
-                      </Table.Tbody>
-                    </Table>
-                  </ScrollArea>
-                </SectionCard>
-              </>
-            ) : null}
+                        <SectionCard
+                          title="Breakdown by campaign"
+                          icon={<IconCalendarEvent size={18} />}
+                        >
+                          <AffiliateTable
+                            name="campaign breakdown"
+                            rows={campaignRows}
+                            rowKey={(r) => r.label}
+                            initialSort="bookings"
+                            initialDescending
+                            columns={[
+                              {
+                                key: "label",
+                                label: "Campaign",
+                                value: (r) => r.label,
+                              },
+                              {
+                                key: "bookings",
+                                label: "Bookings",
+                                value: (r) => r.bookingCount,
+                              },
+                              {
+                                key: "revenue",
+                                label: "Revenue",
+                                value: (r) => r.revenue,
+                                render: (r) =>
+                                  formatMoney(r.revenue, revenueCurrency),
+                              },
+                            ]}
+                          />
+                        </SectionCard>
+                      </SimpleGrid>
 
-            <SectionCard
-              title="Affiliate payouts"
-              icon={<IconDeviceFloppy size={18} />}
-              right={
-                selectedStaffAffiliateRequiresPays ? (
-                  <Button
-                    component="a"
-                    href={`/pays?preset=custom&startDate=${startDate}&endDate=${endDate}`}
-                    variant="light"
-                  >
-                    Open Staff payments
-                  </Button>
-                ) : canPaySelectedAffiliate ? (
-                  <Button onClick={handleOpenPayoutModal}>
-                    Pay outstanding
-                  </Button>
-                ) : undefined
-              }
-            >
-              {selectedStaffAffiliateRequiresPays ? (
-                <Alert color="blue" radius="md" title="Settle staff Promotion Sales from Staff payments">
-                  {selectedAffiliate?.fullName ?? 'This affiliate'} has a staff profile. Use Staff payments so deductions,
-                  earning-date Volunteer Fund routing, the payroll ledger, and receipt evidence are processed together.
-                </Alert>
-              ) : null}
-              {payoutError ? (
-                <Alert color="red" radius="md" title="Affiliate payout error">
-                  {payoutError}
-                </Alert>
-              ) : null}
-              {payoutSuccess ? (
-                <Alert color="green" radius="md" title="Affiliate payout updated">
-                  <Stack gap="xs">
-                    <Text size="sm">{payoutSuccess}</Text>
-                    {payoutReceiptAccessPath ? (
-                      <Button
-                        component="a"
-                        href={payoutReceiptAccessPath}
-                        target="_blank"
-                        rel="noreferrer"
-                        size="xs"
-                        variant="light"
-                        w="fit-content"
+                      <SectionCard
+                        title="Breakdown by medium"
+                        icon={<IconCalendarEvent size={18} />}
                       >
-                        Open/share confirmation link
-                      </Button>
+                        <AffiliateTable
+                          name="medium breakdown"
+                          rows={mediumRows}
+                          rowKey={(r) => r.label}
+                          initialSort="bookings"
+                          initialDescending
+                          columns={[
+                            {
+                              key: "label",
+                              label: "Medium",
+                              value: (r) => r.label,
+                            },
+                            {
+                              key: "bookings",
+                              label: "Bookings",
+                              value: (r) => r.bookingCount,
+                            },
+                            {
+                              key: "revenue",
+                              label: "Revenue",
+                              value: (r) => r.revenue,
+                              render: (r) =>
+                                formatMoney(r.revenue, revenueCurrency),
+                            },
+                          ]}
+                        />
+                      </SectionCard>
+                    </>
+                  ) : null}
+                </Stack>
+              </Tabs.Panel>
+              <Tabs.Panel value="payouts">
+                <Stack gap="md">
+                  <SectionCard
+                    title="Affiliate payouts"
+                    icon={<IconDeviceFloppy size={18} />}
+                    right={
+                      selectedStaffAffiliateRequiresPays ? (
+                        <Button
+                          component="a"
+                          href={`/pays?preset=custom&startDate=${startDate}&endDate=${endDate}`}
+                          variant="light"
+                        >
+                          Open Staff payments
+                        </Button>
+                      ) : canPaySelectedAffiliate ? (
+                        <Button onClick={handleOpenPayoutModal}>
+                          Pay outstanding
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {selectedStaffAffiliateRequiresPays ? (
+                      <Alert
+                        color="blue"
+                        radius="md"
+                        title="Settle staff Promotion Sales from Staff payments"
+                      >
+                        {selectedAffiliate?.fullName ?? "This affiliate"} has a
+                        staff profile. Use Staff payments so deductions,
+                        earning-date Volunteer Fund routing, the payroll ledger,
+                        and receipt evidence are processed together.
+                      </Alert>
                     ) : null}
-                  </Stack>
-                </Alert>
-              ) : null}
+                    {payoutError ? (
+                      <Alert
+                        color="red"
+                        radius="md"
+                        title="Affiliate payout error"
+                      >
+                        {payoutError}
+                      </Alert>
+                    ) : null}
+                    {payoutSuccess ? (
+                      <Alert
+                        color="green"
+                        radius="md"
+                        title="Affiliate payout updated"
+                      >
+                        <Stack gap="xs">
+                          <Text size="sm">{payoutSuccess}</Text>
+                          {payoutReceiptAccessPath ? (
+                            <Button
+                              component="a"
+                              href={payoutReceiptAccessPath}
+                              target="_blank"
+                              rel="noreferrer"
+                              size="xs"
+                              variant="light"
+                              w="fit-content"
+                            >
+                              Open/share confirmation link
+                            </Button>
+                          ) : null}
+                        </Stack>
+                      </Alert>
+                    ) : null}
 
-              <ScrollArea h={320}>
-                <Table stickyHeader withColumnBorders highlightOnHover styles={centeredTableStyles}>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>Affiliate</Table.Th>
-                      <Table.Th>Date paid</Table.Th>
-                      <Table.Th>Range</Table.Th>
-                      <Table.Th>Bookings</Table.Th>
-                      <Table.Th>Amount</Table.Th>
-                      <Table.Th>Note</Table.Th>
-                      {canManageAssignments ? <Table.Th>Actions</Table.Th> : null}
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {data.payoutLogs.length === 0 ? (
-                      <Table.Tr>
-                        <Table.Td colSpan={canManageAssignments ? 7 : 6}>
-                          <Text c="dimmed" ta="center">
-                            No affiliate payouts in this range
-                          </Text>
-                        </Table.Td>
-                      </Table.Tr>
-                    ) : (
-                      data.payoutLogs.map((payoutLog) => (
-                        <Table.Tr key={payoutLog.id}>
-                          <Table.Td>{payoutLog.affiliateUserName}</Table.Td>
-                          <Table.Td>{formatBookingDate(payoutLog.paidDate)}</Table.Td>
-                          <Table.Td>
-                            {formatBookingDate(payoutLog.rangeStart)} - {formatBookingDate(payoutLog.rangeEnd)}
-                          </Table.Td>
-                          <Table.Td>{formatCount(payoutLog.bookingCount)}</Table.Td>
-                          <Table.Td>{formatMoney(payoutLog.amount, payoutLog.currencyCode)}</Table.Td>
-                          <Table.Td>{payoutLog.note ?? "-"}</Table.Td>
-                          {canManageAssignments ? (
-                            <Table.Td>
+                    <AffiliateTable
+                      name="payouts"
+                      rows={data.payoutLogs}
+                      rowKey={(p) => p.id}
+                      initialSort="date"
+                      initialDescending
+                      columns={[
+                        {
+                          key: "affiliate",
+                          label: "Affiliate",
+                          value: (p) => p.affiliateUserName,
+                        },
+                        {
+                          key: "date",
+                          label: "Paid",
+                          value: (p) => p.paidDate,
+                          render: (p) => formatBookingDate(p.paidDate),
+                        },
+                        {
+                          key: "range",
+                          label: "Period",
+                          value: (p) => `${p.rangeStart} \u2013 ${p.rangeEnd}`,
+                          render: (p) =>
+                            `${formatBookingDate(p.rangeStart)} \u2013 ${formatBookingDate(p.rangeEnd)}`,
+                        },
+                        {
+                          key: "bookings",
+                          label: "Bookings",
+                          value: (p) => p.bookingCount,
+                        },
+                        {
+                          key: "amount",
+                          label: "Amount",
+                          value: (p) => p.amount,
+                          render: (p) => formatMoney(p.amount, p.currencyCode),
+                        },
+                        { key: "note", label: "Note", value: (p) => p.note },
+                      ]}
+                      actions={
+                        canManageAssignments
+                          ? (p) => (
                               <Button
                                 size="xs"
                                 variant="light"
                                 color="red"
-                                loading={undoPayoutId === payoutLog.id}
-                                onClick={() => handleUndoPayout(payoutLog.id)}
+                                loading={undoPayoutId === p.id}
+                                onClick={() => handleUndoPayout(p.id)}
                               >
                                 Undo payout
                               </Button>
-                            </Table.Td>
-                          ) : null}
-                        </Table.Tr>
-                      ))
-                    )}
-                  </Table.Tbody>
-                </Table>
-              </ScrollArea>
-            </SectionCard>
-
-            {showRevenueDetails ? (
-              <Accordion variant="separated" radius="lg">
-                <Accordion.Item value="tags">
-                  <Accordion.Control>
-                    <Text fw={800} ta="center">
-                      Discovered UTM tags
-                    </Text>
-                  </Accordion.Control>
-                  <Accordion.Panel>
-                    <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="md">
-                      <TagListCard title="utm_source" rows={data.discoveredTags.utmSource} currency={revenueCurrency} showRevenue={showRevenueDetails} />
-                      <TagListCard title="utm_medium" rows={data.discoveredTags.utmMedium} currency={revenueCurrency} showRevenue={showRevenueDetails} />
-                      <TagListCard title="utm_campaign" rows={data.discoveredTags.utmCampaign} currency={revenueCurrency} showRevenue={showRevenueDetails} />
-                    </SimpleGrid>
-                  </Accordion.Panel>
-                </Accordion.Item>
-              </Accordion>
-            ) : null}
-
-            {canManageAssignments ? (
-              <SectionCard
-                title="Affiliate assignments"
-                icon={<IconUsers size={18} />}
-                right={
-                  <Group gap="xs">
-                    <Button variant="default" onClick={() => {
-                      setCreateAffiliateUserError(null);
-                      setCreateAffiliateUserForm(INITIAL_AFFILIATE_USER_FORM);
-                      setCreateAffiliateUserOpen(true);
-                    }}>
-                      Create affiliate user
-                    </Button>
-                    <Button variant="light" leftSection={<IconPlus size={16} />} onClick={addRule}>
-                      Add rule
-                    </Button>
-                  </Group>
-                }
-              >
-                <Stack gap="md">
-                  {draftRules.map((rule, index) => (
-                    <Card key={rule.id} withBorder radius="md" p="md">
-                      <Stack gap="sm">
-                        <Group justify="space-between" align="center">
-                          <Text fw={700}>Rule {index + 1}</Text>
-                          <ActionIcon variant="light" color="red" aria-label="Delete rule" onClick={() => removeRule(rule.id)}>
-                            <IconTrash size={16} />
-                          </ActionIcon>
-                        </Group>
-
-                        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
-                          <Select
-                            label="Affiliate or staff user"
-                            data={assignmentUserOptions}
-                            searchable
-                            nothingFoundMessage="No users found"
-                            value={String(rule.userId)}
-                            onChange={(value) => {
-                              if (!value) {
-                                return;
-                              }
-                              updateRule(rule.id, { userId: Number(value) });
-                            }}
-                          />
-                          <TextInput
-                            label="Notes"
-                            value={rule.notes ?? ""}
-                            onChange={(event) => updateRule(rule.id, { notes: event.currentTarget.value })}
-                          />
-                          <MultiSelect
-                            label="UTM Source"
-                            data={utmCatalog.utmSource}
-                            searchable
-                            clearable
-                            comboboxProps={{ withinPortal: true }}
-                            nothingFoundMessage="No catalog values found"
-                            placeholder="Select source tags"
-                            value={parseCsvValues(rule.utmSource)}
-                            onChange={(value) =>
-                              updateRule(rule.id, { utmSource: value.length > 0 ? value.join(', ') : null })
-                            }
-                          />
-                          <MultiSelect
-                            label="UTM Medium"
-                            data={utmCatalog.utmMedium}
-                            searchable
-                            clearable
-                            comboboxProps={{ withinPortal: true }}
-                            nothingFoundMessage="No catalog values found"
-                            placeholder="Select medium tags"
-                            value={parseCsvValues(rule.utmMedium)}
-                            onChange={(value) =>
-                              updateRule(rule.id, { utmMedium: value.length > 0 ? value.join(', ') : null })
-                            }
-                          />
-                          <MultiSelect
-                            label="UTM Campaign"
-                            data={utmCatalog.utmCampaign}
-                            searchable
-                            clearable
-                            comboboxProps={{ withinPortal: true }}
-                            nothingFoundMessage="No catalog values found"
-                            placeholder="Select campaign tags"
-                            value={parseCsvValues(rule.utmCampaign)}
-                            onChange={(value) =>
-                              updateRule(rule.id, { utmCampaign: value.length > 0 ? value.join(', ') : null })
-                            }
-                          />
-                        </SimpleGrid>
-                      </Stack>
-                    </Card>
-                  ))}
-
-                  <Group justify="flex-end">
-                    <Button leftSection={<IconDeviceFloppy size={16} />} onClick={handleSaveAssignments} loading={saving}>
-                      Save assignments
-                    </Button>
-                  </Group>
+                            )
+                          : undefined
+                      }
+                    />
+                  </SectionCard>
                 </Stack>
-              </SectionCard>
-            ) : null}
+              </Tabs.Panel>
+              {canManageAssignments && (
+                <Tabs.Panel value="assignments">
+                  <Stack gap="md">
+                    {showRevenueDetails ? (
+                      <Accordion variant="separated" radius="lg">
+                        <Accordion.Item value="tags">
+                          <Accordion.Control>
+                            <Text fw={800} ta="center">
+                              Discovered UTM tags
+                            </Text>
+                          </Accordion.Control>
+                          <Accordion.Panel>
+                            <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="md">
+                              <TagListCard
+                                title="utm_source"
+                                rows={data.discoveredTags.utmSource}
+                                currency={revenueCurrency}
+                                showRevenue={showRevenueDetails}
+                              />
+                              <TagListCard
+                                title="utm_medium"
+                                rows={data.discoveredTags.utmMedium}
+                                currency={revenueCurrency}
+                                showRevenue={showRevenueDetails}
+                              />
+                              <TagListCard
+                                title="utm_campaign"
+                                rows={data.discoveredTags.utmCampaign}
+                                currency={revenueCurrency}
+                                showRevenue={showRevenueDetails}
+                              />
+                            </SimpleGrid>
+                          </Accordion.Panel>
+                        </Accordion.Item>
+                      </Accordion>
+                    ) : null}
+
+                    {canManageAssignments ? (
+                      <SectionCard
+                        title="Affiliate assignments"
+                        icon={<IconUsers size={18} />}
+                        right={
+                          <Group gap="xs">
+                            <Button
+                              variant="default"
+                              onClick={() => {
+                                setCreateAffiliateUserError(null);
+                                setCreateAffiliateUserForm(
+                                  INITIAL_AFFILIATE_USER_FORM,
+                                );
+                                setCreateAffiliateUserOpen(true);
+                              }}
+                            >
+                              Create affiliate user
+                            </Button>
+                            <Button
+                              variant="light"
+                              leftSection={<IconPlus size={16} />}
+                              onClick={() => {
+                                addRule();
+                                setSection("assignments");
+                              }}
+                            >
+                              Add rule
+                            </Button>
+                          </Group>
+                        }
+                      >
+                        <Stack gap="md">
+                          <AffiliateTable
+                            name="assignments"
+                            rows={draftRules.filter((r) => {
+                              const user = directoryUsers.find(
+                                (u) => u.id === r.userId,
+                              );
+                              return (
+                                accountStatus === "all" ||
+                                (user
+                                  ? user.status === (accountStatus === "active")
+                                  : accountStatus === "inactive")
+                              );
+                            })}
+                            rowKey={(r) => r.id}
+                            columns={[
+                              {
+                                key: "user",
+                                label: "Affiliate / staff",
+                                value: (r) =>
+                                  assignmentUserOptions.find(
+                                    (u) => u.value === String(r.userId),
+                                  )?.label ?? `Unavailable user #${r.userId}`,
+                              },
+                              {
+                                key: "source",
+                                label: "Source",
+                                value: (r) => r.utmSource,
+                              },
+                              {
+                                key: "medium",
+                                label: "Medium",
+                                value: (r) => r.utmMedium,
+                              },
+                              {
+                                key: "campaign",
+                                label: "Campaign",
+                                value: (r) => r.utmCampaign,
+                              },
+                              {
+                                key: "notes",
+                                label: "Notes",
+                                value: (r) => r.notes,
+                              },
+                            ]}
+                            actions={(r) => (
+                              <Group gap={5} justify="center" wrap="nowrap">
+                                <ActionIcon
+                                  aria-label={`Edit assignment ${r.id}`}
+                                  variant="light"
+                                  onClick={() => setEditingRule(r.id)}
+                                >
+                                  <IconPencil size={16} />
+                                </ActionIcon>
+                                <ActionIcon
+                                  aria-label={`Delete assignment ${r.id}`}
+                                  variant="subtle"
+                                  color="red"
+                                  onClick={() => removeRule(r.id)}
+                                >
+                                  <IconTrash size={16} />
+                                </ActionIcon>
+                              </Group>
+                            )}
+                          />
+                          <Modal
+                            opened={editingRule !== null}
+                            onClose={() => setEditingRule(null)}
+                            title="Edit assignment"
+                            centered
+                            size="lg"
+                            fullScreen={Boolean(isMobile)}
+                          >
+                            {draftRules
+                              .filter((rule) => rule.id === editingRule)
+                              .map((rule) => (
+                                <Card
+                                  key={rule.id}
+                                  withBorder
+                                  radius="md"
+                                  p="md"
+                                >
+                                  <Stack gap="sm">
+                                    <Group
+                                      justify="space-between"
+                                      align="center"
+                                    >
+                                      <Text fw={700}>Assignment details</Text>
+                                      <ActionIcon
+                                        variant="light"
+                                        color="red"
+                                        aria-label="Delete rule"
+                                        onClick={() => {
+                                          removeRule(rule.id);
+                                          setEditingRule(null);
+                                        }}
+                                      >
+                                        <IconTrash size={16} />
+                                      </ActionIcon>
+                                    </Group>
+
+                                    <SimpleGrid
+                                      cols={{ base: 1, md: 2 }}
+                                      spacing="sm"
+                                    >
+                                      <Select
+                                        label="Affiliate or staff user"
+                                        data={assignmentUserOptions}
+                                        searchable
+                                        nothingFoundMessage="No users found"
+                                        value={String(rule.userId)}
+                                        onChange={(value) => {
+                                          if (!value) {
+                                            return;
+                                          }
+                                          updateRule(rule.id, {
+                                            userId: Number(value),
+                                          });
+                                        }}
+                                      />
+                                      <TextInput
+                                        label="Notes"
+                                        value={rule.notes ?? ""}
+                                        onChange={(event) =>
+                                          updateRule(rule.id, {
+                                            notes: event.currentTarget.value,
+                                          })
+                                        }
+                                      />
+                                      <MultiSelect
+                                        label="UTM Source"
+                                        data={utmCatalog.utmSource}
+                                        searchable
+                                        clearable
+                                        comboboxProps={{ withinPortal: true }}
+                                        nothingFoundMessage="No catalog values found"
+                                        placeholder="Select source tags"
+                                        value={parseCsvValues(rule.utmSource)}
+                                        onChange={(value) =>
+                                          updateRule(rule.id, {
+                                            utmSource:
+                                              value.length > 0
+                                                ? value.join(", ")
+                                                : null,
+                                          })
+                                        }
+                                      />
+                                      <MultiSelect
+                                        label="UTM Medium"
+                                        data={utmCatalog.utmMedium}
+                                        searchable
+                                        clearable
+                                        comboboxProps={{ withinPortal: true }}
+                                        nothingFoundMessage="No catalog values found"
+                                        placeholder="Select medium tags"
+                                        value={parseCsvValues(rule.utmMedium)}
+                                        onChange={(value) =>
+                                          updateRule(rule.id, {
+                                            utmMedium:
+                                              value.length > 0
+                                                ? value.join(", ")
+                                                : null,
+                                          })
+                                        }
+                                      />
+                                      <MultiSelect
+                                        label="UTM Campaign"
+                                        data={utmCatalog.utmCampaign}
+                                        searchable
+                                        clearable
+                                        comboboxProps={{ withinPortal: true }}
+                                        nothingFoundMessage="No catalog values found"
+                                        placeholder="Select campaign tags"
+                                        value={parseCsvValues(rule.utmCampaign)}
+                                        onChange={(value) =>
+                                          updateRule(rule.id, {
+                                            utmCampaign:
+                                              value.length > 0
+                                                ? value.join(", ")
+                                                : null,
+                                          })
+                                        }
+                                      />
+                                    </SimpleGrid>
+                                  </Stack>
+                                </Card>
+                              ))}
+
+                            <Group justify="center" mt="md">
+                              <Button onClick={() => setEditingRule(null)}>
+                                Apply to draft
+                              </Button>
+                            </Group>
+                          </Modal>
+                          <Group justify="center">
+                            <Button
+                              leftSection={<IconDeviceFloppy size={16} />}
+                              onClick={handleSaveAssignments}
+                              loading={saving}
+                            >
+                              Save assignments
+                            </Button>
+                          </Group>
+                        </Stack>
+                      </SectionCard>
+                    ) : null}
+                  </Stack>
+                </Tabs.Panel>
+              )}
+            </Tabs>
           </>
         ) : null}
       </Stack>
@@ -1475,7 +2027,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                 <Text size="xs" tt="uppercase" fw={700} c="dimmed">
                   Outstanding commission
                 </Text>
-                <Text fw={700}>{formatMoney(data?.summary.commissionOutstandingTotal ?? 0, revenueCurrency)}</Text>
+                <Text fw={700}>
+                  {formatMoney(
+                    data?.summary.commissionOutstandingTotal ?? 0,
+                    revenueCurrency,
+                  )}
+                </Text>
               </Stack>
             </Paper>
             <Paper withBorder radius="md" p="sm">
@@ -1483,7 +2040,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                 <Text size="xs" tt="uppercase" fw={700} c="dimmed">
                   Unpaid bookings
                 </Text>
-                <Text fw={700}>{formatCount(data?.summary.unpaidBookingCount ?? 0)}</Text>
+                <Text fw={700}>
+                  {formatCount(data?.summary.unpaidBookingCount ?? 0)}
+                </Text>
               </Stack>
             </Paper>
             <Paper withBorder radius="md" p="sm">
@@ -1501,7 +2060,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
               label="Finance account"
               data={payoutAccountOptions}
               value={payoutForm.accountId}
-              onChange={(value) => setPayoutForm((current) => ({ ...current, accountId: value ?? "" }))}
+              onChange={(value) =>
+                setPayoutForm((current) => ({
+                  ...current,
+                  accountId: value ?? "",
+                }))
+              }
               searchable
               nothingFoundMessage="No active accounts"
             />
@@ -1509,24 +2073,40 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
               label="Expense category"
               data={payoutCategoryOptions}
               value={payoutForm.categoryId}
-              onChange={(value) => setPayoutForm((current) => ({ ...current, categoryId: value ?? "" }))}
+              onChange={(value) =>
+                setPayoutForm((current) => ({
+                  ...current,
+                  categoryId: value ?? "",
+                }))
+              }
               searchable
               nothingFoundMessage="No active expense categories"
             />
             <DatePickerInput
               label="Paid date"
               value={payoutForm.paidDate}
-              onChange={(value) => setPayoutForm((current) => ({ ...current, paidDate: value }))}
+              onChange={(value) =>
+                setPayoutForm((current) => ({ ...current, paidDate: value }))
+              }
             />
             <TextInput
               label="Note"
               value={payoutForm.note}
-              onChange={(event) => setPayoutForm((current) => ({ ...current, note: event.currentTarget.value }))}
+              onChange={(event) =>
+                setPayoutForm((current) => ({
+                  ...current,
+                  note: event.currentTarget.value,
+                }))
+              }
             />
           </SimpleGrid>
 
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setPayoutModalOpen(false)} disabled={payoutLoading}>
+            <Button
+              variant="default"
+              onClick={() => setPayoutModalOpen(false)}
+              disabled={payoutLoading}
+            >
               Cancel
             </Button>
             <Button onClick={handleCreatePayout} loading={payoutLoading}>
@@ -1558,7 +2138,8 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
 
           {!affiliateUserTypeId ? (
             <Alert color="orange" radius="md" title="Affiliate role missing">
-              The `affiliate` user type could not be found. Create or seed that role first.
+              The `affiliate` user type could not be found. Create or seed that
+              role first.
             </Alert>
           ) : null}
 
@@ -1567,14 +2148,20 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
               label="First name"
               value={createAffiliateUserForm.firstName}
               onChange={(event) =>
-                setCreateAffiliateUserForm((current) => ({ ...current, firstName: event.currentTarget.value }))
+                setCreateAffiliateUserForm((current) => ({
+                  ...current,
+                  firstName: event.currentTarget.value,
+                }))
               }
             />
             <TextInput
               label="Last name"
               value={createAffiliateUserForm.lastName}
               onChange={(event) =>
-                setCreateAffiliateUserForm((current) => ({ ...current, lastName: event.currentTarget.value }))
+                setCreateAffiliateUserForm((current) => ({
+                  ...current,
+                  lastName: event.currentTarget.value,
+                }))
               }
             />
             <TextInput
@@ -1582,21 +2169,30 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
               type="email"
               value={createAffiliateUserForm.email}
               onChange={(event) =>
-                setCreateAffiliateUserForm((current) => ({ ...current, email: event.currentTarget.value }))
+                setCreateAffiliateUserForm((current) => ({
+                  ...current,
+                  email: event.currentTarget.value,
+                }))
               }
             />
             <TextInput
               label="Username"
               value={createAffiliateUserForm.username}
               onChange={(event) =>
-                setCreateAffiliateUserForm((current) => ({ ...current, username: event.currentTarget.value }))
+                setCreateAffiliateUserForm((current) => ({
+                  ...current,
+                  username: event.currentTarget.value,
+                }))
               }
             />
             <PasswordInput
               label="Password"
               value={createAffiliateUserForm.password}
               onChange={(event) =>
-                setCreateAffiliateUserForm((current) => ({ ...current, password: event.currentTarget.value }))
+                setCreateAffiliateUserForm((current) => ({
+                  ...current,
+                  password: event.currentTarget.value,
+                }))
               }
             />
             <NumberInput
@@ -1608,7 +2204,8 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
               onChange={(value) =>
                 setCreateAffiliateUserForm((current) => ({
                   ...current,
-                  affiliateCommissionPerPerson: value === "" ? "" : String(value),
+                  affiliateCommissionPerPerson:
+                    value === "" ? "" : String(value),
                 }))
               }
             />
@@ -1616,10 +2213,18 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
           </SimpleGrid>
 
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setCreateAffiliateUserOpen(false)} disabled={createAffiliateUserLoading}>
+            <Button
+              variant="default"
+              onClick={() => setCreateAffiliateUserOpen(false)}
+              disabled={createAffiliateUserLoading}
+            >
               Cancel
             </Button>
-            <Button onClick={handleCreateAffiliateUser} loading={createAffiliateUserLoading} disabled={!affiliateUserTypeId}>
+            <Button
+              onClick={handleCreateAffiliateUser}
+              loading={createAffiliateUserLoading}
+              disabled={!affiliateUserTypeId}
+            >
               Create affiliate user
             </Button>
           </Group>
@@ -1636,7 +2241,12 @@ const TagListCard = ({
   showRevenue,
 }: {
   title: string;
-  rows: Array<{ value: string; bookingCount: number; revenue: number; commission: number }>;
+  rows: Array<{
+    value: string;
+    bookingCount: number;
+    revenue: number;
+    commission: number;
+  }>;
   currency?: string | null;
   showRevenue: boolean;
 }) => (
@@ -1646,29 +2256,24 @@ const TagListCard = ({
         {title}
       </Text>
       <Divider />
-      <Stack gap={6}>
-        {rows.length === 0 ? (
-          <Text c="dimmed" size="sm">
-            No values discovered
-          </Text>
-        ) : (
-          rows.map((row) => (
-            <Group key={row.value} justify="space-between" wrap="nowrap">
-              <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                <Text fw={600} lineClamp={1}>
-                  {row.value}
-                </Text>
-                <Text size="xs" c="dimmed" ta="center">
-                  {formatCount(row.bookingCount)} bookings
-                </Text>
-              </Stack>
-              <Text size="sm" fw={700} style={{ whiteSpace: "nowrap" }}>
-                {formatMoney(showRevenue ? row.revenue : row.commission, currency)}
-              </Text>
-            </Group>
-          ))
-        )}
-      </Stack>
+      <AffiliateTable
+        name={title}
+        rows={rows}
+        rowKey={(r) => r.value}
+        initialSort="bookings"
+        initialDescending
+        columns={[
+          { key: "tag", label: "Tag", value: (r) => r.value },
+          { key: "bookings", label: "Bookings", value: (r) => r.bookingCount },
+          {
+            key: "amount",
+            label: showRevenue ? "Revenue" : "Commission",
+            value: (r) => (showRevenue ? r.revenue : r.commission),
+            render: (r) =>
+              formatMoney(showRevenue ? r.revenue : r.commission, currency),
+          },
+        ]}
+      />
     </Stack>
   </Card>
 );

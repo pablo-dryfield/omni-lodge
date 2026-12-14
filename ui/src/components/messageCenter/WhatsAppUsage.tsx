@@ -37,6 +37,22 @@ type Point = {
   volume: number;
   cost: number | null;
   pln: number | null;
+  estimate?: {
+    eur: number | null;
+    pln: number | null;
+    unitRate: number | null;
+    market: string | null;
+    cardFrom: string | null;
+    basis: string | null;
+    reason: string | null;
+    source: string | null;
+    fx: {
+      rate: number;
+      source: string;
+      effectiveAt: string;
+      table: string;
+    } | null;
+  };
   fx?: { rate: number; source: string | null; effectiveAt: string } | null;
 };
 type Local = {
@@ -48,12 +64,21 @@ type Local = {
   unknown: number;
 };
 type Report = {
-  costAvailable?:boolean;
+  costAvailable?: boolean;
   available: boolean;
   source: string;
   error: string | null;
   currency: string | null;
   fetchedAt: string | null;
+  estimation?: {
+    rateCards: {
+      from: string;
+      through: string;
+      source: string;
+      verifiedOn: string;
+    }[];
+    excludes: string;
+  };
   points: Point[];
   local: Local[];
 };
@@ -114,7 +139,8 @@ export default function WhatsAppUsage() {
     );
     return list.sort((a, b) =>
       sort === "cost_desc"
-        ? (b.pln ?? -1) - (a.pln ?? -1)
+        ? ((b.estimate ? b.estimate.pln : b.pln) ?? -1) -
+          ((a.estimate ? a.estimate.pln : a.pln) ?? -1)
         : sort === "volume_desc"
           ? b.volume - a.volume
           : sort === "date_asc"
@@ -128,12 +154,18 @@ export default function WhatsAppUsage() {
   }, [start, end, category]);
   const ready = query.data?.available ?? false,
     native =
-      ready && query.data?.costAvailable!==false && filtered.every((p) => p.cost !== null)
+      ready &&
+      query.data?.costAvailable !== false &&
+      filtered.every((p) => p.cost !== null)
         ? filtered.reduce((s, p) => s + (p.cost ?? 0), 0)
         : null,
     pln =
-      ready && query.data?.costAvailable!==false && filtered.every((p) => p.pln !== null)
-        ? filtered.reduce((s, p) => s + (p.pln ?? 0), 0)
+      ready &&
+      filtered.every((p) => (p.estimate ? p.estimate.pln : p.pln) !== null)
+        ? filtered.reduce(
+            (s, p) => s + ((p.estimate ? p.estimate.pln : p.pln) ?? 0),
+            0,
+          )
         : null;
   const categories = [
       ...new Set(
@@ -182,14 +214,14 @@ export default function WhatsAppUsage() {
       )}
       {query.isLoading && <Loader />}
       <Text size="xs" c="dimmed" ta="center">
-        Meta costs are approximate, before final invoice adjustments. PLN uses
-        recorded exchange rates. Local delivery history starts with this
-        feature.
+        {query.data?.estimation
+          ? "PLN estimate: Meta rate card ? delivered messages ? dated NBP rate. Excludes taxes and provider fees."
+          : "Meta costs are approximate, before final invoice adjustments. PLN uses recorded exchange rates."}
       </Text>
       <Group justify="center">
         {query.data && (
           <Badge color={query.data.source === "stale" ? "orange" : "blue"}>
-            Meta estimate · {query.data.source}
+            Meta delivery data · {query.data.source}
           </Badge>
         )}
         {query.data?.fetchedAt && (
@@ -228,6 +260,26 @@ export default function WhatsAppUsage() {
           </Paper>
         ))}
       </SimpleGrid>
+      {ready && query.data?.estimation && (
+        <Group justify="center">
+          <Badge
+            variant="light"
+            color={
+              filtered.some((p) => p.estimate?.pln == null) ? "orange" : "teal"
+            }
+          >
+            {filtered
+              .filter((p) => p.estimate?.pln != null)
+              .reduce((s, p) => s + p.volume, 0)}{" "}
+            / {filtered.reduce((s, p) => s + p.volume, 0)} messages priced
+          </Badge>
+          {filtered.some((p) => p.estimate?.pln == null) && (
+            <Text size="xs" c="dimmed">
+              Some messages are unpriced. See row details.
+            </Text>
+          )}
+        </Group>
+      )}
       <Group justify="center" grow>
         <Select
           aria-label="Cost country"
@@ -309,13 +361,42 @@ export default function WhatsAppUsage() {
                   </Table.Td>
                   <Table.Td ta="center">
                     <Tooltip
+                      multiline
+                      w={300}
+                      events={{ hover: true, focus: true, touch: true }}
                       label={
-                        p.fx
-                          ? `Rate ${p.fx.rate} · ${p.fx.source ?? "Configured rate"} · ${p.fx.effectiveAt}`
-                          : "No recorded PLN rate for this date"
+                        p.estimate
+                          ? [
+                              p.estimate.reason,
+                              p.estimate.market,
+                              p.estimate.unitRate != null
+                                ? `EUR ${p.estimate.unitRate} / message`
+                                : null,
+                              p.estimate.basis,
+                              p.estimate.cardFrom
+                                ? `Rate card ${p.estimate.cardFrom}`
+                                : null,
+                              p.estimate.fx
+                                ? `${p.estimate.fx.source} ${p.estimate.fx.table}: ${p.estimate.fx.rate} (${p.estimate.fx.effectiveAt})`
+                                : p.estimate.eur === 0
+                                  ? "Confirmed free by Meta"
+                                  : "Dated NBP rate unavailable",
+                            ]
+                              .filter(Boolean)
+                              .join(" \u00b7 ")
+                          : p.fx
+                            ? `Rate ${p.fx.rate} · ${p.fx.source ?? "Configured rate"} · ${p.fx.effectiveAt}`
+                            : "No recorded PLN rate for this date"
                       }
                     >
-                      <Text size="sm">{money(p.pln)}</Text>
+                      <Text
+                        size="sm"
+                        fw={600}
+                        tabIndex={0}
+                        style={{ cursor: "help" }}
+                      >
+                        {money(p.estimate ? p.estimate.pln : p.pln)}
+                      </Text>
                     </Tooltip>
                   </Table.Td>
                 </Table.Tr>

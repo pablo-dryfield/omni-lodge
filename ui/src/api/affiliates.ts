@@ -81,6 +81,7 @@ export type AffiliateOverviewResponse = {
     canManageAssignments: boolean;
   };
   affiliateUsers: AffiliateUserSummary[];
+  assignmentUsers?: AffiliateUserSummary[];
   assignments: {
     rules: AffiliateAssignmentRule[];
   };
