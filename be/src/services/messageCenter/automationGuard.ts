@@ -181,7 +181,10 @@ export async function renderAutomation(
       template?.bookingSupportReason ??
         "Choose a synchronized, approved WhatsApp template.",
     );
-  if (def.bookingConsent && template.category !== "UTILITY")
+  // Meta can categorize review requests as Marketing. The explicit feedback-task
+  // link is revalidated above; its documented consent stays scoped to this rule.
+  const feedbackCategory = !!def.taskPlannerRuleId && template.category === 'MARKETING';
+  if (def.bookingConsent && template.category !== "UTILITY" && !feedbackCategory)
     throw new HttpError(409, "Ticket-holder consent can only be used with an approved utility booking template.");
   if (enforceEligibility && !pref?.opted_in_at && !opted?.opted_in_at && !def.bookingConsent)
     throw new HttpError(409, "WhatsApp opt-in has not been recorded.");
