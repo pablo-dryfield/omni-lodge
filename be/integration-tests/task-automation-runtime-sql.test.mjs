@@ -53,7 +53,7 @@ test('stationary task queries execute, clear/set completion fields, and safely r
       assert.equal(statements.filter(item => item.sql.includes('completed_at=CASE')).length, 3,
         'Cover source synchronization, dashboard completion and manual task updates');
       const replacements = { rule: 'phone', kind: 'booking_phone', key: 'booking:11734', booking: 11734,
-        user: null, template: null, title: "Customer O'Brien :status", date: '2026-12-03', product: 28,
+        user: null, template: null, title: "Customer O'Brien :status", date: '2026-12-03', taskDate: '2026-12-04', product: 28,
         owner: 7, assignment: 8, log: 41, actor: 7, meta: JSON.stringify({ note: 'Keep literal :status text', evidenceItems: ['photo'] }) };
       const read = async () => (await db.query('SELECT * FROM task_automation_items ORDER BY id', { type: QueryTypes.SELECT, transaction }));
       await query(insert.sql, replacements);
@@ -73,6 +73,8 @@ test('stationary task queries execute, clear/set completion fields, and safely r
           }
           if (sql.includes('meta=')) assert.deepEqual(row.meta, JSON.parse(replacements.meta), source + ' keeps bound JSON intact');
           if (sql.includes('title=')) assert.equal(row.title, replacements.title, source + ' safely binds quotes and literal colons');
+          if (sql.includes('task_date=:taskDate')) assert.equal(row.task_date, replacements.taskDate, source + ' applies the reassigned date');
+          else if (sql.includes('task_date=:date')) assert.equal(row.task_date, replacements.date, source + ' applies the source date');
           if (sql.includes('task_log_id=')) assert.equal(row.task_log_id, 41);
         }
       }
