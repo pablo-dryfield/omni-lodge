@@ -1,4 +1,5 @@
 import { calculatePartnerCommission } from './partnerCommission.js';
+import { partnerAmendmentItems } from './partnerCustomerPrivacy.js';
 import { Op, type Transaction } from 'sequelize';
 import sequelize from '../../config/database.js';
 import { PartnerAmendment, PartnerBooking, PartnerPayment, PartnerProfile } from '../../models/Partner.js';
@@ -44,7 +45,7 @@ export async function quotePartnerAmendment(context: PartnerContext, id: number,
   const booking = await PartnerBooking.findOne({ where: { id, partnerId: context.partner.id } });
   if (!booking?.orderId) throw new HttpError(404, 'Booking not found.');
   const order = (await StorefrontOrder.findByPk(booking.orderId))!;
-  const selection = parsePartnerSelection({ ...booking.selection, offeringCode: undefined, items: body.items, ...(body.discountCode !== undefined ? { discountCode: body.discountCode } : {}) });
+  const selection = parsePartnerSelection({ ...booking.selection, offeringCode: undefined, items: partnerAmendmentItems(body.items, booking.selection.items, context.admin), ...(body.discountCode !== undefined ? { discountCode: body.discountCode } : {}) });
   const quote = await quotePartnerBooking(context.partner, selection, undefined, { inventoryReservationOrderId: order.id }, booking.snapshot);
   return { ...quote, difference: money(quote.total - Number(order.total)) };
 }
@@ -69,7 +70,7 @@ export async function amendPartnerBooking(context: PartnerContext, id: number, b
     const affected = await checkAttendance(order, transaction);
     const starts = affected.map(row => row.experienceStartAt?.getTime()).filter((value): value is number => typeof value === 'number');
     if (!context.admin && (!starts.length || Math.min(...starts) - Date.now() < booking.snapshot.cancellationHours * 3600000)) throw new HttpError(409, 'The partner change deadline has passed.');
-    const selection = parsePartnerSelection({ ...booking.selection, offeringCode: undefined, items: body.items, ...(body.discountCode !== undefined ? { discountCode: body.discountCode } : {}) });
+    const selection = parsePartnerSelection({ ...booking.selection, offeringCode: undefined, items: partnerAmendmentItems(body.items, booking.selection.items, context.admin), ...(body.discountCode !== undefined ? { discountCode: body.discountCode } : {}) });
     await lockStorefrontCartReservationResources(selection, transaction);
     const quote = await quotePartnerBooking(context.partner, selection, transaction, { inventoryReservationOrderId: order.id }, booking.snapshot);
     let difference = money(quote.total - Number(order.total));

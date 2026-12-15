@@ -18,7 +18,8 @@ jest.mock("../api/affiliates", () => ({
   createAffiliatePayout: jest.fn(),
   undoAffiliatePayout: jest.fn(),
 }));
-jest.mock("../store/hooks", () => ({ useAppDispatch: () => mockDispatch }));
+jest.mock("../store/hooks", () => ({ useAppDispatch: () => mockDispatch,
+  useAppSelector: (select: (state: { session: { affiliatePartner: null } }) => unknown) => select({ session: { affiliatePartner: null } }) }));
 jest.mock("../api/users", () => ({ useActiveUsers: () => ({ data: [] }) }));
 jest.mock("../actions/userActions", () => ({
   createUser: jest.fn(),
@@ -85,7 +86,7 @@ const fixture = {
   currentUser: { id: 99, roleSlug: "owner", canManageAssignments: true },
   affiliateUsers: [active],
   assignmentUsers: [active, inactive],
-  assignments: { rules },
+  assignments: { rules, revision: 'fixture-revision' },
   summary: {
     bookingCount: 0,
     revenueTotal: 0,
@@ -123,7 +124,7 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   (fetchAffiliateOverview as jest.Mock).mockResolvedValue(fixture);
-  (saveAffiliateAssignments as jest.Mock).mockResolvedValue({ rules });
+  (saveAffiliateAssignments as jest.Mock).mockResolvedValue({ rules, revision: 'saved-revision' });
 });
 it("defaults to active staff/affiliates and shows a saved inactive identity when requested", async () => {
   render(
@@ -155,6 +156,6 @@ it("saves all assignments even while inactive rows are hidden", async () => {
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save assignments" }));
   await waitFor(() =>
-    expect(saveAffiliateAssignments).toHaveBeenCalledWith(rules),
+    expect(saveAffiliateAssignments).toHaveBeenCalledWith(rules, 'fixture-revision'),
   );
 });

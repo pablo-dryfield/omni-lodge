@@ -3,6 +3,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import HttpError from '../../errors/HttpError.js';
 
 export type PartnerAgreement = {
+  allowBookingCreation?: boolean;
+  allowIntegrations?: boolean;
+  allowPackages?: boolean;
   productIds: number[];
   commissionPercent: number;
   commissionRule?: PartnerCommissionRule | null;
@@ -16,7 +19,7 @@ export type PartnerAgreement = {
   cancellationHours: number;
   allowedOrigins: string[];
 };
-export const defaultAgreement: PartnerAgreement = { productIds: [], commissionPercent: 0, commissionRule: null, productCommissions: [], paymentModes: ['platform'], creditLimit: 0, connectSplit: false, allowCancellation: false, allowAmendment: false, allowRefunds: false, cancellationHours: 24, allowedOrigins: [] };
+export const defaultAgreement: PartnerAgreement = { allowBookingCreation: false, allowIntegrations: false, allowPackages: false, productIds: [], commissionPercent: 0, commissionRule: null, productCommissions: [], paymentModes: ['platform'], creditLimit: 0, connectSplit: false, allowCancellation: false, allowAmendment: false, allowRefunds: false, cancellationHours: 24, allowedOrigins: [] };
 export const opaqueToken = (): string => randomBytes(32).toString('base64url');
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 export const money = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -50,7 +53,7 @@ export const parseAgreement = (input: unknown): PartnerAgreement => {
     if (typeof result[field] !== 'number' || !Number.isFinite(result[field]) || result[field] < 0 || result[field] > max) throw new HttpError(400, `Invalid ${field}.`);
   }
   if (!Array.isArray(result.paymentModes) || !result.paymentModes.length || result.paymentModes.some(mode => !['platform', 'partner', 'arrival'].includes(mode))) throw new HttpError(400, 'Select supported payment arrangements.');
-  for (const key of ['connectSplit', 'allowCancellation', 'allowAmendment', 'allowRefunds'] as const) if (typeof result[key] !== 'boolean') throw new HttpError(400, `Invalid ${key}.`);
+  for (const key of ['allowBookingCreation', 'allowIntegrations', 'allowPackages', 'connectSplit', 'allowCancellation', 'allowAmendment', 'allowRefunds'] as const) if (typeof result[key] !== 'boolean') throw new HttpError(400, `Invalid ${key}.`);
   if (!Array.isArray(result.allowedOrigins) || result.allowedOrigins.length > 30) throw new HttpError(400, 'Invalid website origins.');
   result.allowedOrigins = [...new Set(result.allowedOrigins.map(origin => {
     try { const u = new URL(origin); if (u.protocol !== 'https:' || u.origin !== origin || u.username || u.password || !u.hostname.includes('.') || /[^a-z0-9.-]/i.test(u.hostname)) throw new Error(); return u.origin; }

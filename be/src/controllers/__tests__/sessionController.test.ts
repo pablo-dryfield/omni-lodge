@@ -5,6 +5,7 @@ jest.mock('../../services/profilePhotoStorageService.js', () => ({
 jest.mock('../../services/configService.js', () => ({
   getConfigValue: jest.fn(),
 }));
+jest.mock('../../services/partners/partnerAffiliateService.js', () => ({ currentAffiliatePartner: jest.fn(async () => null) }));
 
 import type { Response } from 'express';
 import { openProfilePhotoStream } from '../../services/profilePhotoStorageService';

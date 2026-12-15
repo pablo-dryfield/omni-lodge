@@ -23,7 +23,7 @@ it('explains a paused booking system without offering a new payment link', () =>
 });
 it('adds independent experience lines and removes only the selected line', () => {
   show();
-  fireEvent.click(screen.getByRole('button', { name: 'Experience' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Experience' }));
   expect(screen.getByText('Experience 2')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove experience 1' }));
   expect(screen.queryByText('Experience 2')).not.toBeInTheDocument();

@@ -9,6 +9,7 @@ type PhoneCodeSelectFieldProps = {
   onChange: (value: string) => void;
   placeholder?: string;
   textAlign?: React.CSSProperties["textAlign"];
+  optionClassName?: string;
   required?: boolean;
 };
 
@@ -27,6 +28,7 @@ const PhoneCodeSelectField: React.FC<PhoneCodeSelectFieldProps> = ({
   onChange,
   placeholder = "Select code",
   textAlign = "left",
+  optionClassName,
   required = false,
 }) => {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(() => findPhoneCodeOptionId(value));
@@ -69,6 +71,7 @@ const PhoneCodeSelectField: React.FC<PhoneCodeSelectFieldProps> = ({
       withAsterisk={required}
       aria-required={required || undefined}
       maxDropdownHeight={220}
+      classNames={{ option: optionClassName }}
       styles={{
         input: { textAlign },
         option: { textAlign },

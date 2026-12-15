@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import AffiliateTable, { selectAffiliateRows } from "./AffiliateTable";
 const columns = [
@@ -84,4 +84,28 @@ it("paginates, clamps the page after data changes and resets it when searching",
   });
   expect(screen.getByText("Person 12")).toBeInTheDocument();
   expect(screen.queryByText("Person 1")).not.toBeInTheDocument();
+});
+
+it("filters from column headers, resets pagination and keeps its page-size control below the table", async () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ name: `Person ${i + 1}`, amount: i }));
+  render(<MantineProvider><AffiliateTable name="column-people" rows={rows} columns={columns} rowKey={row => row.name} columnFilters/></MantineProvider>);
+  expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Search column-people' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Filter Name for column-people' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Name for column-people' }));
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Filter Name for column-people' }), { target: { value: 'Person 1' } });
+  expect(screen.getByText('Person 1')).toBeInTheDocument();
+  expect(screen.getByText('Person 12')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Filter Name for column-people' }), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Filter Name for column-people' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Amount for column-people' }));
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Filter Amount for column-people' }), { target: { value: '11' } });
+  expect(screen.getByText('Person 12')).toBeInTheDocument();
+  expect(screen.queryByText('Person 1')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Amount filter for column-people' }));
+  expect(screen.getByText('Person 1')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Filter Amount for column-people' }), { key: 'Escape' });
+  const table = await screen.findByRole('table');
+  expect(table.compareDocumentPosition(screen.getByRole('textbox', { name: 'Rows per page for column-people' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

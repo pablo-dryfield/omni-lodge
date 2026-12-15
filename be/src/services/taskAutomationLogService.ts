@@ -49,11 +49,14 @@ export async function syncAutomationTaskLog(task: AutomationTask, rule: TaskAuto
     throw new Error('Select an active standard task template for automation rule "' + rule.name + '".');
   }
   const defaults = template.scheduleConfig ?? {};
-  const meta = { ...log?.meta, automationItemId: String(task.id), automationKind: task.kind,
+  const meta: Record<string, unknown> = { ...log?.meta, automationItemId: String(task.id), automationKind: task.kind,
     ...(task.meta.automaticCompletion ? { automaticCompletion: task.meta.automaticCompletion, points: 0 } : {}),
     automationTitle: task.title, automationPhone: task.meta.guestPhone ?? null, automationDetached: false, requireShift: false,
     ...(!log ? { points: task.meta.automaticCompletion ? 0 : Number(defaults.points ?? defaults.pointValue ?? 1), time: defaults.time ?? null,
       durationHours: Number(defaults.durationHours ?? 1), priority: defaults.priority ?? 'medium' } : {}) };
+  // Reminder receipts belong to the previous person/date. Keep evidence and
+  // scoring intact while allowing reminders for the new responsibility.
+  if (log && (log.userId !== task.owner_id || log.taskDate !== task.task_date)) delete meta.pushNotificationEvents;
   // Midnight closure may have marked this pending task missed. Keep that status
   // until a normal planner reopen, a changed source date or an automatic waiver.
   const status = task.status === 'pending' && log?.status === 'missed' && log.taskDate === task.task_date ? 'missed' : task.status;

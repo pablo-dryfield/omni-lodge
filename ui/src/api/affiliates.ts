@@ -12,6 +12,7 @@ export type AffiliateUserSummary = {
   affiliateCommissionPerPerson: number;
   financeVendorId: number | null;
   hasStaffProfile: boolean;
+  partnerAffiliation?: { partnerId: number; name: string; effectiveAt: string; status: string } | null;
 };
 
 export type AffiliateAssignmentRule = {
@@ -21,6 +22,9 @@ export type AffiliateAssignmentRule = {
   utmMedium: string | null;
   utmCampaign: string | null;
   notes: string | null;
+  label?: string | null;
+  destinationUrl?: string | null;
+  validFrom?: string | null;
 };
 
 export type AffiliateBooking = {
@@ -46,6 +50,8 @@ export type AffiliateBooking = {
   affiliateCommissionIneligibleReason: string | null;
   affiliatePayoutLogId: number | null;
   isCommissionPaid: boolean;
+  commissionSource?: 'affiliate' | 'partner_agreement' | 'partner_settlement';
+  commissionPartnerName?: string | null;
 };
 
 export type AffiliateDailySeriesPoint = {
@@ -84,6 +90,7 @@ export type AffiliateOverviewResponse = {
   assignmentUsers?: AffiliateUserSummary[];
   assignments: {
     rules: AffiliateAssignmentRule[];
+    revision?: string;
   };
   summary: {
     bookingCount: number;
@@ -147,23 +154,50 @@ export const fetchAffiliateOverview = async (
   startDate: string,
   endDate: string,
   affiliateUserId?: number | null,
+  viewAsAffiliate?: number | null,
 ): Promise<AffiliateOverviewResponse> => {
   const response = await axiosInstance.get<AffiliateOverviewResponse>("/affiliates/overview", {
     params: {
       startDate,
       endDate,
       ...(affiliateUserId ? { affiliateUserId } : {}),
+      ...(viewAsAffiliate ? { viewAsAffiliate } : {}),
     },
   });
   return response.data;
 };
 
-export const saveAffiliateAssignments = async (rules: AffiliateAssignmentRule[]): Promise<AffiliateOverviewResponse["assignments"]> => {
+export const saveAffiliateAssignments = async (rules: AffiliateAssignmentRule[], expectedRevision?: string): Promise<AffiliateOverviewResponse["assignments"]> => {
   const response = await axiosInstance.put<{ rules: AffiliateAssignmentRule[] }>("/affiliates/assignments", {
     rules,
+    expectedRevision,
   });
   return response.data;
 };
+
+export type AffiliateLinkField = "utmSource" | "utmMedium" | "utmCampaign";
+export type AffiliateTagHint = { value: string; seenInBookings: boolean; assignedToSelf: boolean; assignedToOther: boolean };
+export type AffiliateLink = AffiliateAssignmentRule & { version: string; ownerName: string; url: string | null; managedLink: boolean };
+export type AffiliateLinksResponse = {
+  currentUserId: number; canManageAll: boolean;
+  destinations: Array<{ label: string; url: string }>;
+  users: Array<{ id: number; fullName: string; active: boolean }>;
+  links: AffiliateLink[];
+  hints: Record<AffiliateLinkField, AffiliateTagHint[]>;
+};
+export type AffiliateLinkForm = {
+  id?: string; version?: string; userId: number; label: string; destinationUrl: string;
+  utmSource: string; utmMedium: string; utmCampaign: string;
+};
+export type AffiliateLinkAvailability = {
+  available: boolean; conflictCount: number; conflicts: Array<{ id: string; userId: number }>;
+  tags: Record<AffiliateLinkField, AffiliateTagHint>;
+};
+export const fetchAffiliateLinks = async (viewAsAffiliate?: number | null, scopeUserId?: number) => (await axiosInstance.get<AffiliateLinksResponse>("/affiliates/links", { params: { ...(viewAsAffiliate ? { viewAsAffiliate } : {}), ...(scopeUserId ? { userId: scopeUserId } : {}) } })).data;
+export const checkAffiliateLink = async (input: AffiliateLinkForm, signal?: AbortSignal) =>
+  (await axiosInstance.post<AffiliateLinkAvailability>("/affiliates/links/check", input, { signal })).data;
+export const saveAffiliateLink = async (input: AffiliateLinkForm) =>
+  (await axiosInstance.post<AffiliateLinksResponse>("/affiliates/links", input)).data;
 
 export type CreateAffiliatePayoutInput = {
   affiliateUserId: number;
@@ -172,6 +206,7 @@ export type CreateAffiliatePayoutInput = {
   accountId: number;
   categoryId: number;
   paidDate: string;
+  invoiceFileId?: number | null;
   note?: string | null;
 };
 

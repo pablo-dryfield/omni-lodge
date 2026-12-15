@@ -1,6 +1,7 @@
 import { bookingFeedbackEvidenceRules } from '../services/taskAutomationPolicy.js';
 import { randomUUID } from 'crypto';
 import { lockAutomationTaskForLog, applyAutomationLogStatus, assertAutomationTaskNotMoved, automationLogVisibility, assertAutomationLogAccess, countUnassignedAutomationTasks } from '../services/taskAutomationLogService.js';
+import AuditLog from '../models/AuditLog.js';
 import { synchronizeBookingTasksNow } from '../services/taskAutomationService.js';
 import { Op, literal, UniqueConstraintError, type Transaction, type WhereOptions } from 'sequelize';
 import type { Response } from 'express';
@@ -5232,6 +5233,8 @@ export const manageTaskLog = async (
       if (!log) {
         throw new HttpError(404, 'Task log not found');
       }
+      if (payload.expectedUpdatedAt && log.updatedAt.toISOString() !== payload.expectedUpdatedAt) throw new HttpError(409, 'This task changed. Reload it before saving.');
+      if (payload.reassignmentReason && !['pending', 'missed'].includes(log.status)) throw new HttpError(409, 'Reopen this task before changing its date or assignee.');
       await assertAutomationLogAccess(log.meta ?? {}, req);
 
       const nextUserId = payload.userId ?? log.userId;
@@ -5342,10 +5345,16 @@ export const manageTaskLog = async (
         meta,
         updatedBy: actorId,
       };
+      if (payload.reassignmentReason && taskDateChanged && log.status === 'missed') {
+        updatePayload.status = 'pending'; updatePayload.completedAt = null;
+      }
       if (payload.notes !== undefined) {
         updatePayload.notes = payload.notes;
       }
+      const previousOwnerId = log.userId, previousDate = log.taskDate;
       await log.update(updatePayload, { transaction });
+      if (payload.reassignmentReason) await AuditLog.create({ actorId, action: 'task-planner.reassigned', entity: 'am_task_log', entityId: String(log.id),
+        metaJson: { previousOwnerId, ownerId: nextUserId, previousDate, taskDate: nextTaskDate, reason: payload.reassignmentReason } }, { transaction });
 
       const refreshed = await AssistantManagerTaskLog.findByPk(log.id, {
         include: [

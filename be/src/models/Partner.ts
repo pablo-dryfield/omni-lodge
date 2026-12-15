@@ -2,6 +2,7 @@ import type { PartnerCommissionCalculation } from '../services/partners/partnerC
 import { AllowNull, Column, CreatedAt, DataType, Default, Model, PrimaryKey, AutoIncrement, Table, UpdatedAt } from 'sequelize-typescript';
 import type { PartnerAgreement } from '../services/partners/partnerPolicy.js';
 import type { SalesPageConfig } from '../services/partners/partnerSalesPresentation.js';
+import type { PartnerBillingDetails } from '../services/partners/partnerBillingService.js';
 
 class PartnerRow extends Model {
   @PrimaryKey @AutoIncrement @Column(DataType.INTEGER) declare id: number;
@@ -16,6 +17,7 @@ export class PartnerProfile extends PartnerRow {
   @AllowNull(false) @Column(DataType.STRING(160)) declare name: string;
   @Default('active') @Column(DataType.STRING(24)) declare status: string;
   @AllowNull(false) @Column(DataType.JSONB) declare agreement: PartnerAgreement;
+  @Column({ field: 'billing_details', type: DataType.JSONB }) declare billingDetails: PartnerBillingDetails | null;
   @AllowNull(false) @Default({}) @Column({ field: 'sales_page_config', type: DataType.JSONB }) declare salesPageConfig: SalesPageConfig;
   @Default(1) @Column(DataType.INTEGER) declare version: number;
   @AllowNull(false) @Column({ field: 'created_by', type: DataType.INTEGER }) declare createdBy: number;
@@ -28,6 +30,14 @@ export class PartnerMember extends PartnerRow {
   @AllowNull(false) @Column({ field: 'user_id', type: DataType.INTEGER }) declare userId: number;
   @AllowNull(false) @Column(DataType.STRING(20)) declare role: 'owner' | 'agent' | 'developer';
   @Default(true) @Column(DataType.BOOLEAN) declare active: boolean;
+}
+
+@Table({ tableName: 'partner_affiliates', timestamps: true })
+export class PartnerAffiliate extends PartnerRow {
+  @AllowNull(false) @Column({ field: 'partner_id', type: DataType.INTEGER }) declare partnerId: number;
+  @AllowNull(false) @Column({ field: 'user_id', type: DataType.INTEGER, unique: true }) declare userId: number;
+  @AllowNull(false) @Column({ field: 'effective_at', type: DataType.DATE }) declare effectiveAt: Date;
+  @AllowNull(false) @Column({ field: 'created_by', type: DataType.INTEGER }) declare createdBy: number;
 }
 
 @Table({ tableName: 'partner_credentials', timestamps: true })
@@ -138,4 +148,30 @@ export class PartnerAmendment extends PartnerRow {
   @Column({ field: 'failure_reason', type: DataType.STRING(256) }) declare failureReason: string | null;
 }
 
-export const partnerModels = [PartnerProfile, PartnerMember, PartnerCredential, PartnerBooking, PartnerOffering, PartnerEvent, PartnerWebhook, PartnerDelivery, PartnerPayment, PartnerAmendment];
+@Table({ tableName: 'partner_notification_preferences', timestamps: true })
+export class PartnerNotificationPreference extends PartnerRow {
+  @AllowNull(false) @Column({ field: 'partner_id', type: DataType.INTEGER }) declare partnerId: number;
+  @AllowNull(false) @Column({ field: 'user_id', type: DataType.INTEGER }) declare userId: number;
+  @Default(1) @Column(DataType.INTEGER) declare version: number;
+  @Column({ field: 'secondary_email', type: DataType.STRING(254) }) declare secondaryEmail: string | null;
+  @Default(false) @Column({ field: 'tracking_bookings', type: DataType.BOOLEAN }) declare trackingBookings: boolean;
+  @Default(false) @Column({ field: 'integration_bookings', type: DataType.BOOLEAN }) declare integrationBookings: boolean;
+  @Default(false) @Column({ field: 'payments_received', type: DataType.BOOLEAN }) declare paymentsReceived: boolean;
+  @Default({}) @Column({ field: 'enabled_since', type: DataType.JSONB }) declare enabledSince: Record<string, string>;
+  @Default({}) @Column({ field: 'scan_state', type: DataType.JSONB }) declare scanState: Record<string, { time?: string; id: number }>;
+}
+
+@Table({ tableName: 'partner_email_notifications', timestamps: true })
+export class PartnerEmailNotification extends PartnerRow {
+  @AllowNull(false) @Column({ field: 'preference_id', type: DataType.INTEGER }) declare preferenceId: number;
+  @AllowNull(false) @Column({ field: 'source_key', type: DataType.STRING(240) }) declare sourceKey: string;
+  @AllowNull(false) @Column(DataType.STRING(32)) declare kind: 'trackingBookings' | 'integrationBookings' | 'paymentsReceived';
+  @AllowNull(false) @Column(DataType.JSONB) declare payload: Record<string, unknown>;
+  @Default('pending') @Column(DataType.STRING(24)) declare status: string;
+  @Column({ field: 'sent_at', type: DataType.DATE }) declare sentAt: Date | null;
+  @Column({ field: 'attempted_at', type: DataType.DATE }) declare attemptedAt: Date | null;
+  @Column({ field: 'provider_id', type: DataType.STRING(255) }) declare providerId: string | null;
+  @Column({ field: 'failure_reason', type: DataType.STRING(255) }) declare failureReason: string | null;
+}
+
+export const partnerModels = [PartnerProfile, PartnerMember, PartnerAffiliate, PartnerCredential, PartnerBooking, PartnerOffering, PartnerEvent, PartnerWebhook, PartnerDelivery, PartnerPayment, PartnerAmendment, PartnerNotificationPreference, PartnerEmailNotification];

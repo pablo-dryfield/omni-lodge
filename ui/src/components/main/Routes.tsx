@@ -1,6 +1,9 @@
+import { externalPortalPageAllowed } from '../../utils/externalPortalAccess';
 import { lazy, Suspense } from "react";
 import { Center, Loader } from "@mantine/core";
-import { Navigate, Route, Routes as ReactRoutes } from "react-router-dom";
+import { Navigate, Route, Routes as ReactRoutes, useLocation } from "react-router-dom";
+import { useAppSelector } from "../../store/hooks";
+import { affiliatePartnerDestination } from "../../utils/affiliatePartnerDestination";
 import { lazyRoute } from "../../store/lazyRoute";
 import {
   loadAssistantManagerTaskReducers,
@@ -32,6 +35,12 @@ const SocialMediaContentBoard = lazy(() => import("../../pages/SocialMediaConten
 const SearchConsolePage = lazy(() => import("../../pages/SearchConsolePage"));
 const AffiliatesPage = lazy(() => import("../../pages/AffiliatesPage"));
 const PartnersPage = lazy(() => import("../../pages/PartnersPage"));
+
+function AffiliateLanding() {
+  const partner = useAppSelector(state => state.session.affiliatePartner);
+  const location = useLocation();
+  return partner ? <Navigate to={affiliatePartnerDestination(partner.partnerId, location.search)} replace /> : <AffiliatesPage title="Affiliates" />;
+}
 const RequestsPage = lazy(() => import("../../pages/RequestsPage"));
 const CustomerEnquiries = lazy(() => import("../../pages/CustomerEnquiries"));
 const PrivacyPolicyPage = lazy(() => import("../../pages/PrivacyPolicyPage"));
@@ -122,6 +131,11 @@ const RouteFallback = () => (
 );
 
 const Routes = () => {
+  const session = useAppSelector(state => state.session);
+  const location = useLocation();
+  if (!externalPortalPageAllowed(session.roleSlug, location.pathname, Boolean(session.affiliatePartner))) {
+    return <Navigate to={session.affiliatePartner ? `/partners?partnerId=${session.affiliatePartner.partnerId}` : session.roleSlug === 'partner' ? '/partners' : '/affiliates'} replace />;
+  }
   return (
     <Suspense fallback={<RouteFallback />}>
       <ReactRoutes>
@@ -138,7 +152,7 @@ const Routes = () => {
         <Route path="/marketing" element={<MarketingPage title="Marketing" />} />
         <Route path="/social-media" element={<SocialMediaContentBoard />} />
         <Route path="/search-console" element={<SearchConsolePage title="Search Console" />} />
-        <Route path="/affiliates" element={<AffiliatesPage title="Affiliates" />} />
+        <Route path="/affiliates" element={<AffiliateLanding />} />
         <Route path="/partners" element={<PartnersPage title="Partners" />} />
         <Route path="/requests" element={<RequestsPage />} />
         <Route path="/customer-enquiries" element={<CustomerEnquiries />} />

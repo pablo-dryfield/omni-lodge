@@ -18,7 +18,11 @@ jest.mock('../../models/StaffProfile.js', () => ({
 jest.mock('../configService.js', () => ({
   getConfigValue: jest.fn(),
   updateConfigValue: jest.fn(),
+  refreshConfigCacheKeys: jest.fn(),
+  withSystemManagementConfigLock: jest.fn(async (callback: () => Promise<unknown>) => callback()),
 }));
+jest.mock('../partners/partnerAffiliateService.js', () => ({ affiliatePartnerLinks: jest.fn(async () => new Map()) }));
+jest.mock('../partners/partnerAffiliateCommissionService.js', () => ({ partnerReferralOverrides: jest.fn(async () => new Map()) }));
 jest.mock('../bookings/bookingUtmCatalogService.js', () => ({
   fetchBookingUtmCatalog: jest.fn(),
 }));
@@ -34,6 +38,9 @@ import { fetchBookingUtmCatalog } from '../bookings/bookingUtmCatalogService';
 import { getConfigValue } from '../configService';
 import { getAffiliateCommissionEligibility, getAffiliateOverview } from '../affiliateService';
 import { fetchAffiliateBookingsWithPriorPubCrawl } from '../affiliateBookingHistoryService';
+import { affiliatePartnerLinks } from '../partners/partnerAffiliateService';
+import { partnerReferralOverrides } from '../partners/partnerAffiliateCommissionService';
+import { defaultAgreement } from '../partners/partnerPolicy';
 
 const bookingFindAll = Booking.findAll as jest.Mock;
 const userFindAll = User.findAll as jest.Mock;
@@ -89,6 +96,32 @@ const loadOverview = () =>
   });
 
 describe('getAffiliateCommissionEligibility', () => {
+  it.each([
+    ['2026-07-20T18:45:00.000Z', '2026-07-20'],
+    ['2026-01-20T19:45:00.000Z', '2026-01-20'],
+    ['2026-07-20T21:59:59.000Z', '2026-07-20'],
+  ])('exempts external affiliates from the same-day time cutoff: %s', (receivedAt, experienceDate) => {
+    expect(getAffiliateCommissionEligibility(receivedAt, experienceDate, false, false, 0, null, 'affiliate'))
+      .toEqual({ eligible: true, reason: null });
+  });
+
+  it.each(['pub-crawl-guide', 'assistant-manager', 'manager', 'owner', null])(
+    'retains the cutoff for staff or unclassified accounts: %s',
+    (roleSlug) => {
+      expect(getAffiliateCommissionEligibility('2026-07-20T18:45:00.000Z', '2026-07-20', false, false, 0, null, roleSlug))
+        .toEqual({ eligible: false, reason: 'Same-day booking at or after 20:45' });
+    },
+  );
+
+  it('only exempts external affiliates from the time rule, preserving discount and repeat-customer exclusions', () => {
+    expect(getAffiliateCommissionEligibility('2026-07-20T18:45:00.000Z', '2026-07-20', false, false, 0, null, ' Affiliate '))
+      .toEqual({ eligible: true, reason: null });
+    expect(getAffiliateCommissionEligibility('2026-07-20T18:45:00.000Z', '2026-07-20', false, false, 20, 'GROUP', 'affiliate'))
+      .toEqual({ eligible: false, reason: 'Discount applied: GROUP' });
+    expect(getAffiliateCommissionEligibility('2026-07-20T18:45:00.000Z', '2026-07-20', false, true, 0, null, 'affiliate'))
+      .toEqual({ eligible: false, reason: 'Previous Pub Crawl booking (matching email or phone)' });
+  });
+
   it('excludes an applied discount and retains its code in the reason', () => {
     expect(getAffiliateCommissionEligibility('2026-11-11T18:35:22.459Z', '2026-11-11', false, false, 20, 'NOMADTABLE'))
       .toEqual({ eligible: false, reason: 'Discount applied: NOMADTABLE' });
@@ -225,6 +258,27 @@ describe('getAffiliateOverview affiliate payout history', () => {
     expect(bookingFindAll.mock.calls[0][0].attributes).toEqual(expect.arrayContaining(['discountAmount', 'discountCode']));
   });
 
+  it('includes an enabled native Partner identity and uses its partner commission without a second account', async () => {
+    userFindAll.mockResolvedValue([{ id: 24, firstName: 'Native', lastName: 'Partner', status: true, userTypeId: 9, affiliateCommissionRate: 0, role: { slug: 'partner', name: 'Partner' } }]);
+    payoutLogFindAll.mockResolvedValue([]);
+    (affiliatePartnerLinks as jest.Mock).mockResolvedValueOnce(new Map([[24, { userId: 24, partnerId: 9, name: 'Partner Company', status: 'active', effectiveAt: '2026-07-01T12:00:00Z', agreement: { ...defaultAgreement, productIds: [28], commissionRule: { type: 'fixed', basis: 'person', value: 25 } } }]]));
+    (partnerReferralOverrides as jest.Mock).mockResolvedValueOnce(new Map(buildCristianBookings().map(booking => [booking.id, { amount: booking.partySizeTotal * 25, eligible: true, reason: null, partnerId: 9, partnerName: 'Partner Company', settlement: 'affiliate' }])));
+    const report = await getAffiliateOverview({ startDate: '2026-07-01', endDate: '2026-07-31', currentUserId: 24, currentRoleSlug: 'affiliate', affiliateScopeUserIds: [24] });
+    expect(report.affiliateUsers).toEqual([expect.objectContaining({ id: 24, userTypeSlug: 'partner', partnerAffiliation: expect.objectContaining({ partnerId: 9 }) })]);
+    expect(report.bookings.map(booking => booking.affiliateCommissionAmount)).toEqual([25, 50, 25]);
+    expect(report.summary.commissionOutstandingTotal).toBe(100);
+    expect(report.bookings.every(booking => booking.commissionSource === 'partner_agreement')).toBe(true);
+  });
+
+  it('does not make a native Partner an affiliate identity until tracking links are enabled', async () => {
+    userFindAll.mockResolvedValue([{ id: 24, firstName: 'Native', lastName: 'Partner', status: true, affiliateCommissionRate: 99, role: { slug: 'partner', name: 'Partner' } }]);
+    payoutLogFindAll.mockResolvedValue([]);
+    const report = await getAffiliateOverview({ startDate: '2026-07-01', endDate: '2026-07-31', currentUserId: 24, currentRoleSlug: 'affiliate', affiliateScopeUserIds: [24] });
+    expect(report.affiliateUsers).toEqual([]);
+    expect(report.bookings).toEqual([]);
+    expect(report.summary.commissionOutstandingTotal).toBe(0);
+  });
+
   it('retains inactive assignment identities for managers without exposing the directory to affiliate viewers', async () => {
     userFindAll.mockResolvedValue([{ id:24, firstName:'Cristian', lastName:'Iaderosa', status:false, affiliateCommissionRate:20, role:{slug:'guide',name:'Guide'} }]);
     payoutLogFindAll.mockResolvedValue([]);
@@ -277,6 +331,56 @@ describe('getAffiliateOverview affiliate payout history', () => {
     expect(overview.summary.commissionOutstandingTotal).toBe(120);
     expect(previousPubCrawlBookings).toHaveBeenCalledTimes(1);
     expect(previousPubCrawlBookings).toHaveBeenCalledWith([9513, 9514, 9515], undefined);
+  });
+
+  it('allows same-day external-affiliate earnings even with an old staff profile, independently of the viewer', async () => {
+    payoutLogFindAll.mockResolvedValue([]);
+    userFindAll.mockResolvedValue([{
+      id: 24, firstName: 'External', lastName: 'Affiliate', status: true, userTypeId: 8,
+      affiliateCommissionRate: 30, financeVendorId: 10,
+      role: { id: 8, slug: 'affiliate', name: 'Affiliate' },
+      staffProfile: { userId: 24 },
+    }]);
+    bookingFindAll.mockResolvedValue(buildCristianBookings().map(booking => ({
+      ...booking, experienceDate: '2026-07-20', paymentStatus: 'paid',
+    })));
+
+    const ownerOverview = await loadOverview();
+    const affiliateOverview = await getAffiliateOverview({
+      startDate: '2026-07-01', endDate: '2026-07-31', selectedAffiliateUserId: 24,
+      currentUserId: 24, currentRoleSlug: 'affiliate', includeStaffAffiliateAssignments: false,
+    });
+
+    for (const overview of [ownerOverview, affiliateOverview]) {
+      expect(overview.bookings.every(booking => booking.affiliateCommissionEligible)).toBe(true);
+      expect(overview.bookings.map(booking => booking.affiliateCommissionAmount)).toEqual([30, 60, 30]);
+      expect(overview.summary.commissionOutstandingTotal).toBe(120);
+      expect(overview.dailySeries[0].commission).toBe(120);
+      expect(overview.affiliateBreakdown[0].outstandingCommission).toBe(120);
+      expect(overview.commissionRules.join(' ')).toContain('External affiliates are exempt from this time cutoff');
+    }
+  });
+
+  it('still excludes unpaid, discounted and repeat bookings for an external affiliate after the cutoff', async () => {
+    payoutLogFindAll.mockResolvedValue([]);
+    userFindAll.mockResolvedValue([{
+      id: 24, firstName: 'External', lastName: 'Affiliate', status: true, userTypeId: 8,
+      affiliateCommissionRate: 30, financeVendorId: 10,
+      role: { id: 8, slug: 'affiliate', name: 'Affiliate' },
+    }]);
+    bookingFindAll.mockResolvedValue(buildCristianBookings().map((booking, index) => ({
+      ...booking, experienceDate: '2026-07-20', paymentStatus: index === 0 ? 'unpaid' : 'paid',
+      discountAmount: index === 1 ? 20 : 0, discountCode: index === 1 ? 'GROUP' : null,
+    })));
+    previousPubCrawlBookings.mockResolvedValue(new Set([9515]));
+
+    const overview = await loadOverview();
+
+    expect(overview.bookings.map(booking => booking.affiliateCommissionIneligibleReason)).toEqual([
+      'Booking is unpaid', 'Discount applied: GROUP', 'Previous Pub Crawl booking (matching email or phone)',
+    ]);
+    expect(overview.summary.commissionOutstandingTotal).toBe(0);
+    expect(overview.dailySeries[0].commission).toBe(0);
   });
 
   it('keeps an explicitly unpaid booking in counts while excluding its revenue and commission', async () => {

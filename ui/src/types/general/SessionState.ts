@@ -6,6 +6,7 @@ export type SessionStaffType =
   | 'guide';
 
 export type SessionState = {
+  affiliatePartner?: { partnerId: number; name: string } | null;
   user: string;
   authenticated: boolean;
   checkingSession: boolean;
@@ -24,6 +25,7 @@ export type SessionState = {
 };
 
 export type SessionResponse = {
+  affiliatePartner?: { partnerId: number; name: string } | null;
   authenticated: boolean;
   userId: number;
   firstName?: string | null;

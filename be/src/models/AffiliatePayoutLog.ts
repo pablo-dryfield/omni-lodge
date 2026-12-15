@@ -50,6 +50,10 @@ export default class AffiliatePayoutLog extends Model {
   declare bookingIds: number[];
 
   @AllowNull(true)
+  @Column({ field: 'booking_amounts', type: DataType.JSONB })
+  declare bookingAmounts: Record<string, number> | null;
+
+  @AllowNull(true)
   @Column({ field: 'finance_transaction_id', type: DataType.INTEGER })
   declare financeTransactionId: number | null;
 

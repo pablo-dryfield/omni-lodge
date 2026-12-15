@@ -12,6 +12,7 @@ import { completePartnerAmendment, notifyPartnerAmendment } from '../services/pa
 import { loadPartnerConfig } from '../services/partners/partnerConfig.js';
 import sequelize from '../config/database.js';
 import logger from '../utils/logger.js';
+import { processPartnerNotifications } from '../services/partners/partnerNotificationWorker.js';
 
 let running = false;
 let started = false;
@@ -57,5 +58,8 @@ export async function reconcilePartners(): Promise<void> {
 export function startPartnerJob(): void {
   if (started) return;
   started = true;
-  cron.schedule('* * * * *', () => { void reconcilePartners().catch(error => logger.error('[partners] Reconciliation worker failed', error)); }, { timezone: 'UTC' });
+  cron.schedule('* * * * *', () => {
+    void reconcilePartners().catch(error => logger.error('[partners] Reconciliation worker failed', error));
+    void processPartnerNotifications().catch(error => logger.error('[partners] Email notification worker failed', error));
+  }, { timezone: 'UTC' });
 }

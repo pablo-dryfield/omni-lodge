@@ -35,6 +35,7 @@ jest.mock('../../models/StaffProfile.js', () => ({
   default: { findByPk: jest.fn(), findOne: jest.fn() },
 }));
 jest.mock('../affiliateService.js', () => ({ getAffiliateOverview: jest.fn() }));
+jest.mock('../partners/partnerBillingService.js', () => ({ affiliatePartnerBillingSnapshot: jest.fn(async () => null) }));
 jest.mock('../../finance/models/FinanceAccount.js', () => ({
   __esModule: true,
   default: { findByPk: jest.fn() },
@@ -174,6 +175,19 @@ describe('affiliate payout staff receipt integration', () => {
     expect(reconcilePersistedStaffPayoutLedgers).not.toHaveBeenCalled();
     expect(result.receipt).toBeNull();
     expect((createFinanceTransaction as jest.Mock).mock.calls[0][0].meta).not.toHaveProperty('staffUserId');
+  });
+
+  it('links an optional invoice to the same Finance payment transaction', async () => {
+    (StaffProfile.findByPk as jest.Mock).mockResolvedValue(null);
+    await createAffiliatePayout({ ...input, invoiceFileId: 81 });
+    expect(createFinanceTransaction).toHaveBeenCalledWith(expect.objectContaining({ invoiceFileId: 81 }), input.actorId, expect.objectContaining({ transaction: expect.anything() }));
+  });
+
+  it('does not record a payout when its Finance invoice validation fails', async () => {
+    (StaffProfile.findByPk as jest.Mock).mockResolvedValue(null);
+    (createFinanceTransaction as jest.Mock).mockRejectedValueOnce(new Error('Invalid invoice'));
+    await expect(createAffiliatePayout({ ...input, invoiceFileId: 81 })).rejects.toThrow('Invalid invoice');
+    expect(AffiliatePayoutLog.create).not.toHaveBeenCalled();
   });
 
   it('cancels a linked receipt and removes only live links when the affiliate payout is undone', async () => {

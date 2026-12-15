@@ -17,6 +17,7 @@ import { bookingTaskDecision, selectTaskOwner, staffApprovalTaskKey, staffApprov
 import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
 import logger from '../utils/logger.js';
 import { canAutoCompletePhoneTask, syncAutomationTaskLog } from './taskAutomationLogService.js';
+import { automationTaskDate, manuallyAssignedTaskUser } from './taskAutomationReassignmentPolicy.js';
 
 export type AutomationTask = {
   id: string; rule_id: string; kind: string; subject_key: string; booking_id: string | null;
@@ -66,15 +67,17 @@ async function saveTask(rule: TaskAutomationRule, subject: {
     await syncAutomationTaskLog(task, rule, transaction);
     return;
   }
-  const date = subject.date ?? task.task_date;
+  const date = automationTaskDate(task.meta, subject.date, task.task_date);
   const candidates = await getTaskOwnerCandidates(date, transaction);
   const owner = selectTaskOwner(rule, date, candidates);
   // A manual assignment binds a shift, not a person; future swaps still follow it.
   const manual = task.meta.manualShift === true ? candidates.find(c => c.id === task.shift_assignment_id && c.active && c.published) : null;
-  const ownerId = manual?.userId ?? owner.ownerId;
-  const assignmentId = manual?.id ?? owner.assignmentId;
+  const explicitOwner = manuallyAssignedTaskUser(task.meta);
+  const explicitUser = explicitOwner ? await User.findOne({ where: { id: explicitOwner, status: true, approved: true }, attributes: ['id'], transaction }) : null;
+  const ownerId = explicitOwner ? explicitUser?.id ?? null : manual?.userId ?? owner.ownerId;
+  const assignmentId = explicitOwner ? null : manual?.id ?? owner.assignmentId;
   const meta: Record<string, unknown> = { ...task.meta, ...(subject.sourceMeta ?? {}), instructions: rule.instructions, autoWaiver: subject.waiver,
-    assignmentIssue: manual ? null : owner.issue,
+    sourceTaskDate: subject.date, assignmentIssue: explicitOwner ? explicitUser ? null : 'The manually assigned person is inactive. Reassign this task.' : manual ? null : owner.issue,
     waitingForPhone: rule.kind === 'booking_review' && !subject.hasPhone };
   const phoneComplete = rule.kind === 'booking_phone' && subject.hasPhone && await canAutoCompletePhoneTask(rule, transaction);
   const status = subject.waiver ? 'waived' : phoneComplete || subject.completionReceipt ? 'completed' : 'pending';
@@ -173,8 +176,10 @@ export async function synchronizeTaskOwners(transaction?: Transaction): Promise<
     const candidates = candidatesByDate.get(task.task_date)!;
     const manual = task.meta.manualShift === true ? candidates.find(c => c.id === task.shift_assignment_id && c.published && c.active) : null;
     const owner = selectTaskOwner(rule, task.task_date, candidates);
-    const ownerId = manual?.userId ?? owner.ownerId, assignmentId = manual?.id ?? owner.assignmentId;
-    const meta = { ...task.meta, assignmentIssue: manual ? null : owner.issue,
+    const explicitOwner = manuallyAssignedTaskUser(task.meta);
+    const explicitUser = explicitOwner ? await User.findOne({ where: { id: explicitOwner, status: true, approved: true }, attributes: ['id'], transaction }) : null;
+    const ownerId = explicitOwner ? explicitUser?.id ?? null : manual?.userId ?? owner.ownerId, assignmentId = explicitOwner ? null : manual?.id ?? owner.assignmentId;
+    const meta = { ...task.meta, assignmentIssue: explicitOwner ? explicitUser ? null : 'The manually assigned person is inactive. Reassign this task.' : manual ? null : owner.issue,
       dashboardAwaitingOwner: task.meta.dashboardAwaitingOwner === true && ownerId === null };
     if (task.owner_id === ownerId && task.shift_assignment_id === assignmentId && JSON.stringify(task.meta) === JSON.stringify(meta)) {
       await syncAutomationTaskLog(task, rule, transaction); continue;

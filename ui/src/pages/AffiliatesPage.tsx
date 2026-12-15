@@ -1,3 +1,4 @@
+import { uploadFinanceFile } from '../actions/financeActions';
 import {
   useCallback,
   useEffect,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import {
   Alert,
+  FileInput,
   Modal,
   Button,
   Card,
@@ -15,7 +17,7 @@ import {
   Group,
   Loader,
   Paper,
-  MultiSelect,
+  TagsInput,
   Select,
   SimpleGrid,
   Stack,
@@ -40,6 +42,8 @@ import {
   IconTrash,
   IconPencil,
   IconUsers,
+  IconLink,
+  IconEye,
 } from "@tabler/icons-react";
 import { isAxiosError } from "axios";
 import dayjs from "dayjs";
@@ -47,15 +51,18 @@ import { navigateToPage } from "../actions/navigationActions";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
 import AffiliateTable from "../components/affiliates/AffiliateTable";
 import AffiliateDirectory from "../components/affiliates/AffiliateDirectory";
+import AffiliateLinksPanel from "../components/affiliates/AffiliateLinksPanel";
+import AffiliatePartnerUpgradeModal from "../components/affiliates/AffiliatePartnerUpgradeModal";
 import AffiliateChartSection from "../components/affiliates/AffiliateChartSection";
 import { AffiliateCommissionRules } from "../components/affiliates/AffiliateCommissionRules";
 import { PAGE_SLUGS } from "../constants/pageSlugs";
 import { createUser, updateUser } from "../actions/userActions";
-import { useAppDispatch } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { GenericPageProps } from "../types/general/GenericPageProps";
 import type { User } from "../types/users/User";
 import type { UserType } from "../types/userTypes/UserType";
 import axiosInstance from "../utils/axiosInstance";
+import { affiliatePartnerDestination } from "../utils/affiliatePartnerDestination";
 import { useActiveUsers } from "../api/users";
 import {
   fetchAffiliateOverview,
@@ -64,6 +71,7 @@ import {
   undoAffiliatePayout,
   type AffiliateAssignmentRule,
   type AffiliateOverviewResponse,
+  type AffiliateUserSummary,
 } from "../api/affiliates";
 import type { FinanceAccount, FinanceCategory } from "../types/finance";
 
@@ -494,17 +502,39 @@ const extractCreatedUserId = (payload: unknown): number | null => {
   return null;
 };
 
-const AffiliatesPage = ({ title }: GenericPageProps) => {
+const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOnly, focusedAffiliateId, initialDates }: GenericPageProps & {
+  embedded?: boolean; previewAffiliateId?: number | null; sectionOnly?: "payouts"; focusedAffiliateId?: number; initialDates?: [string, string];
+}) => {
   const dispatch = useAppDispatch();
+  const affiliatePartner = useAppSelector(state => state.session.affiliatePartner);
+  const [upgradeUser, setUpgradeUser] = useState<AffiliateUserSummary | null>(null);
+  const sectionParam = embedded ? "affiliateSection" : "section";
   const isMobile = useMediaQuery("(max-width: 48em)");
-  const [preset, setPreset] = useState<DatePreset>("this_month");
+  const [preset, setPreset] = useState<DatePreset>(initialDates ? "custom" : "this_month");
   const [range, setRange] = useState<DateRangeValue>(() =>
-    getPresetRange("this_month"),
+    initialDates ? [dayjs(initialDates[0]).toDate(), dayjs(initialDates[1]).toDate()] : getPresetRange("this_month"),
   );
-  const [section, setSection] = useState<string | null>("overview");
+  const viewAsAffiliate = useMemo(() => {
+    if (previewAffiliateId) return previewAffiliateId;
+    const id = Number(new URLSearchParams(window.location.search).get("viewAsAffiliate"));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }, [previewAffiliateId]);
+  const [section, setSectionState] = useState<string | null>(() => {
+    const value = new URLSearchParams(window.location.search).get(sectionParam);
+    return ["overview", "bookings", "payouts", "assignments", "links"].includes(value ?? "")
+      ? value
+      : "overview";
+  });
+  const setSection = useCallback((value: string | null) => {
+    setSectionState(value);
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(sectionParam, value);
+    else url.searchParams.delete(sectionParam);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [sectionParam]);
   const [editingRule, setEditingRule] = useState<string | null>(null);
   const [accountStatus, setAccountStatus] = useState("active");
-  const [affiliateFilter, setAffiliateFilter] = useState<string>("all");
+  const [affiliateFilter, setAffiliateFilter] = useState<string>(focusedAffiliateId ? String(focusedAffiliateId) : "all");
   const [data, setData] = useState<AffiliateOverviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -520,6 +550,8 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   const [createAffiliateUserLoading, setCreateAffiliateUserLoading] =
     useState(false);
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
+  const [payoutInvoice, setPayoutInvoice] = useState<File | null>(null);
+  const [payoutInvoiceId, setPayoutInvoiceId] = useState<number | null>(null);
   const [payoutForm, setPayoutForm] = useState<AffiliatePayoutFormState>(
     INITIAL_AFFILIATE_PAYOUT_FORM,
   );
@@ -545,8 +577,11 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   const activeUsersQuery = useActiveUsers({ enabled: canManageAssignments });
 
   useEffect(() => {
-    dispatch(navigateToPage("Affiliates"));
-  }, [dispatch, title]);
+    if (!embedded) dispatch(navigateToPage("Affiliates"));
+    if (!embedded && affiliatePartner) {
+      window.location.replace(affiliatePartnerDestination(affiliatePartner.partnerId, window.location.search));
+    }
+  }, [dispatch, title, embedded, affiliatePartner, viewAsAffiliate, section]);
 
   useEffect(() => {
     let active = true;
@@ -596,8 +631,8 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     [endDate, selectedAffiliateUserId, startDate],
   );
   const directoryUsers = useMemo(
-    () => data?.assignmentUsers ?? data?.affiliateUsers ?? [],
-    [data?.assignmentUsers, data?.affiliateUsers],
+    () => (data?.currentUser.canManageAssignments ? data.assignmentUsers : data?.affiliateUsers) ?? [],
+    [data],
   );
   const affiliateOptions = useMemo(
     () => [
@@ -671,7 +706,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       setError(null);
 
       try {
-        const next = await fetchAffiliateOverview(start, end, affiliateUserId);
+        const next = await fetchAffiliateOverview(start, end, affiliateUserId, viewAsAffiliate);
         setData(next);
         if (!initializedDraftRulesRef.current) {
           setDraftRules(next.assignments.rules);
@@ -695,7 +730,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
         setLoading(false);
       }
     },
-    [],
+    [viewAsAffiliate],
   );
 
   useEffect(() => {
@@ -805,7 +840,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       const cleanedRules = draftRules
         .map((rule) => normalizeRule(rule))
         .filter((rule) => rule.userId > 0);
-      await saveAffiliateAssignments(cleanedRules);
+      await saveAffiliateAssignments(cleanedRules, data?.assignments.revision);
       const refreshed = await loadOverview(
         startDate,
         endDate,
@@ -935,6 +970,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
     setPayoutSuccess(null);
     setPayoutReceiptAccessPath(null);
     setPayoutForm(INITIAL_AFFILIATE_PAYOUT_FORM);
+    setPayoutInvoice(null); setPayoutInvoiceId(null);
     setPayoutModalOpen(true);
   };
 
@@ -961,6 +997,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
       setPayoutError(null);
       setPayoutSuccess(null);
       setPayoutReceiptAccessPath(null);
+      let invoiceFileId = payoutInvoiceId;
+      if (payoutInvoice && !invoiceFileId) {
+        const formData = new FormData(); formData.append('file', payoutInvoice);
+        const uploaded = await dispatch(uploadFinanceFile({ formData })).unwrap();
+        invoiceFileId = uploaded.id; setPayoutInvoiceId(uploaded.id);
+      }
       const payout = await createAffiliatePayout({
         affiliateUserId: selectedAffiliateUserId,
         startDate,
@@ -969,6 +1011,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
         categoryId: Number(payoutForm.categoryId),
         paidDate: dayjs(payoutForm.paidDate).format("YYYY-MM-DD"),
         note: payoutForm.note.trim() || null,
+        invoiceFileId,
       });
       await loadOverview(startDate, endDate, selectedAffiliateUserId, {
         force: true,
@@ -1070,9 +1113,31 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
   return (
     <PageAccessGuard pageSlug={PAGE_SLUG}>
       <Stack gap="md" maw={1600} mx="auto" w="100%">
+        {viewAsAffiliate && !embedded && (
+          <Alert color="violet" icon={<IconEye size={20} />}>
+            <Group justify="space-between" align="center">
+              <Text fw={600} ta="center" style={{ flex: 1 }}>
+                Affiliate page preview · {data?.affiliateUsers.find(user => user.id === viewAsAffiliate)?.fullName ?? `Affiliate ${viewAsAffiliate}`} · Read only
+              </Text>
+              <Button
+                variant="light"
+                color="violet"
+                size="xs"
+                fullWidth={Boolean(isMobile)}
+                onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete("viewAsAffiliate");
+                  window.location.assign(url.href);
+                }}
+              >
+                Exit preview
+              </Button>
+            </Group>
+          </Alert>
+        )}
         <Paper withBorder radius="lg" p="md" shadow="xs">
           <Stack gap="md">
-            <Group justify="center" align="center">
+            {!embedded && <Group justify="center" align="center">
               <Group gap="sm" wrap="nowrap" justify="center">
                 <ThemeIcon
                   size={isMobile ? 42 : 48}
@@ -1086,9 +1151,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                   <Title order={isMobile ? 2 : 1}>{title}</Title>
                 </Stack>
               </Group>
-            </Group>
+            </Group>}
 
-            {canManageAssignments ? (
+            {canManageAssignments && !focusedAffiliateId ? (
               <Group justify="center">
                 <Select
                   aria-label="Account status"
@@ -1207,6 +1272,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
 
         {data ? (
           <>
+            {!sectionOnly && (
             <SimpleGrid
               cols={{ base: 2, sm: 3, lg: showRevenueDetails ? 6 : 5 }}
               spacing="md"
@@ -1250,19 +1316,21 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                 icon={<IconUsers size={18} />}
               />
             </SimpleGrid>
+            )}
 
             <Tabs
-              value={section}
+              value={sectionOnly ?? section}
               onChange={setSection}
               keepMounted={false}
               radius="md"
             >
+              {!sectionOnly && (
               <Tabs.List
                 grow
                 mb="md"
                 style={{
                   display: "grid",
-                  gridTemplateColumns: `repeat(${isMobile ? (canManageAssignments ? 2 : 3) : canManageAssignments ? 4 : 3},minmax(0,1fr))`,
+                  gridTemplateColumns: `repeat(${isMobile ? 2 : canManageAssignments ? 5 : 4},minmax(0,1fr))`,
                 }}
               >
                 <Tabs.Tab value="overview">Overview</Tabs.Tab>
@@ -1273,6 +1341,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                   </Badge>
                 </Tabs.Tab>
                 <Tabs.Tab value="payouts">Payouts</Tabs.Tab>
+                <Tabs.Tab value="links" leftSection={<IconLink size={16}/>}>Affiliate Links</Tabs.Tab>
                 {canManageAssignments && (
                   <Tabs.Tab value="assignments">
                     Assignments{" "}
@@ -1283,6 +1352,7 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                   </Tabs.Tab>
                 )}
               </Tabs.List>
+              )}
               <Tabs.Panel value="overview">
                 <Stack gap="md">
                   {canManageAssignments && (
@@ -1311,6 +1381,17 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                         bookings={bookings}
                         currency={revenueCurrency}
                         status={accountStatus}
+                        onUpgrade={user => {
+                          if (user.partnerAffiliation) {
+                            window.location.assign(`/partners?partnerId=${user.partnerAffiliation.partnerId}&tab=bookings&affiliateUserId=${user.id}`);
+                          } else setUpgradeUser(user);
+                        }}
+                        onPreview={(id) => {
+                          const url = new URL(window.location.href);
+                          url.searchParams.set("viewAsAffiliate", String(id));
+                          url.searchParams.set("section", "overview");
+                          window.location.assign(url.href);
+                        }}
                         onSelect={(id) => {
                           setAffiliateFilter(String(id));
                           setSection("bookings");
@@ -1339,6 +1420,19 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                     )}
                   />
                 </Stack>
+              </Tabs.Panel>
+              <Tabs.Panel value="links">
+                <AffiliateLinksPanel
+                  viewAsAffiliate={viewAsAffiliate}
+                  onSaved={() => {
+                    void loadOverview(startDate, endDate, selectedAffiliateUserId, {
+                      force: true,
+                      keepCurrentData: true,
+                    }).then(next => {
+                      if (next && !assignmentsChanged) setDraftRules(next.assignments.rules);
+                    });
+                  }}
+                />
               </Tabs.Panel>
               <Tabs.Panel value="bookings">
                 <Stack gap="md">
@@ -1390,7 +1484,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                           label: "Rate / guest",
                           value: (b) => b.affiliateCommissionPerPerson,
                           render: (b) =>
-                            b.affiliateCommissionPerPerson == null
+                            b.commissionSource === 'partner_agreement' || b.commissionSource === 'partner_settlement'
+                              ? <Badge color="violet" variant="light">{b.commissionSource === 'partner_settlement' ? 'Partner statement' : 'Partner agreement'}</Badge>
+                              : b.affiliateCommissionPerPerson == null
                               ? "\u2014"
                               : formatMoney(
                                   b.affiliateCommissionPerPerson,
@@ -1908,14 +2004,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                                           })
                                         }
                                       />
-                                      <MultiSelect
+                                      <TagsInput
                                         label="UTM Source"
                                         data={utmCatalog.utmSource}
-                                        searchable
                                         clearable
                                         comboboxProps={{ withinPortal: true }}
-                                        nothingFoundMessage="No catalog values found"
-                                        placeholder="Select source tags"
+                                        placeholder="Type or choose source tags"
                                         value={parseCsvValues(rule.utmSource)}
                                         onChange={(value) =>
                                           updateRule(rule.id, {
@@ -1926,14 +2020,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                                           })
                                         }
                                       />
-                                      <MultiSelect
+                                      <TagsInput
                                         label="UTM Medium"
                                         data={utmCatalog.utmMedium}
-                                        searchable
                                         clearable
                                         comboboxProps={{ withinPortal: true }}
-                                        nothingFoundMessage="No catalog values found"
-                                        placeholder="Select medium tags"
+                                        placeholder="Type or choose medium tags"
                                         value={parseCsvValues(rule.utmMedium)}
                                         onChange={(value) =>
                                           updateRule(rule.id, {
@@ -1944,14 +2036,12 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
                                           })
                                         }
                                       />
-                                      <MultiSelect
+                                      <TagsInput
                                         label="UTM Campaign"
                                         data={utmCatalog.utmCampaign}
-                                        searchable
                                         clearable
                                         comboboxProps={{ withinPortal: true }}
-                                        nothingFoundMessage="No catalog values found"
-                                        placeholder="Select campaign tags"
+                                        placeholder="Type or choose campaign tags"
                                         value={parseCsvValues(rule.utmCampaign)}
                                         onChange={(value) =>
                                           updateRule(rule.id, {
@@ -2101,6 +2191,8 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
             />
           </SimpleGrid>
 
+          <FileInput label="Invoice (optional)" placeholder="Choose an invoice" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" value={payoutInvoice} onChange={file => { setPayoutInvoice(file); setPayoutInvoiceId(null); }} clearable disabled={payoutLoading}/>
+
           <Group justify="flex-end">
             <Button
               variant="default"
@@ -2230,6 +2322,9 @@ const AffiliatesPage = ({ title }: GenericPageProps) => {
           </Group>
         </Stack>
       </Modal>
+      <AffiliatePartnerUpgradeModal user={upgradeUser} onClose={() => setUpgradeUser(null)} onCreated={partnerId => {
+        window.location.assign(`/partners?partnerId=${partnerId}&tab=bookings&affiliateUserId=${upgradeUser?.id ?? ''}`);
+      }}/>
     </PageAccessGuard>
   );
 };

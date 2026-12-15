@@ -20,6 +20,7 @@ type AffiliateChartSectionProps = {
   revenueCurrency?: string | null;
   isMobile: boolean;
   showRevenue: boolean;
+  countsOnly?: boolean;
   sectionCard: (children: ReactNode) => ReactElement;
 };
 
@@ -30,9 +31,10 @@ const AffiliateChartSection = ({
   revenueCurrency,
   isMobile,
   showRevenue,
+  countsOnly = false,
   sectionCard,
 }: AffiliateChartSectionProps) => {
-  const primaryDataKey = showRevenue ? "revenue" : "commission";
+  const primaryDataKey = countsOnly ? "peopleCount" : showRevenue ? "revenue" : "commission";
   const primaryStroke = showRevenue ? "#228be6" : "#2f9e44";
 
   return sectionCard(
@@ -64,7 +66,7 @@ const AffiliateChartSection = ({
                     <Text fw={800} size="md">
                       {dayjs(label).format("DD MMM YYYY")}
                     </Text>
-                    {showRevenue ? (
+                    {showRevenue && !countsOnly ? (
                       <Text size="sm">
                         <Text span fw={700}>
                           Revenue:
@@ -72,12 +74,12 @@ const AffiliateChartSection = ({
                         {formatMoney(point.revenue, revenueCurrency)}
                       </Text>
                     ) : null}
-                    <Text size="sm">
+                    {!countsOnly && <Text size="sm">
                       <Text span fw={700}>
                         Commission:
                       </Text>{" "}
                       {formatMoney(point.commission, revenueCurrency)}
-                    </Text>
+                    </Text>}
                     <Text size="sm">
                       <Text span fw={700}>
                         Bookings:

@@ -6,11 +6,14 @@ import Booking from '../models/Booking.js';
 import Product from '../models/Product.js';
 import AssistantManagerTaskTemplate from '../models/AssistantManagerTaskTemplate.js';
 import AuditLog from '../models/AuditLog.js';
+import User from '../models/User.js';
 import HttpError from '../errors/HttpError.js';
 import logger from '../utils/logger.js';
 import { syncAutomationTaskLog } from '../services/taskAutomationLogService.js';
 import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
 import { supportsStationaryTemplate } from '../services/taskAutomationPolicy.js';
+import { selectTaskOwner } from '../services/taskAutomationPolicy.js';
+import { automationTaskDate, validTaskDate } from '../services/taskAutomationReassignmentPolicy.js';
 import { getTaskAutomationRules, getTaskOwnerCandidates, processTaskAutomationQueue, synchronizeBookingTasksNow,
   type AutomationTask } from '../services/taskAutomationService.js';
 import { updateConfigValue } from '../services/configService.js';
@@ -86,19 +89,41 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
         if (body.action === 'complete') await synchronizeBookingTasksNow(Number(initial.booking_id), transaction);
       }
       const [task] = await sequelize.query<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id FOR UPDATE', { type: QueryTypes.SELECT, replacements: { id }, transaction });
+      if (!task) throw new HttpError(404, 'Task not found.');
       await assertTaskScope(req, task);
       if (String(body.expectedUpdatedAt) !== new Date(task.updated_at).toISOString()) throw new HttpError(409, 'This task changed. Refresh before trying again.');
       const rules = await getTaskAutomationRules();
       const rule = rules.find(r => r.id === task.rule_id && r.enabled);
       if (!rule) throw new HttpError(409, 'This automation rule is disabled. Enable it before changing its tasks.');
-      let status = task.status, meta = { ...task.meta }, owner = task.owner_id, assignment = task.shift_assignment_id;
+      let status = task.status, meta = { ...task.meta }, owner = task.owner_id, assignment = task.shift_assignment_id, taskDate = task.task_date;
       const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
-      if (body.action === 'assign') {
+      if (body.action === 'reschedule') {
+        if (!manager(req)) throw new HttpError(403, 'A manager must reassign or reschedule this task.');
+        if (task.status !== 'pending') throw new HttpError(409, 'Reopen this task before changing its date or assignee.');
+        if (!reason) throw new HttpError(400, 'Record a reason for changing this task.');
+        if (!validTaskDate(body.taskDate) || !['schedule', 'person'].includes(body.ownerMode)) throw new HttpError(400, 'Choose a valid date and assignment.');
+        if (body.resetDate === true) delete meta.managerTaskDate;
+        else if (body.taskDate !== task.task_date) meta.managerTaskDate = body.taskDate;
+        taskDate = automationTaskDate(meta, typeof meta.sourceTaskDate === 'string' ? meta.sourceTaskDate : body.taskDate, body.taskDate);
+        if (body.ownerMode === 'person') {
+          if (typeof body.userId !== 'number' || !Number.isSafeInteger(body.userId) || body.userId <= 0) throw new HttpError(400, 'Choose an active person.');
+          const user = await User.findOne({ where: { id: body.userId, status: true, approved: true }, attributes: ['id'], transaction });
+          if (!user) throw new HttpError(400, 'Choose an active, approved person.');
+          owner = user.id; assignment = null; meta.managerOwnerId = user.id; meta.assignmentIssue = null;
+        } else {
+          delete meta.managerOwnerId; delete meta.manualShift;
+          const selected = selectTaskOwner(rule, taskDate, await getTaskOwnerCandidates(taskDate, transaction));
+          owner = selected.ownerId; assignment = selected.assignmentId; meta.assignmentIssue = selected.issue;
+        }
+        meta.managerScheduleChangedBy = actor; meta.managerScheduleChangedAt = new Date().toISOString();
+        meta.managerScheduleReason = reason;
+      } else if (body.action === 'assign') {
         if (!manager(req)) throw new HttpError(403, 'A manager must assign the responsible shift.');
         if (task.status !== 'pending') throw new HttpError(409, 'Only pending tasks can be reassigned. Reopen this task first.');
         const candidate = (await getTaskOwnerCandidates(task.task_date, transaction)).find(c => c.id === Number(body.shiftAssignmentId) && c.active && c.published);
         if (!candidate) throw new HttpError(400, 'Select an active published shift on the task date.');
         owner = candidate.userId; assignment = candidate.id; meta = { ...meta, manualShift: true, assignmentIssue: null };
+        delete meta.managerOwnerId;
       } else if (body.action === 'waive') {
         if (task.status !== 'pending') throw new HttpError(409, 'Only pending tasks can be waived.');
         if (!['customer_opt_out','contact_unavailable','duplicate','not_applicable'].includes(body.waiverReason) || !reason)
@@ -111,14 +136,33 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
       } else if (body.action === 'complete') {
         throw new HttpError(409, 'Open this task in the dashboard to complete its evidence and booking checks. Publish the responsible schedule and synchronize first if no dashboard task is available.');
       } else throw new HttpError(400, 'Unknown task action.');
-      await sequelize.query('UPDATE task_automation_items SET status=:status,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status = \'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status = \'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
-        { replacements: { id, status, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
-      await syncAutomationTaskLog({ ...task, status, meta, owner_id: owner, shift_assignment_id: assignment }, rule, transaction);
+      await sequelize.query('UPDATE task_automation_items SET status=:status,task_date=:taskDate,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status = \'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status = \'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
+        { replacements: { id, status, taskDate, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
+      await syncAutomationTaskLog({ ...task, status, task_date: taskDate, meta, owner_id: owner, shift_assignment_id: assignment }, rule, transaction);
       await AuditLog.create({ actorId: actor, action: 'task-automation.' + body.action, entity: 'task_automation_item', entityId: String(id),
-        metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId: owner, taskDate: task.task_date, reason } }, { transaction });
+        metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId: owner, previousDate: task.task_date, taskDate, reason } }, { transaction });
       if (task.booking_id) await synchronizeBookingTasksNow(Number(task.booking_id), transaction);
     });
     res.json({ success: true });
+  } catch (error) { fail(res, error); }
+}
+
+export async function getAutomationTaskReassignment(req: AuthenticatedRequest, res: Response): Promise<void> {
+  try {
+    if (!manager(req)) throw new HttpError(403, 'A manager must reassign or reschedule tasks.');
+    const [task] = await select<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id', { id: idOf(req) });
+    if (!task) throw new HttpError(404, 'Task not found.');
+    await assertTaskScope(req, task);
+    if (task.booking_id) {
+      const booking = await Booking.findByPk(task.booking_id, { attributes: ['id', 'productId'] });
+      if (booking?.productId) await requireProductAccess(req, booking.productId);
+      else if (await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'Outside your product scope.');
+    }
+    const users = await User.findAll({ where: { status: true, approved: true }, attributes: ['id', 'firstName', 'lastName'], order: [['firstName', 'ASC'], ['lastName', 'ASC']] });
+    res.json({ taskDate: task.task_date, userId: task.owner_id, expectedUpdatedAt: new Date(task.updated_at).toISOString(),
+      manualDate: validTaskDate(task.meta.managerTaskDate), sourceDate: task.meta.sourceTaskDate ?? null,
+      ownerMode: typeof task.meta.managerOwnerId === 'number' ? 'person' : 'schedule',
+      users: users.map(user => ({ value: String(user.id), label: `${user.firstName} ${user.lastName}`.trim() })) });
   } catch (error) { fail(res, error); }
 }
 

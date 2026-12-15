@@ -1,3 +1,4 @@
+import { isExternalPortalRole } from '../../utils/externalPortalAccess';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -65,7 +66,8 @@ const MainTabs = ({
   const session = useAppSelector((state) => state.session);
   const sessionUserName = session.user;
   const loggedUserId = session.loggedUserId;
-  const notificationInboxPollingEnabled = session.notificationInboxPollingEnabled;
+  const externalPortal = isExternalPortalRole(session.roleSlug);
+  const notificationInboxPollingEnabled = !externalPortal && session.notificationInboxPollingEnabled;
   const navigate = useNavigate();
   const location = useLocation();
   const theme = useMantineTheme();
@@ -131,7 +133,7 @@ const MainTabs = ({
   }, [sessionUserName]);
 
   const activeTab = useMemo(() => {
-    if (allowedPages.length === 0) {
+    if (allowedPages.length === 0 || location.pathname === '/account') {
       return undefined;
     }
 
@@ -657,7 +659,7 @@ const MainTabs = ({
                   size={20}
                   offset={-3}
                   position="top-end"
-                  disabled={unreadNotificationCount === 0}
+                  disabled={externalPortal || unreadNotificationCount === 0}
                   label={unreadNotificationCount > 9 ? "9+" : `${unreadNotificationCount}`}
                   styles={{
                     root: {
@@ -696,6 +698,7 @@ const MainTabs = ({
                 <Menu.Item leftSection={<IconUserCircle size={18} />} onClick={handleProfileClick}>
                   My Account
                 </Menu.Item>
+                {!externalPortal && <>
                 <Menu.Item
                   leftSection={<IconBell size={18} />}
                   rightSection={
@@ -722,6 +725,7 @@ const MainTabs = ({
                 ) : notificationsLoading ? (
                   <Menu.Item disabled>Loading notifications...</Menu.Item>
                 ) : null}
+                </>}
                 <Menu.Divider />
                 {!isMobile ? (
                   <Menu.Item leftSection={<IconRefresh size={18} />} onClick={handleRefreshApp} disabled={refreshingApp}>

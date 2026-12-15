@@ -365,6 +365,12 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     impact: 'medium',
   },
   {
+    key: 'AFFILIATE_LINK_DESTINATIONS', label: 'Affiliate link websites', category: 'Affiliate Sales',
+    description: 'Approved public website destinations for affiliate links. Each entry has a label and an HTTPS URL. Affiliates can link to pages on these origins. Changes apply when the link editor is reopened.',
+    valueType: 'json', impact: 'medium',
+    defaultValue: '{"destinations":[{"label":"Krawl Through Krakow","url":"https://krawlthroughkrakow.com/"},{"label":"Food Tour Krakow","url":"https://foodtourkrakow.com/"}]}',
+  },
+  {
     key: 'BADGE_PRINT_RECIPIENT',
     label: 'Badge print recipient',
     description: 'Email address that receives staff badge print requests.',

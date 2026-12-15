@@ -8,7 +8,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { IconArrowRight } from "@tabler/icons-react";
+import { IconArrowRight, IconBuildingStore, IconEye } from "@tabler/icons-react";
 import type {
   AffiliateAssignmentRule,
   AffiliateBooking,
@@ -23,6 +23,8 @@ export default function AffiliateDirectory({
   currency,
   status,
   onSelect,
+  onPreview,
+  onUpgrade,
 }: {
   users: AffiliateUserSummary[];
   rules: AffiliateAssignmentRule[];
@@ -30,6 +32,8 @@ export default function AffiliateDirectory({
   currency: string;
   status: string;
   onSelect: (id: number) => void;
+  onPreview?: (id: number) => void;
+  onUpgrade?: (user: AffiliateUserSummary) => void;
 }) {
   const [kind, setKind] = useState("all");
   const money = (value: number) =>
@@ -134,7 +138,7 @@ export default function AffiliateDirectory({
             key: "rate",
             label: "Rate / guest",
             value: (u) => u.affiliateCommissionPerPerson,
-            render: (u) => money(u.affiliateCommissionPerPerson),
+            render: (u) => u.partnerAffiliation ? <Badge variant="light" color="violet">Partner agreement</Badge> : money(u.affiliateCommissionPerPerson),
           },
           {
             key: "commission",
@@ -158,14 +162,31 @@ export default function AffiliateDirectory({
           },
         ]}
         actions={(u) => (
-          <Button
-            variant="subtle"
-            size="xs"
-            rightSection={<IconArrowRight size={14} />}
-            onClick={() => onSelect(u.id)}
-          >
-            View
-          </Button>
+          <Group gap="xs" justify="center" wrap="nowrap">
+            {onUpgrade && u.userTypeSlug === "affiliate" && (
+              <Button variant="light" color="violet" size="xs" leftSection={<IconBuildingStore size={14} />} onClick={() => onUpgrade(u)}>
+                {u.partnerAffiliation ? "Open partner" : "Enable partner"}
+              </Button>
+            )}
+            {onPreview && u.userTypeSlug === "affiliate" && (
+              <Button
+                variant="light"
+                size="xs"
+                leftSection={<IconEye size={14} />}
+                onClick={() => onPreview(u.id)}
+              >
+                View affiliate page
+              </Button>
+            )}
+            <Button
+              variant="subtle"
+              size="xs"
+              rightSection={<IconArrowRight size={14} />}
+              onClick={() => onSelect(u.id)}
+            >
+              View
+            </Button>
+          </Group>
         )}
       />
     </Stack>

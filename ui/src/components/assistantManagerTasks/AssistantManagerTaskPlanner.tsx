@@ -39,6 +39,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import StationaryTasksPanel from './StationaryTasksPanel';
+import TaskReassignmentModal from './TaskReassignmentModal';
 import { bookingFeedbackEvidenceRules, getAutomationCompletionBlockReason, hasUsableTaskPhone } from './taskAutomationCompletion';
 import {
   IconArrowDown,
@@ -3937,6 +3938,7 @@ const AssistantManagerTaskPlanner = () => {
   const [socialMediaPlanOptionsError, setSocialMediaPlanOptionsError] = useState<string | null>(null);
   const [socialMediaPlanSaving, setSocialMediaPlanSaving] = useState(false);
   const [dashboardTaskEditOpen, setDashboardTaskEditOpen] = useState(false);
+  const [taskReassignmentOpen, setTaskReassignmentOpen] = useState(false);
   const [dashboardTaskEditFormState, setDashboardTaskEditFormState] =
     useState<DashboardTaskEditFormState>(defaultDashboardTaskEditFormState);
   const [dashboardTaskEditError, setDashboardTaskEditError] = useState<string | null>(null);
@@ -6733,6 +6735,7 @@ const AssistantManagerTaskPlanner = () => {
     nextParams.delete('taskDate');
     setSearchParams(nextParams, { replace: false });
     setLogDetailModalOpen(false);
+    setTaskReassignmentOpen(false);
     setSelectedLog(null);
     setLogDetailFormState(defaultLogDetailFormState);
     setLogDetailError(null);
@@ -11002,6 +11005,7 @@ const AssistantManagerTaskPlanner = () => {
                         templateMap.get(selectedLog.templateId)?.description ??
                         'No task description provided.'}
                     </Text>
+                    {canEditTaskLogs && ['pending', 'missed'].includes(selectedLog.status) && (selectedLogCanEditSchedule || Boolean(selectedLog.meta.automationItemId)) && !dashboardTaskEditOpen && <Button size="xs" variant="light" leftSection={<IconCalendar size={15}/>} onClick={() => setTaskReassignmentOpen(true)}>Reassign / Reschedule</Button>}
                     {selectedLogCanEditSchedule && !dashboardTaskEditOpen && (
                       <Button
                         size="xs"
@@ -12700,6 +12704,7 @@ const AssistantManagerTaskPlanner = () => {
           </Box>
         )}
       </Modal>
+      {taskReassignmentOpen && selectedLog && <TaskReassignmentModal key={selectedLog.id} task={{ id: selectedLog.id, taskDate: selectedLog.taskDate, userId: selectedLog.userId, updatedAt: selectedLog.updatedAt, automationId: selectedLog.meta.automationItemId ? String(selectedLog.meta.automationItemId) : null }} users={dashboardTaskEditUserOptions} onClose={() => setTaskReassignmentOpen(false)} onSaved={async () => { setTaskReassignmentOpen(false); closeLogDetailModal(); await refreshLogs(); }}/>}
     </Stack>
   );
 };
