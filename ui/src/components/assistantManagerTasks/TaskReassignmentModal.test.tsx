@@ -16,8 +16,8 @@ beforeEach(() => {
 it('reschedules an automated task without changing automatic responsibility', async () => {
   const saved = jest.fn();
   render(<MantineProvider><TaskReassignmentModal task={task} onClose={jest.fn()} onSaved={saved}/></MantineProvider>);
-  fireEvent.change(await screen.findByLabelText('Task Date'), { target: { value: '2026-12-16' } });
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Cover tomorrow' } });
+  fireEvent.change(await screen.findByLabelText(/Task Date/), { target: { value: '2026-12-16' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), { target: { value: 'Cover tomorrow' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   await waitFor(() => expect(axios.patch).toHaveBeenCalledWith('/assistantManagerTasks/automations/tasks/90', expect.objectContaining({ action: 'reschedule', taskDate: '2026-12-16', ownerMode: 'schedule', expectedUpdatedAt: task.updatedAt })));
   await waitFor(() => expect(saved).toHaveBeenCalled());
@@ -26,7 +26,7 @@ it('changes only the selected person on an ordinary task and preserves other fie
   render(<MantineProvider><TaskReassignmentModal task={{ ...task, automationId: null }} users={users} onClose={jest.fn()} onSaved={jest.fn()}/></MantineProvider>);
   fireEvent.click(await screen.findByRole('textbox', { name: 'Assigned To' }));
   fireEvent.click(await screen.findByRole('option', { name: 'Second Manager', hidden: true }));
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Shift cover' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), { target: { value: 'Shift cover' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   await waitFor(() => expect(axios.patch).toHaveBeenCalledWith('/assistantManagerTasks/logs/41/manage', { taskDate: task.taskDate, userId: 9, expectedUpdatedAt: task.updatedAt, reassignmentReason: 'Shift cover' }));
 });
@@ -34,8 +34,8 @@ it('shows a stale-edit error and keeps the dialog open', async () => {
   (axios.patch as jest.Mock).mockRejectedValue({ response: { data: [{ message: 'This task changed. Reload it before saving.' }] } });
   const saved = jest.fn();
   render(<MantineProvider><TaskReassignmentModal task={task} onClose={jest.fn()} onSaved={saved}/></MantineProvider>);
-  fireEvent.change(await screen.findByLabelText('Task Date'), { target: { value: '2026-12-16' } });
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Shift cover' } });
+  fireEvent.change(await screen.findByLabelText(/Task Date/), { target: { value: '2026-12-16' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), { target: { value: 'Shift cover' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   expect(await screen.findByText('This task changed. Reload it before saving.')).toBeInTheDocument();
   expect(saved).not.toHaveBeenCalled();

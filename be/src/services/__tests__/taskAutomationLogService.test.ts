@@ -36,6 +36,15 @@ describe('automation creates normal planner work', () => {
       meta: expect.objectContaining({ points: 3, automationItemId: '90' }) }), { transaction: tx });
     expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining('SET task_log_id'), expect.objectContaining({ transaction: tx, replacements: { log: 41, id: '90' } }));
   });
+  it('resets reminder receipts on reassignment while retaining task evidence and points', async () => {
+    const log = { id: 41, templateId: 30, userId: 7, taskDate: '2026-12-06', status: 'pending',
+      meta: { points: 3, evidenceItems: [{ id: 'existing-photo' }], pushNotificationEvents: { 'start:old': 'sent' } }, update: jest.fn() };
+    jest.mocked(Log.findByPk).mockResolvedValue(log as never);
+    await syncAutomationTaskLog({ ...task, owner_id: 9, task_date: '2026-12-07' }, rule, tx);
+    const saved = log.update.mock.calls[0][0];
+    expect(saved).toMatchObject({ userId: 9, taskDate: '2026-12-07', meta: { points: 3, evidenceItems: [{ id: 'existing-photo' }] } });
+    expect(saved.meta).not.toHaveProperty('pushNotificationEvents');
+  });
   it('cannot auto-complete a phone task if its default template was given evidence requirements', async () => {
     jest.mocked(Template.findOne).mockResolvedValue({ isActive: true, scheduleConfig: {} } as never);
     expect(await canAutoCompletePhoneTask(DEFAULT_TASK_AUTOMATION_RULES[0], tx)).toBe(true);
