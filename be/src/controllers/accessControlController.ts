@@ -8,6 +8,7 @@ import RoleModulePermission from "../models/RoleModulePermission.js";
 import { getAllowedProductTypeIds } from '../services/productScopeService.js';
 import { PRODUCT_SCOPED_PAGES, PRODUCT_SCOPED_MODULES } from '../services/productScopedApiPolicy.js';
 import { isFoodTourOwner } from '../services/foodTourRolePolicy.js';
+import { isExternalPortalRole } from '../middleware/externalPortalApiBoundary.js';
 
 const ACCESS_CONTROL_CACHE_TTL_MS = Number(process.env.ACCESS_CONTROL_CACHE_TTL_MS ?? 10 * 60_000);
 type AccessControlPayload = {
@@ -146,6 +147,11 @@ export const getCurrentUserAccess = async (req: AuthenticatedRequest, res: Respo
     } catch { /* Missing/unavailable membership storage grants no partner access. */ }
   }
   const scopedPayload = (payload: AccessControlPayload) => {
+    if (isExternalPortalRole(req.authContext?.roleSlug)) {
+      const portalPages = req.authContext?.roleSlug === 'partner' ? ['partners'] : ['affiliates', 'partners'];
+      return { pages: [...new Set([...payload.pages.filter(page => portalPages.includes(page)), ...(partnerMember ? ['partners'] : [])])],
+        modules: Object.fromEntries(Object.entries(payload.modules).filter(([module]) => module === 'affiliate-overview')) };
+    }
     const scoped = productTypeIds === null ? payload : {
     pages: payload.pages.filter(page => PRODUCT_SCOPED_PAGES.has(page)),
     modules: Object.fromEntries(Object.entries(payload.modules).filter(([module]) => PRODUCT_SCOPED_MODULES.has(module))),
@@ -166,8 +172,8 @@ export const getCurrentUserAccess = async (req: AuthenticatedRequest, res: Respo
   const canUseManagerMode = hasManagerShiftRole || hasPrivilegedUserType;
 
   const openBarModeAccess = {
-    canUseBartenderMode: productTypeIds === null && canUseBartenderMode,
-    canUseManagerMode: productTypeIds === null && canUseManagerMode,
+    canUseBartenderMode: !isExternalPortalRole(userTypeSlug) && productTypeIds === null && canUseBartenderMode,
+    canUseManagerMode: !isExternalPortalRole(userTypeSlug) && productTypeIds === null && canUseManagerMode,
     shiftRoleSlugs,
     userTypeSlug,
   };

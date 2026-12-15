@@ -1,13 +1,14 @@
+import portalStyles from './PartnerPortal.module.css';
 import { Button, Card, Group, NumberInput, Select, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { formatPartnerMoney, partnerCommissionRule, type PartnerAgreement, type PartnerCommissionRule } from '../../api/partners';
 
 function RuleFields({ rule, onChange, label }: { rule: PartnerCommissionRule; onChange: (rule: PartnerCommissionRule) => void; label: string }) {
   return <Stack gap="xs"><SimpleGrid cols={{ base: 1, sm: 3 }}>
-    <Select label={`${label} type`} allowDeselect={false} value={rule.type}
+    <Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label={`${label} type`} allowDeselect={false} value={rule.type}
       data={[{ value: 'fixed', label: 'Fixed amount' }, { value: 'percentage', label: 'Percentage' }]}
       onChange={value => onChange({ ...rule, type: value as PartnerCommissionRule['type'], value: value === 'percentage' ? Math.min(rule.value, 100) : rule.value })} />
-    <Select label={`${label} basis`} allowDeselect={false} value={rule.basis}
+    <Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label={`${label} basis`} allowDeselect={false} value={rule.basis}
       data={[{ value: 'person', label: 'Per guest place' }, { value: 'experience', label: 'Per experience' }, { value: 'booking', label: 'Per booking' }]}
       onChange={value => onChange({ ...rule, basis: value as PartnerCommissionRule['basis'] })} />
     <NumberInput label={`${label} rate (${rule.type === 'fixed' ? 'PLN' : '%'})`} min={0} max={rule.type === 'fixed' ? 1000000 : 100} decimalScale={2}
@@ -32,7 +33,7 @@ export function PartnerCommissionFields({ agreement, onChange, products }: { agr
     <Card withBorder radius="md"><Stack gap="sm"><Title order={4}>Product-specific rules</Title>
       <Text size="sm" c="dimmed">Products without an override use the default commission. A per-booking product override applies once across that product's experiences in the booking.</Text>
       {overrides.map((entry, index) => <Card key={entry.productId} withBorder radius="sm"><Stack gap="xs">
-        <Group align="end" wrap="wrap"><Select label="Override product" style={{ flex: 1, minWidth: 180 }} allowDeselect={false} searchable value={String(entry.productId)}
+        <Group align="end" wrap="wrap"><Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label="Override product" style={{ flex: 1, minWidth: 180 }} allowDeselect={false} searchable value={String(entry.productId)}
           data={approved.filter(product => product.id === entry.productId || !overrides.some(value => value.productId === product.id)).map(product => ({ value: String(product.id), label: product.name }))}
           onChange={value => onChange({ ...agreement, productCommissions: overrides.map((item, i) => i === index ? { ...item, productId: Number(value) } : item) })} />
           <Button color="red" variant="light" leftSection={<IconTrash size={14} />} aria-label={`Remove commission override for ${products.find(product => product.id === entry.productId)?.name ?? entry.productId}`}

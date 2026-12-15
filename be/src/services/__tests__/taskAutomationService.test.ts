@@ -2,7 +2,7 @@ jest.mock('../taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 // The repository maps service-level User imports to this shared model stub.
-jest.mock('../../__mocks__/sequelizeModelStub.ts', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
+jest.mock('../../__mocks__/sequelizeModelStub.ts', () => ({ __esModule: true, default: { findByPk: jest.fn(), findOne: jest.fn() } }));
 jest.mock('../../models/StaffProfile.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock('../../models/AssistantManagerTaskTemplate.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock('../../models/ShiftAssignment.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -24,7 +24,7 @@ import logger from '../../utils/logger';
 import { DEFAULT_TASK_AUTOMATION_RULES } from '../../config/taskAutomationConfig';
 import { processTaskAutomationQueue, synchronizeBookingTasksNow, synchronizeTaskOwners, type AutomationTask } from '../taskAutomationService';
 
-const User = userStub as { findByPk: jest.Mock };
+const User = userStub as { findByPk: jest.Mock; findOne: jest.Mock };
 
 describe('stationary task source and owner synchronization', () => {
   const transaction = { LOCK: { UPDATE: 'UPDATE' } };
@@ -106,6 +106,21 @@ describe('stationary task source and owner synchronization', () => {
     items[1].status = 'waived'; items[1].meta.manualWaiver = true;
     await synchronizeBookingTasksNow(42, transaction as never);
     expect(items.map(t => t.status)).toEqual(['completed', 'waived']);
+  });
+  it('keeps an explicit date and person across source synchronization and schedule swaps', async () => {
+    rules = rules.slice(0, 1);
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ id: 42, productId: 28, platform: 'airbnb', experienceDate: '2026-12-03', status: 'confirmed', attendanceStatus: 'not_checked_in', attendedTotal: 0, guestPhone: null });
+    await synchronizeBookingTasksNow(42, transaction as never);
+    items[0].meta.managerTaskDate = '2026-12-05'; items[0].meta.managerOwnerId = 99;
+    User.findOne.mockResolvedValue({ id: 99 });
+    await synchronizeBookingTasksNow(42, transaction as never);
+    await synchronizeTaskOwners(transaction as never);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ task_date: '2026-12-05', owner_id: 99, shift_assignment_id: null, meta: { managerTaskDate: '2026-12-05', managerOwnerId: 99 } });
+    User.findOne.mockResolvedValue(null);
+    await synchronizeTaskOwners(transaction as never);
+    expect(items[0].owner_id).toBeNull();
+    expect(items[0].meta.assignmentIssue).toContain('manually assigned person is inactive');
   });
   it('adds an automatically satisfied phone task to the normal dashboard when its schedule is published later', async () => {
     rules = rules.slice(0, 1);

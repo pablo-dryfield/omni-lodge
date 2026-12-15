@@ -1,0 +1,128 @@
+.portal { min-width: 0; }
+.partnerHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'title identity' 'actions actions'; align-items: center; gap: 20px; }
+.partnerHeaderTitle { grid-area: title; min-width: 0; }
+.partnerHeaderIdentity { grid-area: identity; min-width: 0; max-width: 100%; width: 340px; justify-self: end; }
+.partnerHeaderActions { grid-area: actions; justify-content: center; }
+.partnerHeader:not([data-admin]) { grid-template-areas: 'title identity'; }
+@media (min-width: 75em) {
+  .partnerHeader[data-admin] { grid-template-columns: minmax(0, 1fr) 340px minmax(0, 1fr); grid-template-areas: 'title identity actions'; }
+  .partnerHeader[data-admin] .partnerHeaderIdentity { justify-self: center; }
+  .partnerHeaderActions { justify-content: flex-end; flex-wrap: nowrap; }
+}
+@media (max-width: 48em) {
+  .partnerHeader, .partnerHeader:not([data-admin]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'identity' 'actions'; gap: 16px; }
+  .partnerHeaderTitle, .partnerHeaderIdentity, .partnerHeaderActions { justify-self: center; justify-content: center; }
+  .partnerHeader:not([data-admin]) { grid-template-areas: 'title' 'identity'; }
+}
+.calendarField { min-width: 0; }
+.section { min-width: 0; border-radius: 14px; }
+.sectionTitle { display: flex; align-items: center; gap: 10px; }
+.sectionTitle svg { color: var(--mantine-color-blue-6); flex-shrink: 0; }
+.bookingForm { min-width: 0; }
+.bookingSection { padding: 20px; background: var(--mantine-color-white); }
+.bookingActions { position: sticky; bottom: -16px; z-index: 4; background: var(--mantine-color-body); padding: 16px 0 max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mantine-color-gray-3); }
+.recordCard { min-width: 0; overflow-wrap: anywhere; }
+.mobileBookingCard { min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.mobileExperience { min-width: 0; overflow-wrap: anywhere; }
+.mobileExperience + .mobileExperience { border-top: 1px solid var(--mantine-color-gray-2); padding-top: 6px; }
+.recordDetails { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.recordDetails > div { min-width: 0; }
+.recordDetails dt { color: var(--mantine-color-dimmed); font-size: 12px; margin-bottom: 4px; }
+.recordDetails dd { margin: 0; font-size: 14px; font-weight: 600; }
+.recordDetails dd :global(.mantine-Group-root) { min-width: 0; }
+.sortOptions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+.sortOption { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 6px 10px; border: 1px solid var(--mantine-color-gray-3); border-radius: 8px; font-size: 12px; }
+.sortOption[data-active] { color: var(--mantine-color-blue-7); border-color: var(--mantine-color-blue-3); background: var(--mantine-color-blue-0); }
+.navigation { min-width: 0; }
+.centeredInput { text-align: center; padding-inline: 36px; }
+.centeredOption { justify-content: center; align-items: center; text-align: center; position: relative; padding-inline: 32px; }
+.centeredOption > svg { position: absolute; inset-inline-start: 12px; }
+.centeredOption > span { text-align: center; }
+.balancedFields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.centeredSettings { min-width: 0; text-align: center; }
+.centeredSettings :global(.mantine-Title-root),
+.centeredSettings :global(.mantine-Text-root),
+.centeredSettings :global(.mantine-InputWrapper-label),
+.centeredSettings :global(.mantine-InputWrapper-description),
+.centeredSettings :global(.mantine-InputWrapper-error),
+.centeredSettings :global(.mantine-Table-th),
+.centeredSettings :global(.mantine-Table-td) { text-align: center; }
+.centeredSettings :global(.mantine-InputWrapper-label) { display: block; }
+.centeredSettings :global(.mantine-Input-input) { text-align: center; padding-inline: 36px; }
+.centeredSettings :global(.mantine-PillsInputField-field) { text-align: center; }
+.centeredSettings :global(.mantine-PillsInputField-field):placeholder-shown { flex-grow: 0; }
+.centeredSettings :global(.mantine-PillsInput-input) { display: flex; align-items: center; justify-content: center; }
+.centeredSettings :global(.mantine-PillGroup-group) { justify-content: center; }
+.centeredSettings :global(.mantine-Group-root) { justify-content: center; }
+.centeredSettings .designerLinkPicker > button { justify-self: center; }
+.centeredSettings :global(.mantine-Checkbox-body),
+.centeredSettings :global(.mantine-Switch-body) { justify-content: center; align-items: center; }
+.centeredSettings :global(.mantine-Stack-root) > :global(.mantine-Button-root) { align-self: center; max-width: 100%; }
+.centeredSettings :global(.mantine-Tabs-list) { justify-content: center; }
+.centeredSettings :global(.mantine-Table-th),
+.centeredSettings :global(.mantine-Table-td) { vertical-align: middle; }
+.centeredSettings :global(.mantine-Accordion-control) { position: relative; }
+.centeredSettings :global(.mantine-Accordion-label) { text-align: center; padding-inline: 32px; }
+.centeredSettings :global(.mantine-Accordion-chevron) { position: absolute; inset-inline-end: 16px; }
+.centeredSettings :global(.mantine-Code-root) { text-align: left; }
+.centeredSettings :global(.mantine-Modal-header) { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 0; }
+.centeredSettings :global(.mantine-Modal-title) { grid-column: 2; text-align: center; margin: 0; }
+.centeredSettings :global(.mantine-Modal-close) { grid-column: 3; margin: 0; justify-self: end; }
+.centeredToggle :global(.mantine-Switch-body) { flex-direction: column-reverse; gap: 10px; height: 100%; }
+.centeredToggle :global(.mantine-Switch-labelWrapper) { padding: 0; flex: 1; }
+.centeredToggle :global(.mantine-Switch-label) { padding: 0; text-align: center; }
+.mobileNavigation { display: none; }
+.mobileNavigation :global(.mantine-Input-input) { border: 2px solid var(--mantine-color-gray-5); font-weight: 700; border-radius: 8px; }
+.mobileNavigation :global(.mantine-Input-input):focus { border-color: var(--mantine-color-blue-6); box-shadow: 0 0 0 2px var(--mantine-color-blue-1); }
+.sectionOption[data-checked] { font-weight: 700; background: var(--mantine-color-blue-0); }
+.bookingModal :global(.mantine-Modal-header) { border-bottom: 1px solid var(--mantine-color-gray-2); }
+.bookingModal :global(.mantine-Modal-title) { font-weight: 700; font-size: 21px; }
+.bookingModal :global(.mantine-Modal-close) { width: 44px; height: 44px; }
+.bookingModal :global(.mantine-Modal-body) { padding: 20px; background: var(--mantine-color-gray-0); }
+@media (max-width: 64em) {
+  .portal :global(.mantine-Card-root), .portal :global(.mantine-Stack-root), .portal :global(.mantine-SimpleGrid-root) { min-width: 0; }
+  .portal :global(.mantine-Card-root) { overflow-wrap: anywhere; }
+  .recordDetails dt, .recordDetails dd { text-align: center; }
+  .recordDetails > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .centeredOption { min-height: 42px; }
+  .portal :global(.mantine-Button-root) { max-width: 100%; }
+  .portal :global(.mantine-Button-label) { white-space: normal; }
+  .portal :global(.mantine-Button-root) { height: auto; min-height: 42px; padding-block: 9px; }
+  .portal :global(.mantine-ActionIcon-root) { min-width: 36px; min-height: 36px; }
+  .portal :global(.mantine-Tabs-tab) { min-height: 44px; }
+  .portal :global(.mantine-Code-root) { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .portal :global(.mantine-Pagination-root) { max-width: 100%; }
+  .portal :global(.mantine-Pagination-control) { min-width: 36px; min-height: 36px; }
+  .portal :global(.mantine-Input-input) { min-height: 42px; }
+  .bookingSection { padding: 16px; }
+  .bookingForm :global(.mantine-Input-input) { min-height: 44px; font-size: 16px; }
+  .bookingForm :global(.mantine-Button-root) { min-height: 44px; height: auto; }
+  .bookingForm :global(.mantine-Button-label) { white-space: normal; }
+}
+@media (max-width: 47.99em) {
+  .mobileNavigation { display: block; }
+  .designerLinkPicker { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .designerLinkPicker > * { min-width: 0; }
+  .centeredSettings .designerLinkPicker > :not(button) { width: 100%; max-width: 100%; }
+  .designerLinkPicker > button { justify-self: end; }
+  .designerTabs :global(.mantine-Tabs-list) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portal :global(.mantine-Modal-title) { overflow-wrap: anywhere; min-width: 0; }
+  .portal :global(.mantine-Modal-close) { min-width: 44px; min-height: 44px; }
+  .desktopNavigation { display: none; }
+  .portal :global(.mantine-Input-input), .bookingForm :global(.mantine-Input-input) { font-size: 16px; }
+  .portal :global(.mantine-Checkbox-label), .portal :global(.mantine-Switch-label) { line-height: 1.5; }
+  .bookingModal :global(.mantine-Modal-body) { padding: 12px; }
+  .bookingSection { padding: 14px; }
+  .calendarField { grid-column: 1 / -1; }
+  .genderTime { grid-column: 1 / -1; }
+  .calendarField input { min-width: 0; width: 100%; }
+  .recordDetails dd p { min-width: 0; overflow-wrap: anywhere; }
+  .bookingForm :global(.mantine-Input-input) { min-height: 44px; }
+  .bookingForm :global(.mantine-NumberInput-control) { width: 34px; }
+  .bookingForm :global(.mantine-Accordion-control) { min-height: 48px; padding-inline: 12px; }
+  .bookingForm :global(.mantine-Accordion-content) { padding: 0 12px 12px; }
+  .bookingForm :global(.mantine-Button-root) { min-height: 44px; height: auto; }
+  .bookingForm :global(.mantine-Button-label) { white-space: normal; }
+  .bookingActions { bottom: -12px; padding-top: 12px; }
+  .recordDetails { gap: 14px 10px; }
+}

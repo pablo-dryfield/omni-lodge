@@ -132,7 +132,7 @@ const loadImageSource = async (file: File): Promise<ImageBitmap | HTMLImageEleme
   return loadImageElement(file);
 };
 
-export const compressImageFile = async (
+const compressImageFileInternal = async (
   file: File,
   options: ImageCompressionOptions = {},
 ): Promise<File> => {
@@ -220,4 +220,19 @@ export const compressImageFile = async (
   });
 
   return newFile;
+};
+
+// Some mobile decoders never settle after a worker/codec failure. Keep the
+// existing original-file fallback bounded so a form cannot spin indefinitely.
+const IMAGE_PROCESSING_TIMEOUT_MS = 20_000;
+export const compressImageFile = async (file: File, options: ImageCompressionOptions = {}): Promise<File> => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      compressImageFileInternal(file, options),
+      new Promise<File>(resolve => { timeout = setTimeout(() => resolve(file), IMAGE_PROCESSING_TIMEOUT_MS); }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
 };

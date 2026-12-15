@@ -19,6 +19,7 @@ import { recordFinanceAuditLog } from '../finance/services/auditLogService.js';
 import { createStaffPayoutReceipt } from './staffPayoutReceiptService.js';
 import { reconcilePersistedStaffPayoutLedgers } from './staffPayoutLedgerReconciliationService.js';
 import HttpError from '../errors/HttpError.js';
+import { affiliatePartnerBillingSnapshot } from './partners/partnerBillingService.js';
 
 const normalizeMoney = (value: unknown): number => {
   const numeric = typeof value === 'number' ? value : Number(value ?? 0);
@@ -71,6 +72,7 @@ export type CreateAffiliatePayoutInput = {
   accountId: number;
   categoryId: number;
   paidDate: string;
+  invoiceFileId?: number | null;
   note?: string | null;
   actorId: number;
 };
@@ -237,6 +239,7 @@ export const createAffiliatePayout = async (input: CreateAffiliatePayoutInput): 
 
     let financeVendorId: number;
     financeVendorId = await ensureAffiliateFinanceVendor(lockedAffiliateUser, transaction);
+    const partnerBilling = await affiliatePartnerBillingSnapshot(input.affiliateUserId, amountMinor / 100, transaction);
     const financeTransaction = await createFinanceTransaction(
       {
         kind: 'expense',
@@ -249,6 +252,7 @@ export const createAffiliatePayout = async (input: CreateAffiliatePayoutInput): 
         paymentMethod: null,
         status: 'paid',
         description: `Affiliate payout - ${affiliateUserName} (${input.startDate} to ${input.endDate})`,
+        ...(input.invoiceFileId == null ? {} : { invoiceFileId: input.invoiceFileId }),
         meta: {
           source: 'affiliate-payout',
           affiliateUserId: input.affiliateUserId,
@@ -258,6 +262,7 @@ export const createAffiliatePayout = async (input: CreateAffiliatePayoutInput): 
           rangeStart: input.startDate,
           rangeEnd: input.endDate,
           payoutBatchKey,
+          ...(partnerBilling ? { partnerBilling } : {}),
         },
       },
       input.actorId,
@@ -273,6 +278,7 @@ export const createAffiliatePayout = async (input: CreateAffiliatePayoutInput): 
         rangeEnd: input.endDate,
         paidDate: input.paidDate,
         bookingIds,
+        bookingAmounts: Object.fromEntries(unpaidBookings.map(booking => [String(booking.id), Math.round(booking.affiliateCommissionAmount * 100)])),
         financeTransactionId: financeTransaction.id,
         note: input.note?.trim() || null,
         createdBy: input.actorId,

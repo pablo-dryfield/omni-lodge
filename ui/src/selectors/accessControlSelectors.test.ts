@@ -2,8 +2,28 @@ import {
   canAccessBookingSanityCheck,
   canShowVolunteerProgressNavigation,
   selectCanAccessBookingSanityCheck,
+  selectAllowedNavigationPages,
 } from "./accessControlSelectors";
 import type { RootState } from "../store/store";
+
+describe('external portal navigation', () => {
+  const state = (roleSlug: string, linked = false) => ({
+    session: { roleSlug, staffType: null, affiliatePartner: linked ? { partnerId: 9, name: 'Partner' } : null },
+    accessControl: { loaded: true, pages: ['affiliates', 'partners', 'bookings', 'counters', 'marketing', 'message-center'], modules: {} },
+  } as unknown as RootState);
+  it('shows only Affiliates for an unlinked affiliate, even with an internal page grant', () => {
+    expect(selectAllowedNavigationPages(state('affiliate')).map(page => page.slug)).toEqual(['affiliates']);
+  });
+  it('replaces Affiliates with Partners after upgrade', () => {
+    expect(selectAllowedNavigationPages(state('affiliate', true)).map(page => page.slug)).toEqual(['partners']);
+  });
+  it('shows only Partners for a partner login, even with an accidental affiliate page grant', () => {
+    expect(selectAllowedNavigationPages(state('partner')).map(page => page.slug)).toEqual(['partners']);
+  });
+  it('preserves internal navigation for normal staff', () => {
+    expect(selectAllowedNavigationPages(state('admin')).map(page => page.slug)).toEqual(expect.arrayContaining(['bookings', 'counters', 'marketing']));
+  });
+});
 
 describe("booking sanity check eligibility", () => {
   it.each(["admin", "administrator", "owner", " Administrator ", "OWNER"])(

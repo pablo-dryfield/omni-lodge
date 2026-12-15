@@ -1,3 +1,4 @@
+import { isExternalPortalRole } from '../utils/externalPortalAccess';
 import { createSelector } from "@reduxjs/toolkit";
 import { baseNavigationPages } from "../reducers/navigationReducer";
 import { NavigationPage } from "../types/general/NavigationState";
@@ -6,6 +7,7 @@ import { PAGE_SLUGS } from "../constants/pageSlugs";
 
 const selectAccessControlState = (state: RootState) => state.accessControl;
 const selectSessionState = (state: RootState) => state.session;
+const EXTERNAL_PORTAL_PAGES = new Set<string>([PAGE_SLUGS.affiliates, PAGE_SLUGS.partners]);
 
 const VOLUNTEER_PROGRESS_MANAGEMENT_ROLES = new Set([
   "owner",
@@ -94,6 +96,9 @@ export const selectAllowedNavigationPages = createSelector(
     return baseNavigationPages.filter(
       (page) =>
         allowedSlugs.has(page.slug) &&
+        (!isExternalPortalRole(session.roleSlug) || EXTERNAL_PORTAL_PAGES.has(page.slug)) &&
+        (page.slug !== PAGE_SLUGS.affiliates || (normalizeRoleSlug(session.roleSlug) !== 'partner' && !session.affiliatePartner)) &&
+        (page.slug !== PAGE_SLUGS.partners || normalizeRoleSlug(session.roleSlug) !== 'affiliate' || Boolean(session.affiliatePartner)) &&
         (page.slug !== PAGE_SLUGS.volunteerProgress ||
           canShowVolunteerProgressNavigation(session.roleSlug, session.staffType)),
     );

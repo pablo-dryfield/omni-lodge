@@ -5,8 +5,9 @@ import { request } from 'node:https';
 import { Op } from 'sequelize';
 import sequelize from '../../config/database.js';
 import HttpError from '../../errors/HttpError.js';
-import { PartnerDelivery, PartnerEvent, PartnerWebhook } from '../../models/Partner.js';
+import { PartnerDelivery, PartnerEvent, PartnerProfile, PartnerWebhook } from '../../models/Partner.js';
 import { decryptSecret } from '../configEncryptionService.js';
+import { partnerEventData } from './partnerCustomerPrivacy.js';
 import { loadPartnerConfig } from './partnerConfig.js';
 
 const blocked = new BlockList();
@@ -27,7 +28,7 @@ async function deliver(urlString: string, secret: string, event: PartnerEvent): 
   const addresses = await lookup(url.hostname, { all: true, verbatim: true });
   if (!addresses.length || addresses.some(item => !publicNetworkAddress(item.address))) throw new Error('Webhook destination is not public.');
   const selected = addresses[0];
-  const body = JSON.stringify({ id: `partner-event-${event.id}`, type: event.type, createdAt: event.createdAt, bookingId: event.bookingId, data: event.data });
+  const body = JSON.stringify({ id: `partner-event-${event.id}`, type: event.type, createdAt: event.createdAt, bookingId: event.bookingId, data: partnerEventData(event.data) });
   const timestamp = String(Math.floor(Date.now() / 1000));
   return new Promise((resolve, reject) => {
     const req = request(url, {
@@ -51,6 +52,8 @@ export async function deliverPartnerEvents(): Promise<void> {
     await sequelize.transaction(async transaction => {
       const row = await PartnerDelivery.findByPk(candidate.id, { transaction, lock: transaction.LOCK.UPDATE, skipLocked: true });
       if (!row || !['pending', 'retry'].includes(row.status) || (row.nextAttemptAt && row.nextAttemptAt > new Date())) return;
+      const partner = await PartnerProfile.findByPk(row.partnerId, { transaction });
+      if (!partner || partner.status !== 'active' || partner.agreement.allowIntegrations !== true) { await row.update({ status: 'disabled' }, { transaction }); return; }
       const endpoint = await PartnerWebhook.findOne({ where: { partnerId: row.partnerId, active: true }, transaction });
       const event = await PartnerEvent.findByPk(row.eventId, { transaction });
       if (!endpoint || !event) { await row.update({ status: 'disabled' }, { transaction }); return; }

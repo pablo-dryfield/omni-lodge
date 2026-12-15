@@ -6,6 +6,7 @@ jest.mock('../../../services/staffPayoutReceiptProtectionService.js', () => ({
   assertFinanceTransactionIsNotReceiptProtected: jest.fn(),
 }));
 jest.mock('../driveService.js', () => ({ deleteFinanceFileFromDrive: jest.fn() }));
+jest.mock('../../../models/Partner.js', () => ({ PartnerEvent: { count: jest.fn(async () => 0) } }));
 jest.mock('../../models/FinanceFile.js', () => ({
   __esModule: true,
   default: { destroy: jest.fn(), findByPk: jest.fn() },

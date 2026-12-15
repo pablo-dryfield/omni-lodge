@@ -125,7 +125,7 @@ const assertVolunteerFundAccountUse = async (params: {
   );
 };
 
-const assertGeneralInvoiceFile = async (
+export const assertGeneralInvoiceFile = async (
   invoiceFileId: number | null | undefined,
   transaction?: SequelizeTransaction,
 ): Promise<void> => {

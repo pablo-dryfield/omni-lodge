@@ -1,6 +1,8 @@
 import HttpError from '../errors/HttpError.js';
 
 export type ManagedAssistantManagerTaskLogPatch = {
+  expectedUpdatedAt?: string;
+  reassignmentReason?: string;
   userId?: number;
   taskDate?: string;
   time?: string | null;
@@ -21,6 +23,8 @@ export type AssistantManagerTaskLogManagerOverride = {
 export const MANAGER_TASK_OVERRIDE_META_KEY = 'managerOverride';
 
 const MANAGED_LOG_EDIT_KEYS = new Set<keyof ManagedAssistantManagerTaskLogPatch>([
+  'expectedUpdatedAt',
+  'reassignmentReason',
   'userId',
   'taskDate',
   'time',
@@ -82,6 +86,14 @@ export const parseManagedAssistantManagerTaskLogPatch = (
   }
 
   const payload: ManagedAssistantManagerTaskLogPatch = {};
+  if (hasOwn(body, 'expectedUpdatedAt')) {
+    if (typeof body.expectedUpdatedAt !== 'string' || !Number.isFinite(Date.parse(body.expectedUpdatedAt))) throw new HttpError(400, 'Reload this task before changing it.');
+    payload.expectedUpdatedAt = body.expectedUpdatedAt;
+  }
+  if (hasOwn(body, 'reassignmentReason')) {
+    if (typeof body.reassignmentReason !== 'string' || !body.reassignmentReason.trim() || body.reassignmentReason.length > 2000) throw new HttpError(400, 'Record a reason for changing this task.');
+    payload.reassignmentReason = body.reassignmentReason.trim();
+  }
   if (hasOwn(body, 'userId')) {
     if (typeof body.userId !== 'number' || !Number.isInteger(body.userId) || body.userId <= 0) {
       throw new HttpError(400, 'userId must be a positive integer');

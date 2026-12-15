@@ -100,7 +100,8 @@ export const ensureAffiliateAccessControl = async (): Promise<void> => {
     });
   }
 
-  const viewOnlyRoleSlugs = new Set(['affiliate']);
+  // Affiliate updates are limited to the owner-scoped links endpoints; global assignments and payouts remain manager-only.
+  const viewOnlyRoleSlugs = new Set<string>();
   for (const roleSlug of allowedRoleSlugs) {
     const role = roleMap.get(roleSlug);
     if (!role) {

@@ -5,6 +5,13 @@ describe('partner commercial boundaries', () => {
     expect(parseAgreement({})).toEqual(defaultAgreement);
     expect(() => assertProducts(defaultAgreement, [{ productId: 28 }])).toThrow(/outside/);
   });
+  it('requires explicit booleans for partner access capabilities', () => {
+    expect(parseAgreement({})).toMatchObject({ allowBookingCreation: false, allowIntegrations: false, allowPackages: false });
+    for (const key of ['allowBookingCreation', 'allowIntegrations', 'allowPackages']) {
+      expect(() => parseAgreement({ [key]: 'true' })).toThrow(/Invalid/);
+      expect(parseAgreement({ [key]: true })).toMatchObject({ [key]: true });
+    }
+  });
   it.each([-1, 100.01, NaN, Infinity, '20'])('rejects an invalid commission: %s', commissionPercent => {
     expect(() => parseAgreement({ commissionPercent })).toThrow(/commissionPercent/);
   });

@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { createHash } from 'node:crypto';
 import timezone from 'dayjs/plugin/timezone.js';
 import utc from 'dayjs/plugin/utc.js';
 import { Op, type Transaction as SequelizeTransaction } from 'sequelize';
@@ -8,11 +9,15 @@ import User from '../models/User.js';
 import UserType from '../models/UserType.js';
 import AffiliatePayoutLog from '../models/AffiliatePayoutLog.js';
 import StaffProfile from '../models/StaffProfile.js';
-import { getConfigValue, updateConfigValue } from './configService.js';
+import HttpError from '../errors/HttpError.js';
+import { getConfigValue, updateConfigValue, refreshConfigCacheKeys, withSystemManagementConfigLock } from './configService.js';
+import { validateAffiliateRuleChanges } from './affiliateTagPolicy.js';
 import { fetchBookingUtmCatalog } from './bookings/bookingUtmCatalogService.js';
 import { fetchAffiliateBookingsWithPriorPubCrawl } from './affiliateBookingHistoryService.js';
 import { isBookingRevenueRecognized } from './bookings/bookingRevenuePolicy.js';
 import { AFFILIATE_COMMISSION_RULES, AFFILIATE_COMMISSION_TIMEZONE, getAffiliateCommissionEligibility } from './affiliateCommissionPolicy.js';
+import { affiliatePartnerLinks } from './partners/partnerAffiliateService.js';
+import { partnerReferralOverrides } from './partners/partnerAffiliateCommissionService.js';
 export { getAffiliateCommissionEligibility } from './affiliateCommissionPolicy.js';
 
 dayjs.extend(utc);
@@ -25,11 +30,16 @@ export type AffiliateAssignmentRule = {
   utmMedium: string | null;
   utmCampaign: string | null;
   notes: string | null;
+  label?: string | null;
+  destinationUrl?: string | null;
+  validFrom?: string | null;
 };
 
 export type AffiliateAssignmentsConfig = {
   rules: AffiliateAssignmentRule[];
+  revision?: string;
 };
+export const affiliateAssignmentsRevision = (rules: AffiliateAssignmentRule[]): string => createHash('sha256').update(JSON.stringify(rules)).digest('hex');
 
 export type AffiliateUserSummary = {
   id: number;
@@ -43,6 +53,7 @@ export type AffiliateUserSummary = {
   affiliateCommissionPerPerson: number;
   financeVendorId: number | null;
   hasStaffProfile: boolean;
+  partnerAffiliation?: { partnerId: number; name: string; effectiveAt: string; status: string } | null;
 };
 
 export type AffiliateBookingRow = {
@@ -71,6 +82,14 @@ export type AffiliateBookingRow = {
   affiliateCommissionIneligibleReason: string | null;
   affiliatePayoutLogId: number | null;
   isCommissionPaid: boolean;
+  productId?: number | null;
+  platformOrderId?: string | null;
+  status?: string;
+  priceNet?: string | number | null;
+  refundedAmount?: string | number | null;
+  experienceStartAt?: Date | null;
+  commissionSource?: 'affiliate' | 'partner_agreement' | 'partner_settlement';
+  commissionPartnerName?: string | null;
 };
 
 export type AffiliateDailySeriesPoint = {
@@ -250,10 +269,10 @@ const buildDateRange = (startDate: string, endDate: string): { startDate: string
   return { startDate: normalizedStart, endDate: normalizedEnd };
 };
 
-const loadAssignments = async (): Promise<AffiliateAssignmentsConfig> => {
+export const loadAffiliateAssignments = async (): Promise<AffiliateAssignmentsConfig> => {
   const rawValue = getConfigValue(AFFILIATE_CONFIG_KEY);
   if (!rawValue || typeof rawValue !== 'object') {
-    return { rules: [] };
+    return { rules: [], revision: affiliateAssignmentsRevision([]) };
   }
 
   const rulesRaw = Array.isArray((rawValue as { rules?: unknown }).rules) ? ((rawValue as { rules: unknown[] }).rules ?? []) : [];
@@ -275,11 +294,14 @@ const loadAssignments = async (): Promise<AffiliateAssignmentsConfig> => {
         utmMedium: normalizeText(rawRule.utmMedium) ?? null,
         utmCampaign: normalizeText(rawRule.utmCampaign) ?? null,
         notes: normalizeText(rawRule.notes) ?? null,
+        ...(rawRule.label ? { label: normalizeText(rawRule.label) } : {}),
+        ...(rawRule.destinationUrl ? { destinationUrl: normalizeText(rawRule.destinationUrl) } : {}),
+        ...(rawRule.validFrom ? { validFrom: normalizeText(rawRule.validFrom) } : {}),
       } satisfies AffiliateAssignmentRule;
     })
     .filter((value): value is AffiliateAssignmentRule => Boolean(value));
 
-  return { rules };
+  return { rules, revision: affiliateAssignmentsRevision(rules) };
 };
 
 const saveAssignments = async (rules: AffiliateAssignmentRule[], actorId: number | null): Promise<AffiliateAssignmentsConfig> => {
@@ -291,6 +313,9 @@ const saveAssignments = async (rules: AffiliateAssignmentRule[], actorId: number
       utmMedium: normalizeText(rule.utmMedium) ?? null,
       utmCampaign: normalizeText(rule.utmCampaign) ?? null,
       notes: normalizeText(rule.notes) ?? null,
+      ...(rule.label ? { label: normalizeText(rule.label) } : {}),
+      ...(rule.destinationUrl ? { destinationUrl: normalizeText(rule.destinationUrl) } : {}),
+      ...(rule.validFrom ? { validFrom: normalizeText(rule.validFrom) } : {}),
     }))
     .filter((rule) => Number.isInteger(rule.userId) && rule.userId > 0);
 
@@ -301,7 +326,7 @@ const saveAssignments = async (rules: AffiliateAssignmentRule[], actorId: number
     reason: 'Updated affiliate UTM assignments',
   });
 
-  return { rules: normalizedRules };
+  return { rules: normalizedRules, revision: affiliateAssignmentsRevision(normalizedRules) };
 };
 
 const buildMetricSeries = (rows: AffiliateBookingRow[]): AffiliateDailySeriesPoint[] => {
@@ -391,6 +416,7 @@ const findMatchingRule = (booking: AffiliateBookingRow, rules: AffiliateAssignme
   const campaign = normalizeTagValue(booking.utmCampaign);
 
   for (const rule of rules) {
+    if (rule.validFrom && (!booking.sourceReceivedAt || dayjs(booking.sourceReceivedAt).isBefore(dayjs(rule.validFrom)))) continue;
     const ruleSources = parseCommaSeparatedTags(rule.utmSource);
     const ruleMediums = parseCommaSeparatedTags(rule.utmMedium);
     const ruleCampaigns = parseCommaSeparatedTags(rule.utmCampaign);
@@ -444,7 +470,7 @@ const fetchAffiliateUsers = async (
         model: UserType,
         as: 'role',
         required: true,
-        where: { slug: 'affiliate' },
+        where: { slug: { [Op.in]: ['affiliate', 'partner'] } },
         attributes: ['id', 'slug', 'name'],
       },
       {
@@ -518,6 +544,7 @@ type NormalizedAffiliatePayoutLog = {
   rangeStart: string;
   rangeEnd: string;
   bookingIds: number[];
+  bookingAmounts: Record<string, number> | null;
   financeTransactionId: number | null;
   note: string | null;
 };
@@ -543,6 +570,14 @@ const allocatePayoutLogAmount = (
   partySizeByBookingId: ReadonlyMap<number, number>,
 ): Map<number, number> => {
   const bookingIds = Array.from(new Set(log.bookingIds));
+  if (log.bookingAmounts != null) {
+    const amounts = bookingIds.map(id => log.bookingAmounts![String(id)]);
+    if (Object.keys(log.bookingAmounts).length !== bookingIds.length || amounts.some(value => !Number.isSafeInteger(value) || value < 0)
+      || amounts.reduce((sum, value) => sum + value, 0) !== log.amountMinor) {
+      throw new Error(`Affiliate payout #${log.id} has invalid saved booking allocations. Review its payout record.`);
+    }
+    return new Map(bookingIds.map((id, index) => [id, amounts[index] / 100]));
+  }
   const weightedBookings = bookingIds.map((bookingId) => ({
     bookingId,
     partySize: partySizeByBookingId.get(bookingId) ?? 0,
@@ -615,6 +650,7 @@ const fetchAffiliatePayoutLogs = async (
     rangeStart: row.rangeStart,
     rangeEnd: row.rangeEnd,
     bookingIds: normalizeBookingIds(row.bookingIds),
+    bookingAmounts: row.bookingAmounts ?? null,
     financeTransactionId: row.financeTransactionId ?? null,
     note: normalizeText(row.note) ?? null,
   }));
@@ -624,7 +660,18 @@ const fetchAffiliateBookings = async (
   startDate: string,
   endDate: string,
   transaction?: SequelizeTransaction,
+  scopeRules?: AffiliateAssignmentRule[],
 ): Promise<AffiliateBookingRow[]> => {
+  // Select a safe superset in SQL, then keep the existing exact, ordered UTM
+  // attribution below. This avoids rereading all referrals for each partner.
+  const candidates = scopeRules?.flatMap(rule => {
+    const fields = (['utmSource', 'utmMedium', 'utmCampaign'] as const).flatMap(field => {
+      const tags = parseCommaSeparatedTags(rule[field]);
+      return tags.length ? [{ [Op.or]: tags.map(tag => ({ [field]: { [Op.iLike]: `%${tag.replace(/[%_\\]/g, '\\$&')}%` } })) }] : [];
+    });
+    return fields.length ? [{ [Op.and]: fields }] : [];
+  });
+  if (candidates && !candidates.length) return [];
   const rangeStart = dayjs.tz(startDate, AFFILIATE_COMMISSION_TIMEZONE).startOf('day').utc().toISOString();
   const rangeEndExclusive = dayjs
     .tz(endDate, AFFILIATE_COMMISSION_TIMEZONE)
@@ -643,10 +690,17 @@ const fetchAffiliateBookings = async (
         { utmMedium: { [Op.ne]: null } },
         { utmCampaign: { [Op.ne]: null } },
       ],
+      ...(candidates ? { [Op.and]: [{ [Op.or]: candidates }] } : {}),
     },
     attributes: [
       'id',
       'platformBookingId',
+      'platformOrderId',
+      'productId',
+      'status',
+      'priceNet',
+      'refundedAmount',
+      'experienceStartAt',
       'platform',
       'productName',
       'guestFirstName',
@@ -676,6 +730,12 @@ const fetchAffiliateBookings = async (
   return rows.map((row) => ({
     id: Number(row.id),
     platformBookingId: row.platformBookingId,
+    platformOrderId: row.platformOrderId,
+    productId: row.productId,
+    status: row.status,
+    priceNet: row.priceNet,
+    refundedAmount: row.refundedAmount,
+    experienceStartAt: row.experienceStartAt,
     platform: row.platform,
     productName: normalizeText(row.product?.name) ?? normalizeText(row.productName) ?? null,
     guestName: parseName(row.guestFirstName ?? null, row.guestLastName ?? null),
@@ -709,17 +769,31 @@ export const getAffiliateOverview = async (params: {
   currentUserId: number;
   currentRoleSlug: string | null;
   includeStaffAffiliateAssignments?: boolean;
+  /** Internal company report scope; never accepted from an external actor as authorization. */
+  affiliateScopeUserIds?: number[];
   transaction?: SequelizeTransaction;
 }): Promise<AffiliateOverviewResponse> => {
   const { startDate, endDate } = buildDateRange(params.startDate, params.endDate);
   const isManager = ['admin', 'administrator', 'owner', 'manager'].includes((params.currentRoleSlug ?? '').trim().toLowerCase());
   const canManageAssignments = isManager;
-  const assignments = await loadAssignments();
-  const affiliateUsers = await fetchAffiliateUsers([], params.transaction);
+  const assignments = await loadAffiliateAssignments();
+  const candidates = await fetchAffiliateUsers([], params.transaction);
+  const scopeIds = params.affiliateScopeUserIds ? new Set(params.affiliateScopeUserIds) : null;
+  const partnerLinks = await affiliatePartnerLinks(candidates.filter(user => !scopeIds || scopeIds.has(user.id)).map(user => user.id), params.transaction, true);
+  // Native partner logins become referral identities only after an administrator
+  // explicitly enables tracking links. No duplicate affiliate login is needed.
+  const affiliateUsers = candidates.filter(user => user.userTypeSlug !== 'partner' || partnerLinks.has(user.id));
+  affiliateUsers.forEach(user => {
+    const link = partnerLinks.get(user.id);
+    user.partnerAffiliation = link ? { partnerId: link.partnerId, name: link.name, effectiveAt: link.effectiveAt, status: link.status } : null;
+  });
   const attributionUsers = params.includeStaffAffiliateAssignments
     ? await fetchAffiliateUsers(assignments.rules.map((rule) => rule.userId), params.transaction)
     : affiliateUsers;
-  const bookings = await fetchAffiliateBookings(startDate, endDate, params.transaction);
+  attributionUsers.forEach(user => {
+    user.partnerAffiliation = affiliateUsers.find(affiliate => affiliate.id === user.id)?.partnerAffiliation ?? null;
+  });
+  const bookings = await fetchAffiliateBookings(startDate, endDate, params.transaction, scopeIds ? assignments.rules.filter(rule => scopeIds.has(rule.userId)) : undefined);
   const attributionUserMap = new Map(attributionUsers.map((user) => [user.id, user]));
   const affiliateRoleUserIds = new Set(affiliateUsers.map((user) => user.id));
 
@@ -735,7 +809,7 @@ export const getAffiliateOverview = async (params: {
     params.selectedAffiliateUserId != null &&
     params.selectedAffiliateUserId !== params.currentUserId
   ) {
-    throw new Error('Affiliate users can only view their own bookings');
+    throw new HttpError(403, 'Affiliate users can only view their own bookings');
   }
 
   const attributedBookings = bookings
@@ -773,6 +847,7 @@ export const getAffiliateOverview = async (params: {
       if (booking.affiliateUserId == null) {
         return false;
       }
+      if (scopeIds && !scopeIds.has(booking.affiliateUserId)) return false;
       if (normalizedSelectedAffiliateUserId == null) {
         return true;
       }
@@ -832,12 +907,24 @@ export const getAffiliateOverview = async (params: {
     params.transaction,
   );
 
+  const partnerOverrides = await partnerReferralOverrides(
+    attributedBookings.map(booking => ({ ...booking, productId: booking.productId ?? null, platformOrderId: booking.platformOrderId ?? null })),
+    partnerLinks,
+    line => findMatchingRule(line as AffiliateBookingRow, assignments.rules)?.userId ?? null,
+    params.transaction,
+  );
+
   const bookingsWithPayoutState = attributedBookings.map((booking) => {
     const payoutState = bookingPayoutMap.get(toAffiliateBookingKey(booking.affiliateUserId, booking.id)) ?? null;
     const payoutLogId = payoutState?.payoutLogId ?? null;
     const isCommissionPaid = payoutState != null;
     const recognizesRevenue = isBookingRevenueRecognized(booking);
-    const commissionEligibility = recognizesRevenue
+    const partnerSource = partnerOverrides.get(booking.id);
+    const partnerOverride = !isCommissionPaid ? partnerSource : null;
+    const recognizesCommission = recognizesRevenue || Boolean(partnerOverride && ['paid', 'partial', 'refunded'].includes(booking.paymentStatus ?? ''));
+    const commissionEligibility = partnerOverride && recognizesCommission
+      ? { eligible: partnerOverride.eligible, reason: partnerOverride.reason }
+      : recognizesRevenue
       ? getAffiliateCommissionEligibility(
           booking.sourceReceivedAt,
           booking.experienceDate,
@@ -845,19 +932,22 @@ export const getAffiliateOverview = async (params: {
           bookingsWithPriorPubCrawl.has(Number(booking.id)),
           booking.discountAmount,
           booking.discountCode,
+          attributionUserMap.get(booking.affiliateUserId)?.userTypeSlug ?? null,
         )
       : { eligible: false, reason: 'Booking is unpaid' };
     const calculatedCommissionAmount =
-      booking.affiliateCommissionPerPerson != null && commissionEligibility.eligible
-        ? normalizeMoney(booking.partySizeTotal * booking.affiliateCommissionPerPerson)
+      commissionEligibility.eligible
+        ? partnerOverride?.amount ?? (booking.affiliateCommissionPerPerson != null ? normalizeMoney(booking.partySizeTotal * booking.affiliateCommissionPerPerson) : 0)
         : 0;
-    const affiliateCommissionAmount = recognizesRevenue
+    const affiliateCommissionAmount = recognizesCommission || isCommissionPaid
       ? payoutState?.commissionAmount ?? calculatedCommissionAmount
       : 0;
     return {
       ...booking,
+      commissionSource: partnerSource ? (partnerSource.settlement === 'partner' ? 'partner_settlement' as const : 'partner_agreement' as const) : 'affiliate' as const,
+      commissionPartnerName: partnerSource?.partnerName ?? null,
       affiliateCommissionPerPerson:
-        recognizesRevenue && payoutState?.commissionAmount != null && booking.partySizeTotal > 0
+        partnerOverride ? null : recognizesRevenue && payoutState?.commissionAmount != null && booking.partySizeTotal > 0
           ? normalizeMoney(payoutState.commissionAmount / booking.partySizeTotal)
           : booking.affiliateCommissionPerPerson,
       affiliateCommissionEligible: commissionEligibility.eligible,
@@ -900,10 +990,11 @@ export const getAffiliateOverview = async (params: {
   });
 
   const unassignedBookings = bookings.filter((booking) => !findMatchingRule(booking, assignments.rules));
+  const visibleTagBookings = isManager ? bookings : bookingsWithPayoutState;
   const discoveredTags = {
-    utmSource: buildTagSummary(bookings, (booking) => booking.utmSource),
-    utmMedium: buildTagSummary(bookings, (booking) => booking.utmMedium),
-    utmCampaign: buildTagSummary(bookings, (booking) => booking.utmCampaign),
+    utmSource: buildTagSummary(visibleTagBookings, (booking) => booking.utmSource),
+    utmMedium: buildTagSummary(visibleTagBookings, (booking) => booking.utmMedium),
+    utmCampaign: buildTagSummary(visibleTagBookings, (booking) => booking.utmCampaign),
   };
   const unassignedTags = {
     utmSource: buildTagSummary(unassignedBookings, (booking) => booking.utmSource),
@@ -912,8 +1003,14 @@ export const getAffiliateOverview = async (params: {
   };
   const utmCatalog = await fetchBookingUtmCatalog();
 
+  const selectedPartner = partnerLinks.get(normalizedSelectedAffiliateUserId ?? 0);
   const response: AffiliateOverviewResponse = {
-    commissionRules: [...AFFILIATE_COMMISSION_RULES],
+    commissionRules: selectedPartner ? [
+      `New referrals received from ${selectedPartner.effectiveAt} use the ${selectedPartner.name} partner agreement, including its product commission overrides.`,
+      'Only approved experiences qualify. Unpaid, cancelled and disputed bookings earn no new commission.',
+      'Partner-managed bookings are settled in Partner Statements and do not earn another affiliate commission.',
+      'Earlier bookings retain affiliate rules. Recorded payouts retain their historical amounts.',
+    ] : [...AFFILIATE_COMMISSION_RULES, 'For affiliates linked to partners, the partner agreement takes precedence for referrals received after their upgrade. Partner-managed bookings are settled only once in Partner Statements.'],
     startDate,
     endDate,
     selectedAffiliateUserId: normalizedSelectedAffiliateUserId,
@@ -922,9 +1019,9 @@ export const getAffiliateOverview = async (params: {
       roleSlug: params.currentRoleSlug,
       canManageAssignments,
     },
-    affiliateUsers,
+    affiliateUsers: isManager ? affiliateUsers : affiliateUsers.filter(user => user.id === params.currentUserId),
     assignmentUsers: canManageAssignments ? attributionUsers : [],
-    assignments,
+    assignments: isManager ? assignments : { rules: assignments.rules.filter(rule => rule.userId === params.currentUserId) },
     summary: {
       bookingCount: bookingsWithPayoutState.length,
       revenueTotal: normalizeMoney(bookingsWithPayoutState.reduce((sum, booking) => sum + booking.baseAmount, 0)),
@@ -974,7 +1071,7 @@ export const getAffiliateOverview = async (params: {
     mediumBreakdown: buildBreakdown(bookingsWithPayoutState, (booking) => booking.utmMedium),
     campaignBreakdown: buildBreakdown(bookingsWithPayoutState, (booking) => booking.utmCampaign),
     discoveredTags,
-    unassignedTags,
+    unassignedTags: isManager ? unassignedTags : { utmSource: [], utmMedium: [], utmCampaign: [] },
     utmCatalog,
     bookings: bookingsWithPayoutState,
   };
@@ -985,8 +1082,16 @@ export const getAffiliateOverview = async (params: {
 export const updateAffiliateAssignments = async (params: {
   rules: AffiliateAssignmentRule[];
   actorId: number;
+  expectedRevision?: string;
 }): Promise<AffiliateAssignmentsConfig> => {
-  return saveAssignments(params.rules, params.actorId);
+  return withSystemManagementConfigLock(async () => {
+    await refreshConfigCacheKeys([AFFILIATE_CONFIG_KEY]);
+    const before = await loadAffiliateAssignments();
+    if (params.expectedRevision != null && params.expectedRevision !== before.revision) throw new HttpError(409, 'Assignments changed in another session. Refresh before saving.');
+    const next = params.rules.map(rule => ({ ...before.rules.find(old => old.id === rule.id), ...rule }));
+    validateAffiliateRuleChanges(before.rules, next);
+    return saveAssignments(next, params.actorId);
+  });
 };
 
 export const upsertBadgeAffiliateAssignment = async (params: {
@@ -1000,7 +1105,9 @@ export const upsertBadgeAffiliateAssignment = async (params: {
     throw new Error('A valid user and badge UTM source are required.');
   }
 
-  const config = await loadAssignments();
+  return withSystemManagementConfigLock(async () => {
+  await refreshConfigCacheKeys([AFFILIATE_CONFIG_KEY]);
+  const config = await loadAffiliateAssignments();
   const ruleId = `badge-${userId}`;
   const nextRule: AffiliateAssignmentRule = {
     id: ruleId,
@@ -1020,5 +1127,7 @@ export const upsertBadgeAffiliateAssignment = async (params: {
       ? config.rules.map((rule, index) => (index === existingIndex ? { ...rule, ...nextRule } : rule))
       : [...config.rules, nextRule];
 
+  validateAffiliateRuleChanges(config.rules, nextRules);
   return saveAssignments(nextRules, params.actorId);
+  });
 };

@@ -23,22 +23,13 @@ import {
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import type { StaffPayoutReceiptPayload } from "../../api/requiredActions";
-import { compressImageFile } from "../../utils/imageCompression";
+import { isHeifReceiptPhoto, preparePayoutReceiptPhoto } from './preparePayoutReceiptPhoto';
 import {
   formatPayoutReceiptAmount,
   normalizeStaffPayoutReceipt,
 } from "./staffPayoutReceiptUtils";
 
 const PAYOUT_RECEIPT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-const PAYOUT_RECEIPT_PHOTO_COMPRESSION_OPTIONS = {
-  maxWidth: 1600,
-  maxHeight: 1600,
-  maxSizeBytes: 900 * 1024,
-  quality: 0.84,
-  force: true,
-  outputMimeType: "image/jpeg" as const,
-};
-
 const formatDate = (value?: string | null): string | null => {
   if (!value) {
     return null;
@@ -273,7 +264,7 @@ export const StaffPayoutReceiptConfirmation = ({
   }, [receipt?.id]);
 
   useEffect(() => {
-    if (!photo) {
+    if (!photo || isHeifReceiptPhoto(photo)) {
       setPhotoPreview(null);
       return undefined;
     }
@@ -319,7 +310,7 @@ export const StaffPayoutReceiptConfirmation = ({
     try {
       let preparedPhoto = photo;
       try {
-        preparedPhoto = await compressImageFile(photo, PAYOUT_RECEIPT_PHOTO_COMPRESSION_OPTIONS);
+        preparedPhoto = await preparePayoutReceiptPhoto(photo);
       } catch (compressionError) {
         console.error("Failed to compress payout receipt photo before upload", compressionError);
       }
@@ -431,6 +422,7 @@ export const StaffPayoutReceiptConfirmation = ({
               />
             </Box>
           ) : null}
+          {photo && isHeifReceiptPhoto(photo) && <Text size="sm" c="dimmed">{photo.name} selected. The original photo will be submitted; a preview is unavailable in this browser.</Text>}
 
           <Group grow w="100%" maw={520} gap="sm" wrap="wrap">
             <Button

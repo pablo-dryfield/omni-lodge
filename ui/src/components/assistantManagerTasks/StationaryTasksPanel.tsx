@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { Alert, Badge, Button, Group, Loader, Modal, MultiSelect, NumberInput, Pagination, Paper, Select, SimpleGrid, Stack, Switch, TagsInput, Text, Textarea, TextInput, Title } from '@mantine/core';
 import axios from '../../utils/axiosInstance';
+import TaskReassignmentModal from './TaskReassignmentModal';
 
 type Rule = { id: string; name: string; enabled: boolean; kind: 'booking_phone' | 'booking_review' | 'staff_approval';
   startDate: string | null; platforms: string[]; productIds: number[]; staffTypes: string[]; offsetDays: number;
@@ -30,6 +31,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const [page, setPage] = useState(1), [data, setData] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Task | null>(null);
+  const [reassignmentOpen, setReassignmentOpen] = useState(false);
   const [note, setNote] = useState('');
   const [waiver, setWaiver] = useState<string | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Rule[] | null>(null), [ruleReason, setRuleReason] = useState('');
@@ -46,7 +48,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
   const count = (status: string) => Number(data?.counts.find(c => c.status === status)?.count ?? 0);
   const total = data?.counts.reduce((sum, c) => sum + Number(c.count), 0) ?? 0;
   const unassigned = data?.counts.reduce((sum, c) => sum + Number(c.unassigned), 0) ?? 0;
-  const open = (task: Task) => { setSelected(task); setNote(''); setWaiver(null); setError(null); };
+  const open = (task: Task) => { setSelected(task); setReassignmentOpen(false); setNote(''); setWaiver(null); setError(null); };
   const act = async (action: string) => {
     if (!selected) return;
     setBusy(true); setError(null);
@@ -97,6 +99,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
         <Textarea label={selected?.kind === 'staff_approval' ? 'Task outcome' : 'Note / reason'} value={note} onChange={e => setNote(e.target.value)} />
         {selected && !selected.canEdit && <Alert color="orange">This task is unassigned or belongs to another person. Publish the responsible schedule or ask a manager to assign its shift.</Alert>}
         {selected?.task_log_id && <Button component={Link} to={'/assistant-manager-tasks?section=dashboard&task=' + selected.task_log_id + '&taskDate=' + selected.task_date}>Open in dashboard</Button>}
+        {data?.canManage && selected?.status === 'pending' && <Button variant="light" onClick={() => setReassignmentOpen(true)}>Reassign / Reschedule</Button>}
         {selected?.status === 'pending' && !selected.task_log_id && <Alert color="orange">Publish the responsible schedule and synchronize to open this task in the dashboard.</Alert>}
         {selected?.status === 'pending' && selected.canEdit && <>
           <Select label="Unable to complete" placeholder="Choose a reason to waive" value={waiver} onChange={setWaiver} data={[{ value: 'customer_opt_out', label: 'Customer does not want contact' }, { value: 'contact_unavailable', label: 'Contact details unavailable' }, { value: 'duplicate', label: 'Duplicate request' }, { value: 'not_applicable', label: 'Task not applicable' }]} />
@@ -104,6 +107,7 @@ export default function StationaryTasksPanel({ shiftTemplates }: { shiftTemplate
         {data?.canManage && selected?.status !== 'pending' && <Button disabled={!note.trim()} loading={busy} onClick={() => void act('reopen')}>Reopen with reason</Button>}
       </Stack>
     </Modal>
+    {reassignmentOpen && selected && <TaskReassignmentModal key={selected.id} task={{ id: selected.id, automationId: selected.id, taskDate: selected.task_date, userId: selected.owner_id, updatedAt: selected.updated_at }} onClose={() => setReassignmentOpen(false)} onSaved={async () => { setReassignmentOpen(false); setSelected(null); await load(); }}/>}
     <Modal opened={ruleDraft !== null} onClose={() => setRuleDraft(null)} title="Automation rules" size="xl" centered>
       <Stack><Alert color="blue">Rules create normal dashboard tasks with template evidence, points and completion progress; they do not send messages. Enable each rule from an explicit date and select its responsible shift templates. Staff rules run when approval is granted and can create several tasks.</Alert>
         {error && <Alert color="red">{error}</Alert>}

@@ -85,3 +85,23 @@ it("paginates, clamps the page after data changes and resets it when searching",
   expect(screen.getByText("Person 12")).toBeInTheDocument();
   expect(screen.queryByText("Person 1")).not.toBeInTheDocument();
 });
+
+it("filters from column headers, resets pagination and keeps its page-size control below the table", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ name: `Person ${i + 1}`, amount: i }));
+  render(<MantineProvider><AffiliateTable name="column-people" rows={rows} columns={columns} rowKey={row => row.name} columnFilters/></MantineProvider>);
+  expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Search column-people' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Filter Name for column-people' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Name for column-people' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Filter Name for column-people' }), { target: { value: 'Person 1' } });
+  expect(screen.getByText('Person 1')).toBeInTheDocument();
+  expect(screen.getByText('Person 12')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Amount for column-people' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Filter Amount for column-people' }), { target: { value: '11' } });
+  expect(screen.getByText('Person 12')).toBeInTheDocument();
+  expect(screen.queryByText('Person 1')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Amount filter for column-people' }));
+  expect(screen.getByText('Person 1')).toBeInTheDocument();
+  expect(screen.getByRole('table').compareDocumentPosition(screen.getByLabelText('Rows per page for column-people')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

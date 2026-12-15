@@ -3,6 +3,8 @@ import { AuthenticatedRequest } from '../types/AuthenticatedRequest';
 import { openProfilePhotoStream } from '../services/profilePhotoStorageService.js';
 import { getConfigValue } from '../services/configService.js';
 import { resolveBadgeCampaignBaseUrl } from '../services/badgeCampaignConfigService.js';
+import { currentAffiliatePartner } from '../services/partners/partnerAffiliateService.js';
+import { isExternalPortalRole } from '../middleware/externalPortalApiBoundary.js';
 
 const ALLOWED_PROFILE_PHOTO_MIME_TYPES = new Set([
   'image/jpeg',
@@ -13,13 +15,21 @@ const ALLOWED_PROFILE_PHOTO_MIME_TYPES = new Set([
   'image/heif',
 ]);
 
-export const checkSession = (req: AuthenticatedRequest, res: Response) => {
+export const checkSession = async (req: AuthenticatedRequest, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-store');
     if (typeof req.user === 'object' && req.user !== null && 'id' in req.user) {
         const userId = req.user.id;
+        let affiliatePartner: { partnerId: number; name: string } | null = null;
+        try {
+          if (req.authContext?.roleSlug === 'affiliate') affiliatePartner = await currentAffiliatePartner(Number(userId));
+        } catch {
+          res.status(503).json([{ authenticated: false, message: 'Unable to load account access. Please retry.' }]);
+          return;
+        }
         res.json([{
           authenticated: true,
           userId,
+          ...(req.authContext?.roleSlug === 'affiliate' ? { affiliatePartner } : {}),
           firstName: req.authContext?.firstName ?? null,
           lastName: req.authContext?.lastName ?? null,
           roleSlug: req.authContext?.roleSlug ?? null,
@@ -29,7 +39,7 @@ export const checkSession = (req: AuthenticatedRequest, res: Response) => {
           hasStoredProfilePhoto: Boolean(req.authContext?.profilePhotoPath),
           profilePhotoVersion: req.authContext?.profilePhotoVersion ?? null,
           notificationInboxPollingEnabled:
-            getConfigValue('NOTIFICATION_INBOX_POLLING_ENABLED') !== false,
+            !isExternalPortalRole(req.authContext?.roleSlug) && getConfigValue('NOTIFICATION_INBOX_POLLING_ENABLED') !== false,
           badgeCampaignBaseUrl: resolveBadgeCampaignBaseUrl(),
         }]);
     } else {

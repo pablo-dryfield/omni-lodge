@@ -4,6 +4,7 @@ import { loginUser, logoutUser } from '../actions/userActions';
 import { fetchSession } from '../actions/sessionActions';
 
 const initialState: SessionState = {
+  affiliatePartner: null,
   user: '',
   authenticated: false,
   checkingSession: false,
@@ -52,11 +53,13 @@ const sessionSlice = createSlice({
         state.error = null;
       })
       .addCase(loginUser.fulfilled, (state, action) => {
+        state.affiliatePartner = null;
         state.loggedUserId = action.payload[0].userId;
         state.authenticated = true;
         state.error = null;
       })
       .addCase(loginUser.rejected, (state, action) => {
+        state.affiliatePartner = null;
         state.loggedUserId = 0;
         state.authenticated = false;
         state.roleSlug = null;
@@ -72,6 +75,7 @@ const sessionSlice = createSlice({
         state.error = (action.payload as string) ?? action.error.message ?? 'Login failed';
       })
       .addCase(logoutUser.fulfilled, (state) => {
+        state.affiliatePartner = null;
         state.loggedUserId = 0;
         state.authenticated = false;
         state.user = '';
@@ -88,6 +92,7 @@ const sessionSlice = createSlice({
         state.error = null;
       })
       .addCase(logoutUser.rejected, (state) => {
+        state.affiliatePartner = null;
         state.loggedUserId = 0;
         state.authenticated = false;
         state.user = '';
@@ -107,6 +112,7 @@ const sessionSlice = createSlice({
         state.checkingSession = true;
       })
       .addCase(fetchSession.fulfilled, (state, action) => {
+        state.affiliatePartner = action.payload[0].affiliatePartner ?? null;
         state.loggedUserId = action.payload[0].userId;
         state.authenticated = true;
         state.checkingSession = false;
@@ -125,6 +131,7 @@ const sessionSlice = createSlice({
         state.error = null;
       })
       .addCase(fetchSession.rejected, (state) => {
+        state.affiliatePartner = null;
         state.checkingSession = false;
         state.authenticated = false;
         state.loggedUserId = 0;

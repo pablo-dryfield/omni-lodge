@@ -1,3 +1,4 @@
+import { PartnerEvent } from '../../models/Partner.js';
 import FinanceFile from '../models/FinanceFile.js';
 import FinanceTransaction from '../models/FinanceTransaction.js';
 import logger from '../../utils/logger.js';
@@ -19,6 +20,9 @@ export async function cleanupInvoiceFileIfOrphan(invoiceFileId: number | null): 
   if (remainingReferences > 0) {
     return;
   }
+
+  const partnerReferences = await PartnerEvent.count({ where: { data: { invoiceFileId } } });
+  if (partnerReferences > 0) return;
 
   const invoiceFile = await FinanceFile.findByPk(invoiceFileId);
   if (!invoiceFile || invoiceFile.purpose !== 'general') {

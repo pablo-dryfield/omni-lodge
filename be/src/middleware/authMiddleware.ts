@@ -15,6 +15,7 @@ import { performanceMonitorService } from '../services/performanceMonitorService
 import { queryDiagnosticsService } from '../services/queryDiagnosticsService.js';
 import { isStaffPayoutReceiptAccessPayload } from '../services/staffPayoutReceiptAccessTokenService.js';
 import { enforceProductScopedApiBoundary } from './productScopedApiBoundary.js';
+import { enforceExternalPortalApiBoundary } from './externalPortalApiBoundary.js';
 
 dotenv.config();
 
@@ -211,6 +212,7 @@ const authenticateJWT = async (
     setRequestContextValue('roleName', role?.name ?? null);
     setRequestContextValue('roleSlug', roleSlug);
 
+    if (!enforceExternalPortalApiBoundary(req, res)) return;
     await enforceProductScopedApiBoundary(req, res, next);
   } catch (error) {
     res.status(403).json({ error: 'Forbidden, invalid or expired token' });

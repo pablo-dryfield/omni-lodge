@@ -111,13 +111,9 @@ export const partnerSalesClient = String.raw`
     state.adding = false; invalidate(); go('configure');
   }
   function chooseOffering(offering) {
-    if (offering.kind === 'package') {
-      if (!offering.items.every(item => state.products.some(product => product.id === item.productId))) return;
-      state.items = offering.items.map(item => makeLine(state.products.find(product => product.id === item.productId), item));
-      state.activeIndex = 0;
-    } else if (!state.items.length && offering.items.length === 1) {
-      const product = state.products.find(product => product.id === offering.items[0].productId); if (product) state.items = [makeLine(product)];
-    }
+    if (offering.kind !== 'package' || !offering.items.every(item => state.products.some(product => product.id === item.productId))) return;
+    state.items = offering.items.map(item => makeLine(state.products.find(product => product.id === item.productId), item));
+    state.activeIndex = 0;
     state.offeringCode = offering.code; invalidate(); if (state.items.length) go('configure'); else render();
   }
   function catalog() {
@@ -536,7 +532,7 @@ export const partnerSalesClient = String.raw`
   function applyPresentation(value, initial = false) {
     appearance = value;
     state.products = loadedProducts.filter(p => !Array.isArray(value.productIds) || value.productIds.includes(p.id));
-    state.offerings = loadedOfferings.filter(o => o.items.every(item => state.products.some(p => p.id === item.productId)));
+    state.offerings = loadedOfferings.filter(o => o.kind === 'package' && o.items.every(item => state.products.some(p => p.id === item.productId)));
     const brand = document.querySelector('.partner-brand'); brand.replaceChildren(); brand.hidden = !value.showBrand;
     if (value.brandDisplay !== 'name' && safeUrl(value.logoUrl)) {
       const logo = node('img', 'partner-logo'); logo.src = safeUrl(value.logoUrl); logo.alt = presentation.name;

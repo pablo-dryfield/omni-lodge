@@ -695,7 +695,7 @@ export const updateConfigValue = async (params: {
   actorId: number | null;
   reason?: string | null;
 }): Promise<Record<string, unknown>> => {
-  if(params.key.startsWith('SYSTEM_MANAGEMENT_'))return withSystemManagementConfigLock(async()=>{
+  if(params.key.startsWith('SYSTEM_MANAGEMENT_') || params.key === 'AFFILIATE_TAG_ASSIGNMENTS')return withSystemManagementConfigLock(async()=>{
     const transaction=managementConfigTransaction.getStore()!,definition=resolveDefinition(params.key);
     const record=await ConfigKey.findByPk(params.key,{transaction});
     if(!record?.isEditable)throw new HttpError(403,'This configuration key is not editable.');

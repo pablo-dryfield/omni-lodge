@@ -1,3 +1,4 @@
+import { assertPartnerCapability } from './partnerCapabilities.js';
 import { calculatePartnerCommission } from './partnerCommission.js';
 import { type Transaction } from 'sequelize';
 import sequelize from '../../config/database.js';
@@ -45,19 +46,21 @@ export function parsePartnerSelection(value: unknown): PartnerSelection {
   };
 }
 
-async function expandedSelection(partner: PartnerProfile, input: PartnerSelection, transaction?: Transaction): Promise<PartnerSelection> {
+async function expandedSelection(partner: PartnerProfile, input: PartnerSelection, transaction?: Transaction, administrator = false): Promise<PartnerSelection> {
   if (!input.offeringCode) return input;
-  const offering = await PartnerOffering.findOne({ where: { partnerId: partner.id, code: input.offeringCode, active: true }, transaction });
-  if (!offering) throw new HttpError(400, 'Package or referral voucher is unavailable.');
-  // Packages constrain products/quantities; dates and distinct departure times remain customer-selected.
-  if (offering.kind === 'package' && (offering.items.length !== input.items.length || offering.items.some((item, i) => item.productId !== Number(input.items[i].productId) || (item.experienceTime && item.experienceTime !== input.items[i].experienceTime)))) throw new HttpError(400, 'Select every package experience in the configured order and at its allowed time.');
+  assertPartnerCapability({ partner, admin: administrator, role: 'customer', scopes: null }, 'packages');
+  const offering = await PartnerOffering.findOne({ where: { partnerId: partner.id, code: input.offeringCode, active: true, kind: 'package' }, transaction });
+  if (!offering) throw new HttpError(400, 'Package is unavailable.');
+  // Packages constrain products and any configured times; dates and guest counts remain customer-selected.
+  if (offering.items.length !== input.items.length || offering.items.some((item, i) => item.productId !== Number(input.items[i].productId) || (item.experienceTime && item.experienceTime !== input.items[i].experienceTime))) throw new HttpError(400, 'Select every package experience in the configured order and at its allowed time.');
   return input;
 }
 
-export async function quotePartnerBooking(partner: PartnerProfile, input: PartnerSelection, transaction?: Transaction, options: StorefrontQuoteOptions = {}, commissionAgreement = partner.agreement) {
-  const selection = await expandedSelection(partner, input, transaction);
+export async function quotePartnerBooking(partner: PartnerProfile, input: PartnerSelection, transaction?: Transaction, options: StorefrontQuoteOptions & { administrator?: boolean } = {}, commissionAgreement = partner.agreement) {
+  const { administrator = false, ...quoteOptions } = options;
+  const selection = await expandedSelection(partner, input, transaction, administrator);
   assertProducts(partner.agreement, selection.items);
-  const quote = await quoteStorefrontCart({ items: selection.items.map(item => ({ ...item, options: { fullName: `${selection.customer.firstName} ${selection.customer.lastName}`, email: selection.customer.email, phone: selection.customer.phone || '', ...item.options } })), discountCode: selection.discountCode }, transaction, { ...options, preserveExperienceLines: true, currencyCode: 'PLN' });
+  const quote = await quoteStorefrontCart({ items: selection.items.map(item => ({ ...item, options: { fullName: `${selection.customer.firstName} ${selection.customer.lastName}`, email: selection.customer.email, phone: selection.customer.phone || '', ...item.options } })), discountCode: selection.discountCode }, transaction, { ...quoteOptions, preserveExperienceLines: true, currencyCode: 'PLN' });
   return { ...quote, partnerCommission: calculatePartnerCommission(commissionAgreement, quote) };
 }
 
@@ -101,6 +104,9 @@ export async function createPartnerBooking(context: PartnerContext, rawInput: un
   const result = await sequelize.transaction(async transaction => {
     const partner = await PartnerProfile.findByPk(context.partner.id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!partner || partner.status !== 'active') throw new HttpError(403, 'Partner is unavailable.');
+    const currentContext = { ...context, partner };
+    assertPartnerCapability(currentContext, 'createBookings');
+    if (publicCustomer || context.scopes) assertPartnerCapability(currentContext, 'integrations');
     if (publicCustomer) {
       const { appearance } = resolveSalesPresentation(partner.salesPageConfig, salesLinkCode);
       const ids = salesProductIds(partner.agreement.productIds, appearance);
@@ -110,7 +116,7 @@ export async function createPartnerBooking(context: PartnerContext, rawInput: un
     const existing = await PartnerBooking.findOne({ where: { partnerId: partner.id, externalReference: selection.reference }, transaction });
     if (existing) { assertIdempotentReplay(existing.requestHash, fingerprint); return existing; }
     await lockStorefrontCartReservationResources(selection, transaction);
-    const quote = await quotePartnerBooking(partner, selection, transaction);
+    const quote = await quotePartnerBooking(partner, selection, transaction, { administrator: context.admin });
     const calculation = calculatePartnerCommission(partner.agreement, quote);
     const commission = calculation.commission;
     if (selection.paymentMode === 'partner' && !selection.requestApproval) {

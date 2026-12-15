@@ -1,3 +1,7 @@
+import { fetchOwnAccount, updateOwnAccount, type OwnAccount } from '../api/ownAccount';
+import { isExternalPortalRole } from '../utils/externalPortalAccess';
+import AccountSection from '../components/account/AccountSection';
+import accountStyles from '../components/account/MyAccount.module.css';
 import React, { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -7,7 +11,6 @@ import {
   Button,
   Card,
   Container,
-  Divider,
   FileInput,
   Group,
   LoadingOverlay,
@@ -21,7 +24,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconAlertCircle, IconDeviceFloppy, IconIdBadge, IconPrinter, IconRefresh } from "@tabler/icons-react";
+import { IconAlertCircle, IconBriefcase, IconCamera, IconDeviceFloppy, IconIdBadge, IconPrinter, IconRefresh, IconShieldLock, IconUserCircle, IconUsersGroup } from "@tabler/icons-react";
 import QRCode from "qrcode";
 
 import { fetchUsers, sendUserBadgeToPrint, updateUser } from "../actions/userActions";
@@ -95,12 +98,6 @@ type BadgeFormState = {
   badgeName: string;
   badgePrefixEmoji: string;
   badgeSuffixEmoji: string;
-};
-
-type StaffProfileFormState = {
-  staffType: StaffProfile["staffType"] | "";
-  livesInAccom: boolean;
-  active: boolean;
 };
 
 const PROFILE_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
@@ -257,12 +254,6 @@ const buildBadgeUpdatePayload = (
   return payload;
 };
 
-const buildStaffProfileFormState = (profile?: Partial<StaffProfile>): StaffProfileFormState => ({
-  staffType: profile?.staffType ?? "",
-  livesInAccom: profile?.livesInAccom ?? false,
-  active: profile?.active ?? true,
-});
-
 const toMessage = (error: unknown, fallback = "Something went wrong") => {
   if (typeof error === "string") {
     return error;
@@ -314,13 +305,34 @@ const derivePronounState = (value?: string | null) => {
 
 const MyAccount = () => {
   const dispatch = useAppDispatch();
-  const { loggedUserId, badgeCampaignBaseUrl } = useAppSelector((state) => state.session);
+  const { loggedUserId, badgeCampaignBaseUrl, roleSlug } = useAppSelector((state) => state.session);
+  const externalAccount = isExternalPortalRole(roleSlug);
+  const [selfProfile, setSelfProfile] = useState<OwnAccount | null>(null);
+  const [selfProfileError, setSelfProfileError] = useState<string | null>(null);
+  const [selfProfileLoading, setSelfProfileLoading] = useState(false);
+  const [selfProfileRevision, setSelfProfileRevision] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setSelfProfile(null); setSelfProfileError(null);
+    if (!externalAccount || !loggedUserId) return;
+    setSelfProfileLoading(true);
+    fetchOwnAccount().then(value => { if (current) setSelfProfile(value); })
+      .catch(error => { if (current) setSelfProfileError(toMessage(error, 'Unable to load your account.')); })
+      .finally(() => { if (current) setSelfProfileLoading(false); });
+    return () => { current = false; };
+  }, [externalAccount, loggedUserId, selfProfileRevision]);
+  const saveSelfProfile = async (data: Partial<User> | FormData | { removeProfilePhoto: boolean }): Promise<OwnAccount> => {
+    if (!selfProfile) throw new Error('Reload your account before saving.');
+    const next = await updateOwnAccount(data, selfProfile.version);
+    setSelfProfile(next);
+    return next;
+  };
   const usersState = useAppSelector((state) => state.users)[0];
   const staffProfilesState = useAppSelector((state) => state.staffProfiles)[0];
   const userTypesState = useAppSelector((state) => state.userTypes?.[0]);
 
-  const shiftRolesQuery = useShiftRoles();
-  const shiftRoleAssignmentsQuery = useShiftRoleAssignments();
+  const shiftRolesQuery = useShiftRoles({ enabled: !externalAccount && Boolean(loggedUserId) });
+  const shiftRoleAssignmentsQuery = useShiftRoleAssignments({ enabled: !externalAccount && Boolean(loggedUserId) });
 
   const userRecords = useMemo(
     () => (usersState.data?.[0]?.data ?? []) as Partial<User>[],
@@ -336,8 +348,8 @@ const MyAccount = () => {
   );
 
   const currentUser = useMemo(
-    () => userRecords.find((record) => record.id === loggedUserId),
-    [userRecords, loggedUserId],
+    () => externalAccount ? selfProfile ?? undefined : userRecords.find((record) => record.id === loggedUserId),
+    [externalAccount, selfProfile, userRecords, loggedUserId],
   );
   const currentUserType = useMemo(
     () => userTypes.find((record) => record.id === currentUser?.userTypeId),
@@ -347,8 +359,9 @@ const MyAccount = () => {
     ? BADGE_MEDIA_TEMPLATE_SRC
     : BADGE_TEMPLATE_SRC;
   const remoteProfilePhotoUrl = useMemo(
-    () => buildUserProfilePhotoUrl({ user: currentUser }),
-    [currentUser],
+    () => buildUserProfilePhotoUrl({ user: externalAccount && selfProfile ? { ...selfProfile, hasStoredProfilePhoto: selfProfile.hasStoredProfilePhoto } : currentUser,
+      ...(externalAccount ? { resourcePath: '/session/profile-photo', cacheOverride: selfProfile?.profilePhotoVersion ?? undefined } : {}) }),
+    [currentUser, externalAccount, selfProfile],
   );
   const currentStaffProfile = useMemo(
     () => staffProfileRecords.find((record) => record.userId === loggedUserId),
@@ -364,10 +377,6 @@ const MyAccount = () => {
   }, [shiftRoleAssignmentsQuery.data, loggedUserId]);
 
   const userBaseline = useMemo(() => buildUserFormState(currentUser), [currentUser]);
-  const profileBaseline = useMemo(
-    () => buildStaffProfileFormState(currentStaffProfile),
-    [currentStaffProfile],
-  );
   const badgeBaseline = useMemo(() => buildBadgeFormState(currentUser), [currentUser]);
 
   const pronounBaselineState = useMemo(
@@ -482,27 +491,27 @@ const MyAccount = () => {
   const [staffProfilesRequested, setStaffProfilesRequested] = useState(false);
 
   useEffect(() => {
-    if (loggedUserId && !currentUser && !usersState.loading && !usersRequested) {
+    if (!externalAccount && loggedUserId && !currentUser && !usersState.loading && !usersRequested) {
       setUsersRequested(true);
       dispatch(fetchUsers());
     }
-  }, [dispatch, loggedUserId, currentUser, usersRequested, usersState.loading]);
+  }, [dispatch, externalAccount, loggedUserId, currentUser, usersRequested, usersState.loading]);
 
   useEffect(() => {
-    if (userTypesState && !userTypesState.loading && userTypes.length === 0 && !userTypesRequested) {
+    if (!externalAccount && userTypesState && !userTypesState.loading && userTypes.length === 0 && !userTypesRequested) {
       setUserTypesRequested(true);
       dispatch(fetchUserTypes());
     }
-  }, [dispatch, userTypes.length, userTypesRequested, userTypesState]);
+  }, [dispatch, externalAccount, userTypes.length, userTypesRequested, userTypesState]);
 
   useEffect(() => {
-    if (loggedUserId && !currentStaffProfile && !staffProfilesState.loading && !staffProfilesRequested) {
+    if (!externalAccount && loggedUserId && !currentStaffProfile && !staffProfilesState.loading && !staffProfilesRequested) {
       setStaffProfilesRequested(true);
       dispatch(fetchStaffProfiles());
     }
-  }, [dispatch, loggedUserId, currentStaffProfile, staffProfilesRequested, staffProfilesState.loading]);
+  }, [dispatch, externalAccount, loggedUserId, currentStaffProfile, staffProfilesRequested, staffProfilesState.loading]);
 
-  const initialLoading =
+  const initialLoading = externalAccount ? selfProfileLoading || (!selfProfile && !selfProfileError) :
     (usersState.loading && !currentUser) ||
     (staffProfilesState.loading && !currentStaffProfile) ||
     shiftRolesQuery.isLoading ||
@@ -594,7 +603,7 @@ const MyAccount = () => {
     } else {
       setPhoneError(null);
     }
-    if (!emergencyPhoneIsValid) {
+    if (!externalAccount && !emergencyPhoneIsValid) {
       setEmergencyPhoneError(
         compareString(userForm.emergencyContactPhone).length === 0
           ? "Emergency phone is required"
@@ -604,7 +613,7 @@ const MyAccount = () => {
     } else {
       setEmergencyPhoneError(null);
     }
-    if (!emergencyEmailIsValid) {
+    if (!externalAccount && !emergencyEmailIsValid) {
       setEmergencyEmailError("Enter a valid email");
       validationFailed = true;
     } else {
@@ -655,7 +664,8 @@ const MyAccount = () => {
     setUserFeedback(null);
     setUserSaving(true);
     try {
-      await dispatch(updateUser({ userId: loggedUserId, userData: payload })).unwrap();
+      if (externalAccount) await saveSelfProfile(payload);
+      else await dispatch(updateUser({ userId: loggedUserId, userData: payload })).unwrap();
       const combined = `${compareString(userForm.firstName)} ${compareString(userForm.lastName)}`.trim();
       if (combined) {
         dispatch(setUserState(combined));
@@ -1056,22 +1066,19 @@ const MyAccount = () => {
         }
         const formData = new FormData();
         formData.append("profilePhoto", uploadFile);
-        updatedUser = await dispatch(updateUser({ userId: loggedUserId, userData: formData })).unwrap();
+        updatedUser = externalAccount ? await saveSelfProfile(formData) : await dispatch(updateUser({ userId: loggedUserId, userData: formData })).unwrap();
       } else if (removePhotoRequested) {
-        updatedUser = await dispatch(
-          updateUser({
-            userId: loggedUserId,
-            userData: { profilePhotoUrl: null, profilePhotoPath: null },
-          }),
+        updatedUser = externalAccount ? await saveSelfProfile({ removeProfilePhoto: true }) : await dispatch(
+          updateUser({ userId: loggedUserId, userData: { profilePhotoUrl: null, profilePhotoPath: null } }),
         ).unwrap();
       } else {
         return;
       }
-      const hasStoredProfilePhoto = typeof updatedUser.profilePhotoPath === "string"
+      const hasStoredProfilePhoto = externalAccount ? Boolean((updatedUser as OwnAccount).hasStoredProfilePhoto) : typeof updatedUser.profilePhotoPath === "string"
         && updatedUser.profilePhotoPath.trim().length > 0;
       dispatch(setSessionProfilePhotoState(
         hasStoredProfilePhoto,
-        hasStoredProfilePhoto ? `${updatedUser.id ?? loggedUserId}-${Date.now()}` : null,
+        hasStoredProfilePhoto ? externalAccount ? (updatedUser as OwnAccount).profilePhotoVersion : `${updatedUser.id ?? loggedUserId}-${Date.now()}` : null,
       ));
       setPhotoFeedback({
         type: "success",
@@ -1107,12 +1114,8 @@ const MyAccount = () => {
     setPasswordFeedback(null);
     setPasswordSaving(true);
     try {
-      await dispatch(
-        updateUser({
-          userId: loggedUserId,
-          userData: { password: passwordForm.newPassword },
-        }),
-      ).unwrap();
+      if (externalAccount) await saveSelfProfile({ password: passwordForm.newPassword });
+      else await dispatch(updateUser({ userId: loggedUserId, userData: { password: passwordForm.newPassword } })).unwrap();
       setPasswordFeedback({ type: "success", message: "Password updated successfully." });
       setPasswordForm({ newPassword: "", confirmPassword: "" });
     } catch (error) {
@@ -1154,7 +1157,7 @@ const MyAccount = () => {
   const badgePrefixEmoji = compareString(badgeForm.badgePrefixEmoji).trim();
   const badgeName = compareString(badgeForm.badgeName).trim();
   const badgeSuffixEmoji = compareString(badgeForm.badgeSuffixEmoji).trim();
-  const badgeRequired = currentUser?.badgeRequired !== false;
+  const badgeRequired = !externalAccount && currentUser?.badgeRequired !== false;
 
   useEffect(() => {
     if (!badgeRequired) {
@@ -1208,20 +1211,18 @@ const MyAccount = () => {
   const initials = makeInitials(fullName);
 
   return (
-    <Container size="lg" py="xl">
-      <LoadingOverlay
-        visible={initialLoading}
-        overlayProps={{ radius: "lg", blur: 1 }}
-        zIndex={200}
-      />
-
-      <Stack gap="xl">
-        <Box>
-          <Title order={2}>My Account</Title>
-          <Text c="dimmed">Manage your OmniLodge identity, staff profile, and shift access.</Text>
-        </Box>
-
-        {(usersState.error || staffProfilesState.error) && (
+    <Container size="lg" py={{ base: 'lg', sm: 'xl' }} px={{ base: 'sm', sm: 'lg' }} className={accountStyles.page}>
+      <LoadingOverlay visible={initialLoading} overlayProps={{ radius: 'lg', blur: 1 }} zIndex={200}/>
+      <Stack gap="lg">
+        <Stack gap="sm" align="center" py="sm">
+          <Title order={1} size="h2">My Account</Title>
+          <Text c="dimmed" size="sm">Manage your profile, contact details and account security.</Text>
+        </Stack>
+        <nav className={accountStyles.navigation} aria-label="Account Sections">
+          {[['account-photo', 'Profile Photo'], ['account-details', 'Personal Details'], ['account-password', 'Password'], ...(badgeRequired ? [['account-badge', 'Badge']] : []), ...(!externalAccount ? [['account-staff', 'Staff Profile'], ['account-roles', 'Shift Roles']] : [])].map(([id, label]) =>
+            <Button className={accountStyles.navButton} component="a" href={`#${id}`} key={id} variant="light" radius="xl">{label}</Button>)}
+        </nav>
+        {(selfProfileError || (!externalAccount && (usersState.error || staffProfilesState.error))) && (
           <Alert
             color="red"
             icon={<IconAlertCircle size={16} />}
@@ -1229,9 +1230,10 @@ const MyAccount = () => {
             variant="light"
           >
             <Stack gap="xs">
-              {usersState.error && (
-                <Group gap="xs" justify="space-between" wrap="nowrap">
-                  <Text size="sm" c="red.1">
+              {selfProfileError && <Group justify="center"><Text size="sm" c="red.8">{selfProfileError}</Text><Button size="xs" variant="light" onClick={() => setSelfProfileRevision(value => value + 1)}>Retry profile</Button></Group>}
+              {!externalAccount && usersState.error && (
+                <Group gap="xs" justify="center" wrap="wrap">
+                  <Text size="sm" c="red.8">
                     {usersState.error}
                   </Text>
                   <Button
@@ -1247,9 +1249,9 @@ const MyAccount = () => {
                   </Button>
                 </Group>
               )}
-              {staffProfilesState.error && (
-                <Group gap="xs" justify="space-between" wrap="nowrap">
-                  <Text size="sm" c="red.1">
+              {!externalAccount && staffProfilesState.error && (
+                <Group gap="xs" justify="center" wrap="wrap">
+                  <Text size="sm" c="red.8">
                     {staffProfilesState.error}
                   </Text>
                   <Button
@@ -1269,60 +1271,9 @@ const MyAccount = () => {
           </Alert>
         )}
 
-        <Card withBorder radius="lg" shadow="sm">
-          <Group align="flex-start" gap="md">
-            <Avatar
-              size={72}
-              radius="xl"
-              src={profilePhotoPreview ?? undefined}
-              style={{
-                background: profilePhotoPreview ? "transparent" : "linear-gradient(135deg, #4dabf7, #2148c0)",
-                color: profilePhotoPreview ? undefined : "white",
-                fontSize: "1.5rem",
-                fontWeight: 600,
-              }}
-            >
-              {!profilePhotoPreview ? initials : null}
-            </Avatar>
-            <Stack gap={4} flex={1}>
-              <Title order={3}>{fullName}</Title>
-              <Group gap="xs" wrap="wrap">
-                {currentUser?.email && (
-                  <Badge variant="light" color="gray">
-                    {currentUser.email}
-                  </Badge>
-                )}
-                {currentUser?.phone && (
-                  <Badge variant="light" color="gray">
-                    {currentUser.phone}
-                  </Badge>
-                )}
-                {profileBaseline.staffType && (
-                  <Badge color="indigo" variant="light">
-                    {profileBaseline.staffType === "long_term" ? "Long-term" : "Volunteer"}
-                  </Badge>
-                )}
-                <Badge color={profileBaseline.active ? "teal" : "red"} variant="light">
-                  {profileBaseline.active ? "Active" : "Inactive"}
-                </Badge>
-              </Group>
-            </Stack>
-          </Group>
-        </Card>
 
-        <StaffFreeAccountCard key={loggedUserId} />
-
-        <Stack gap="xl">
-          <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <Group justify="space-between" align="flex-start">
-                <div>
-                  <Title order={4}>Profile photo</Title>
-                  <Text size="sm" c="dimmed">
-                    Upload a new photo or remove your current avatar.
-                  </Text>
-                </div>
-                <Group gap="xs">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+          <AccountSection id="account-photo" title="Profile Photo" description="Upload a new photo or update your current avatar." icon={<IconCamera size={23}/>} actions={<>
                   <Button
                     variant="light"
                     size="sm"
@@ -1340,9 +1291,8 @@ const MyAccount = () => {
                   >
                     Save photo
                   </Button>
-                </Group>
-              </Group>
-              {photoFeedback && (
+                </>}>
+            {photoFeedback && (
                 <Alert
                   color={photoFeedback.type === "success" ? "teal" : "red"}
                   icon={<IconAlertCircle size={16} />}
@@ -1351,10 +1301,10 @@ const MyAccount = () => {
                   {photoFeedback.message}
                 </Alert>
               )}
-              <Group align="flex-start" gap="md" wrap="wrap">
+              <Stack align="center" gap="md">
                 <Avatar
                   size={96}
-                  radius="xl"
+                  radius="50%"
                   src={profilePhotoPreview ?? undefined}
                   style={{
                     background: profilePhotoPreview ? "transparent" : "linear-gradient(135deg, #4dabf7, #2148c0)",
@@ -1365,7 +1315,7 @@ const MyAccount = () => {
                 >
                   {!profilePhotoPreview ? initials : null}
                 </Avatar>
-                <Stack gap="xs" style={{ flex: 1 }}>
+                <Stack gap="xs" w="100%" maw={460}>
                   <FileInput
                     accept="image/*"
                     label="Upload a new photo"
@@ -1374,7 +1324,7 @@ const MyAccount = () => {
                     onChange={handleProfilePhotoChange}
                     clearable
                   />
-                  <Group gap="xs">
+                  <Group justify="center" gap="xs">
                     {(profilePhotoFile || removePhotoRequested) && (
                       <Button variant="light" size="xs" onClick={handleResetProfilePhoto} disabled={photoSaving}>
                         Cancel changes
@@ -1396,19 +1346,56 @@ const MyAccount = () => {
                     {profilePhotoError ?? "JPG, PNG, HEIC, or WEBP up to 10 MB."}
                   </Text>
                 </Stack>
-              </Group>
-            </Stack>
-          </Card>
-          <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <Group justify="space-between" align="flex-start">
-                <div>
-                  <Title order={4}>Personal details</Title>
-                  <Text size="sm" c="dimmed">
-                    Keep your contact details up to date so the team can reach you.
-                  </Text>
-                </div>
-                <Group gap="xs">
+              </Stack>
+          </AccountSection>
+          <AccountSection id="account-password" title="Password" description="Use a unique password to keep your account secure." icon={<IconShieldLock size={23}/>} actions={<><Button
+                  leftSection={<IconDeviceFloppy size={16} />}
+                  size="sm"
+                  onClick={savePassword}
+                  disabled={!passwordRequirementsMet || passwordSaving}
+                  loading={passwordSaving}
+                >
+                  Update password
+                </Button>
+              </>}>
+            {passwordFeedback && (
+                <Alert
+                  color={passwordFeedback.type === "success" ? "teal" : "red"}
+                  icon={<IconAlertCircle size={16} />}
+                  variant="light"
+                >
+                  {passwordFeedback.message}
+                </Alert>
+              )}
+              <SimpleGrid cols={1} spacing="md">
+                <PasswordInput autoComplete="new-password"
+                  label="New password"
+                  placeholder="New password"
+                  value={passwordForm.newPassword}
+                  onChange={(event) =>
+                    setPasswordForm((prev) => ({ ...prev, newPassword: event.currentTarget.value }))
+                  }
+                />
+                <PasswordInput autoComplete="new-password"
+                  label="Confirm password"
+                  placeholder="Repeat password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(event) =>
+                    setPasswordForm((prev) => ({
+                      ...prev,
+                      confirmPassword: event.currentTarget.value,
+                    }))
+                  }
+                />
+              </SimpleGrid>
+              <Text size="xs" c={passwordMismatch ? "red.6" : "dimmed"}>
+                {passwordMismatch
+                  ? "Passwords do not match."
+                  : "Password must have at least 8 characters."}
+              </Text>
+          </AccountSection>
+        </SimpleGrid>
+        <AccountSection id="account-details" title="Personal Details" description="Keep your contact details up to date." icon={<IconUserCircle size={23}/>} actions={<>
                   <Button
                     variant="light"
                     size="sm"
@@ -1453,27 +1440,10 @@ const MyAccount = () => {
                   >
                     Save changes
                   </Button>
-                </Group>
-              </Group>
-              {userFeedback && (
-                <Alert
-                  color={userFeedback.type === "success" ? "teal" : "red"}
-                  icon={<IconAlertCircle size={16} />}
-                  variant="light"
-                >
-                  {userFeedback.message}
-                </Alert>
-              )}
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <TextInput
-                  label="Username"
-                  placeholder="Your OmniLodge username"
-                  value={userForm.username}
-                  onChange={(event) =>
-                    setUserForm((prev) => ({ ...prev, username: event.currentTarget.value }))
-                  }
-                />
-                <TextInput
+                </>}>
+          {userFeedback && <Alert color={userFeedback.type === 'success' ? 'teal' : 'red'} icon={<IconAlertCircle size={16}/>} variant="light">{userFeedback.message}</Alert>}
+          <Stack gap="lg"><fieldset className={accountStyles.fieldGroup}><legend>Basic Details</legend><div className={accountStyles.fields}>
+<TextInput
                   label="First name"
                   placeholder="John"
                   value={userForm.firstName}
@@ -1481,7 +1451,7 @@ const MyAccount = () => {
                     setUserForm((prev) => ({ ...prev, firstName: event.currentTarget.value }))
                   }
                 />
-                <TextInput
+<TextInput
                   label="Last name"
                   placeholder="Smith"
                   value={userForm.lastName}
@@ -1489,7 +1459,15 @@ const MyAccount = () => {
                     setUserForm((prev) => ({ ...prev, lastName: event.currentTarget.value }))
                   }
                 />
-                <TextInput
+<TextInput
+                  label="Username"
+                  placeholder="Your OmniLodge username"
+                  value={userForm.username}
+                  onChange={(event) =>
+                    setUserForm((prev) => ({ ...prev, username: event.currentTarget.value }))
+                  }
+                />
+<TextInput type="email" autoComplete="email"
                   label="Email"
                   placeholder="you@example.com"
                   value={userForm.email}
@@ -1497,21 +1475,7 @@ const MyAccount = () => {
                   onBlur={handleUserEmailBlur}
                   error={emailError ?? undefined}
                 />
-                <PhoneCodeSelectField
-                  label="Phone country code"
-                  value={phoneCountryCode}
-                  onChange={handlePhoneCountryCodeChange}
-                  placeholder="+48"
-                />
-                <TextInput
-                  label="Phone number"
-                  placeholder="555123456"
-                  value={phoneLocalNumber}
-                  onChange={handlePhoneLocalNumberChange}
-                  onBlur={handlePhoneBlur}
-                  error={phoneError ?? undefined}
-                />
-                <TextInput
+<TextInput
                   label="Country of citizenship"
                   placeholder="Country"
                   value={userForm.countryOfCitizenship}
@@ -1522,7 +1486,7 @@ const MyAccount = () => {
                     }))
                   }
                 />
-                <TextInput
+<TextInput
                   label="Date of birth"
                   placeholder="YYYY-MM-DD"
                   type="date"
@@ -1534,7 +1498,7 @@ const MyAccount = () => {
                     }))
                   }
                 />
-                <Select
+<Select classNames={{ option: accountStyles.centeredOption }}
                   label="Preferred pronouns"
                   placeholder="Select pronouns"
                   data={PRONOUN_OPTIONS}
@@ -1542,7 +1506,32 @@ const MyAccount = () => {
                   onChange={handlePronounSelectionChange}
                   error={pronounError ?? undefined}
                 />
-                <Box style={{ gridColumn: "span 2" }}>
+{pronounSelection === "custom" && (
+<TextInput
+                  label="Self-described pronouns"
+                  placeholder="e.g. Ze / Zir"
+                  value={customPronouns}
+                  onChange={handleCustomPronounChange}
+                  error={pronounError ?? undefined}
+                />
+)}
+</div></fieldset>
+<fieldset className={accountStyles.fieldGroup}><legend>Contact Details</legend><div className={accountStyles.fields}>
+<PhoneCodeSelectField textAlign="center" optionClassName={accountStyles.centeredOption}
+                  label="Phone country code"
+                  value={phoneCountryCode}
+                  onChange={handlePhoneCountryCodeChange}
+                  placeholder="+48"
+                />
+<TextInput inputMode="tel"
+                  label="Phone number"
+                  placeholder="555123456"
+                  value={phoneLocalNumber}
+                  onChange={handlePhoneLocalNumberChange}
+                  onBlur={handlePhoneBlur}
+                  error={phoneError ?? undefined}
+                />
+<Box className={accountStyles.fullRow}>
                   <Stack gap="xs">
                     <Switch
                       label="Use same number for WhatsApp"
@@ -1551,13 +1540,13 @@ const MyAccount = () => {
                     />
                     {!useSameWhatsappNumber && (
                       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-                        <PhoneCodeSelectField
+                        <PhoneCodeSelectField textAlign="center" optionClassName={accountStyles.centeredOption}
                           label="WhatsApp country code"
                           value={whatsappCountryCode}
                           onChange={handleWhatsappCountryCodeChange}
                           placeholder="+48"
                         />
-                        <TextInput
+                        <TextInput inputMode="tel"
                           label="WhatsApp number"
                           placeholder="555123456"
                           value={whatsappLocalNumber}
@@ -1574,7 +1563,9 @@ const MyAccount = () => {
                     </Text>
                   </Stack>
                 </Box>
-                <TextInput
+</div></fieldset>
+{!externalAccount && (<fieldset className={accountStyles.fieldGroup}><legend>Emergency Contact</legend><div className={accountStyles.fields}>
+<TextInput
                   label="Emergency contact name"
                   placeholder="Emergency contact"
                   value={userForm.emergencyContactName}
@@ -1585,7 +1576,7 @@ const MyAccount = () => {
                     }))
                   }
                 />
-                <TextInput
+<TextInput
                   label="Emergency contact relationship"
                   placeholder="Parent, sibling..."
                   value={userForm.emergencyContactRelationship}
@@ -1596,13 +1587,13 @@ const MyAccount = () => {
                     }))
                   }
                 />
-                <PhoneCodeSelectField
+<PhoneCodeSelectField textAlign="center" optionClassName={accountStyles.centeredOption}
                   label="Emergency phone country code"
                   value={emergencyPhoneCountryCode}
                   onChange={handleEmergencyPhoneCountryCodeChange}
                   placeholder="+48"
                 />
-                <TextInput
+<TextInput inputMode="tel"
                   label="Emergency contact phone"
                   placeholder="555123456"
                   value={emergencyPhoneLocalNumber}
@@ -1610,7 +1601,7 @@ const MyAccount = () => {
                   onBlur={handleEmergencyPhoneBlur}
                   error={emergencyPhoneError ?? undefined}
                 />
-                <TextInput
+<TextInput
                   label="Emergency contact email"
                   placeholder="emergency@domain.com"
                   value={userForm.emergencyContactEmail}
@@ -1618,9 +1609,9 @@ const MyAccount = () => {
                   onBlur={handleEmergencyEmailBlur}
                   error={emergencyEmailError ?? undefined}
                 />
-              </SimpleGrid>
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <TextInput
+</div></fieldset>)}
+{!externalAccount && (<fieldset className={accountStyles.fieldGroup}><legend>Your Stay</legend><div className={accountStyles.fields}>
+<TextInput
                   label="Arrival date"
                   type="date"
                   value={userForm.arrivalDate}
@@ -1629,7 +1620,7 @@ const MyAccount = () => {
                   }
                   placeholder="YYYY-MM-DD"
                 />
-                <TextInput
+<TextInput
                   label="Departure date"
                   type="date"
                   value={userForm.departureDate}
@@ -1638,9 +1629,9 @@ const MyAccount = () => {
                   }
                   placeholder="YYYY-MM-DD"
                 />
-              </SimpleGrid>
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <Select
+</div></fieldset>)}
+{!externalAccount && (<fieldset className={accountStyles.fieldGroup}><legend>Social Profiles</legend><div className={accountStyles.fields}>
+<Select classNames={{ option: accountStyles.centeredOption }}
                   label="Discovery source"
                   placeholder="How you heard about OmniLodge"
                   data={DISCOVERY_SOURCE_OPTIONS}
@@ -1654,7 +1645,7 @@ const MyAccount = () => {
                   searchable
                   clearable
                 />
-                <TextInput
+<TextInput
                   label="Facebook profile URL"
                   placeholder="https://facebook.com/username"
                   value={userForm.facebookProfileUrl}
@@ -1665,7 +1656,7 @@ const MyAccount = () => {
                     }))
                   }
                 />
-                <TextInput
+<TextInput
                   label="Instagram profile URL"
                   placeholder="https://instagram.com/username"
                   value={userForm.instagramProfileUrl}
@@ -1676,8 +1667,9 @@ const MyAccount = () => {
                     }))
                   }
                 />
-              </SimpleGrid>
-              <Textarea
+</div></fieldset>)}
+{!externalAccount && (<fieldset className={accountStyles.fieldGroup}><legend>Dietary & Health Information</legend><div className={accountStyles.fields}>
+<Textarea
                 label="Dietary restrictions"
                 placeholder="Vegan, gluten-free, etc."
                 minRows={2}
@@ -1686,7 +1678,7 @@ const MyAccount = () => {
                   setUserForm((prev) => ({ ...prev, dietaryRestrictions: event.currentTarget.value }))
                 }
               />
-              <Textarea
+<Textarea
                 label="Allergies"
                 placeholder="List any allergies we should know about"
                 minRows={2}
@@ -1695,7 +1687,7 @@ const MyAccount = () => {
                   setUserForm((prev) => ({ ...prev, allergies: event.currentTarget.value }))
                 }
               />
-              <Textarea
+<Textarea
                 label="Medical notes"
                 placeholder="Optional medical information for coordinators"
                 minRows={2}
@@ -1704,31 +1696,9 @@ const MyAccount = () => {
                   setUserForm((prev) => ({ ...prev, medicalNotes: event.currentTarget.value }))
                 }
               />
-              {pronounSelection === "custom" && (
-                <TextInput
-                  label="Self-described pronouns"
-                  placeholder="e.g. Ze / Zir"
-                  value={customPronouns}
-                  onChange={handleCustomPronounChange}
-                  error={pronounError ?? undefined}
-                />
-              )}
-            </Stack>
-          </Card>
-
-          {badgeRequired && <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <Group justify="space-between" align="flex-start">
-                <div>
-                  <Group gap="xs" align="center">
-                    <IconIdBadge size={18} />
-                    <Title order={4}>Badge</Title>
-                  </Group>
-                  <Text size="sm" c="dimmed">
-                    Customize the text and emojis printed on your staff badge.
-                  </Text>
-                </div>
-                <Group gap="xs">
+</div></fieldset>)}</Stack>
+        </AccountSection>
+        {badgeRequired && <AccountSection id="account-badge" title="Badge" description="Customize the text and emojis printed on your staff badge." icon={<IconIdBadge size={23}/>} actions={<>
                   <Button
                     variant="light"
                     size="sm"
@@ -1759,9 +1729,8 @@ const MyAccount = () => {
                   >
                     Save badge
                   </Button>
-                </Group>
-              </Group>
-              {badgeFeedback && (
+                </>}>
+          {badgeFeedback && (
                 <Alert
                   color={badgeFeedback.type === "success" ? "teal" : "red"}
                   icon={<IconAlertCircle size={16} />}
@@ -1770,7 +1739,7 @@ const MyAccount = () => {
                   {badgeFeedback.message}
                 </Alert>
               )}
-              <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+              <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" style={{ alignItems: "center" }}>
                 <Stack gap="md" align="center">
                   <StaffBadgeFrontPreview
                     templateSrc={badgeTemplateSrc}
@@ -1838,120 +1807,19 @@ const MyAccount = () => {
                   </Text>
                 </Stack>
               </SimpleGrid>
-            </Stack>
-          </Card>}
-
-          <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <Group justify="space-between" align="flex-start">
-                <div>
-                  <Title order={4}>Password</Title>
-                  <Text size="sm" c="dimmed">
-                    Use a unique password to keep your account secure.
-                  </Text>
-                </div>
-                <Button
-                  leftSection={<IconDeviceFloppy size={16} />}
-                  size="sm"
-                  onClick={savePassword}
-                  disabled={!passwordRequirementsMet || passwordSaving}
-                  loading={passwordSaving}
-                >
-                  Update password
-                </Button>
-              </Group>
-              {passwordFeedback && (
-                <Alert
-                  color={passwordFeedback.type === "success" ? "teal" : "red"}
-                  icon={<IconAlertCircle size={16} />}
-                  variant="light"
-                >
-                  {passwordFeedback.message}
-                </Alert>
-              )}
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <PasswordInput
-                  label="New password"
-                  placeholder="Enter a new password"
-                  value={passwordForm.newPassword}
-                  onChange={(event) =>
-                    setPasswordForm((prev) => ({ ...prev, newPassword: event.currentTarget.value }))
-                  }
-                />
-                <PasswordInput
-                  label="Confirm password"
-                  placeholder="Repeat the new password"
-                  value={passwordForm.confirmPassword}
-                  onChange={(event) =>
-                    setPasswordForm((prev) => ({
-                      ...prev,
-                      confirmPassword: event.currentTarget.value,
-                    }))
-                  }
-                />
-              </SimpleGrid>
-              <Text size="xs" c={passwordMismatch ? "red.6" : "dimmed"}>
-                {passwordMismatch
-                  ? "Passwords do not match."
-                  : "Password must have at least 8 characters."}
-              </Text>
-            </Stack>
-          </Card>
-
-          <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <div>
-                <Title order={4}>Staff profile</Title>
-                <Text size="sm" c="dimmed">
-                  These details are managed by the OmniLodge leadership team.
-                </Text>
-              </div>
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <Stack gap={2}>
-                  <Text size="sm" c="dimmed">
-                    Staff type
-                  </Text>
-                  <Text fw={600}>{staffTypeLabel}</Text>
-                </Stack>
-                <Stack gap={2}>
-                  <Text size="sm" c="dimmed">
-                    Lives in volunteer&apos;s accommodation
-                  </Text>
-                  <Text fw={600}>{livesInAccomLabel}</Text>
-                </Stack>
-              </SimpleGrid>
-              <Stack gap={2}>
-                <Text size="sm" c="dimmed">
-                  Staff status
-                </Text>
-                <Badge
-                  color={staffActiveColor}
-                  variant="light"
-                  style={{ alignSelf: "flex-start" }}
-                >
-                  {staffActiveLabel}
-                </Badge>
-              </Stack>
-              {!currentStaffProfile && (
-                <Text size="sm" c="dimmed">
-                  No staff profile has been configured yet.
-                </Text>
-              )}
-              <Text size="xs" c="dimmed">
-                Contact your coordinator if any of these values need to be updated.
-              </Text>
-            </Stack>
-          </Card>
-
-          <Card withBorder radius="lg" shadow="sm">
-            <Stack gap="md">
-              <div>
-                <Title order={4}>Shift roles</Title>
-                <Text size="sm" c="dimmed">
-                  Review the roles you&apos;re currently cleared to cover.
-                </Text>
-              </div>
-              {shiftRolesQuery.isError || shiftRoleAssignmentsQuery.isError ? (
+        </AccountSection>}
+        {!externalAccount && (<SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+          <AccountSection id="account-staff" title="Staff Profile" description="Your staff details, managed by the OmniLodge team." icon={<IconBriefcase size={23}/>}>
+            <div className={accountStyles.readOnlyValues}>
+              <Stack gap={4}><Text size="sm" c="dimmed">Staff type</Text><Text fw={600}>{staffTypeLabel}</Text></Stack>
+              <Stack gap={4}><Text size="sm" c="dimmed">Lives in volunteer accommodation</Text><Text fw={600}>{livesInAccomLabel}</Text></Stack>
+              <Stack gap={4} align="center"><Text size="sm" c="dimmed">Staff status</Text><Badge color={staffActiveColor} variant="light">{staffActiveLabel}</Badge></Stack>
+            </div>
+            {!currentStaffProfile && <Text size="sm" c="dimmed">No staff profile has been configured yet.</Text>}
+            <Text size="xs" c="dimmed">Contact your coordinator if any of these values need to be updated.</Text>
+          </AccountSection>
+          <AccountSection id="account-roles" title="Shift Roles" description="Review the roles you are currently cleared to cover." icon={<IconUsersGroup size={23}/>}>
+            {shiftRolesQuery.isError || shiftRoleAssignmentsQuery.isError ? (
                 <Alert color="red" icon={<IconAlertCircle size={16} />} variant="light">
                   {shiftRolesQuery.isError
                     ? toMessage(shiftRolesQuery.error, "Unable to load shift roles.")
@@ -1961,7 +1829,7 @@ const MyAccount = () => {
                       )}
                 </Alert>
               ) : assignedRoleEntries.length > 0 ? (
-                <Group gap="xs" wrap="wrap">
+                <Group justify="center" gap="xs" wrap="wrap">
                   {assignedRoleEntries.map((entry) => (
                     <Badge key={entry.id} variant="light">
                       {entry.label}
@@ -1976,20 +1844,12 @@ const MyAccount = () => {
               <Text size="xs" c="dimmed">
                 Reach out to the scheduling team if your availability or permissions change.
               </Text>
-            </Stack>
-          </Card>
-        </Stack>
-        <Divider />
-        <Text size="sm" c="dimmed">
-          Changes are saved securely and synced across OmniLodge after submission.
-        </Text>
+          </AccountSection>
+        </SimpleGrid>)}
+        {!externalAccount && <StaffFreeAccountCard key={loggedUserId}/>}
       </Stack>
     </Container>
   );
 };
 
 export default MyAccount;
-
-
-
-

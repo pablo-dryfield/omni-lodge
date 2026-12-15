@@ -1,3 +1,4 @@
+import { assertPartnerCapability } from '../services/partners/partnerCapabilities.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { randomBytes } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
@@ -43,6 +44,9 @@ async function partnerFor(code: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw new HttpError(404, 'Partner booking page not found.');
   const partner = await PartnerProfile.findOne({ where: { publicCode: code, status: 'active' } });
   if (!partner) throw new HttpError(404, 'Partner booking page not found.');
+  const context = { partner, admin: false, role: 'customer', scopes: null };
+  assertPartnerCapability(context, 'integrations');
+  assertPartnerCapability(context, 'createBookings');
   return partner;
 }
 router.get('/:code', route(async (req, res) => {
@@ -58,7 +62,7 @@ router.get('/:code/catalog', route(async (req, res) => {
   const { appearance } = resolveSalesPresentation(partner.salesPageConfig, req.query.link);
   const ids = salesProductIds(partner.agreement.productIds, appearance);
   const products = (await loadStorefrontProducts()).filter(p => ids.includes(p.id));
-  const offerings = await PartnerOffering.findAll({ where: { partnerId: partner.id, active: true }, attributes: ['code', 'kind', 'name', 'items'] });
+  const offerings = partner.agreement.allowPackages === true ? await PartnerOffering.findAll({ where: { partnerId: partner.id, active: true, kind: 'package' }, attributes: ['code', 'kind', 'name', 'items'] }) : [];
   return res.json({ name: partner.name, appearance, products, offerings: offerings.filter(o => o.items.every(item => ids.includes(item.productId))), checkoutMode: isStorefrontStripeTestMode() ? 'test' : 'live' });
 }));
 router.get('/:code/availability', route(async (req, res) => {
