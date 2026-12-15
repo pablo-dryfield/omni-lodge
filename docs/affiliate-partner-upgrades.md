@@ -10,13 +10,13 @@ Upgraded affiliates use the partner portal exclusively. The route redirects stan
 
 Overview keeps the sales trend and a compact booking table with experience dates/times, guest quantities, statuses, payment arrangement and commission. The partner workspace shows commission/booking activity for every role. Administrators can see Booking Value in the booking table, monthly statements and exports. External partner users cannot see these amounts; their historical API reports also omit customer sales values. The trend shows commission and booking activity for every role. Internal financial API access remains available to authorized administrators. It combines partner sales and attributed affiliate referrals without duplicating partner-managed booking projections. Source, reporting dates, experience, booking status and currency scope the trend and the table. All Statuses explicitly restores every booking status. Booking search, payment filters, column sorting and pagination affect only the table. Each data-column header toggles ascending/descending order over the complete result set before pagination; the trend stays unchanged when using table controls. Search and payment arrangement sit behind a filter icon, off by default. Deactivating it clears those filters. Explicit filter URLs reopen the controls. The top-right CSV export contains only the currently displayed page and visible columns; administrator booking values remain hidden in external exports. Multi-experience bookings export shared financial values only once, matching the table's merged cells.
 
-Statements & Payouts aggregates by booking-created month and currency. Booking value, refunded amounts, earned/settled/outstanding commission and partner balances belong to their booking cohort. Affiliate payout transactions belong to their actual paid month and are shown separately; they are never added to commission earned or counted as a second booking. A date range can show partial months. Internal administrators can open the monthly ledger for existing settlement/refund actions and manage affiliate payouts. Different currencies are never summed together.
+Statements & Payouts aggregates by booking-created month and currency. Booking value, refunded amounts, earned/settled/outstanding commission and partner balances belong to their booking cohort. Paid combines commission payments from integration bookings and tracking links. Expanding a commission month shows outgoing payments covering that month, including later payments; payments are never counted as a second booking or added again to commission earned. A date range can show partial months. Internal administrators can open the monthly ledger for existing settlement/refund actions and manage affiliate payouts. Different currencies are never summed together.
 
 All external partner users and API tokens receive booking information without customer names, email addresses, phone numbers, arbitrary customer options or free-form notes. This restriction applies to combined reports, private booking/quote/action responses, upgraded users' legacy affiliate reads and external activity/webhook data. Names cannot be used to search the external report. Internal administrators and company-wide managers retain customer access. Customer-owned storefront checkout endpoints are separate and unchanged. Outbound partner events expose IDs, numeric amounts and supported status fields rather than raw selections/audit text.
 
 Administrators have a **View As Partner** button. It opens a clearly labelled, read-only view using an active partner member (owner preferred) and the same external data restrictions. Returning to administration restores the internal view without changing login sessions. Preview requests reject all writes on the server and cannot create bookings, issue refunds, change team access or integration settings.
 
-New booking is a header button opening a responsive modal, rather than a navigation tab. Successful creation refreshes Bookings while keeping the result and customer payment link visible in the modal. Closing is blocked during submission. Legacy `tab=new` URLs open the modal over Bookings.
+New Booking sits in the bookings table footer and opens a responsive modal. Successful creation refreshes Bookings while keeping the result and customer payment link visible in the modal. Closing is blocked during submission. Legacy `tab=new` URLs open the modal over Bookings.
 
 The report uses a company/actor-derived affiliate scope, shared source/date filters, search, product/payment/status filters, sorting and server pagination. Affiliate candidates are narrowed in SQL and resolved in one attribution pass. It never trusts a requested affiliate ID as authorization. An ordinary partner membership cannot expose another affiliate's personal history. Administrators retain the company-wide affiliate page.
 
@@ -31,7 +31,7 @@ The report uses a company/actor-derived affiliate scope, shared source/date filt
 
 Migration `202612150001-partner-affiliates` adds the explicit relationship and nullable payout allocations. Its rollback refuses to remove populated relationships or payout allocation evidence.
 
-The focused policy/service coverage includes fee grouping, rounding, product overrides, partial/full refunds, historical agreement selection, pre-upgrade referrals and duplicate-settlement prevention. The owner has requested the combined automated test run at the end of development; these new suites remain pending until that pass.
+The focused policy/service coverage includes fee grouping, rounding, product overrides, partial/full refunds, historical agreement selection, pre-upgrade referrals and duplicate-settlement prevention. Final validation commands and results are recorded in the release pull request.
 
 
 ### Partner feature access
@@ -169,7 +169,7 @@ company/user/action checks; session, access-control and own required-profile act
 remain available. Internal bookings, counters, marketing, operations, finance,
 settings and the staff notification inbox are denied even if an old route only
 required authentication or an internal menu permission was mistakenly assigned.
-Automated boundary and direct-link regressions are queued for the final test pass.
+Automated boundary and direct-link regressions cover these restrictions.
 
 Native Partner logins can also receive tracking links without an affiliate upgrade
 or a duplicate user. Company administrators open Affiliate Links in Partners and
@@ -192,8 +192,7 @@ My Account uses centred section cards, direct section links and grouped personal
 contact, emergency, stay, social and dietary fields. The photo/password cards share
 a desktop row; the forms use a single column on phones. Footer actions preserve the
 existing handlers, dirty-state checks, validation and reset behavior. The duplicate
-profile-summary card remains removed for every account. This is a local layout
-change; no profile values are automatically saved.
+profile-summary card remains removed for every account. No profile values are automatically saved.
 
 External affiliate and partner accounts, including upgraded affiliates, only see
 Profile Photo, Password and Personal Details with Basic Details and Contact
@@ -213,8 +212,7 @@ General image preparation has a 20-second browser deadline with its existing
 original-file fallback. This is a client safety bound before any upload, not a
 business threshold or provider configuration. CSP, signature/amount validation,
 receipt ownership and immutable completion remain unchanged. No confirmation is
-performed on a staff member's behalf. Regression cases are queued for the final
-combined test run, per the owner's request.
+performed on a staff member's behalf. Regression cases cover original-byte preservation and the browser deadline.
 
 ### Task reassignment and rescheduling
 
