@@ -43,6 +43,7 @@ import {
   IconPencil,
   IconUsers,
   IconLink,
+  IconPhoto,
   IconEye,
 } from "@tabler/icons-react";
 import { isAxiosError } from "axios";
@@ -52,6 +53,7 @@ import { PageAccessGuard } from "../components/access/PageAccessGuard";
 import AffiliateTable from "../components/affiliates/AffiliateTable";
 import AffiliateDirectory from "../components/affiliates/AffiliateDirectory";
 import AffiliateLinksPanel from "../components/affiliates/AffiliateLinksPanel";
+import AffiliatePhotos from "../components/affiliates/AffiliatePhotos";
 import AffiliatePartnerUpgradeModal from "../components/affiliates/AffiliatePartnerUpgradeModal";
 import AffiliateChartSection from "../components/affiliates/AffiliateChartSection";
 import { AffiliateCommissionRules } from "../components/affiliates/AffiliateCommissionRules";
@@ -521,7 +523,7 @@ const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOn
   }, [previewAffiliateId]);
   const [section, setSectionState] = useState<string | null>(() => {
     const value = new URLSearchParams(window.location.search).get(sectionParam);
-    return ["overview", "bookings", "payouts", "assignments", "links"].includes(value ?? "")
+    return ["overview", "bookings", "payouts", "assignments", "links", "photos"].includes(value ?? "")
       ? value
       : "overview";
   });
@@ -1330,7 +1332,7 @@ const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOn
                 mb="md"
                 style={{
                   display: "grid",
-                  gridTemplateColumns: `repeat(${isMobile ? 2 : canManageAssignments ? 5 : 4},minmax(0,1fr))`,
+                  gridTemplateColumns: `repeat(${isMobile ? 2 : canManageAssignments ? 6 : 5},minmax(0,1fr))`,
                 }}
               >
                 <Tabs.Tab value="overview">Overview</Tabs.Tab>
@@ -1342,6 +1344,7 @@ const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOn
                 </Tabs.Tab>
                 <Tabs.Tab value="payouts">Payouts</Tabs.Tab>
                 <Tabs.Tab value="links" leftSection={<IconLink size={16}/>}>Affiliate Links</Tabs.Tab>
+                <Tabs.Tab value="photos" leftSection={<IconPhoto size={16}/>}>Photos</Tabs.Tab>
                 {canManageAssignments && (
                   <Tabs.Tab value="assignments">
                     Assignments{" "}
@@ -1421,6 +1424,7 @@ const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOn
                   />
                 </Stack>
               </Tabs.Panel>
+              <Tabs.Panel value="photos"><AffiliatePhotos key={viewAsAffiliate} viewAsAffiliate={viewAsAffiliate} /></Tabs.Panel>
               <Tabs.Panel value="links">
                 <AffiliateLinksPanel
                   viewAsAffiliate={viewAsAffiliate}

@@ -32,6 +32,7 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
   const mobile = useMediaQuery("(max-width: 48em)");
   const [data, setData] = useState<AffiliateLinksResponse | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<AffiliateLinkForm | null>(null), [availability, setAvailability] = useState<AffiliateLinkAvailability | null>(null);
+  const [photoPreview, setPhotoPreview] = useState(false);
   const [checking, setChecking] = useState(false), [saving, setSaving] = useState(false), [formError, setFormError] = useState<string | null>(null), [success, setSuccess] = useState(false);
   const [ownerFilter, setOwnerFilter] = useState("all");
   const readOnly = Boolean(viewAsAffiliate);
@@ -79,11 +80,12 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
 
       </Group>}/></Card>
     </>}
-    <Modal className={portalStyles.portal} opened={Boolean(form)} onClose={() => !saving && setForm(null)} title={<Group gap="xs"><IconTags size={20}/><Text fw={700}>{form?.id ? "Edit tracking link" : "Create tracking link"}</Text></Group>} centered size="xl" fullScreen={Boolean(mobile)}>
+    <Modal className={portalStyles.portal} opened={Boolean(form)} closeOnEscape={!photoPreview} trapFocus={!photoPreview} onClose={() => !saving && !photoPreview && setForm(null)} title={<Group gap="xs"><IconTags size={20}/><Text fw={700}>{form?.id ? "Edit tracking link" : "Create tracking link"}</Text></Group>} centered size="xl" fullScreen={Boolean(mobile)}>
       {form && data && <Stack gap="md">
         {data.canManageAll && !scopeAffiliateId && <Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label="Affiliate / staff" searchable required disabled={Boolean(form.id)} styles={centered} data={owners.filter(user => user.active || user.id===form.userId).map(user => ({value:String(user.id),label:user.fullName}))} value={String(form.userId)} onChange={value => value && setForm({...form,userId:Number(value)})}/>}
         <TextInput label="Link name" placeholder="Instagram bio" maxLength={120} required styles={centered} value={form.label} onChange={e=>setForm({...form,label:e.currentTarget.value})}/>
-        <AffiliateDestinationFields partnerId={partnerId} userId={form.userId} sites={data.destinations}
+        <AffiliateDestinationFields partnerId={partnerId} userId={form.userId} sites={data.destinations} onPreviewChange={setPhotoPreview}
+          draftLink={!checking && availability?.available ? preview : null}
           url={form.destinationUrl} onChange={destinationUrl => setForm({ ...form, destinationUrl })} />
         <SimpleGrid cols={{base:1,sm:3}}>{fields.map(field=>{
           const known=data.hints[field.key]?.find(item=>item.value.toLowerCase()===form[field.key].trim().toLowerCase());

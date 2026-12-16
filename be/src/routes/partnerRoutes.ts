@@ -23,6 +23,7 @@ import { partnerCustomerView, partnerRevenueView } from '../services/partners/pa
 import { partnerSalesReport } from '../services/partners/partnerSalesReportService.js';
 import HttpError from '../errors/HttpError.js';
 import { loadStorefrontProducts } from '../controllers/storefrontController.js';
+import { affiliatePhotoControllers } from '../controllers/affiliatePhotoController.js';
 import { encryptSecret } from '../services/configEncryptionService.js';
 import { assertProducts, defaultAgreement, hashToken, money, opaqueToken, parseAgreement, positiveId } from '../services/partners/partnerPolicy.js';
 import { assertPartnerPreviewRead, isPartnerPreview, isPartnerToken, partnerAdministrator, partnerPreviewContext, resolvePartner } from '../services/partners/partnerAccess.js';
@@ -119,6 +120,9 @@ router.get('/:partnerId/tracking-links', route(async (req, res) => {
 router.get('/:partnerId/tracking-links/destinations', route(async (req, res) => {
   return res.json(await getPartnerLinkChoices(await resolvePartner(req), req.query.userId));
 }));
+const partnerPhotos = affiliatePhotoControllers(async req => getPartnerLinkChoices(await resolvePartner(req), req.query.userId));
+router.get('/:partnerId/tracking-links/photos', partnerPhotos.list);
+router.get('/:partnerId/tracking-links/photos/download', partnerPhotos.download);
 router.post('/:partnerId/tracking-links/check', route(async (req, res) => {
   return res.json(await checkPartnerTrackingLink(await resolvePartner(req), req.body));
 }));

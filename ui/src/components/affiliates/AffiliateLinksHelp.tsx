@@ -34,6 +34,10 @@ export default function AffiliateLinksHelp() {
           </List>
         </Stack>
         <Stack gap="xs">
+          <Text fw={600}>Photos</Text>
+          <Text size="sm">Choose View photos in the link editor or open the Photos tab. Download a JPG or the full ZIP, copy the image URL, or choose HTML to embed a photo. Edit the alt text and caption, then copy the HTML. Save your tracking link before publishing it.</Text>
+        </Stack>
+        <Stack gap="xs">
           <Text fw={600}>Find & Export Links</Text>
           <Text size="sm">Select the filter icon beside a column name to filter that column. Active filters are highlighted. Select a column heading to sort. Page controls and the rows selector are at the bottom. Export downloads the current page with only the columns displayed to you.</Text>
         </Stack>

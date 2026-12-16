@@ -78,7 +78,8 @@ const hints = (rules: AffiliateAssignmentRule[], catalog: Awaited<ReturnType<typ
 export async function getAffiliateLinkChoices(actor: AffiliateLinkActor, productIds?: number[]) {
   ownerId(actor);
   await refreshConfigCacheKeys([destinationKey, AFFILIATE_LINK_SHORTCUTS]);
-  return buildAffiliateLinkChoices(destinations(), productIds);
+  const sites = destinations().map(({ url, label }) => ({ url, label }));
+  return { sites, ...await buildAffiliateLinkChoices(sites, productIds) };
 }
 
 export const getAffiliateLinks = async (actor: AffiliateLinkActor, requestedUserId?: number) => {
