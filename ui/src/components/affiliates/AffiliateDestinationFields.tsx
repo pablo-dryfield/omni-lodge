@@ -74,7 +74,7 @@ function DestinationPicker({ choices, failed, selected, onSelect }: {
 
   return <Combobox store={store} onOptionSubmit={submit} shadow="sm">
     <Combobox.Target withExpandedAttribute>
-      <TextInput label="Product or page (optional)" styles={centered} classNames={{ input: styles.centeredInput }}
+      <TextInput label="Product or Page (Optional)" styles={centered} classNames={{ input: styles.centeredInput }}
         placeholder={!choices && !failed ? "Loading…" : store.dropdownOpened ? "Search products or pages" : "None"}
         disabled={!groups.length} value={store.dropdownOpened ? search : selected?.label ?? ""}
         error={failed ? "Suggestions unavailable. You can still enter a destination below." : undefined}
@@ -91,15 +91,18 @@ function DestinationPicker({ choices, failed, selected, onSelect }: {
           : <Combobox.Chevron />} />
     </Combobox.Target>
     <Combobox.Dropdown>
-      <Combobox.Options aria-label="Products and pages" mah="min(45dvh, 340px)" style={{ overflowY: "auto", overscrollBehavior: "contain" }}>
+      <Combobox.Options aria-label="Products and pages" mah="min(45dvh, 340px)" style={{ overflowY: "auto", overscrollBehavior: "contain", scrollPaddingTop: 42 }}>
         {results.map(({ group, items }) => {
           const open = expanded.includes(group);
           const Chevron = open ? IconChevronDown : IconChevronRight;
-          return <Combobox.Group key={group} label={searching ? group : undefined}>
-            {!searching && <Combobox.Option value={group} aria-label={(open ? "Collapse " : "Expand ") + group}
-              className={styles.centeredOption} fw={600} mih={42}>
-              <Chevron size={17} aria-hidden />{group}
-            </Combobox.Option>}
+          const color = group === "Products" ? "blue" : "violet";
+          const heading = { className: styles.destinationHeading, bg: color + ".0", c: color + ".9", fw: 600 };
+          return <Combobox.Group key={group} aria-label={group}>
+            {searching ? <Text {...heading} size="sm" py="xs">{group}</Text> : (
+              <Combobox.Option {...heading} value={group} aria-label={(open ? "Collapse " : "Expand ") + group} mih={42}>
+                <Chevron size={17} aria-hidden />{group}
+              </Combobox.Option>
+            )}
             {(open || searching) && items.map(item =>
               <Combobox.Option key={item.value} value={item.value} active={selected?.value === item.value}
                 ta="center" style={{ overflowWrap: "anywhere" }}>

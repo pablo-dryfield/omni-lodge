@@ -48,7 +48,7 @@ beforeEach(() => {
   (saveAffiliateLink as jest.Mock).mockResolvedValue(account);
 });
 
-const picker = () => screen.getByLabelText(/Product or page/, { selector: "input" });
+const picker = () => screen.getByLabelText("Product or Page (Optional)", { selector: "input" });
 const destination = () => screen.getByLabelText(/Destination page/);
 const preview = () => screen.getByRole("link", { name: /Open preview/ });
 const choose = async (label: string, group = "Products") => {
