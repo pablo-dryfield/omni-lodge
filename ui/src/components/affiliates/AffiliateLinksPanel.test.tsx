@@ -22,9 +22,9 @@ const choices = {
   products: [
     { id: 28, label: "Pub Crawl", url: ktk },
     { id: 32, label: "NYE Pub Crawl", url: nye },
-    { id: 37, label: "Life Drawing Session", url: ktk + "store2/life-drawing-session-37/" },
     { id: 48, label: "Food Tour Krakow", url: food },
     { id: 49, label: "Krakow: Late Night Bites", url: food },
+    { id: 37, label: "Life Drawing Session", url: ktk + "store2/life-drawing-session-37/" },
   ],
   pages: [
     { label: "How to Join", url: ktk + "about-us/how-to-join/" },
@@ -51,8 +51,9 @@ beforeEach(() => {
 const picker = () => screen.getByLabelText(/Product or page/, { selector: "input" });
 const destination = () => screen.getByLabelText(/Destination page/);
 const preview = () => screen.getByRole("link", { name: /Open preview/ });
-const choose = async (label: string) => {
+const choose = async (label: string, group = "Products") => {
   fireEvent.click(picker());
+  fireEvent.click(await screen.findByText(group));
   fireEvent.click(await screen.findByText(label, { selector: '[role="option"] p' }));
 };
 const open = async (props = {}, action = "Create link") => {
@@ -70,6 +71,9 @@ it("defaults to the website, groups choices, then previews and saves the NYE inf
   fireEvent.click(picker());
   expect(await screen.findByText("Products")).toBeInTheDocument();
   expect(screen.getByText("Other Pages")).toBeInTheDocument();
+  expect(screen.queryByText("NYE Pub Crawl")).not.toBeInTheDocument();
+  expect(screen.queryByText("How to Join")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Products"));
   fireEvent.click(screen.getByText("NYE Pub Crawl"));
   expect(destination()).toHaveValue(nye);
   expect(preview()).toHaveAttribute("href", nye + "?utm_source=example-tours&utm_medium=affiliate&utm_campaign=winter");
@@ -109,7 +113,7 @@ it("preserves an existing custom URL on edit and clears the shortcut when an adm
   }] });
   await open({}, "Edit link");
   expect(destination()).toHaveValue(url);
-  await choose("How to Join");
+  await choose("How to Join", "Other Pages");
   expect(destination()).toHaveValue(ktk + "about-us/how-to-join/");
   fireEvent.change(destination(), { target: { value: url } });
   expect(picker()).toHaveValue("");
@@ -123,4 +127,27 @@ it("leaves manual destinations usable if the suggestions cannot load", async () 
   expect(screen.getByText(/Suggestions unavailable/)).toBeInTheDocument();
   fireEvent.change(destination(), { target: { value: food + "blog" } });
   expect(preview()).toHaveAttribute("href", food + "blog?utm_source=example-tours&utm_medium=affiliate");
+});
+
+it("folds the groups independently, searches across closed groups and resets on reopen", async () => {
+  await open();
+  fireEvent.click(picker());
+  fireEvent.click(await screen.findByText("Products"));
+  const rows = screen.getAllByText(/^(Pub Crawl|NYE Pub Crawl|Food Tour Krakow|Krakow: Late Night Bites|Life Drawing Session)$/, {
+    selector: '[role="option"] p',
+  });
+  expect(rows.map(row => row.textContent)).toEqual(choices.products.map(product => product.label));
+  expect(screen.queryByText("How to Join")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Other Pages"));
+  fireEvent.click(screen.getByText("Products"));
+  expect(screen.queryByText("NYE Pub Crawl")).not.toBeInTheDocument();
+  expect(screen.getByText("How to Join")).toBeInTheDocument();
+  expect(destination()).toHaveValue(ktk);
+  fireEvent.blur(picker());
+  fireEvent.click(picker());
+  expect(screen.queryByText("How to Join")).not.toBeInTheDocument();
+  expect(screen.queryByText("NYE Pub Crawl")).not.toBeInTheDocument();
+  fireEvent.change(picker(), { target: { value: "nye" } });
+  fireEvent.click(await screen.findByText("NYE Pub Crawl"));
+  expect(destination()).toHaveValue(nye);
 });

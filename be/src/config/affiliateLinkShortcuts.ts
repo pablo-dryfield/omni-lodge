@@ -5,12 +5,14 @@ const food = 'https://foodtourkrakow.com/';
 
 export type AffiliateShortcutConfig = {
   storeUrl: string;
+  pinnedProductIds: number[];
   productUrls: Record<string, string>;
   pages: { label: string; url: string }[];
 };
 
 export const defaultAffiliateShortcuts: AffiliateShortcutConfig = {
   storeUrl: ktk + 'store2/',
+  pinnedProductIds: [28, 32, 48, 49],
   productUrls: {
     28: ktk,
     32: ktk + 'new-years-eve/',
@@ -50,7 +52,7 @@ function httpsUrl(value: unknown): string {
 
 export function parseAffiliateShortcuts(raw: unknown): AffiliateShortcutConfig {
   const input = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  const { storeUrl, productUrls, pages } = input ?? {};
+  const { storeUrl, pinnedProductIds = defaultAffiliateShortcuts.pinnedProductIds, productUrls, pages } = input ?? {};
   const store = new URL(httpsUrl(storeUrl));
   if (!store.pathname.endsWith('/') || store.search || store.hash) {
     throw new Error('Store URL must end in a slash and contain no query or fragment.');
@@ -58,13 +60,17 @@ export function parseAffiliateShortcuts(raw: unknown): AffiliateShortcutConfig {
   if (!productUrls || typeof productUrls !== 'object' || Array.isArray(productUrls) || !Array.isArray(pages)) {
     throw new Error('Provide productUrls keyed by product ID and a pages array.');
   }
+  if (!Array.isArray(pinnedProductIds) || pinnedProductIds.some(id => !Number.isSafeInteger(id) || id <= 0)
+      || new Set(pinnedProductIds).size !== pinnedProductIds.length) {
+    throw new Error('Use an ordered array of unique positive product IDs for pinnedProductIds.');
+  }
   const overrides: Record<string, string> = {};
   for (const [id, url] of Object.entries(productUrls)) {
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error('Use positive product IDs.');
     overrides[id] = httpsUrl(url);
   }
   return {
-    storeUrl: store.href, productUrls: overrides,
+    storeUrl: store.href, pinnedProductIds: [...pinnedProductIds], productUrls: overrides,
     pages: pages.map(page => {
       if (typeof page?.label !== 'string' || !page.label.trim() || page.label.length > 120) {
         throw new Error('Each page needs a label of up to 120 characters.');

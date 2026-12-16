@@ -13,7 +13,7 @@ function pageLabel(path: string) {
 }
 
 export async function buildAffiliateLinkChoices(sites: { url: string }[], productIds?: number[]) {
-  const { storeUrl, productUrls, pages } = parseAffiliateShortcuts(
+  const { storeUrl, pinnedProductIds, productUrls, pages } = parseAffiliateShortcuts(
     getConfigValue(AFFILIATE_LINK_SHORTCUTS) ?? defaultAffiliateShortcuts,
   );
   const origins = new Set(sites.map(site => new URL(site.url).origin));
@@ -33,6 +33,9 @@ export async function buildAffiliateLinkChoices(sites: { url: string }[], produc
     label: product.name,
     url: productUrls[product.id] ?? new URL(createProductSlug(product) + '/', storeUrl).href,
   })).filter(item => approved(item.url));
+  // Rank only the eligible choices. Equal ranks preserve the catalogue order.
+  const rank = new Map(pinnedProductIds.map((id, index) => [id, index]));
+  products.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
 
   const byUrl = new Map(pages.filter(page => approved(page.url)).map(page => [page.url, page.label]));
   for (const { origin, paths } of sitemaps) {

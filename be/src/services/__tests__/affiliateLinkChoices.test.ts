@@ -21,30 +21,48 @@ beforeEach(() => {
   jest.mocked(affiliateSitemapPaths).mockResolvedValue([]);
 });
 
-it('routes by product ID, retaining separate Food Tour choices and canonical store slugs', async () => {
-  const catalog = [
-    { id: 28, name: 'Pub Crawl' },
-    foodTour,
-    { id: 49, name: 'Krakow: Late Night Bites Polish Street Food and Drinks Tour' },
-    { id: 32, name: 'NYE Pub Crawl' },
-    drawing,
-    { id: 31, name: 'Private Pub Crawl' },
-  ];
-  (Product.findAll as jest.Mock).mockResolvedValue(catalog);
+it('pins the four priority products first and preserves the catalogue order of remaining choices', async () => {
+  const pubCrawl = { id: 28, name: 'Pub Crawl' };
+  const nye = { id: 32, name: 'NYE Pub Crawl' };
+  const bites = { id: 49, name: 'Krakow: Late Night Bites Polish Street Food and Drinks Tour' };
+  const privateCrawl = { id: 31, name: 'Private Pub Crawl' };
+  (Product.findAll as jest.Mock).mockResolvedValue([privateCrawl, bites, foodTour, drawing, nye, pubCrawl]);
   const { products, pages } = await buildAffiliateLinkChoices(sites);
   expect(getConfigValue).toHaveBeenCalledWith(AFFILIATE_LINK_SHORTCUTS);
   expect(Product.findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { status: { [Op.ne]: false } } }));
-  const urls = [ktk, food, food, ktk + 'new-years-eve/', ktk + 'store2/life-drawing-session-37/', ktk + 'store2/private-pub-crawl-31/'];
-  expect(products).toEqual(catalog.map(({ id, name }, index) => ({ id, label: name, url: urls[index] })));
+  expect(products).toEqual([
+    { id: 28, label: pubCrawl.name, url: ktk },
+    { id: 32, label: nye.name, url: ktk + 'new-years-eve/' },
+    { id: 48, label: foodTour.name, url: food },
+    { id: 49, label: bites.name, url: food },
+    { id: 31, label: privateCrawl.name, url: ktk + 'store2/private-pub-crawl-31/' },
+    { id: 37, label: drawing.name, url: ktk + 'store2/life-drawing-session-37/' },
+  ]);
   expect(pages).toContainEqual({ label: 'How to Join', url: ktk + 'about-us/how-to-join/' });
   expect(pages).toContainEqual({ label: 'Private Tours', url: food + 'private-tours' });
 });
 
-it.each([{ ids: [37] }, { ids: [] }])('restricts active product lookup to the partner agreement $ids', async ({ ids }) => {
-  await buildAffiliateLinkChoices(sites, ids);
+it.each([
+  { ids: [37, 48, 32], expected: [32, 48, 37] },
+  { ids: [37], expected: [37] },
+  { ids: [], expected: [] },
+])('pins only products returned for the partner agreement $ids', async ({ ids, expected }) => {
+  (Product.findAll as jest.Mock).mockResolvedValue(ids.map(id => ({ id, name: 'Product ' + id })));
+  const { products } = await buildAffiliateLinkChoices(sites, ids);
   expect(Product.findAll).toHaveBeenCalledWith(expect.objectContaining({
     where: { status: { [Op.ne]: false }, id: { [Op.in]: ids } },
   }));
+  expect(products.map(product => product.id)).toEqual(expected);
+});
+
+it.each([
+  { pinnedProductIds: [37, 999, 48], expected: [37, 48, 28] },
+  { pinnedProductIds: [], expected: [48, 28, 37] },
+])('honours configured pins $pinnedProductIds without adding missing products', async ({ pinnedProductIds, expected }) => {
+  (getConfigValue as jest.Mock).mockReturnValue({ ...defaultAffiliateShortcuts, pinnedProductIds });
+  (Product.findAll as jest.Mock).mockResolvedValue([foodTour, { id: 28, name: 'Pub Crawl' }, drawing]);
+  const { products } = await buildAffiliateLinkChoices(sites);
+  expect(products.map(product => product.id)).toEqual(expected);
 });
 
 it('limits overrides, store links, pages and sitemap requests to approved origins', async () => {
@@ -79,7 +97,7 @@ it('preserves curated labels and deduplicates sitemap entries by full URL', asyn
   ]);
 });
 
-it('honours configured website paths, homepage overrides and trimmed labels from JSON', async () => {
+it('uses default pinning for saved JSON that omits pinnedProductIds while preserving overrides', async () => {
   const custom = 'https://tours.example.org/';
   (Product.findAll as jest.Mock).mockResolvedValue([drawing, foodTour]);
   (getConfigValue as jest.Mock).mockReturnValue(JSON.stringify({
@@ -87,8 +105,8 @@ it('honours configured website paths, homepage overrides and trimmed labels from
   }));
   expect(await buildAffiliateLinkChoices([{ url: custom }])).toEqual({
     products: [
-      { id: 37, label: drawing.name, url: custom + 'shop/life-drawing-session-37/' },
       { id: 48, label: foodTour.name, url: custom },
+      { id: 37, label: drawing.name, url: custom + 'shop/life-drawing-session-37/' },
     ],
     pages: [{ label: 'Info', url: custom + 'info' }],
   });
@@ -99,6 +117,14 @@ it.each([
   { storeUrl: ktk + '?ref=bad' },
   { storeUrl: ktk + '#book' },
   { storeUrl: 'http://example.org/' },
+  { pinnedProductIds: null },
+  { pinnedProductIds: '28,32' },
+  { pinnedProductIds: ['28'] },
+  { pinnedProductIds: [28, 28] },
+  { pinnedProductIds: [0] },
+  { pinnedProductIds: [-1] },
+  { pinnedProductIds: [37.5] },
+  { pinnedProductIds: [Number.MAX_SAFE_INTEGER + 1] },
   { productUrls: [] },
   { productUrls: { 0: ktk } },
   { productUrls: { '9007199254740992': ktk } },

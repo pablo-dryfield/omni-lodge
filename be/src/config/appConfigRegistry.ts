@@ -375,7 +375,7 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     key: AFFILIATE_LINK_SHORTCUTS,
     label: 'Affiliate link products and pages',
     category: 'Affiliate Sales',
-    description: 'Store URL, destination overrides keyed by product ID, and pages shown first in the link editor. Only approved affiliate websites are used. Public sitemap pages follow the configured pages. Reopen the editor to see changes. Saved links are unchanged.',
+    description: 'Store URL, product destination overrides and featured pages for the link editor. List unique product IDs in pinnedProductIds in the order they should appear first, or use [] to disable pinning. Only eligible products and approved websites are shown. Public sitemap pages follow the configured pages. Reopen the editor to see changes. Saved links are unchanged.',
     valueType: 'json', impact: 'medium', defaultValue: JSON.stringify(defaultAffiliateShortcuts),
     validation: { required: true, format: 'affiliate-link-shortcuts' },
   },
