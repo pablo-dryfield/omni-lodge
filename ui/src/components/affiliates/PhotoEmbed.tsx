@@ -48,7 +48,7 @@ export default function PhotoEmbed({ photo, title, width, height, partnerId, use
     return () => { active = false; };
   }, [inEditor, partnerId, userId, viewAsAffiliate]);
 
-  const href = inEditor ? (includeDraft && draftLink || undefined) : links?.find(link => link.value === selected)?.url;
+  const href = inEditor ? (includeDraft ? draftLink ?? undefined : undefined) : links?.find(link => link.value === selected)?.url;
   const html = photoHtml({ src: photo.url, alt, caption, href, width, height });
 
   return <Stack gap="sm">
