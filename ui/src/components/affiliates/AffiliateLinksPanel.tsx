@@ -5,7 +5,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { IconCheck, IconCopy, IconExternalLink, IconLink, IconPencil, IconPlus, IconTags } from "@tabler/icons-react";
 import AffiliateTable from "./AffiliateTable";
 import AffiliateLinksHelp from "./AffiliateLinksHelp";
-import AffiliateDestinationFields from "./AffiliateDestinationFields";
+import AffiliateDestinationFields, { websiteHomepage } from "./AffiliateDestinationFields";
 import { fetchAffiliateLinks, checkAffiliateLink, saveAffiliateLink, type AffiliateLink, type AffiliateLinkAvailability, type AffiliateLinkField, type AffiliateLinkForm, type AffiliateLinksResponse } from "../../api/affiliates";
 import { partnerApi, partnerError } from "../../api/partners";
 
@@ -51,7 +51,7 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
     const owner = owners.find(user => user.id === userId);
     setForm({ id: link?.managedLink ? link.id : undefined, version: link?.managedLink ? link.version : undefined,
       userId, label: link?.label ?? "",
-      destinationUrl: link?.destinationUrl ?? data.destinations[0]?.url ?? "",
+      destinationUrl: link?.destinationUrl ?? websiteHomepage(data.destinations[0]?.url),
       utmSource: (link?.utmSource ?? "").split(",")[0].trim() || (owner?.fullName ?? "").toLowerCase().replace(/\s+/g,"-"),
       utmMedium: (link?.utmMedium ?? "affiliate").split(",")[0].trim(),
       utmCampaign: (link?.utmCampaign ?? "").split(",")[0].trim() });

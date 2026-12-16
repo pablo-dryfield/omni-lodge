@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { checkAffiliateLink, fetchAffiliateLinkChoices, fetchAffiliateLinks, saveAffiliateLink } from "../../api/affiliates";
 import { partnerApi } from "../../api/partners";
 import AffiliateLinksPanel from "./AffiliateLinksPanel";
@@ -48,9 +48,10 @@ beforeEach(() => {
   (saveAffiliateLink as jest.Mock).mockResolvedValue(account);
 });
 
-const picker = () => screen.getByLabelText("Product or Page (Optional)", { selector: "input" });
+const picker = () => screen.getByLabelText(/^Product or Page\s*\*?$/, { selector: "input" });
 const destination = () => screen.getByLabelText(/Destination page/);
 const preview = () => screen.getByRole("link", { name: /Open preview/ });
+const waitForAvailable = () => screen.findByText("This tracking combination is available.", {}, { timeout: 5000 });
 const choose = async (label: string, group = "Products") => {
   fireEvent.click(picker());
   fireEvent.click(await screen.findByText(group));
@@ -59,16 +60,18 @@ const choose = async (label: string, group = "Products") => {
 const open = async (props = {}, action = "Create link") => {
   render(<MantineProvider><AffiliateLinksPanel {...props} /></MantineProvider>);
   fireEvent.click(await screen.findByRole("button", { name: action }));
-  await screen.findByPlaceholderText("None");
+  await screen.findByPlaceholderText("Search products or pages");
 };
 
 it("defaults to the website, groups choices, then previews and saves the NYE information URL with all tags", async () => {
   await open();
-  expect(picker()).toHaveValue("");
+  expect(picker()).toBeRequired();
+  expect(picker()).toHaveValue("Homepage");
   expect(destination()).toHaveValue(ktk);
   fireEvent.change(screen.getByLabelText(/Link name/), { target: { value: "Winter" } });
   fireEvent.change(screen.getByLabelText(/^Campaign/, { selector: "input" }), { target: { value: "winter" } });
   fireEvent.click(picker());
+  expect(await screen.findByRole("option", { name: "Homepage" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("Products")).toBeInTheDocument();
   expect(screen.getByText("Other Pages")).toBeInTheDocument();
   expect(screen.queryByText("NYE Pub Crawl")).not.toBeInTheDocument();
@@ -78,7 +81,8 @@ it("defaults to the website, groups choices, then previews and saves the NYE inf
   expect(destination()).toHaveValue(nye);
   expect(preview()).toHaveAttribute("href", nye + "?utm_source=example-tours&utm_medium=affiliate&utm_campaign=winter");
   const save = screen.getByRole("button", { name: "Save link" });
-  await waitFor(() => expect(save).toBeEnabled());
+  await waitForAvailable();
+  expect(save).toBeEnabled();
   fireEvent.click(save);
   expect(await screen.findByText(/Link saved/)).toBeInTheDocument();
   expect(saveAffiliateLink).toHaveBeenCalledWith(expect.objectContaining({
@@ -100,12 +104,13 @@ it("uses partner-scoped choices and keeps shared homepage products distinct", as
   expect(destination()).toHaveValue(food);
   await choose("Life Drawing Session");
   expect(destination()).toHaveValue(ktk + "store2/life-drawing-session-37/");
-  fireEvent.click(screen.getByRole("button", { name: "Clear product or page" }));
-  expect(picker()).toHaveValue("");
+  fireEvent.click(picker());
+  fireEvent.click(await screen.findByRole("option", { name: "Homepage" }));
+  expect(picker()).toHaveValue("Homepage");
   expect(destination()).toHaveValue(ktk);
 });
 
-it("preserves an existing custom URL on edit and clears the shortcut when an admin types a URL", async () => {
+it("preserves an existing custom URL on edit and identifies manual destinations", async () => {
   const url = food + "tours?lang=en#details";
   (fetchAffiliateLinks as jest.Mock).mockResolvedValue({ ...account, canManageAll: true, links: [{
     managedLink: true, id: "1", userId: 7, ownerName: "Example Tours", version: "v1",
@@ -113,10 +118,11 @@ it("preserves an existing custom URL on edit and clears the shortcut when an adm
   }] });
   await open({}, "Edit link");
   expect(destination()).toHaveValue(url);
+  expect(picker()).toHaveValue("Custom URL");
   await choose("How to Join", "Other Pages");
   expect(destination()).toHaveValue(ktk + "about-us/how-to-join/");
   fireEvent.change(destination(), { target: { value: url } });
-  expect(picker()).toHaveValue("");
+  expect(picker()).toHaveValue("Custom URL");
   expect(screen.getByLabelText("Website", { selector: "input" })).toHaveValue("Food Tour Krakow");
   expect(preview()).toHaveAttribute("href", food + "tours?lang=en&utm_source=test&utm_medium=affiliate&utm_campaign=winter#details");
 });
@@ -124,9 +130,40 @@ it("preserves an existing custom URL on edit and clears the shortcut when an adm
 it("leaves manual destinations usable if the suggestions cannot load", async () => {
   (fetchAffiliateLinkChoices as jest.Mock).mockRejectedValue(new Error("Offline"));
   await open();
-  expect(screen.getByText(/Suggestions unavailable/)).toBeInTheDocument();
+  expect(await screen.findByText(/Suggestions unavailable/)).toBeInTheDocument();
+  expect(picker()).toHaveValue("Homepage");
   fireEvent.change(destination(), { target: { value: food + "blog" } });
   expect(preview()).toHaveAttribute("href", food + "blog?utm_source=example-tours&utm_medium=affiliate");
+  fireEvent.click(picker());
+  fireEvent.click(await screen.findByRole("option", { name: "Homepage" }));
+  expect(destination()).toHaveValue(food);
+  expect(preview()).toHaveAttribute("href", food + "?utm_source=example-tours&utm_medium=affiliate");
+});
+
+it("saves the chosen website's homepage by default and blocks an empty destination", async () => {
+  (fetchAffiliateLinks as jest.Mock).mockResolvedValue({
+    ...account, destinations: [{ label: "KTK", url: ktk + "gallery/" }, ...account.destinations.slice(1)],
+  });
+  await open();
+  expect(destination()).toHaveValue(ktk);
+  fireEvent.click(screen.getByLabelText("Website", { selector: "input" }));
+  fireEvent.click(await screen.findByText("Food Tour Krakow", { selector: '[role="option"] span' }));
+  expect(destination()).toHaveValue(food);
+  expect(picker()).toHaveValue("Homepage");
+  fireEvent.change(screen.getByLabelText(/Link name/), { target: { value: "Home" } });
+  fireEvent.change(screen.getByLabelText(/^Campaign/, { selector: "input" }), { target: { value: "blog" } });
+  const save = screen.getByRole("button", { name: "Save link" });
+  await waitForAvailable();
+  expect(save).toBeEnabled();
+  fireEvent.change(destination(), { target: { value: "" } });
+  expect(save).toBeDisabled();
+  fireEvent.click(picker());
+  fireEvent.click(await screen.findByRole("option", { name: "Homepage" }));
+  await waitForAvailable();
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  expect(await screen.findByText(/Link saved/)).toBeInTheDocument();
+  expect(saveAffiliateLink).toHaveBeenCalledWith(expect.objectContaining({ destinationUrl: food, utmCampaign: "blog" }));
 });
 
 it("folds the groups independently, searches across closed groups and resets on reopen", async () => {
