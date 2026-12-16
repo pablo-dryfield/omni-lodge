@@ -10,6 +10,7 @@ type Props = {
   partnerId?: number;
   userId: number;
   onPreviewChange: (open: boolean) => void;
+  draftLink: string | null;
   sites: AffiliateLinksResponse["destinations"];
   url: string;
   onChange: (url: string) => void;
@@ -135,7 +136,7 @@ function DestinationPicker({ choices, failed, homepageUrl, url, selected, onSele
   </Combobox>;
 }
 
-export default function AffiliateDestinationFields({ partnerId, userId, sites, url, onChange, onPreviewChange }: Props) {
+export default function AffiliateDestinationFields({ partnerId, userId, sites, url, onChange, onPreviewChange, draftLink }: Props) {
   const [choices, setChoices] = useState<AffiliateLinkChoices | null>(null);
   const [failed, setFailed] = useState(false);
   // Several products share a homepage. Only remember an explicit choice in this editor.
@@ -188,7 +189,7 @@ export default function AffiliateDestinationFields({ partnerId, userId, sites, u
         <Button size="xs" variant="light" leftSection={<IconPhoto size={16}/>} aria-expanded={showPhotos}
           onClick={() => setShowPhotos(open => !open)}>{showPhotos ? "Hide photos" : "View photos"}</Button>
       </Group>
-      {showPhotos && <PhotoGallery destination={gallery.value} label={gallery.label} partnerId={partnerId} userId={owner} onPreviewChange={onPreviewChange}/>}
+      {showPhotos && <PhotoGallery destination={gallery.value} label={gallery.label} partnerId={partnerId} userId={owner} onPreviewChange={onPreviewChange} draftLink={draftLink}/>}
     </>}
   </>;
 }

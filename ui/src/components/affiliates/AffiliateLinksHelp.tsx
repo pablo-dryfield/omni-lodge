@@ -35,7 +35,7 @@ export default function AffiliateLinksHelp() {
         </Stack>
         <Stack gap="xs">
           <Text fw={600}>Photos</Text>
-          <Text size="sm">Choose View photos in the link editor or open the Photos tab. Select an image for a larger preview. Download a JPG or save the whole gallery as a ZIP.</Text>
+          <Text size="sm">Choose View photos in the link editor or open the Photos tab. Download a JPG or the full ZIP, copy the image URL, or choose HTML to embed a photo. Edit the alt text and caption, then copy the HTML. Save your tracking link before publishing it.</Text>
         </Stack>
         <Stack gap="xs">
           <Text fw={600}>Find & Export Links</Text>

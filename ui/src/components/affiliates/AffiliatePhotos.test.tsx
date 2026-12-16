@@ -1,12 +1,12 @@
 import { MantineProvider } from "@mantine/core";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { fetchAffiliateLinkChoices } from "../../api/affiliates";
+import { fetchAffiliateLinkChoices, fetchAffiliateLinks } from "../../api/affiliates";
 import { listPhotos } from "../../api/affiliatePhotos";
 import { partnerApi } from "../../api/partners";
 import AffiliatePhotos, { PhotoGallery } from "./AffiliatePhotos";
 import { downloadGallery } from "./photoFiles";
 
-jest.mock("../../api/affiliates", () => ({ fetchAffiliateLinkChoices: jest.fn() }));
+jest.mock("../../api/affiliates", () => ({ fetchAffiliateLinkChoices: jest.fn(), fetchAffiliateLinks: jest.fn() }));
 jest.mock("../../api/partners", () => ({ partnerApi: { get: jest.fn() } }));
 jest.mock("../../api/affiliatePhotos", () => ({ listPhotos: jest.fn() }));
 jest.mock("./photoFiles", () => ({ downloadGallery: jest.fn() }));
@@ -63,6 +63,41 @@ it("uses the partner account for the picker and page galleries, including Homepa
   await screen.findByText(/No photos available/);
   expect(listPhotos).toHaveBeenLastCalledWith({ partnerId: 2, userId: 6, destination: "page:" + root }, expect.anything());
   expect(screen.queryByAltText("Pub Crawl cover")).toBeNull();
+});
+
+it("offers only saved links for the selected partner user and updates the generated HTML", async () => {
+  const link = { id: "local", managedLink: true, userId: 6, label: "Local site", url: root + "?utm_source=local&utm_medium=affiliate" };
+  (partnerApi.get as jest.Mock).mockResolvedValue({ links: [
+    link, { ...link, id: "other", label: "Other owner", userId: 7 }, { ...link, id: "unknown", label: "Unmanaged", managedLink: false },
+  ] });
+  render(<MantineProvider><PhotoGallery destination="product:28" label="Pub Crawl" partnerId={2} userId={6}/></MantineProvider>);
+  fireEvent.click(await screen.findByLabelText("Embed HTML for photo 1"));
+  const input = await screen.findByLabelText("Tracking link", { selector: "input" });
+  await waitFor(() => expect(input).toBeEnabled());
+  expect(partnerApi.get).toHaveBeenCalledWith(2, "tracking-links", { userId: 6 });
+  expect(fetchAffiliateLinks).not.toHaveBeenCalled();
+  fireEvent.click(input);
+  const option = await screen.findByRole("option", { name: /Local site/ });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.click(option);
+  const html = screen.getByLabelText("HTML", { selector: "textarea" }) as HTMLTextAreaElement;
+  expect(html.value).toContain("?utm_source=local&amp;utm_medium=affiliate");
+  expect(html.value).toContain("<figcaption>Krakow Pub Crawl</figcaption>");
+  fireEvent.change(screen.getByLabelText("Caption (optional)"), { target: { value: "A & B" } });
+  expect(html.value).toContain("<figcaption>A &amp; B</figcaption>");
+  fireEvent.change(screen.getByLabelText(/Alt text/, { selector: "textarea" }), { target: { value: " " } });
+  expect(screen.getByRole("button", { name: "Copy HTML" })).toBeDisabled();
+});
+
+it("uses the crawl caption on Homepage and allows removing the draft link without fetching account links", async () => {
+  render(<MantineProvider><PhotoGallery destination={"page:" + root} label="Homepage" draftLink={root + "?utm_source=draft"}/></MantineProvider>);
+  fireEvent.click(await screen.findByLabelText("Embed HTML for photo 1"));
+  const html = await screen.findByLabelText("HTML", { selector: "textarea" }) as HTMLTextAreaElement;
+  expect(html.value).toContain("?utm_source=draft");
+  expect(html.value).toContain("<figcaption>Krakow Pub Crawl</figcaption>");
+  fireEvent.click(screen.getByLabelText("Use this tracking link"));
+  expect(html.value).not.toContain("<a ");
+  expect(fetchAffiliateLinks).not.toHaveBeenCalled();
 });
 
 it("cancels the previous request when the destination changes and can recover from an error", async () => {

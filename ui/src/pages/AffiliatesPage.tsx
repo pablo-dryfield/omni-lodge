@@ -1424,7 +1424,7 @@ const AffiliatesPage = ({ title, embedded = false, previewAffiliateId, sectionOn
                   />
                 </Stack>
               </Tabs.Panel>
-              <Tabs.Panel value="photos"><AffiliatePhotos /></Tabs.Panel>
+              <Tabs.Panel value="photos"><AffiliatePhotos key={viewAsAffiliate} viewAsAffiliate={viewAsAffiliate} /></Tabs.Panel>
               <Tabs.Panel value="links">
                 <AffiliateLinksPanel
                   viewAsAffiliate={viewAsAffiliate}

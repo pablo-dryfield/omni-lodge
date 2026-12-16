@@ -1,20 +1,25 @@
-import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Alert, Badge, Button, Card, Group, Loader, Modal, Select, SimpleGrid, Stack, Text, Title, UnstyledButton } from "@mantine/core";
-import { IconChevronLeft, IconChevronRight, IconDownload, IconPhoto, IconSearch, IconZoomIn } from "@tabler/icons-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ActionIcon, Alert, Badge, Button, Card, CopyButton, Group, Loader, Modal, Select, SimpleGrid, Stack, Text, Title, Tooltip, UnstyledButton } from "@mantine/core";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconCode, IconDownload, IconLink, IconPhoto, IconSearch, IconZoomIn } from "@tabler/icons-react";
+import PhotoEmbed, { type EmbedScope } from "./PhotoEmbed";
+import { photoDescription } from "./photoDescriptions";
 import { fetchAffiliateLinkChoices, type AffiliateLinkChoices } from "../../api/affiliates";
-import { listPhotos, type AffiliatePhoto, type PhotoRequest, type PhotoScope } from "../../api/affiliatePhotos";
+import { listPhotos, type AffiliatePhoto } from "../../api/affiliatePhotos";
 import { partnerApi } from "../../api/partners";
 import { downloadGallery } from "./photoFiles";
 import styles from "./AffiliatePhotos.module.css";
 
-type GalleryProps = PhotoRequest & { label: string; onPreviewChange?: (open: boolean) => void };
+type GalleryProps = EmbedScope & { destination: string; label: string; onPreviewChange?: (open: boolean) => void };
 const loading = <Group justify="center" py="xl" role="status"><Loader size="sm"/><Text c="dimmed">Loading photos…</Text></Group>;
 
-function Gallery({ label, destination, partnerId, userId, onPreviewChange }: GalleryProps) {
+function Gallery({ label, destination, partnerId, userId, viewAsAffiliate, draftLink, onPreviewChange }: GalleryProps) {
+  const galleryId = useId();
   const [photos, setPhotos] = useState<AffiliatePhoto[] | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [preview, setPreview] = useState<number | null>(null);
+  const [embedding, setEmbedding] = useState(false);
+  const [size, setSize] = useState({ id: "", width: 0, height: 0 });
   const [progress, setProgress] = useState<{ index?: number; done: number } | null>(null);
   const active = useRef<AbortController | null>(null);
   const previewOpen = preview !== null;
@@ -64,11 +69,19 @@ function Gallery({ label, destination, partnerId, userId, onPreviewChange }: Gal
   const current = preview !== null ? photos[preview] : null;
   const downloadingAll = progress && progress.index === undefined;
   const feedback = error && <Alert color="red" ta="center" withCloseButton onClose={() => setError("")}>{error}</Alert>;
-  const downloadButton = (index: number) => <Button variant="light" size="sm" fullWidth
-    leftSection={<IconDownload size={16}/>} loading={progress?.index === index}
-    disabled={!!progress} aria-label={`Download photo ${index + 1} as JPG`} onClick={() => void download(index)}>
-    Download JPG
-  </Button>;
+  const actions = (index: number) => <Group gap={6} wrap="nowrap" justify="center">
+    <Button variant="light" size="sm" px="xs" flex={1} leftSection={<IconDownload size={16}/>} loading={progress?.index === index}
+      disabled={!!progress} aria-label={`Download photo ${index + 1} as JPG`} onClick={() => void download(index)}>JPG</Button>
+    <CopyButton value={photos[index].url}>{({ copied, copy }) =>
+      <Tooltip label={copied ? "Copied" : "Copy image URL"}>
+        <ActionIcon size={36} variant="light" color={copied ? "teal" : "blue"} aria-label={`Copy image URL for photo ${index + 1}`} onClick={copy}>
+          {copied ? <IconCheck size={17}/> : <IconLink size={17}/>}
+        </ActionIcon>
+      </Tooltip>}
+    </CopyButton>
+    <Button variant="light" size="sm" px="xs" flex={1} leftSection={<IconCode size={16}/>}
+      aria-label={`Embed HTML for photo ${index + 1}`} onClick={() => { setEmbedding(true); setPreview(index); }}>HTML</Button>
+  </Group>;
   return <Stack gap="md">
     <Group justify="space-between" className={styles.toolbar}>
       <Group gap="xs" justify="center">
@@ -82,23 +95,30 @@ function Gallery({ label, destination, partnerId, userId, onPreviewChange }: Gal
     {!current && feedback}
     <SimpleGrid cols={{ base: 1, xs: 2, md: 3, xl: 4 }} spacing="md">
       {photos.map((photo, i) => <Card withBorder radius="md" key={photo.id} p="xs">
-        <UnstyledButton className={styles.thumbnail} aria-label={`Preview photo ${i + 1} of ${photos.length}`} mb="xs" onClick={() => setPreview(i)}>
-          <img alt={photo.alt || label} loading="lazy" referrerPolicy="no-referrer" src={photo.url}/>
+        <UnstyledButton className={styles.thumbnail} aria-label={`Preview photo ${i + 1} of ${photos.length}`}
+          aria-describedby={`${galleryId}-photo-${i}`} mb="xs" onClick={() => { setEmbedding(false); setPreview(i); }}>
+          <img id={`${galleryId}-photo-${i}`} alt={photoDescription(photo.url, photo.alt || label)} loading="lazy" referrerPolicy="no-referrer" src={photo.url}/>
           <span><IconZoomIn size={18}/></span>
         </UnstyledButton>
-        {downloadButton(i)}
+        {actions(i)}
       </Card>)}
     </SimpleGrid>
-    <Modal opened={!!current} onClose={() => setPreview(null)} size="xl" centered title={<Text fw={700}>{label}</Text>}>
+    <Modal opened={!!current} onClose={() => setPreview(null)} size={embedding ? "lg" : "xl"} centered
+      closeButtonProps={{ "aria-label": "Close photo dialog" }}
+      title={<Text fw={700}>{embedding ? "Embed photo" : label}</Text>}>
       {current && preview !== null && <Stack>
-        <img className={styles.preview} alt={current.alt || label} referrerPolicy="no-referrer" src={current.url}/>
-        {photos.length > 1 && <Group justify="center" gap="md">
+        <img key={current.id} className={styles.preview} style={embedding ? { maxHeight: "min(20dvh, 185px)" } : undefined}
+          alt={photoDescription(current.url, current.alt || label)} referrerPolicy="no-referrer" src={current.url}
+          onLoad={event => setSize({ id: current.id, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}/>
+        {!embedding && photos.length > 1 && <Group justify="center" gap="md">
           <ActionIcon size="lg" variant="light" aria-label="Previous photo" onClick={() => setPreview((preview + photos.length - 1) % photos.length)}><IconChevronLeft/></ActionIcon>
           <Text size="sm" aria-live="polite">{preview + 1} of {photos.length}</Text>
           <ActionIcon size="lg" variant="light" aria-label="Next photo" onClick={() => setPreview((preview + 1) % photos.length)}><IconChevronRight/></ActionIcon>
         </Group>}
         {feedback}
-        {downloadButton(preview)}
+        {embedding ? <PhotoEmbed photo={current} title={label} partnerId={partnerId} userId={userId} viewAsAffiliate={viewAsAffiliate}
+          draftLink={draftLink} width={size.id === current.id ? size.width : 0} height={size.id === current.id ? size.height : 0}/>
+          : actions(preview)}
       </Stack>}
     </Modal>
   </Stack>;
@@ -107,7 +127,7 @@ function Gallery({ label, destination, partnerId, userId, onPreviewChange }: Gal
 // Remount on scope and destination changes so prior downloads are aborted
 // and previously selected photos never appear under another account.
 export function PhotoGallery(props: GalleryProps) {
-  return <Gallery key={`${props.partnerId}-${props.userId}-${props.destination}`} {...props}/>;
+  return <Gallery key={`${props.partnerId}-${props.userId}-${props.viewAsAffiliate}-${props.destination}`} {...props}/>;
 }
 
 function photoOptions({ products, pages, sites = [] }: AffiliateLinkChoices) {
@@ -121,7 +141,7 @@ function photoOptions({ products, pages, sites = [] }: AffiliateLinkChoices) {
   ].filter(group => group.items.length);
 }
 
-export default function AffiliatePhotos({ partnerId, userId }: PhotoScope) {
+export default function AffiliatePhotos({ partnerId, userId, viewAsAffiliate }: EmbedScope) {
   const [choices, setChoices] = useState<AffiliateLinkChoices | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -148,7 +168,7 @@ export default function AffiliatePhotos({ partnerId, userId }: PhotoScope) {
         <Select searchable allowDeselect={false} leftSection={<IconSearch size={16}/>} label="Product or Page"
           w="100%" maw={600} mx="auto" styles={{ label: { width: "100%", textAlign: "center" }, input: { textAlign: "center" }, option: { overflowWrap: "anywhere" } }}
           data={groups} value={current.value} onChange={setSelected} nothingFoundMessage="No matching products or pages"/>
-        <PhotoGallery partnerId={partnerId} userId={userId} destination={current.value} label={current.label}/>
+        <PhotoGallery partnerId={partnerId} userId={userId} viewAsAffiliate={viewAsAffiliate} destination={current.value} label={current.label}/>
       </> : <Text c="dimmed" ta="center">No products or pages available.</Text>}
     </Stack>
   </Card>;

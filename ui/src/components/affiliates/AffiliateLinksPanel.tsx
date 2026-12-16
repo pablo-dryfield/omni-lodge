@@ -85,6 +85,7 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
         {data.canManageAll && !scopeAffiliateId && <Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label="Affiliate / staff" searchable required disabled={Boolean(form.id)} styles={centered} data={owners.filter(user => user.active || user.id===form.userId).map(user => ({value:String(user.id),label:user.fullName}))} value={String(form.userId)} onChange={value => value && setForm({...form,userId:Number(value)})}/>}
         <TextInput label="Link name" placeholder="Instagram bio" maxLength={120} required styles={centered} value={form.label} onChange={e=>setForm({...form,label:e.currentTarget.value})}/>
         <AffiliateDestinationFields partnerId={partnerId} userId={form.userId} sites={data.destinations} onPreviewChange={setPhotoPreview}
+          draftLink={!checking && availability?.available ? preview : null}
           url={form.destinationUrl} onChange={destinationUrl => setForm({ ...form, destinationUrl })} />
         <SimpleGrid cols={{base:1,sm:3}}>{fields.map(field=>{
           const known=data.hints[field.key]?.find(item=>item.value.toLowerCase()===form[field.key].trim().toLowerCase());
