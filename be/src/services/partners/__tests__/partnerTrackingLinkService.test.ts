@@ -6,14 +6,14 @@ jest.mock('../../../models/Partner.js', () => ({
   PartnerMember: { findOne: jest.fn() }, PartnerProfile: { findByPk: jest.fn() },
 }));
 jest.mock('../partnerEvents.js', () => ({ partnerEvent: jest.fn() }));
-jest.mock('../../affiliateLinkService.js', () => ({ getAffiliateLinks: jest.fn(), checkAffiliateLink: jest.fn(), saveAffiliateLink: jest.fn() }));
+jest.mock('../../affiliateLinkService.js', () => ({ getAffiliateLinkChoices: jest.fn(), getAffiliateLinks: jest.fn(), checkAffiliateLink: jest.fn(), saveAffiliateLink: jest.fn() }));
 import sequelize from '../../../config/database';
 import User from '../../../models/User';
 import UserType from '../../../models/UserType';
 import { PartnerAffiliate, PartnerMember, PartnerProfile } from '../../../models/Partner';
-import { getAffiliateLinks, checkAffiliateLink, saveAffiliateLink } from '../../affiliateLinkService';
+import { getAffiliateLinkChoices, getAffiliateLinks, checkAffiliateLink, saveAffiliateLink } from '../../affiliateLinkService';
 import { partnerEvent } from '../partnerEvents';
-import { enablePartnerTrackingLinks, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../partnerTrackingLinkService';
+import { enablePartnerTrackingLinks, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../partnerTrackingLinkService';
 import type { PartnerContext } from '../partnerAccess';
 import { defaultAgreement } from '../partnerPolicy';
 
@@ -72,6 +72,27 @@ it('rejects stale configuration and ineligible member roles', async () => {
 it('requires enabled attribution before exposing any link or hint data', async () => {
   await expect(getPartnerTrackingLinks(external)).rejects.toMatchObject({ status: 403 });
   expect(getAffiliateLinks).not.toHaveBeenCalled();
+});
+it('scopes destination choices to the enabled login and approved products for owners, previews and admins', async () => {
+  (PartnerAffiliate.findOne as jest.Mock).mockResolvedValue(link);
+  const choices = { products: [{ id: 28, label: 'Pub Crawl', url: form.destinationUrl }], pages: [] };
+  (getAffiliateLinkChoices as jest.Mock).mockResolvedValue(choices);
+  const preview = { ...external, preview: { userId: 7, name: 'Owner', role: 'owner' } };
+  for (const ctx of [external, preview, admin]) {
+    expect(await getPartnerLinkChoices(ctx, ctx.admin ? 7 : undefined)).toEqual(choices);
+    expect(PartnerAffiliate.findOne).toHaveBeenLastCalledWith({ where: { partnerId: 9, userId: 7 } });
+    expect(getAffiliateLinkChoices).toHaveBeenLastCalledWith({ id: 7, roleSlug: 'affiliate' }, [28]);
+  }
+  expect(getAffiliateLinkChoices).toHaveBeenCalledTimes(3);
+});
+it('rejects unauthorized partner destination lookups before reading the catalogue', async () => {
+  await expect(getPartnerLinkChoices(external)).rejects.toMatchObject({ status: 403 });
+  (PartnerAffiliate.findOne as jest.Mock).mockResolvedValue(link);
+  await expect(getPartnerLinkChoices(external, 8)).rejects.toMatchObject({ status: 403 });
+  await expect(getPartnerLinkChoices({ ...external, scopes: ['read'] })).rejects.toMatchObject({ status: 403 });
+  (PartnerMember.findOne as jest.Mock).mockResolvedValue(null);
+  await expect(getPartnerLinkChoices(external)).rejects.toMatchObject({ status: 403 });
+  expect(getAffiliateLinkChoices).not.toHaveBeenCalled();
 });
 it('uses the owner-only projection for native partners and company administrators', async () => {
   (PartnerAffiliate.findOne as jest.Mock).mockResolvedValue(link);

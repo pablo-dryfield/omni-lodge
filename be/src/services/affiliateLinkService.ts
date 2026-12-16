@@ -1,4 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { AFFILIATE_LINK_SHORTCUTS } from '../config/affiliateLinkShortcuts.js';
+import { buildAffiliateLinkChoices } from './affiliateLinkChoices.js';
 import { Op, col, fn, where } from 'sequelize';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
@@ -71,6 +73,13 @@ const hints = (rules: AffiliateAssignmentRule[], catalog: Awaited<ReturnType<typ
       assignedToOther: rules.some(rule => rule.userId !== userId && affiliateTagValues(rule[field]).includes(value.toLowerCase())),
     }))];
   }));
+
+// Only load shortcuts on demand. A slow website must never block listing or saving links.
+export async function getAffiliateLinkChoices(actor: AffiliateLinkActor, productIds?: number[]) {
+  ownerId(actor);
+  await refreshConfigCacheKeys([destinationKey, AFFILIATE_LINK_SHORTCUTS]);
+  return buildAffiliateLinkChoices(destinations(), productIds);
+}
 
 export const getAffiliateLinks = async (actor: AffiliateLinkActor, requestedUserId?: number) => {
   ownerId(actor, requestedUserId);

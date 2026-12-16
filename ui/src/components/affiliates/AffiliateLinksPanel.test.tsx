@@ -1,0 +1,126 @@
+import { MantineProvider } from "@mantine/core";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { checkAffiliateLink, fetchAffiliateLinkChoices, fetchAffiliateLinks, saveAffiliateLink } from "../../api/affiliates";
+import { partnerApi } from "../../api/partners";
+import AffiliateLinksPanel from "./AffiliateLinksPanel";
+
+jest.mock("../../api/affiliates", () => ({
+  fetchAffiliateLinks: jest.fn(), fetchAffiliateLinkChoices: jest.fn(),
+  checkAffiliateLink: jest.fn(), saveAffiliateLink: jest.fn(),
+}));
+jest.mock("../../api/partners", () => ({ partnerApi: { get: jest.fn(), post: jest.fn() }, partnerError: String }));
+
+const ktk = "https://krawlthroughkrakow.com/";
+const food = "https://foodtourkrakow.com/";
+const nye = ktk + "new-years-eve/";
+const account = {
+  currentUserId: 7, canManageAll: false, links: [], hints: {},
+  users: [{ id: 7, fullName: "Example Tours", active: true }],
+  destinations: [{ label: "Krawl Through Krakow", url: ktk }, { label: "Food Tour Krakow", url: food }],
+};
+const choices = {
+  products: [
+    { id: 28, label: "Pub Crawl", url: ktk },
+    { id: 32, label: "NYE Pub Crawl", url: nye },
+    { id: 37, label: "Life Drawing Session", url: ktk + "store2/life-drawing-session-37/" },
+    { id: 48, label: "Food Tour Krakow", url: food },
+    { id: 49, label: "Krakow: Late Night Bites", url: food },
+  ],
+  pages: [
+    { label: "How to Join", url: ktk + "about-us/how-to-join/" },
+    { label: "New Year’s Eve", url: nye },
+  ],
+};
+
+beforeAll(() => {
+  window.matchMedia = (media) => ({
+    matches: false, media, onchange: null, addListener() {}, removeListener() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+  });
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+});
+beforeEach(() => {
+  jest.resetAllMocks();
+  (fetchAffiliateLinks as jest.Mock).mockResolvedValue(account);
+  (fetchAffiliateLinkChoices as jest.Mock).mockResolvedValue(choices);
+  (checkAffiliateLink as jest.Mock).mockResolvedValue({ available: true, tags: {} });
+  (saveAffiliateLink as jest.Mock).mockResolvedValue(account);
+});
+
+const picker = () => screen.getByLabelText(/Product or page/, { selector: "input" });
+const destination = () => screen.getByLabelText(/Destination page/);
+const preview = () => screen.getByRole("link", { name: /Open preview/ });
+const choose = async (label: string) => {
+  fireEvent.click(picker());
+  fireEvent.click(await screen.findByText(label, { selector: '[role="option"] p' }));
+};
+const open = async (props = {}, action = "Create link") => {
+  render(<MantineProvider><AffiliateLinksPanel {...props} /></MantineProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: action }));
+  await screen.findByPlaceholderText("None");
+};
+
+it("defaults to the website, groups choices, then previews and saves the NYE information URL with all tags", async () => {
+  await open();
+  expect(picker()).toHaveValue("");
+  expect(destination()).toHaveValue(ktk);
+  fireEvent.change(screen.getByLabelText(/Link name/), { target: { value: "Winter" } });
+  fireEvent.change(screen.getByLabelText(/^Campaign/, { selector: "input" }), { target: { value: "winter" } });
+  fireEvent.click(picker());
+  expect(await screen.findByText("Products")).toBeInTheDocument();
+  expect(screen.getByText("Other Pages")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("NYE Pub Crawl"));
+  expect(destination()).toHaveValue(nye);
+  expect(preview()).toHaveAttribute("href", nye + "?utm_source=example-tours&utm_medium=affiliate&utm_campaign=winter");
+  const save = screen.getByRole("button", { name: "Save link" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  expect(await screen.findByText(/Link saved/)).toBeInTheDocument();
+  expect(saveAffiliateLink).toHaveBeenCalledWith(expect.objectContaining({
+    userId: 7, destinationUrl: nye, utmSource: "example-tours", utmMedium: "affiliate", utmCampaign: "winter",
+  }));
+});
+
+it("uses partner-scoped choices and keeps shared homepage products distinct", async () => {
+  (partnerApi.get as jest.Mock).mockResolvedValueOnce(account).mockResolvedValueOnce(choices);
+  await open({ partnerId: 9, scopeAffiliateId: 7 });
+  expect(partnerApi.get).toHaveBeenCalledWith(9, "tracking-links/destinations", { userId: 7 });
+  expect(fetchAffiliateLinkChoices).not.toHaveBeenCalled();
+  await choose("Food Tour Krakow");
+  expect(screen.getByLabelText("Website", { selector: "input" })).toHaveValue("Food Tour Krakow");
+  expect(destination()).toHaveValue(food);
+  fireEvent.change(picker(), { target: { value: "late bites" } });
+  fireEvent.click(await screen.findByText("Krakow: Late Night Bites"));
+  expect(picker()).toHaveValue("Krakow: Late Night Bites");
+  expect(destination()).toHaveValue(food);
+  await choose("Life Drawing Session");
+  expect(destination()).toHaveValue(ktk + "store2/life-drawing-session-37/");
+  fireEvent.click(screen.getByRole("button", { name: "Clear product or page" }));
+  expect(picker()).toHaveValue("");
+  expect(destination()).toHaveValue(ktk);
+});
+
+it("preserves an existing custom URL on edit and clears the shortcut when an admin types a URL", async () => {
+  const url = food + "tours?lang=en#details";
+  (fetchAffiliateLinks as jest.Mock).mockResolvedValue({ ...account, canManageAll: true, links: [{
+    managedLink: true, id: "1", userId: 7, ownerName: "Example Tours", version: "v1",
+    destinationUrl: url, url, label: "Tours", utmSource: "test", utmMedium: "affiliate", utmCampaign: "winter",
+  }] });
+  await open({}, "Edit link");
+  expect(destination()).toHaveValue(url);
+  await choose("How to Join");
+  expect(destination()).toHaveValue(ktk + "about-us/how-to-join/");
+  fireEvent.change(destination(), { target: { value: url } });
+  expect(picker()).toHaveValue("");
+  expect(screen.getByLabelText("Website", { selector: "input" })).toHaveValue("Food Tour Krakow");
+  expect(preview()).toHaveAttribute("href", food + "tours?lang=en&utm_source=test&utm_medium=affiliate&utm_campaign=winter#details");
+});
+
+it("leaves manual destinations usable if the suggestions cannot load", async () => {
+  (fetchAffiliateLinkChoices as jest.Mock).mockRejectedValue(new Error("Offline"));
+  await open();
+  expect(screen.getByText(/Suggestions unavailable/)).toBeInTheDocument();
+  fireEvent.change(destination(), { target: { value: food + "blog" } });
+  expect(preview()).toHaveAttribute("href", food + "blog?utm_source=example-tours&utm_medium=affiliate");
+});

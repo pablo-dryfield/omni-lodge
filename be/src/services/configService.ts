@@ -1,3 +1,4 @@
+import { parseAffiliateShortcuts } from '../config/affiliateLinkShortcuts.js';
 import { parseBookingQrRules } from './messageCenter/bookingQrPolicy.js';
 import { parseWhatsAppRateCards } from '../config/whatsappPricingConfig.js';
 import { parseStaffInviteSettings } from '../config/staffWhatsAppInvites.js';
@@ -213,6 +214,10 @@ const validateWhatsAppQueueKeyEntries = (
 
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
   const rules = definition.validation ?? {};
+  if (raw !== null && rules.format === 'affiliate-link-shortcuts') {
+    try { parseAffiliateShortcuts(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid affiliate link shortcuts.'); }
+  }
   if (raw !== null && rules.format === 'booking-qr-rules') parseBookingQrRules(raw);
   if (raw !== null && rules.format === 'staff-whatsapp-invites') parseStaffInviteSettings(raw);
   if (raw !== null && rules.format === 'whatsapp-rate-cards') parseWhatsAppRateCards(raw);

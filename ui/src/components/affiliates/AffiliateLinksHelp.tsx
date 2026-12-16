@@ -27,7 +27,8 @@ export default function AffiliateLinksHelp() {
         <Stack gap="xs">
           <Text fw={600}>Create & Share a Link</Text>
           <List type="ordered" size="sm" spacing="xs">
-            <List.Item>Select Create Link, give it a name and choose the website and destination page.</List.Item>
+            <List.Item>Select Create Link, give it a name and choose a website.</List.Item>
+            <List.Item>Leave Product or page empty for the homepage, select a product or page to fill in its website and URL, or paste a destination on an approved website.</List.Item>
             <List.Item>Enter Source, Medium and Campaign. You can type new values or use the existing suggestions.</List.Item>
             <List.Item>Check the preview and availability, then save. Copy the completed link from the table and share it with customers.</List.Item>
           </List>
