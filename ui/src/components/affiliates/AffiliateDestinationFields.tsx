@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Combobox, Select, SimpleGrid, Text, Textarea, TextInput, useCombobox } from "@mantine/core";
-import { IconCheck, IconChevronDown, IconChevronRight, IconHome } from "@tabler/icons-react";
+import { Button, Combobox, Group, Select, SimpleGrid, Text, Textarea, TextInput, useCombobox } from "@mantine/core";
+import { IconCheck, IconChevronDown, IconChevronRight, IconHome, IconPhoto } from "@tabler/icons-react";
+import { PhotoGallery } from "./AffiliatePhotos";
 import { fetchAffiliateLinkChoices, type AffiliateLinkChoices, type AffiliateLinksResponse } from "../../api/affiliates";
 import { partnerApi } from "../../api/partners";
 import styles from "../partners/PartnerPortal.module.css";
@@ -8,6 +9,7 @@ import styles from "../partners/PartnerPortal.module.css";
 type Props = {
   partnerId?: number;
   userId: number;
+  onPreviewChange: (open: boolean) => void;
   sites: AffiliateLinksResponse["destinations"];
   url: string;
   onChange: (url: string) => void;
@@ -133,7 +135,7 @@ function DestinationPicker({ choices, failed, homepageUrl, url, selected, onSele
   </Combobox>;
 }
 
-export default function AffiliateDestinationFields({ partnerId, userId, sites, url, onChange }: Props) {
+export default function AffiliateDestinationFields({ partnerId, userId, sites, url, onChange, onPreviewChange }: Props) {
   const [choices, setChoices] = useState<AffiliateLinkChoices | null>(null);
   const [failed, setFailed] = useState(false);
   // Several products share a homepage. Only remember an explicit choice in this editor.
@@ -141,12 +143,18 @@ export default function AffiliateDestinationFields({ partnerId, userId, sites, u
   const owner = partnerId ? userId : undefined;
   const site = siteFor(url, sites);
   const [lastSite, setLastSite] = useState<string | null>(null);
+  const [showPhotos, setShowPhotos] = useState(false);
+  const home = websiteHomepage(site ?? lastSite ?? sites[0]?.url);
+  const gallery = selected ?? (home && (url === home || url + "/" === home)
+    ? { value: "page:" + home, label: "Homepage" }
+    : optionsFor(choices).flatMap(group => group.items).find(option => option.url === url));
 
   useEffect(() => {
     let active = true;
     setChoices(null);
     setFailed(false);
     setSelected(null);
+    setShowPhotos(false);
     const request = partnerId
       ? partnerApi.get<AffiliateLinkChoices>(partnerId, "tracking-links/destinations", { userId: owner })
       : fetchAffiliateLinkChoices();
@@ -167,7 +175,7 @@ export default function AffiliateDestinationFields({ partnerId, userId, sites, u
         data={sites.map(item => ({ value: item.url, label: item.label }))}
         value={site ?? (url ? null : lastSite)} onChange={value => { if (value) changeUrl(websiteHomepage(value)); }} />
       <DestinationPicker choices={choices} failed={failed} selected={selected} url={url}
-        homepageUrl={websiteHomepage(site ?? lastSite ?? sites[0]?.url)} onSelect={item => {
+        homepageUrl={home} onSelect={item => {
           setSelected(item.value === "homepage" ? null : item);
           onChange(item.url);
         }} />
@@ -175,5 +183,12 @@ export default function AffiliateDestinationFields({ partnerId, userId, sites, u
     <Textarea label="Destination page" required inputMode="url" autoCapitalize="none" spellCheck={false}
       autosize minRows={1} maxRows={4} maxLength={2048} styles={centered} value={url}
       onChange={event => changeUrl(event.currentTarget.value.replace(/[\r\n]/g, ""))} />
+    {gallery && <>
+      <Group justify="center">
+        <Button size="xs" variant="light" leftSection={<IconPhoto size={16}/>} aria-expanded={showPhotos}
+          onClick={() => setShowPhotos(open => !open)}>{showPhotos ? "Hide photos" : "View photos"}</Button>
+      </Group>
+      {showPhotos && <PhotoGallery destination={gallery.value} label={gallery.label} partnerId={partnerId} userId={owner} onPreviewChange={onPreviewChange}/>}
+    </>}
   </>;
 }

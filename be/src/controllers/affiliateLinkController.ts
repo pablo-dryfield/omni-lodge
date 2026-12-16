@@ -2,8 +2,10 @@ import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import HttpError from '../errors/HttpError.js';
 import { affiliatePreviewActor } from '../services/affiliatePreviewService.js';
+import { affiliatePhotoControllers } from './affiliatePhotoController.js';
 import { checkAffiliateLink, getAffiliateLinkChoices, getAffiliateLinks, saveAffiliateLink, type AffiliateLinkActor, type AffiliateLinkInput } from '../services/affiliateLinkService.js';
 const actor = (req: AuthenticatedRequest): AffiliateLinkActor => ({ id: req.authContext?.id ?? 0, roleSlug: req.authContext?.roleSlug ?? null });
+export const affiliatePhotos = affiliatePhotoControllers(req => getAffiliateLinkChoices(actor(req)));
 const error = (res: Response, cause: unknown) => res.status(cause instanceof HttpError ? cause.status : 500).json({ message: cause instanceof Error ? cause.message : 'Unable to load affiliate links.' });
 const input = (req: AuthenticatedRequest): AffiliateLinkInput => ({
   id: typeof req.body?.id === 'string' ? req.body.id : undefined,

@@ -12,6 +12,7 @@ import { PartnerActivity } from '../components/partners/PartnerActivity';
 import { PartnerIntegrations } from '../components/partners/PartnerIntegrations';
 import { formatPartnerMoney, partnerApi, partnerError, paymentLabel, type PartnerAgreement, type PartnerBookingRow, type PartnerOverview, type PartnerStatement } from '../api/partners';
 import AffiliateLinksPanel from '../components/affiliates/AffiliateLinksPanel';
+import AffiliatePhotos from '../components/affiliates/AffiliatePhotos';
 import PartnerSalesWorkspace from '../components/partners/PartnerSalesWorkspace';
 import PartnerOfferingsHelp from '../components/partners/PartnerOfferingsHelp';
 import PartnerCompanyDetails from '../components/partners/PartnerCompanyDetails';
@@ -35,7 +36,7 @@ export default function PartnersPage({ title }: GenericPageProps) {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [selected, setSelected] = useState<number | null>(() => { const id = Number(new URLSearchParams(window.location.search).get('partnerId')); return Number.isSafeInteger(id) && id > 0 ? id : null; });
   const [overview, setOverview] = useState<PartnerOverview | null>(null);
-  const [tab, setTab] = useState<string | null>(() => { const params = new URLSearchParams(window.location.search); const value = params.get('tab'); if (['new', 'overview', 'statements', 'bookings'].includes(value ?? '')) return 'bookings'; if (value === 'affiliates') return params.get('affiliateSection') === 'links' ? 'affiliate-links' : 'bookings'; return ['offerings', 'import', 'team', 'integrations', 'agreement', 'activity', 'affiliate-links', 'payment-details', 'notifications'].includes(value ?? '') ? value : 'bookings'; });
+  const [tab, setTab] = useState<string | null>(() => { const params = new URLSearchParams(window.location.search); const value = params.get('tab'); if (['new', 'overview', 'statements', 'bookings'].includes(value ?? '')) return 'bookings'; if (value === 'affiliates') return params.get('affiliateSection') === 'links' ? 'affiliate-links' : 'bookings'; return ['offerings', 'import', 'team', 'integrations', 'agreement', 'activity', 'affiliate-links', 'photos', 'payment-details', 'notifications'].includes(value ?? '') ? value : 'bookings'; });
   const [bookingSection, setBookingSection] = useState<string | null>(() => { const params = new URLSearchParams(window.location.search); return params.get('bookingSection') === 'statements' || params.get('tab') === 'statements' || params.get('affiliateSection') === 'payouts' ? 'statements' : 'overview'; });
   const [affiliateUserId, setAffiliateUserId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('affiliateUserId'));
   useEffect(() => {
@@ -96,10 +97,22 @@ export default function PartnersPage({ title }: GenericPageProps) {
   const canCreateBookings = overview?.capabilities?.createBookings === true || overview?.admin === true;
   useEffect(() => {
     if (!overview) return;
-    if ((tab === 'affiliate-links' && !overview.admin && !overview.affiliateAccounts?.length) || (tab === 'integrations' && !integrations) || (tab === 'offerings' && !packagesEnabled) || (tab === 'import' && !canCreateBookings) || (tab === 'payment-details' && !manager)) setTab('bookings');
+    if ((tab === 'photos' && !overview.affiliateAccounts?.length) || (tab === 'affiliate-links' && !overview.admin && !overview.affiliateAccounts?.length) || (tab === 'integrations' && !integrations) || (tab === 'offerings' && !packagesEnabled) || (tab === 'import' && !canCreateBookings) || (tab === 'payment-details' && !manager)) setTab('bookings');
     if (!canCreateBookings) setNewBookingOpen(false);
   }, [overview, tab, integrations, packagesEnabled, canCreateBookings, manager]);
   const affiliateAccounts = overview?.affiliateAccounts ?? [];
+  const sections = [
+    ['bookings', 'Bookings'],
+    ...(overview?.admin || affiliateAccounts.length ? [['affiliate-links', 'Affiliate Links']] : []),
+    ...(affiliateAccounts.length ? [['photos', 'Photos']] : []),
+    ...(packagesEnabled ? [['offerings', 'Packages']] : []),
+    ...(overview?.bulkImportEnabled && canCreateBookings ? [['import', 'Bulk import']] : []),
+    ...(overview?.admin ? [['team', 'Team']] : []),
+    ...(integrations ? [['integrations', 'Integrations']] : []),
+    ...(manager ? [['payment-details', 'Payment Details']] : []),
+    ['notifications', 'Notifications'],
+    ...(overview?.admin ? [['agreement', 'Agreement'], ['activity', 'Activity']] : []),
+  ];
   const selectedAffiliate = affiliateAccounts.find(account => String(account.userId) === affiliateUserId) ?? affiliateAccounts[0];
   const selectedPartner = directory?.partners.find(partner => partner.id === selected);
   const partnerPhotoUrl = selected && overview?.partner.id === selected && overview.profilePhoto ? partnerApi.profilePhotoUrl(selected, overview.profilePhoto.version) : null;
@@ -129,7 +142,10 @@ export default function PartnersPage({ title }: GenericPageProps) {
     {directory && !directory.partners.length && <Card withBorder p="xl" ta="center"><Title order={3}>No partner companies yet</Title><Text c="dimmed" mt="xs">{directory.admin ? 'Enable an existing Channel as a partner, choose its products and set the commercial agreement.' : 'Ask your company owner to add your login to the partner team.'}</Text></Card>}
     {selected && !overview && !error && <Loader mx="auto" />}
     {overview && <>
-      <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ minWidth: 0, maxWidth: '100%' }}><ScrollArea className={portalStyles.desktopNavigation} type="auto" scrollbars="x" offsetScrollbars="x" w="100%" style={{ minWidth: 0, maxWidth: '100%' }}><Tabs.List justify="center" style={{ flexWrap: 'nowrap', minWidth: 'max-content' }}>{[['bookings', 'Bookings'], ...(overview.admin || affiliateAccounts.length ? [['affiliate-links', 'Affiliate Links']] : []), ...(packagesEnabled ? [['offerings', 'Packages']] : []), ...(overview.bulkImportEnabled && canCreateBookings ? [['import', 'Bulk import']] : []), ...(overview.admin ? [['team', 'Team']] : []), ...(integrations ? [['integrations', 'Integrations']] : []), ...(manager ? [['payment-details', 'Payment Details']] : []), ['notifications', 'Notifications'], ...(overview.admin ? [['agreement', 'Agreement'], ['activity', 'Activity']] : [])].map(([value, label]) => <Tabs.Tab key={value} value={value}>{label}</Tabs.Tab>)}</Tabs.List></ScrollArea><Select classNames={{ input: portalStyles.centeredInput, option: `${portalStyles.centeredOption} ${portalStyles.sectionOption}` }} className={portalStyles.mobileNavigation} aria-label="Partner Section" value={tab} onChange={setTab} allowDeselect={false} size="md" data={[['bookings', 'Bookings'], ...(overview.admin || affiliateAccounts.length ? [['affiliate-links', 'Affiliate Links']] : []), ...(packagesEnabled ? [['offerings', 'Packages']] : []), ...(overview.bulkImportEnabled && canCreateBookings ? [['import', 'Bulk import']] : []), ...(overview.admin ? [['team', 'Team']] : []), ...(integrations ? [['integrations', 'Integrations']] : []), ...(manager ? [['payment-details', 'Payment Details']] : []), ['notifications', 'Notifications'], ...(overview.admin ? [['agreement', 'Agreement'], ['activity', 'Activity']] : [])].map(([value, label]) => ({ value, label }))}/>
+      <Tabs value={tab} onChange={setTab} keepMounted={false} style={{ minWidth: 0, maxWidth: '100%' }}><ScrollArea className={portalStyles.desktopNavigation} type="auto" scrollbars="x" offsetScrollbars="x" w="100%" style={{ minWidth: 0, maxWidth: '100%' }}><Tabs.List justify="center" style={{ flexWrap: 'nowrap', minWidth: 'max-content' }}>{sections.map(([value, label]) => <Tabs.Tab key={value} value={value}>{label}</Tabs.Tab>)}</Tabs.List></ScrollArea><Select classNames={{ input: portalStyles.centeredInput, option: `${portalStyles.centeredOption} ${portalStyles.sectionOption}` }} className={portalStyles.mobileNavigation} aria-label="Partner Section" value={tab} onChange={setTab} allowDeselect={false} size="md" data={sections.map(([value, label]) => ({ value, label }))}/>
+      {selected && selectedAffiliate && <Tabs.Panel value="photos" pt="lg">
+        <AffiliatePhotos key={`${selected}-${selectedAffiliate.userId}`} partnerId={selected} userId={selectedAffiliate.userId}/>
+      </Tabs.Panel>}
       <Tabs.Panel value="notifications" pt="lg"><PartnerNotifications key={selected} partnerId={selected!} readOnly={previewMode}/></Tabs.Panel>
       {manager && <Tabs.Panel value="payment-details" pt="lg"><PartnerCompanyDetails key={selected} partnerId={selected!} admin={overview.admin} readOnly={previewMode}/></Tabs.Panel>}
       {(overview.admin || affiliateAccounts.length > 0) && <Tabs.Panel value="affiliate-links" pt="lg"><Stack>

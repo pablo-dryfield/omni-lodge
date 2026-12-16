@@ -29,6 +29,7 @@ const previewParams = () => {
   const query = new URLSearchParams(window.location.search);
   return query.get('previewPartner') === '1' ? { previewPartner: '1', previewPartnerId: query.get('partnerId'), ...(query.get('previewUserId') ? { previewUserId: query.get('previewUserId') } : {}) } : {};
 };
+export { previewParams as partnerPreviewParams };
 export const partnerApi = {
   profilePhotoUrl: (id: number, version: string): string => {
     const base = (axios.defaults.baseURL ?? '').replace(/\/+$/, '');

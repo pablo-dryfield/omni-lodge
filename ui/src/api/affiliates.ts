@@ -186,6 +186,7 @@ export type AffiliateLinksResponse = {
   hints: Record<AffiliateLinkField, AffiliateTagHint[]>;
 };
 export type AffiliateLinkChoices = {
+  sites?: AffiliateLinksResponse["destinations"];
   products: Array<{ id: number; label: string; url: string }>;
   pages: Array<{ label: string; url: string }>;
 };

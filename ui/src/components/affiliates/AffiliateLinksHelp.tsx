@@ -34,6 +34,10 @@ export default function AffiliateLinksHelp() {
           </List>
         </Stack>
         <Stack gap="xs">
+          <Text fw={600}>Photos</Text>
+          <Text size="sm">Choose View photos in the link editor or open the Photos tab. Select an image for a larger preview. Download a JPG or save the whole gallery as a ZIP.</Text>
+        </Stack>
+        <Stack gap="xs">
           <Text fw={600}>Find & Export Links</Text>
           <Text size="sm">Select the filter icon beside a column name to filter that column. Active filters are highlighted. Select a column heading to sort. Page controls and the rows selector are at the bottom. Export downloads the current page with only the columns displayed to you.</Text>
         </Stack>

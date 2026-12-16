@@ -1,6 +1,7 @@
 import { affiliatePartnerDestination } from './affiliatePartnerDestination';
 
 it.each([
+  ['photos', 'photos'],
   ['overview', 'bookings&bookingSection=overview'], ['bookings', 'bookings&bookingSection=overview'], ['payouts', 'bookings&bookingSection=statements'], ['links', 'affiliate-links'], ['assignments', 'affiliate-links'],
 ])('redirects an upgraded affiliate %s link to the partner %s tab', (section, tab) => {
   expect(affiliatePartnerDestination(29, `?section=${section}`)).toBe(`/partners?partnerId=29&tab=${tab}`);

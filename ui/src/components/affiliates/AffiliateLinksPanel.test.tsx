@@ -1,7 +1,8 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { checkAffiliateLink, fetchAffiliateLinkChoices, fetchAffiliateLinks, saveAffiliateLink } from "../../api/affiliates";
 import { partnerApi } from "../../api/partners";
+import { listPhotos } from "../../api/affiliatePhotos";
 import AffiliateLinksPanel from "./AffiliateLinksPanel";
 
 jest.mock("../../api/affiliates", () => ({
@@ -9,6 +10,7 @@ jest.mock("../../api/affiliates", () => ({
   checkAffiliateLink: jest.fn(), saveAffiliateLink: jest.fn(),
 }));
 jest.mock("../../api/partners", () => ({ partnerApi: { get: jest.fn(), post: jest.fn() }, partnerError: String }));
+jest.mock("../../api/affiliatePhotos", () => ({ listPhotos: jest.fn() }));
 
 const ktk = "https://krawlthroughkrakow.com/";
 const food = "https://foodtourkrakow.com/";
@@ -62,6 +64,33 @@ const open = async (props = {}, action = "Create link") => {
   fireEvent.click(await screen.findByRole("button", { name: action }));
   await screen.findByPlaceholderText("Search products or pages");
 };
+
+it("keeps the editor and draft open when Escape closes a photo preview", async () => {
+  (listPhotos as jest.Mock).mockResolvedValue([{ id: "photo", alt: "Crawl", url: ktk + "cover.jpg" }]);
+  await open();
+  fireEvent.change(screen.getByLabelText(/Link name/), { target: { value: "Winter" } });
+  fireEvent.click(screen.getByText("View photos"));
+  fireEvent.click(await screen.findByLabelText("Preview photo 1 of 1"));
+  const previewDialog = await screen.findByRole("dialog", { name: "Homepage" });
+  fireEvent.keyDown(previewDialog, { key: "Escape" });
+  await waitFor(() => expect(previewDialog).not.toBeInTheDocument());
+  expect(await screen.findByRole("dialog", { name: "Create tracking link" })).toBeVisible();
+  expect(screen.getByLabelText(/Link name/)).toHaveValue("Winter");
+});
+
+it("shows photos for the current homepage and changes to the chosen product without losing the draft", async () => {
+  (listPhotos as jest.Mock).mockResolvedValue([]);
+  await open();
+  fireEvent.change(screen.getByLabelText(/Link name/), { target: { value: "Winter" } });
+  fireEvent.click(screen.getByText("View photos"));
+  await screen.findByText("No photos available for Homepage.");
+  expect(listPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ destination: "page:" + ktk }), expect.anything());
+  await choose("NYE Pub Crawl");
+  await screen.findByText("No photos available for NYE Pub Crawl.");
+  expect(listPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ destination: "product:32" }), expect.anything());
+  expect(screen.getByLabelText(/Link name/)).toHaveValue("Winter");
+  expect(saveAffiliateLink).not.toHaveBeenCalled();
+});
 
 it("defaults to the website, groups choices, then previews and saves the NYE information URL with all tags", async () => {
   await open();
