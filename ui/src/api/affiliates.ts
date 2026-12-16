@@ -185,6 +185,12 @@ export type AffiliateLinksResponse = {
   links: AffiliateLink[];
   hints: Record<AffiliateLinkField, AffiliateTagHint[]>;
 };
+export type AffiliateLinkChoices = {
+  products: Array<{ id: number; label: string; url: string }>;
+  pages: Array<{ label: string; url: string }>;
+};
+export const fetchAffiliateLinkChoices = async () =>
+  (await axiosInstance.get<AffiliateLinkChoices>("/affiliates/links/destinations")).data;
 export type AffiliateLinkForm = {
   id?: string; version?: string; userId: number; label: string; destinationUrl: string;
   utmSource: string; utmMedium: string; utmCampaign: string;

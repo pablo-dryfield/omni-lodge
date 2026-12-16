@@ -1,3 +1,4 @@
+import { AFFILIATE_LINK_SHORTCUTS, defaultAffiliateShortcuts } from './affiliateLinkShortcuts.js';
 import { BOOKING_BALANCE_CONFIG } from './bookingBalanceConfig.js';
 import { MESSAGE_AUTOMATION_CONFIG } from './messageAutomationConfig.js';
 import { MESSAGE_CENTER_CONFIG } from './messageCenterConfig.js';
@@ -369,6 +370,14 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     description: 'Approved public website destinations for affiliate links. Each entry has a label and an HTTPS URL. Affiliates can link to pages on these origins. Changes apply when the link editor is reopened.',
     valueType: 'json', impact: 'medium',
     defaultValue: '{"destinations":[{"label":"Krawl Through Krakow","url":"https://krawlthroughkrakow.com/"},{"label":"Food Tour Krakow","url":"https://foodtourkrakow.com/"}]}',
+  },
+  {
+    key: AFFILIATE_LINK_SHORTCUTS,
+    label: 'Affiliate link products and pages',
+    category: 'Affiliate Sales',
+    description: 'Store URL, product destination overrides and featured pages for the link editor. List unique product IDs in pinnedProductIds in the order they should appear first, or use [] to disable pinning. Only eligible products and approved websites are shown. Public sitemap pages follow the configured pages. Reopen the editor to see changes. Saved links are unchanged.',
+    valueType: 'json', impact: 'medium', defaultValue: JSON.stringify(defaultAffiliateShortcuts),
+    validation: { required: true, format: 'affiliate-link-shortcuts' },
   },
   {
     key: 'BADGE_PRINT_RECIPIENT',

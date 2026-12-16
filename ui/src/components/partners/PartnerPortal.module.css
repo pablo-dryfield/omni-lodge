@@ -38,6 +38,21 @@
 .centeredOption { justify-content: center; align-items: center; text-align: center; position: relative; padding-inline: 32px; }
 .centeredOption > svg { position: absolute; inset-inline-start: 12px; }
 .centeredOption > span { text-align: center; }
+.destinationHeading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 32px;
+  border-radius: var(--mantine-radius-default);
+}
+.destinationHeading > svg { position: absolute; inset-inline-start: 12px; }
+.destinationHeading[data-combobox-selected] { box-shadow: inset 0 0 0 2px currentColor; }
+@media (hover: hover) {
+  .destinationHeading[data-combobox-option]:hover { box-shadow: inset 0 0 0 1px currentColor; }
+}
 .balancedFields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .centeredSettings { min-width: 0; text-align: center; }
 .centeredSettings :global(.mantine-Title-root),

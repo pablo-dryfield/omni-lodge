@@ -3,7 +3,7 @@ import HttpError from '../../errors/HttpError.js';
 import User from '../../models/User.js';
 import UserType from '../../models/UserType.js';
 import { PartnerAffiliate, PartnerMember, PartnerProfile } from '../../models/Partner.js';
-import { checkAffiliateLink, getAffiliateLinks, saveAffiliateLink, type AffiliateLinkInput } from '../affiliateLinkService.js';
+import { checkAffiliateLink, getAffiliateLinkChoices, getAffiliateLinks, saveAffiliateLink, type AffiliateLinkInput } from '../affiliateLinkService.js';
 import type { PartnerContext } from './partnerAccess.js';
 import { partnerEvent } from './partnerEvents.js';
 import { positiveId } from './partnerPolicy.js';
@@ -52,6 +52,11 @@ async function trackingOwner(ctx: PartnerContext, requested: unknown, writing = 
     if (!member || !['owner', 'agent'].includes(member.role) || !user?.status || !user.approved) throw new HttpError(403, 'Active partner owner or agent access is required.');
   }
   return userId;
+}
+
+export async function getPartnerLinkChoices(ctx: PartnerContext, requested?: unknown) {
+  const userId = await trackingOwner(ctx, requested);
+  return getAffiliateLinkChoices({ id: userId, roleSlug: 'affiliate' }, ctx.partner.agreement.productIds ?? []);
 }
 
 export async function getPartnerTrackingLinks(ctx: PartnerContext, requested?: unknown) {

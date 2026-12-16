@@ -5,6 +5,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { IconCheck, IconCopy, IconExternalLink, IconLink, IconPencil, IconPlus, IconTags } from "@tabler/icons-react";
 import AffiliateTable from "./AffiliateTable";
 import AffiliateLinksHelp from "./AffiliateLinksHelp";
+import AffiliateDestinationFields, { websiteHomepage } from "./AffiliateDestinationFields";
 import { fetchAffiliateLinks, checkAffiliateLink, saveAffiliateLink, type AffiliateLink, type AffiliateLinkAvailability, type AffiliateLinkField, type AffiliateLinkForm, type AffiliateLinksResponse } from "../../api/affiliates";
 import { partnerApi, partnerError } from "../../api/partners";
 
@@ -50,7 +51,7 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
     const owner = owners.find(user => user.id === userId);
     setForm({ id: link?.managedLink ? link.id : undefined, version: link?.managedLink ? link.version : undefined,
       userId, label: link?.label ?? "",
-      destinationUrl: link?.destinationUrl ?? data.destinations[0]?.url ?? "",
+      destinationUrl: link?.destinationUrl ?? websiteHomepage(data.destinations[0]?.url),
       utmSource: (link?.utmSource ?? "").split(",")[0].trim() || (owner?.fullName ?? "").toLowerCase().replace(/\s+/g,"-"),
       utmMedium: (link?.utmMedium ?? "affiliate").split(",")[0].trim(),
       utmCampaign: (link?.utmCampaign ?? "").split(",")[0].trim() });
@@ -81,8 +82,9 @@ export default function AffiliateLinksPanel({ onSaved, viewAsAffiliate, scopeAff
     <Modal className={portalStyles.portal} opened={Boolean(form)} onClose={() => !saving && setForm(null)} title={<Group gap="xs"><IconTags size={20}/><Text fw={700}>{form?.id ? "Edit tracking link" : "Create tracking link"}</Text></Group>} centered size="xl" fullScreen={Boolean(mobile)}>
       {form && data && <Stack gap="md">
         {data.canManageAll && !scopeAffiliateId && <Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label="Affiliate / staff" searchable required disabled={Boolean(form.id)} styles={centered} data={owners.filter(user => user.active || user.id===form.userId).map(user => ({value:String(user.id),label:user.fullName}))} value={String(form.userId)} onChange={value => value && setForm({...form,userId:Number(value)})}/>}
-        <SimpleGrid cols={{base:1,sm:2}}><TextInput label="Link name" placeholder="Instagram bio" maxLength={120} required styles={centered} value={form.label} onChange={e=>setForm({...form,label:e.currentTarget.value})}/><Select classNames={{ input: portalStyles.centeredInput, option: portalStyles.centeredOption }} label="Website" styles={centered} data={data.destinations.map(site=>({value:site.url,label:site.label}))} value={data.destinations.find(site=>{try{return new URL(site.url).origin===new URL(form.destinationUrl).origin;}catch{return false;}})?.url??null} onChange={value=>value&&setForm({...form,destinationUrl:value})}/></SimpleGrid>
-        <TextInput label="Destination page" required type="url" styles={centered} value={form.destinationUrl} onChange={e=>setForm({...form,destinationUrl:e.currentTarget.value})}/>
+        <TextInput label="Link name" placeholder="Instagram bio" maxLength={120} required styles={centered} value={form.label} onChange={e=>setForm({...form,label:e.currentTarget.value})}/>
+        <AffiliateDestinationFields partnerId={partnerId} userId={form.userId} sites={data.destinations}
+          url={form.destinationUrl} onChange={destinationUrl => setForm({ ...form, destinationUrl })} />
         <SimpleGrid cols={{base:1,sm:3}}>{fields.map(field=>{
           const known=data.hints[field.key]?.find(item=>item.value.toLowerCase()===form[field.key].trim().toLowerCase());
           const selectedValue=form[field.key].trim().toLowerCase();
