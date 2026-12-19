@@ -23,6 +23,11 @@ export async function up({context:q}:{context:QueryInterface}) {
         jsonb_build_object('automationItemId',item_id::text,'previousDate',previous_date,'taskDate',task_date,
           'previousOwnerId',previous_owner,'ownerId',user_id,'reason','Align waived dashboard log with its existing automation source'),now()
       FROM repaired`,{transaction});
+    // Let the normal rule/permission-aware selector reconcile corrected roster
+    // owners after deployment. Completed history is excluded by that selector.
+    await q.sequelize.query(`INSERT INTO task_automation_queue(kind,entity_id) VALUES('schedule',0)
+      ON CONFLICT(kind,entity_id) DO UPDATE SET revision=task_automation_queue.revision+1,
+      attempts=0,error=NULL,updated_at=now()`,{transaction});
   });
 }
 // Reintroducing mismatched dates would corrupt history; audit records retain the original values.

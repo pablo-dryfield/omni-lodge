@@ -726,7 +726,9 @@ test('booking communications read both customer mail and reference-only retained
 });
 
 test('waived task repair changes stale dates and owners atomically and preserves completed history, evidence and points',async()=>{
-  await db.query(`ALTER TABLE task_automation_items ADD COLUMN task_log_id integer,ADD COLUMN task_date date,ADD COLUMN owner_id integer,ADD COLUMN title text,ADD COLUMN meta jsonb DEFAULT '{}';
+  await db.query(`ALTER TABLE task_automation_items ADD COLUMN task_log_id integer,ADD COLUMN task_date date,ADD COLUMN owner_id integer,ADD COLUMN title text,ADD COLUMN meta jsonb DEFAULT '{}',ADD COLUMN shift_assignment_id integer;
+    ALTER TABLE task_automation_queue ADD COLUMN revision bigint DEFAULT 1,ADD COLUMN attempts integer DEFAULT 0,ADD COLUMN error text,ADD COLUMN updated_at timestamptz DEFAULT now();
+    CREATE TABLE shift_assignments(id integer PRIMARY KEY,user_id integer);INSERT INTO shift_assignments VALUES(4457,188);
     CREATE TABLE am_task_logs(id integer PRIMARY KEY,user_id integer,task_date date,status text,meta jsonb,updated_at timestamptz DEFAULT now());
     INSERT INTO am_task_logs VALUES
     (19001,188,'2026-12-18','waived','{"points":1,"evidenceItems":[{"id":"proof"}],"pushNotificationEvents":{"old":"sent"}}',now()),
@@ -734,6 +736,7 @@ test('waived task repair changes stale dates and owners atomically and preserves
     INSERT INTO task_automation_items(id,booking_id,rule_id,kind,status,task_log_id,task_date,owner_id,title,meta) VALUES
     (19001,19001,'review','booking_review','waived',19001,'2026-12-19',191,'Customer feedback','{"autoWaiver":"booking_no_show"}'),
     (19002,19001,'review-old','booking_review','waived',19002,'2026-12-19',191,'Old feedback','{}');`);
+  await db.query('UPDATE task_automation_items SET shift_assignment_id=4457 WHERE id IN (19001,19002)');
   const migration=await import('../src/migrations/202612190001-waived-task-log-dates.ts');
   await migration.up({context:db.getQueryInterface()});await migration.up({context:db.getQueryInterface()});
   const repaired=(await store.rows('SELECT * FROM am_task_logs WHERE id=19001'))[0];
@@ -741,4 +744,7 @@ test('waived task repair changes stale dates and owners atomically and preserves
   assert.equal(repaired.meta.points,1);assert.deepEqual(repaired.meta.evidenceItems,[{id:'proof'}]);assert.equal(repaired.meta.automationWaiverReason,'booking_no_show');assert.equal(repaired.meta.pushNotificationEvents,undefined);
   const completed=(await store.rows('SELECT * FROM am_task_logs WHERE id=19002'))[0];assert.equal(completed.task_date,'2026-12-18');assert.equal(completed.user_id,188);assert.equal(completed.status,'completed');
   assert.equal((await store.rows("SELECT count(*)::int n FROM audit_logs WHERE action='task-automation.waived-log-repaired' AND entity_id='19001'"))[0].n,1);
+  const {TASK_OWNER_SYNC_SQL}=await import('../src/services/taskAutomationService.ts');
+  assert.deepEqual((await store.rows(TASK_OWNER_SYNC_SQL)).map(r=>Number(r.id)),[19001]);
+  assert.equal((await store.rows("SELECT count(*)::int n FROM task_automation_queue WHERE kind='schedule' AND entity_id=0"))[0].n,1);
 });
