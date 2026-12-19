@@ -53,7 +53,11 @@ import {
   importPreview,
   conversationBookings,
   bookingConversations,
+  refreshBookingEmail,
 } from "../services/messageCenter/context.js";
+import { bookingDeliveryHistory } from '../services/messageCenter/bookingDeliveryHistory.js';
+import TaskLog from '../models/AssistantManagerTaskLog.js';
+import { assertAutomationLogAccess } from '../services/taskAutomationLogService.js';
 import { bookingRuleFields,operators } from '../services/messageCenter/automationPolicy.js';
 import { previewAutomation,saveAutomation,listAutomationHistory } from '../services/messageCenter/automationService.js';
 import { staffInvitationSettings,saveStaffInvitationSettings,submitStaffInvitationTemplate } from '../services/messageCenter/staffInvitations.js';
@@ -254,10 +258,33 @@ router.get(
         id,
         req.query.refresh === "1",
         offset(req.query.offset),
+        req.query.channel ? channelOf(req.query.channel) : undefined,
       ),
     );
   }),
 );
+router.post('/booking-conversations/:id/refresh', route('view', async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Invalid booking.');
+  res.json(await refreshBookingEmail(id,mailbox(req.body.account),req.body.cursor ? textField(req.body.cursor,2048,'Mailbox page') : undefined));
+}));
+router.get('/booking-deliveries/:id',route('view',async(req,res)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Invalid booking.');
+  res.json(await bookingDeliveryHistory(id,channelOf(req.query.channel),offset(req.query.offset)));
+}));
+router.get('/task-context/:id',route('view',async(req,res)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Invalid task.');
+  const log=await TaskLog.findByPk(id);
+  if(!log?.meta.automationItemId) throw new HttpError(404,'No booking follow-up is linked to this task.');
+  await assertAutomationLogAccess(log.meta,req);
+  const [source]=await rows<{booking_id:string|null;meta:Record<string,unknown>}>(
+    'SELECT booking_id,meta FROM task_automation_items WHERE task_log_id=:id',{id});
+  const receipt=source?.meta.automaticCompletion as Record<string,unknown>|undefined;
+  res.json({bookingId:source?.booking_id ? Number(source.booking_id) : null,
+    conversationId:typeof receipt?.conversation_id==='string' ? requireUuid(receipt.conversation_id) : null});
+}));
 router.get(
   "/conversations",
   route("view", async (req, res) => {

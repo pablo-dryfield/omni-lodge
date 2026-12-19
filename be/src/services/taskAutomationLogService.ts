@@ -31,15 +31,20 @@ export async function canAutoCompletePhoneTask(rule: TaskAutomationRule, transac
 export async function syncAutomationTaskLog(task: AutomationTask, rule: TaskAutomationRule, transaction: Transaction): Promise<void> {
   let log = task.task_log_id ? await AssistantManagerTaskLog.findByPk(task.task_log_id, { transaction, lock: transaction.LOCK.UPDATE }) : null;
   if (log?.status === 'completed' && task.status === 'completed') return;
+  const sourceMeta: Record<string, unknown> = { ...log?.meta, automationItemId: String(task.id), automationKind: task.kind,
+    automationTitle: task.title, automationPhone: task.meta.guestPhone ?? null,
+    automationBookingId: task.booking_id ? Number(task.booking_id) : null,
+    automationWaiverReason: task.meta.autoWaiver ?? task.meta.waiverNote ?? null };
+  if (log && (log.userId !== task.owner_id || log.taskDate !== task.task_date)) delete sourceMeta.pushNotificationEvents;
   if (!task.owner_id) {
     if (log && log.status !== 'completed') await log.update({ ...(task.status === 'waived' ? { status: 'waived' as const } : {}),
-      meta: { ...log.meta, automationDetached: true } }, { transaction });
+      taskDate: task.task_date, meta: { ...sourceMeta, automationDetached: true } }, { transaction });
     return;
   }
   // Retiring a source/template must still waive its existing task and keep evidence.
   if (log && task.status === 'waived') {
-    await log.update({ status: 'waived', completedAt: null, userId: task.owner_id,
-      meta: { ...log.meta, automationDetached: false } }, { transaction });
+    await log.update({ status: 'waived', completedAt: null, userId: task.owner_id, taskDate: task.task_date,
+      meta: { ...sourceMeta, automationDetached: false } }, { transaction });
     return;
   }
   const template = task.template_id || rule.taskTemplateId
@@ -49,7 +54,7 @@ export async function syncAutomationTaskLog(task: AutomationTask, rule: TaskAuto
     throw new Error('Select an active standard task template for automation rule "' + rule.name + '".');
   }
   const defaults = template.scheduleConfig ?? {};
-  const meta: Record<string, unknown> = { ...log?.meta, automationItemId: String(task.id), automationKind: task.kind,
+  const meta: Record<string, unknown> = { ...sourceMeta,
     ...(task.meta.automaticCompletion ? { automaticCompletion: task.meta.automaticCompletion, points: 0 } : {}),
     automationTitle: task.title, automationPhone: task.meta.guestPhone ?? null, automationDetached: false, requireShift: false,
     ...(!log ? { points: task.meta.automaticCompletion ? 0 : Number(defaults.points ?? defaults.pointValue ?? 1), time: defaults.time ?? null,

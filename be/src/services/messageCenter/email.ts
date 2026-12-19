@@ -79,13 +79,18 @@ const attachmentList = (
   return result;
 };
 const aliasCache = new Map<GmailAccount, { at: number; addresses: string[] }>();
+export async function emailReadOptions() {
+  await refreshConfigCacheKeys(['MESSAGE_CENTER_EMAIL_READ_TIMEOUT_MS']);
+  return { timeout: Math.max(1000, Math.min(30000, Number(getConfigValue('MESSAGE_CENTER_EMAIL_READ_TIMEOUT_MS')) || 10000)), retry: false };
+}
 async function aliases(account: GmailAccount) {
   const cached = aliasCache.get(account);
   if (cached && Date.now() - cached.at < 60000) return cached.addresses;
   const client = getGmailClient(account);
-  const profile = await client.users.getProfile({ userId: "me" });
+  const options = await emailReadOptions();
+  const profile = await client.users.getProfile({ userId: "me" }, options);
   const sendAs = await client.users.settings.sendAs
-    .list({ userId: "me" })
+    .list({ userId: "me" }, options)
     .catch(() => null);
   const result = [
     ...new Set(
@@ -107,11 +112,12 @@ export async function syncEmailThread(
   metadataOnly = false,
 ) {
   const client = getGmailClient(account);
+  const options = await emailReadOptions();
   const { data } = await client.users.threads.get({
     userId: "me",
     id: validProviderId(threadId),
     format: "metadata",
-  });
+  }, options);
   if (!metadataOnly)
     await refreshConfigCacheKeys(["MESSAGE_CENTER_EMAIL_RENDER_MB"]);
   const own = await aliases(account);
@@ -136,7 +142,7 @@ export async function syncEmailThread(
             userId: "me",
             id: metadata.id,
             format: "full",
-          })
+          }, options)
         ).data;
       } else limited = true;
     }
@@ -208,7 +214,8 @@ export async function emailOriginalUrl(
   account: GmailAccount,
   threadId: string,
 ) {
-  const address = (await aliases(account))[0];
+  // A retained-history read must not depend on a live Gmail profile request.
+  const address = aliasCache.get(account)?.addresses[0];
   return `https://mail.google.com/mail/?authuser=${encodeURIComponent(address ?? "")}#all/${validProviderId(threadId)}`;
 }
 

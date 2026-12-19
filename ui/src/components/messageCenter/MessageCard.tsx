@@ -113,6 +113,7 @@ export default function MessageCard({
           )}
         </Group>
       </Group>
+      {message.error && <Alert color="red" title="Delivery failed">{message.error}</Alert>}
       {message.processing !== undefined && (
         <ProcessingDetails data={message.processing} />
       )}

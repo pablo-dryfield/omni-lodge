@@ -94,5 +94,6 @@ export type MessageRow = {
   content_encrypted: unknown;
   occurred_at: string;
   delivery_status: string | null;
+  delivery_error?: string | null;
   context_provider_message_id: string | null;
 };
