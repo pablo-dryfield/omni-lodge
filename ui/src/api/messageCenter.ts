@@ -73,6 +73,7 @@ export type Message = {
   direction: "inbound" | "outbound";
   at: string;
   status: string | null;
+  error?: string | null;
   contextId: string | null;
   text: string;
   whatsappTemplate?:{name?:string;language?:string;components?:Record<string,unknown>[];preview?:import('./whatsappTemplates').WhatsAppTemplatePreview};
@@ -179,7 +180,15 @@ export type Templates = {
     components: Record<string, unknown>[];
   }[];
 };
+export type BookingInbox = { rows:Conversation[]; imports:ImportRow[]; hasMore:boolean; warnings:string[];
+  contact:{email:string|null;phone:string|null}; mailboxes:string[] };
+export type BookingDelivery = { id:string; name:string; status:string; error:string|null; at:string; dueAt:string|null;
+  address:string|null; providerId:string|null; conversationId:string|null;
+  draft:{text:string;subject?:string;templateName?:string;templateLanguage?:string;whatsapp?:WhatsAppDraft}|null };
 export const messageApi = {
+  taskContext:async(id:number)=>(await axios.get<{bookingId:number|null;conversationId:string|null}>(`/message-center/task-context/${id}`,{timeout:20000})).data,
+  bookingDeliveries:async(id:number,channel:Channel,offset=0)=>(await axios.get<{rows:BookingDelivery[];hasMore:boolean}>(`/message-center/booking-deliveries/${id}`,{params:{channel,offset},timeout:20000})).data,
+  refreshBookingEmail:async(id:number,account:string,cursor?:string)=>(await axios.post<{nextCursor:string|null;warnings:string[]}>(`/message-center/booking-conversations/${id}/refresh`,{account,cursor},{timeout:180000})).data,
   imports: async (
     account: string,
     q: string,
@@ -202,7 +211,7 @@ export const messageApi = {
         threadId: string | null;
         processing: Processing;
         message: Message;
-      }>(`/message-center/email/imports/${id}`)
+      }>(`/message-center/email/imports/${id}`,{timeout:20000})
     ).data,
   openEmail: async (account: string, threadId: string) =>
     (
@@ -218,14 +227,10 @@ export const messageApi = {
         { params: { offset } },
       )
     ).data,
-  bookingConversations: async (id: number, offset = 0) =>
+  bookingConversations: async (id: number, offset = 0, channel?: Channel, signal?:AbortSignal) =>
     (
-      await axios.get<{
-        rows: Conversation[];
-        hasMore: boolean;
-        warnings?: string[];
-      }>(`/message-center/booking-conversations/${id}`, {
-        params: { refresh: offset === 0 ? "1" : "0", offset },
+      await axios.get<BookingInbox>(`/message-center/booking-conversations/${id}`, {
+        params: { channel, offset }, timeout:20000, signal,
       })
     ).data,
 
@@ -256,7 +261,7 @@ export const messageApi = {
           refresh: refresh ? "1" : "0",
           before: before?.at,
           beforeId: before?.id,
-        },
+        }, timeout:refresh ? 180000 : 20000,
       })
     ).data,
   read: async (id: string) =>

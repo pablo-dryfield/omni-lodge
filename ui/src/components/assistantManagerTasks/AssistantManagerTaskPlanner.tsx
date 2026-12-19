@@ -47,6 +47,7 @@ import {
   IconAdjustments,
   IconAlertTriangle,
   IconBolt,
+  IconBrandWhatsapp,
   IconCalendar,
   IconCamera,
   IconCheck,
@@ -101,6 +102,7 @@ import {
 } from '../../actions/assistantManagerTaskActions';
 import { CerebroRichTextContent } from '../cerebro/CerebroRichTextContent';
 import TaskAttendanceCheck from './TaskAttendanceCheck';
+import TaskWhatsApp from './TaskWhatsApp';
 import CleaningTaskPhotoHistory from '../volunteerCleaning/CleaningTaskPhotoHistory';
 import {
   canManuallyManageTask,
@@ -10928,7 +10930,13 @@ const AssistantManagerTaskPlanner = () => {
         withCloseButton={false}
       >
         {selectedLog ? (
-          <Stack gap="md">
+          <Tabs key={selectedLog.id} defaultValue="details" keepMounted={false}>
+            {Boolean(selectedLog.meta.automationItemId) && <Tabs.List grow mb="md">
+              <Tabs.Tab value="details">Task Details</Tabs.Tab>
+              <Tabs.Tab value="whatsapp" leftSection={<IconBrandWhatsapp size={16}/>}>WhatsApp</Tabs.Tab>
+              <Button variant="subtle" size="compact-xs" onClick={closeLogDetailModal}>Close</Button>
+            </Tabs.List>}
+            <Tabs.Panel value="details"><Stack gap="md">
             <Paper withBorder radius="xl" p="lg" bg="gray.0">
               <Stack gap="md">
                 <Group justify="space-between" align="flex-start" wrap="wrap">
@@ -12203,6 +12211,7 @@ const AssistantManagerTaskPlanner = () => {
             )}
             {selectedLog && Boolean(selectedLog.meta.automationItemId) && <Paper withBorder p="md" radius="md"><Stack gap="sm">
               <Text fw={600}>Booking / staff follow-up</Text>
+              {selectedLog.status === 'waived' && Boolean(selectedLog.meta.automationWaiverReason) && <Alert color="orange">Waived: {String(selectedLog.meta.automationWaiverReason).replace(/_/g, ' ')}</Alert>}
               {Boolean(selectedLog.meta.automaticCompletion) && <Group justify="center"><Badge color="teal">Completed automatically</Badge>
                 {Boolean((selectedLog.meta.automaticCompletion as Record<string, unknown>)?.conversation_id) && <Button component={Link} variant="light" size="xs"
                   to={'/message-center?tab=whatsapp&view=inbox&conversation=' + String((selectedLog.meta.automaticCompletion as Record<string, unknown>).conversation_id)}>View WhatsApp delivery</Button>}
@@ -12367,7 +12376,9 @@ const AssistantManagerTaskPlanner = () => {
                 Add Comment
               </Button>
             </Group>
-          </Stack>
+          </Stack></Tabs.Panel>
+          {Boolean(selectedLog.meta.automationItemId) && <Tabs.Panel value="whatsapp"><TaskWhatsApp taskLogId={selectedLog.id}/></Tabs.Panel>}
+          </Tabs>
         ) : (
           <Text size="sm" c="dimmed">
             Select a task to view details.

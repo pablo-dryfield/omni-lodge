@@ -688,6 +688,7 @@ const BookingDetailsModal = ({
               </Box>
 
               <Tabs
+                keepMounted={false}
                 value={detailsState.activeTab}
                 onChange={(value) => setDetailsState((current) => ({ ...current, activeTab: value ?? "emails" }))}
               >

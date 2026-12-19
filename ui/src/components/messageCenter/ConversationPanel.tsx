@@ -33,9 +33,11 @@ import Composer, { type ComposeState } from "./Composer";
 export default function ConversationPanel({
   id,
   onBooking,
+  readOnly = false,
 }: {
   id: string;
   onBooking?: (id: number) => void;
+  readOnly?: boolean;
 }) {
   const access = useModuleAccess("message-center-conversations"),
     cache = useQueryClient();
@@ -46,10 +48,16 @@ export default function ConversationPanel({
     [loading, setLoading] = useState(false);
   const detail = useQuery({
     queryKey: ["mc-detail", id],
-    queryFn: () => messageApi.detail(id, true),
+    queryFn: () => messageApi.detail(id, false),
     enabled: access.canView,
     retry: false,
     refetchInterval: 30000,
+  });
+  const live = useQuery({
+    queryKey: ['mc-detail-live', id],
+    queryFn: () => messageApi.detail(id, true),
+    enabled: access.canView && detail.data?.channel === 'email',
+    retry: false, staleTime: 60000, refetchOnWindowFocus: false,
   });
   const bookings = useInfiniteQuery({
     queryKey: ["mc-bookings", id],
@@ -63,7 +71,7 @@ export default function ConversationPanel({
   const options = useQuery({
     queryKey: ["mc-options"],
     queryFn: messageApi.options,
-    enabled: access.canView,
+    enabled: access.canView && !!compose && !readOnly,
     retry: false,
   });
   useEffect(() => {
@@ -80,7 +88,7 @@ export default function ConversationPanel({
   }, [id, detail.data?.id, detail.data?.lastInboundAt, cache]);
   if (!access.canView) return null;
   if (detail.isLoading) return <Loader size="sm" />;
-  const active = detail.data;
+  const active = live.data && live.dataUpdatedAt >= detail.dataUpdatedAt ? live.data : detail.data;
   const linked = bookings.data?.pages.flatMap((p) => p.rows) ?? [];
   return (
     <Stack gap="sm" style={{ minWidth: 0 }}>
@@ -89,6 +97,7 @@ export default function ConversationPanel({
           {error || messageError(detail.error || bookings.error)}
         </Alert>
       )}
+      {live.error && <Alert color="orange">Mailbox refresh: {messageError(live.error)}</Alert>}
       {active && (
         <>
           <Group justify="space-between" wrap="nowrap">
@@ -105,7 +114,8 @@ export default function ConversationPanel({
               size="compact-xs"
               variant="subtle"
               aria-label="Refresh conversation"
-              onClick={() => void detail.refetch()}
+              loading={live.isFetching}
+              onClick={() => void (active.channel === 'email' ? live.refetch() : detail.refetch())}
             >
               <IconRefresh size={18} />
             </Button>
@@ -192,13 +202,13 @@ export default function ConversationPanel({
                   message={m}
                   conversation={id}
                   onError={setError}
-                  canMarkRead={active.channel==='whatsapp'&&access.canUpdate}
-                  onReply={active.channel==='whatsapp'&&access.canCreate?()=>setCompose({mode:"reply",conversation:active,replyMessageId:m.providerId}):undefined}
+                  canMarkRead={!readOnly&&active.channel==='whatsapp'&&access.canUpdate}
+                  onReply={!readOnly&&active.channel==='whatsapp'&&access.canCreate?()=>setCompose({mode:"reply",conversation:active,replyMessageId:m.providerId}):undefined}
                 />
               ))}
             </Stack>
           </ScrollArea>
-          {access.canCreate && (
+          {!readOnly && access.canCreate && (
             <Group justify="center" gap="xs">
               <Button
                 leftSection={<IconArrowBackUp size={16} />}
@@ -232,7 +242,7 @@ export default function ConversationPanel({
               )}
             </Group>
           )}
-          {active.channel === "whatsapp" && access.canUpdate && (
+          {!readOnly && active.channel === "whatsapp" && access.canUpdate && (
             <Button
               size="compact-xs"
               variant="subtle"

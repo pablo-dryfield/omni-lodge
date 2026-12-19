@@ -115,7 +115,7 @@ before(async () => {
   CREATE TABLE products(id integer PRIMARY KEY,name text,"productTypeId" integer,status boolean,storefront_config jsonb);
   CREATE TABLE guests(id integer PRIMARY KEY,name text,email text,"phoneNumber" text);
   CREATE TABLE booking_merges(source_booking_id bigint PRIMARY KEY,primary_booking_id bigint);
-  CREATE TABLE bookings(id bigint PRIMARY KEY,platform text,platform_booking_id text,guest_id integer,status text,payment_status text,experience_date date,experience_start_at timestamptz,product_id integer,product_name text,guest_first_name text,guest_last_name text,guest_email text,guest_phone text,party_size_total integer);
+  CREATE TABLE bookings(id bigint PRIMARY KEY,platform text,platform_booking_id text,guest_id integer,status text,payment_status text,experience_date date,experience_start_at timestamptz,product_id integer,product_name text,guest_first_name text,guest_last_name text,guest_email text,guest_phone text,party_size_total integer,last_email_message_id text);
   CREATE TABLE booking_addons(id serial PRIMARY KEY,booking_id bigint,addon_id integer,quantity integer);
   INSERT INTO products VALUES(28,'Pub crawl',1,true,'{"timeZone":"Europe/Warsaw"}'),(29,'Food tour',2,true,'{}');
   INSERT INTO bookings VALUES
@@ -694,4 +694,57 @@ test('rich WhatsApp migration, QR pixels, usage deduplication and pickup provena
  assert.equal(b.pickupLocation,'Fixture meeting point');assert.equal(b.pickupLocationSource,'product_meeting_point');
  b.pickupLocation='Provider pickup';await b.save({fields:['pickupLocation']});await b.reload({attributes:['id','productId','pickupLocation','pickupLocationSource']});assert.equal(b.pickupLocationSource,'provided');
  const migration=await import('../src/migrations/202612120001-whatsapp-rich-messages.ts');await assert.rejects(migration.down({context:db.getQueryInterface()}),/Preserve/);
+});
+
+
+test('booking communications read both customer mail and reference-only retained imports without a provider request',async()=>{
+  await db.query('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS last_email_message_id text');
+  await db.query(`INSERT INTO bookings(id,platform_booking_id,guest_email,guest_phone) VALUES(19001,'GYG-COMMS-19001','history@example.test','+48123456791');
+    INSERT INTO booking_emails(message_id,thread_id,subject,from_address,to_addresses,snippet,ingestion_status,"createdAt","updatedAt") VALUES
+    ('comms-reference',NULL,'Update GYG-COMMS-19001','relay@platform.test','team@example.test','Reference-only email','ignored',now(),now()),
+    ('comms-address',NULL,'Customer question','Customer <history@example.test>','team@example.test','Email-only match','failed',now(),now()),
+    ('comms-other',NULL,'Update GYG-COMMS-190010','other@example.test','team@example.test','Should not match','ignored',now(),now());`);
+  const context=await import('../src/services/messageCenter/context.ts');
+  const email=await context.bookingConversations(19001,false,0,'email');
+  assert.deepEqual(new Set(email.imports.map(m=>m.messageId)),new Set(['comms-reference','comms-address']));
+  const chat=await store.archiveMessage({channel:'whatsapp',account:'fixture-communications',threadId:'fixture-comms',address:'+48123456791',providerId:'wamid.comms.fixture',direction:'outbound',at:new Date(),status:'failed',content:{text:'Saved actual message'},bookingIds:[19001]});
+  const wa=await context.bookingConversations(19001,true,0,'whatsapp');
+  assert.equal(wa.rows.length,1);assert.equal(wa.rows[0].id,chat.id);assert.equal(wa.imports.length,0);
+  const campaignId=randomUUID();
+  await db.query(`INSERT INTO message_center_campaigns(id,name,channel,account_key,kind,criteria,payload_encrypted,request_hash,status,created_by)
+    VALUES(:id,'Feedback attempt','whatsapp','fixture-communications','individual','{}',CAST(:payload AS jsonb),:hash,'completed',1);
+    INSERT INTO message_center_recipients(id,campaign_id,contact_key,address_encrypted,booking_ids,status,last_error)
+    VALUES(:recipient,:id,:key,CAST(:address AS jsonb),ARRAY[19001],'failed','Synthetic unreachable recipient')`,
+    {replacements:{id:campaignId,recipient:randomUUID(),payload:policy.seal({text:'Failed draft',mode:'new'}),hash:'0'.repeat(64),
+      key:policy.contactKey('whatsapp','+48123456791'),address:policy.seal('+48123456791')}});
+  const history=await(await import('../src/services/messageCenter/bookingDeliveryHistory.ts')).bookingDeliveryHistory(19001,'whatsapp');
+  assert.equal(history.rows.some(r=>r.status==='failed'&&r.error==='Synthetic unreachable recipient'&&r.draft.text==='Failed draft'),true);
+  await db.query(`UPDATE message_center_recipients SET conversation_id=:conversation,provider_message_id='wamid.comms.fixture' WHERE campaign_id=:campaign`,{replacements:{conversation:chat.id,campaign:campaignId}});
+  const detail=await store.conversationDetail(chat.id);assert.equal(detail.messages[0].text,'Saved actual message');assert.equal(detail.messages[0].status,'failed');assert.equal(detail.messages[0].error,'Synthetic unreachable recipient');
+  await db.query(`UPDATE message_center_messages SET delivery_status='read' WHERE conversation_id=:id`,{replacements:{id:chat.id}});
+  assert.equal((await store.conversationDetail(chat.id)).messages[0].error,null);
+});
+
+test('waived task repair changes stale dates and owners atomically and preserves completed history, evidence and points',async()=>{
+  await db.query(`ALTER TABLE task_automation_items ADD COLUMN task_log_id integer,ADD COLUMN task_date date,ADD COLUMN owner_id integer,ADD COLUMN title text,ADD COLUMN meta jsonb DEFAULT '{}',ADD COLUMN shift_assignment_id integer;
+    ALTER TABLE task_automation_queue ADD COLUMN revision bigint DEFAULT 1,ADD COLUMN attempts integer DEFAULT 0,ADD COLUMN error text,ADD COLUMN updated_at timestamptz DEFAULT now();
+    CREATE TABLE shift_assignments(id integer PRIMARY KEY,user_id integer);INSERT INTO shift_assignments VALUES(7701,17);
+    CREATE TABLE am_task_logs(id integer PRIMARY KEY,user_id integer,task_date date,status text,meta jsonb,updated_at timestamptz DEFAULT now());
+    INSERT INTO am_task_logs VALUES
+    (19001,17,'2026-12-18','waived','{"points":1,"evidenceItems":[{"id":"proof"}],"pushNotificationEvents":{"old":"sent"}}',now()),
+    (19002,17,'2026-12-18','completed','{"points":2}',now());
+    INSERT INTO task_automation_items(id,booking_id,rule_id,kind,status,task_log_id,task_date,owner_id,title,meta) VALUES
+    (19001,19001,'review','booking_review','waived',19001,'2026-12-19',18,'Customer feedback','{"autoWaiver":"booking_no_show"}'),
+    (19002,19001,'review-old','booking_review','waived',19002,'2026-12-19',18,'Old feedback','{}');`);
+  await db.query('UPDATE task_automation_items SET shift_assignment_id=7701 WHERE id IN (19001,19002)');
+  const migration=await import('../src/migrations/202612190001-waived-task-log-dates.ts');
+  await migration.up({context:db.getQueryInterface()});await migration.up({context:db.getQueryInterface()});
+  const repaired=(await store.rows('SELECT * FROM am_task_logs WHERE id=19001'))[0];
+  assert.equal(repaired.user_id,18);assert.equal(repaired.task_date,'2026-12-19');assert.equal(repaired.status,'waived');
+  assert.equal(repaired.meta.points,1);assert.deepEqual(repaired.meta.evidenceItems,[{id:'proof'}]);assert.equal(repaired.meta.automationWaiverReason,'booking_no_show');assert.equal(repaired.meta.pushNotificationEvents,undefined);
+  const completed=(await store.rows('SELECT * FROM am_task_logs WHERE id=19002'))[0];assert.equal(completed.task_date,'2026-12-18');assert.equal(completed.user_id,17);assert.equal(completed.status,'completed');
+  assert.equal((await store.rows("SELECT count(*)::int n FROM audit_logs WHERE action='task-automation.waived-log-repaired' AND entity_id='19001'"))[0].n,1);
+  const {TASK_OWNER_SYNC_SQL}=await import('../src/services/taskAutomationService.ts');
+  assert.deepEqual((await store.rows(TASK_OWNER_SYNC_SQL)).map(r=>Number(r.id)),[19001]);
+  assert.equal((await store.rows("SELECT count(*)::int n FROM task_automation_queue WHERE kind='schedule' AND entity_id=0"))[0].n,1);
 });

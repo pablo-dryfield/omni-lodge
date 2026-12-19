@@ -129,7 +129,10 @@ export async function conversationDetail(
 ) {
   const c = await conversation(id);
   const messages = await rows<MessageRow>(
-    `SELECT * FROM message_center_messages WHERE conversation_id=:id ${before ? (beforeId ? "AND (occurred_at,id)<(CAST(:before AS timestamptz),CAST(:beforeId AS uuid))" : "AND occurred_at<:before") : ""} ORDER BY occurred_at DESC,id DESC LIMIT 101`,
+    `SELECT m.*,CASE WHEN m.delivery_status IN ('failed','unknown') THEN
+      (SELECT r.last_error FROM message_center_recipients r WHERE r.conversation_id=m.conversation_id
+      AND r.provider_message_id=m.provider_message_id ORDER BY r.updated_at DESC LIMIT 1) END AS delivery_error
+      FROM message_center_messages m WHERE conversation_id=:id ${before ? (beforeId ? "AND (occurred_at,id)<(CAST(:before AS timestamptz),CAST(:beforeId AS uuid))" : "AND occurred_at<:before") : ""} ORDER BY occurred_at DESC,id DESC LIMIT 101`,
     { id, before: before ?? null, beforeId: beforeId ?? null },
   );
   return {
@@ -144,6 +147,7 @@ export async function conversationDetail(
         direction: m.direction,
         at: m.occurred_at,
         status: m.delivery_status,
+        error: m.delivery_error ?? null,
         contextId: m.context_provider_message_id,
         ...unseal<MessageContent>(m.content_encrypted),
       })),

@@ -9,7 +9,7 @@ import {
   getGmailClient,
   hasBackupGmailAccount,
 } from "../bookings/gmailClient.js";
-import { syncEmailThread } from "./email.js";
+import { syncEmailThread, emailReadOptions } from "./email.js";
 import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
 
 export const storedMessageId = (account: string, id: string) =>
@@ -273,80 +273,89 @@ export async function conversationBookings(id: string, offset = 0) {
   return { rows: found.slice(0, 25), hasMore: found.length > 25 };
 }
 
-export async function bookingConversations(
-  bookingId: number,
-  refresh = false,
-  offset = 0,
-) {
-  const [b] = await rows<{ email: string | null; phone: string | null }>(
-    `SELECT COALESCE(NULLIF(b.guest_email,''),g.email) AS email,
-    COALESCE(NULLIF(b.guest_phone,''),g."phoneNumber") AS phone FROM bookings b LEFT JOIN guests g ON g.id=b.guest_id WHERE b.id=:bookingId`,
-    { bookingId },
-  );
+// Opening a booking is a database read. Provider work is an explicit, paginated
+// refresh so Gmail can never hold up a WhatsApp tab or hide retained history.
+export async function bookingCommunicationContact(bookingId: number) {
+  const [b] = await rows<{ email: string | null; phone: string | null; reference: string | null; lastMessage: string | null }>(
+    `SELECT COALESCE(NULLIF(trim(b.guest_email),''),g.email) AS email,
+    COALESCE(NULLIF(trim(b.guest_phone),''),g."phoneNumber") AS phone,
+    b.platform_booking_id AS reference,b.last_email_message_id AS "lastMessage"
+    FROM bookings b LEFT JOIN guests g ON g.id=b.guest_id WHERE b.id=:bookingId`, { bookingId });
   if (!b) throw new HttpError(404, "Booking not found.");
-  const email = matchableEmail(normalizeAddress("email", b.email ?? "")),
-    phone = normalizeAddress("whatsapp", b.phone ?? "");
+  return b;
+}
+const regexLiteral = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function bookingEmailSearch(email: string | null, reference: string | null) {
+  const address = matchableEmail(normalizeAddress('email', email ?? ''));
+  const ref = reference?.trim();
+  const terms = [...(address ? [`from:${address}`, `to:${address}`, `cc:${address}`] : []),
+    ...(ref && ref.length >= 4 ? [`"${ref.replace(/["\\{}\r\n]/g, ' ')}"`] : [])];
+  return terms.length ? `in:anywhere {${terms.join(' ')}}` : null;
+}
+export async function refreshBookingEmail(bookingId: number, account: 'primary' | 'backup', cursor?: string) {
+  const b = await bookingCommunicationContact(bookingId);
+  const q = bookingEmailSearch(b.email, b.reference);
   const warnings: string[] = [];
-  if (refresh) {
-    for (const account of [
-      "primary",
-      ...(hasBackupGmailAccount() ? ["backup"] : []),
-    ] as ("primary" | "backup")[]) {
-      try {
-        const linked = await rows<{
-          thread_id: string | null;
-          message_id: string;
-        }>(
-          `SELECT DISTINCT m.thread_id,m.message_id FROM booking_emails m LEFT JOIN booking_events e ON e.email_id=m.id OR e.email_message_id=m.message_id WHERE (m.booking_id=:bookingId OR e.booking_id=:bookingId) AND (m.message_id LIKE 'backup:%')=:backup LIMIT 10`,
-          { bookingId, backup: account === "backup" },
-        );
-        const ids = new Set(
-          linked
-            .map((m) => (m.thread_id || m.message_id).replace(/^backup:/, ""))
-            .filter((id) => /^[a-f0-9]{1,128}$/i.test(id)),
-        );
-        if (email) {
-          const result = await getGmailClient(account).users.threads.list({
-            userId: "me",
-            q: `{from:${email} to:${email}}`,
-            maxResults: 10,
-          });
-          result.data.threads?.forEach((t) => {
-            if (t.id) ids.add(t.id);
-          });
-          if (result.data.nextPageToken) warnings.push(`${account} mailbox has more matching threads. Search this customer's email in Message Center to browse the remaining mail.`);
-        }
-        const all = [...ids];
-        for (let i=0;i<all.length;i+=2) {
-          const batch = await Promise.allSettled(all.slice(i,i+2).map(id=>syncEmailThread(account,id,true)));
-          batch.forEach((result,index)=>{if(result.status==='rejected') warnings.push(`${account} thread ${all[i+index]} could not be refreshed: ${result.reason instanceof Error ? result.reason.message : 'Provider unavailable'}`);});
-        }
-      } catch (error) {
-        warnings.push(
-          `${account} mailbox: ${error instanceof Error ? error.message : "Unable to read conversations"}`,
-        );
-      }
+  const ids = new Set<string>();
+  // Direct ingestion links also work for platform relays without a customer email.
+  if (!cursor) {
+    const linked = await rows<{ thread_id: string | null; message_id: string }>(
+      `SELECT DISTINCT m.thread_id,m.message_id FROM booking_emails m WHERE
+      (m.booking_id=:bookingId OR m.message_id=:lastMessage OR EXISTS
+      (SELECT 1 FROM booking_events e WHERE e.booking_id=:bookingId AND (e.email_id=m.id OR e.email_message_id=m.message_id)))
+      AND (m.message_id LIKE 'backup:%')=:backup ORDER BY m.message_id LIMIT 5`,
+      { bookingId, lastMessage: b.lastMessage, backup: account === 'backup' });
+    linked.forEach(m => { const id=(m.thread_id || m.message_id).replace(/^backup:/,''); if (/^[a-f0-9]{1,128}$/i.test(id)) ids.add(id); });
+  }
+  let nextCursor: string | null = null;
+  if (q) {
+    const result = await getGmailClient(account).users.threads.list({ userId:'me', q, maxResults:5, pageToken:cursor }, await emailReadOptions());
+    result.data.threads?.forEach(t => { if (t.id) ids.add(t.id); });
+    nextCursor = result.data.nextPageToken ?? null;
+  }
+  const all=[...ids];
+  for (let i=0;i<all.length;i+=2) {
+    const result=await Promise.allSettled(all.slice(i,i+2).map(id=>syncEmailThread(account,id,true)));
+    for (const [index,r] of result.entries()) {
+      if(r.status==='rejected') warnings.push(`${account} thread ${all[i+index]} could not be refreshed: ${r.reason instanceof Error ? r.reason.message : 'Provider unavailable'}`);
+      else if(r.value?.id) await rows('UPDATE message_center_conversations SET booking_ids=array_append(booking_ids,:bookingId) WHERE id=:id AND NOT (:bookingId = ANY(booking_ids)) RETURNING id',{id:r.value.id,bookingId});
     }
   }
+  return { nextCursor, warnings };
+}
+export async function bookingConversations(bookingId: number, _refresh = false, offset = 0, channel?: 'email' | 'whatsapp') {
+  const b = await bookingCommunicationContact(bookingId);
+  const email = matchableEmail(normalizeAddress('email', b.email ?? '')),
+    phone = normalizeAddress('whatsapp', b.phone ?? '');
+  const params = { offset, bookingId, channel: channel ?? null,
+    emailKey: email ? contactKey('email',email) : null, phoneKey: phone ? contactKey('whatsapp',phone) : null,
+    lastMessage: b.lastMessage,
+    emailPattern: email ? `(^|[<[:space:],;])${regexLiteral(email)}([>[:space:],;]|$)` : null,
+    refPattern: b.reference && b.reference.trim().length >= 4 ? `(^|[^[:alnum:]])${regexLiteral(b.reference.trim())}([^[:alnum:]]|$)` : null };
+  const emailMatch = `(m.booking_id=:bookingId OR m.message_id=:lastMessage
+    OR EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=:bookingId AND (e.email_id=m.id OR e.email_message_id=m.message_id))
+    OR (:emailPattern IS NOT NULL AND concat_ws(',',m.from_address,m.to_addresses,m.cc_addresses) ~* :emailPattern)
+    OR (:refPattern IS NOT NULL AND concat_ws(' ',m.subject,m.snippet) ~* :refPattern))`;
+  const linkedThread = `(CASE WHEN c.account_key='backup' THEN 'backup:'||c.provider_thread_id ELSE c.provider_thread_id END=m.thread_id
+    AND (m.message_id LIKE 'backup:%')=(c.account_key='backup'))
+    OR EXISTS(SELECT 1 FROM message_center_messages mm WHERE mm.conversation_id=c.id AND m.message_id=CASE WHEN c.account_key='backup' THEN 'backup:'||mm.provider_message_id ELSE mm.provider_message_id END)`;
   const found = await rows<ConversationRow>(
-    `SELECT DISTINCT c.* FROM message_center_conversations c WHERE :bookingId = ANY(c.booking_ids)
-    OR (c.channel='email' AND c.contact_key=:emailKey) OR (c.channel='whatsapp' AND c.contact_key=:phoneKey)
-    OR (c.channel='email' AND EXISTS (SELECT 1 FROM booking_emails m LEFT JOIN booking_events e ON e.email_id=m.id OR e.email_message_id=m.message_id
-      WHERE (m.booking_id=:bookingId OR e.booking_id=:bookingId) AND (CASE WHEN c.account_key='backup' THEN 'backup:'||c.provider_thread_id ELSE c.provider_thread_id END=m.thread_id
-      OR EXISTS(SELECT 1 FROM message_center_messages mm WHERE mm.conversation_id=c.id AND m.message_id=CASE WHEN c.account_key='backup' THEN 'backup:'||mm.provider_message_id ELSE mm.provider_message_id END))))
-    ORDER BY c.last_message_at DESC LIMIT 26 OFFSET :offset`,
-    {
-      offset,
-      bookingId,
-      emailKey: email ? contactKey("email", email) : null,
-      phoneKey: phone ? contactKey("whatsapp", phone) : null,
-    },
-  );
-  return {
-    rows: found.slice(0, 25).map(publicConversation),
-    hasMore: found.length > 25,
-    warnings,
-  };
+    `SELECT c.* FROM message_center_conversations c WHERE (:channel IS NULL OR c.channel=:channel) AND
+    (:bookingId = ANY(c.booking_ids) OR (c.channel='email' AND c.contact_key=:emailKey)
+    OR (c.channel='whatsapp' AND c.contact_key=:phoneKey)
+    OR (c.channel='email' AND EXISTS(SELECT 1 FROM booking_emails m WHERE ${emailMatch} AND (${linkedThread}))))
+    ORDER BY c.last_message_at DESC,c.id DESC LIMIT 26 OFFSET :offset`, params);
+  const imports = channel === 'whatsapp' ? [] : await rows<{
+    id: string; messageId: string; threadId: string | null; subject: string | null; fromAddress: string | null;
+    at: string; ingestionStatus: string; failureReason: string | null;
+  }>(`SELECT m.id::text,m.message_id AS "messageId",m.thread_id AS "threadId",m.subject,
+    m.from_address AS "fromAddress",COALESCE(m.received_at,m.internal_date,m."createdAt") AS at,
+    m.ingestion_status AS "ingestionStatus",m.failure_reason AS "failureReason" FROM booking_emails m
+    WHERE ${emailMatch} AND NOT EXISTS(SELECT 1 FROM message_center_conversations c WHERE c.channel='email' AND (${linkedThread}))
+    ORDER BY COALESCE(m.received_at,m.internal_date,m."createdAt") DESC,m.id DESC LIMIT 26 OFFSET :offset`,params);
+  return { rows:found.slice(0,25).map(publicConversation), imports:imports.slice(0,25),
+    hasMore:found.length>25 || imports.length>25, warnings:[], contact:{ email:b.email, phone:b.phone },
+    mailboxes: channel === 'whatsapp' ? [] : ['primary',...(hasBackupGmailAccount()?['backup']:[])] };
 }
 
 function matchableEmail(value: string | null) {

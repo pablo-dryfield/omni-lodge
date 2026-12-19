@@ -164,10 +164,16 @@ async function syncStaff(id: number, rules: TaskAutomationRule[], transaction: T
   }
 }
 
+export const TASK_OWNER_SYNC_SQL = `SELECT * FROM task_automation_items WHERE status='pending'
+  OR (status='waived' AND EXISTS (SELECT 1 FROM shift_assignments a
+    WHERE a.id=task_automation_items.shift_assignment_id AND a.user_id IS DISTINCT FROM task_automation_items.owner_id)
+    AND NOT EXISTS (SELECT 1 FROM am_task_logs l WHERE l.id=task_automation_items.task_log_id AND l.status='completed'))
+  OR (status='completed' AND meta->>'dashboardAwaitingOwner'='true') ORDER BY id FOR UPDATE`;
+
 export async function synchronizeTaskOwners(transaction?: Transaction): Promise<void> {
   if (!transaction) return sequelize.transaction(t => synchronizeTaskOwners(t));
   const rules = await getTaskAutomationRules();
-  const tasks = await select<AutomationTask>("SELECT * FROM task_automation_items WHERE status='pending' OR (status='completed' AND meta->>'dashboardAwaitingOwner'='true') ORDER BY id FOR UPDATE", {}, transaction);
+  const tasks = await select<AutomationTask>(TASK_OWNER_SYNC_SQL, {}, transaction);
   const candidatesByDate = new Map<string, TaskOwnerCandidate[]>();
   for (const task of tasks) {
     const rule = rules.find(r => r.id === task.rule_id && r.enabled);
