@@ -22,7 +22,7 @@ const normalizeParam = (value: unknown): string | null => {
 };
 
 const respondWithError = (res: Response, error: unknown): void => {
-  const message = error instanceof Error ? error.message : 'Unknown error';
+  const message = error instanceof HttpError ? error.message : 'Internal supplier API error';
   const details = error instanceof HttpError ? error.details : null;
   const responseBody: Record<string, unknown> = {};
   const explicitErrorCode =
@@ -75,25 +75,24 @@ const resolveRequestedDate = (req: Request): string | null => {
 
 const buildReservationResponse = (
   reservationReference: string,
+  reservationExpiration: string,
 ): { data: { reservationReference: string; reservationExpiration: string } } => {
   return {
     data: {
       reservationReference,
-      reservationExpiration: new Date(Date.now() + 60 * 60 * 1000)
-        .toISOString()
-        .replace(/\.\d{3}Z$/, '+00:00'),
+      reservationExpiration,
     },
   };
 };
 
-const buildBookingResponse = (bookingReference: string): { data: { bookingReference: string; tickets: GygBookingTicket[] } } => {
+const buildBookingResponse = (bookingReference: string, ticketCode: string): { data: { bookingReference: string; tickets: GygBookingTicket[] } } => {
   return {
     data: {
       bookingReference,
       tickets: [
         {
           category: 'COLLECTIVE',
-          ticketCode: bookingReference,
+          ticketCode,
           ticketCodeType: 'QR_CODE',
         },
       ],
@@ -105,21 +104,23 @@ const buildEmptySuccessResponse = (): { data: Record<string, never> } => {
   return { data: {} };
 };
 
-const ingestWithOperation = async (req: Request, res: Response, operation: 'reserve' | 'cancel' | 'upsert'): Promise<void> => {
+const ingestWithOperation = async (req: Request, res: Response, operation: 'reserve' | 'cancel' | 'cancel-reservation' | 'upsert'): Promise<void> => {
   try {
     const requestedPlatformBookingId = resolveRequestedPlatformBookingId(req);
     const result = await ingestGetYourGuidePayload(req.body, {
       operation,
       requestedPlatformBookingId,
+      mode: res.locals.gygMode === 'test' ? 'test' : 'prod',
     });
 
     if (operation === 'reserve') {
-      res.status(200).json(buildReservationResponse(result.reservationReference ?? result.booking.platformOrderId ?? result.booking.platformBookingId));
+      res.status(200).json(buildReservationResponse(result.reservationReference!, result.reservationExpiration!));
       return;
     }
 
     if (operation === 'upsert') {
-      res.status(200).json(buildBookingResponse(result.bookingReference ?? result.booking.platformOrderId ?? result.booking.platformBookingId));
+      const data = (req.body as { data: { gygBookingReference: string } }).data;
+      res.status(200).json(buildBookingResponse(result.bookingReference!, data.gygBookingReference));
       return;
     }
 
@@ -141,6 +142,10 @@ export const ingestCancellation = async (req: Request, res: Response): Promise<v
   await ingestWithOperation(req, res, 'cancel');
 };
 
+export const cancelReservation = async (req: Request, res: Response): Promise<void> => {
+  await ingestWithOperation(req, res, 'cancel-reservation');
+};
+
 export const ingestBooking = async (req: Request, res: Response): Promise<void> => {
   await ingestWithOperation(req, res, 'upsert');
 };
@@ -152,7 +157,7 @@ export const getBooking = async (req: Request, res: Response): Promise<void> => 
       throw new HttpError(400, 'Missing GetYourGuide booking reference');
     }
 
-    const booking = await fetchGetYourGuideBooking(requestedPlatformBookingId);
+    const booking = res.locals.gygMode === 'test' ? null : await fetchGetYourGuideBooking(requestedPlatformBookingId);
     if (!booking) {
       throw new HttpError(404, 'GetYourGuide booking not found');
     }
@@ -170,7 +175,7 @@ export const getBooking = async (req: Request, res: Response): Promise<void> => 
 
 export const getAvailability = async (req: Request, res: Response): Promise<void> => {
   try {
-    const result = await getGetYourGuideAvailabilities(req.query as Record<string, unknown>);
+    const result = await getGetYourGuideAvailabilities({ ...req.query, ...(req.params.productId ? { productId: req.params.productId } : {}) }, res.locals.gygMode === 'test' ? 'test' : 'prod');
     res.status(200).json({ data: { availabilities: result.availabilities } });
   } catch (error) {
     respondWithError(res, error);

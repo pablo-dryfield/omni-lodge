@@ -1,4 +1,5 @@
 import { parseAffiliateShortcuts } from '../config/affiliateLinkShortcuts.js';
+import { parseGygProductMappings } from '../config/getYourGuideApiConfig.js';
 import { parseBookingQrRules } from './messageCenter/bookingQrPolicy.js';
 import { parseWhatsAppRateCards } from '../config/whatsappPricingConfig.js';
 import { parseStaffInviteSettings } from '../config/staffWhatsAppInvites.js';
@@ -214,6 +215,10 @@ const validateWhatsAppQueueKeyEntries = (
 
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
   const rules = definition.validation ?? {};
+  if (raw !== null && rules.format === 'getyourguide-product-mappings') {
+    try { parseGygProductMappings(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid GetYourGuide mappings.'); }
+  }
   if (raw !== null && rules.format === 'affiliate-link-shortcuts') {
     try { parseAffiliateShortcuts(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid affiliate link shortcuts.'); }

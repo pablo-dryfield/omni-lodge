@@ -7,6 +7,7 @@ import {
   ingestBooking,
   ingestCancellation,
   ingestReservation,
+  cancelReservation,
 } from '../controllers/getYourGuideController.js';
 
 const router = Router();
@@ -23,15 +24,15 @@ router.post('/bookings', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/bookings/:platformBookingId', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/bookings/:platformBookingId/cancel', getYourGuideBasicAuthMiddleware, ingestCancellation);
 router.post('/reserve', getYourGuideBasicAuthMiddleware, ingestReservation);
-router.post('/cancel-reserve', getYourGuideBasicAuthMiddleware, ingestCancellation);
+router.post('/cancel-reserve', getYourGuideBasicAuthMiddleware, cancelReservation);
 router.post('/book', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/cancel-booking', getYourGuideBasicAuthMiddleware, ingestCancellation);
-router.post('/cancel-reservation', getYourGuideBasicAuthMiddleware, ingestCancellation);
+router.post('/cancel-reservation', getYourGuideBasicAuthMiddleware, cancelReservation);
 router.post('/:version/reserve', getYourGuideBasicAuthMiddleware, ingestReservation);
-router.post('/:version/cancel-reserve', getYourGuideBasicAuthMiddleware, ingestCancellation);
+router.post('/:version/cancel-reserve', getYourGuideBasicAuthMiddleware, cancelReservation);
 router.post('/:version/book', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/:version/cancel-booking', getYourGuideBasicAuthMiddleware, ingestCancellation);
-router.post('/:version/cancel-reservation', getYourGuideBasicAuthMiddleware, ingestCancellation);
+router.post('/:version/cancel-reservation', getYourGuideBasicAuthMiddleware, cancelReservation);
 router.post('/:version/bookings', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/:version/bookings/:platformBookingId', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/:version/bookings/:platformBookingId/cancel', getYourGuideBasicAuthMiddleware, ingestCancellation);

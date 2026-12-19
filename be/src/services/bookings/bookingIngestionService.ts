@@ -1,4 +1,5 @@
 import type { Transaction } from 'sequelize';
+import { lockGygEmailDelivery, isGygApiOwnedBooking } from './getYourGuideEmailOwnership.js';
 import { literal, Op, where as sequelizeWhere } from 'sequelize';
 import axios, { isAxiosError } from 'axios';
 import dayjs from 'dayjs';
@@ -1962,6 +1963,7 @@ export const applyParsedEvent = async (
     productAccess?: { productTypeIds: number[]; bookingIds: number[] } } = {},
 ): Promise<number | null> => {
   const apply = async (transaction: Transaction): Promise<number | null> => {
+    await lockGygEmailDelivery(event.platform, event.platformBookingId, transaction);
     const scopedHints = normalizeScopedReprocessHints(options.scopedHints);
     const isScopedReprocess = scopedHints.length > 0;
     const includesScopedRefund = scopedHints.includes('refund');
@@ -2035,6 +2037,15 @@ export const applyParsedEvent = async (
       if (priorEvent && String(priorEvent.bookingId) !== String(booking!.id)) {
         throw new HttpError(409, 'Reprocessing would merge booking identities. Company administration must review it.');
       }
+    }
+
+    if (booking && await isGygApiOwnedBooking(booking, transaction)) {
+      if (!priorEvent) await BookingEvent.create({ bookingId: booking.id, emailId: email.id,
+        emailMessageId: email.messageId, platform: event.platform, eventType: 'replayed',
+        statusAfter: booking.status, occurredAt: eventOccurredAt, processedAt: new Date(),
+        eventPayload: { source: 'email', applied: false, skipReason: 'getyourguide_api_authoritative',
+          providerEvent: event.rawPayload ?? null } } as unknown as BookingEvent, { transaction });
+      return booking.id;
     }
 
     if (!booking && isAirbnbCancellationPlaceholderId(event.platform, event.platformBookingId)) {
@@ -2990,6 +3001,13 @@ const processBookingEmailOnce = async (
   const processedBookingIds = new Set<number>();
 
   try {
+    if (parsed.platform === 'getyourguide') {
+      await refreshConfigCacheKeys(['GYG_EMAIL_BOOKING_IMPORT_ENABLED']);
+      if (getConfigValue('GYG_EMAIL_BOOKING_IMPORT_ENABLED') === false) {
+        await updateEmailStatus(emailRecord, 'ignored', 'GetYourGuide booking imports use the API; email booking fallback is disabled.');
+        return 'ignored';
+      }
+    }
     while (pendingEvents.length > 0) {
       const current = pendingEvents.shift()!;
       const spawned = current.spawnedEvents ?? [];

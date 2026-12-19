@@ -2,6 +2,7 @@ import { Sequelize } from "sequelize-typescript";
 import dotenv from "dotenv";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
+import GetYourGuideReservation from "../models/GetYourGuideReservation.js";
 import BookingAddon from "../models/BookingAddon.js";
 import BookingEmail from "../models/BookingEmail.js";
 import BookingEvent from "../models/BookingEvent.js";
@@ -255,6 +256,7 @@ const sequelize = new Sequelize({
     PaymentMethod,
     ProductPrice,
     Booking,
+    GetYourGuideReservation,
     BookingAddon,
     BookingEmail,
     BookingEvent,
