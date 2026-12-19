@@ -43,6 +43,7 @@ jest.mock('../../services/socialMediaPublishTaskService.js', () => ({
   SocialMediaPublishTaskConflictError:
     class SocialMediaPublishTaskConflictError extends Error {},
   completeTaskForSocialMediaPublication: jest.fn(),
+  replaceWithdrawnSocialMediaPublication: jest.fn(),
   reassignPublishedSocialMediaTaskDate: jest.fn(),
   syncPublishedSocialMediaTaskEvidence: jest.fn(),
 }));
@@ -81,6 +82,7 @@ import {
 } from '../../services/socialMediaAssetStorageService';
 import {
   completeTaskForSocialMediaPublication,
+  replaceWithdrawnSocialMediaPublication,
   reassignPublishedSocialMediaTaskDate,
   SocialMediaPublishTaskConflictError,
   syncPublishedSocialMediaTaskEvidence,
@@ -1790,6 +1792,34 @@ describe('Social Media production workflow controller', () => {
       actorId: 7,
       allowCrossUserCompletion: false,
     }));
+  });
+
+  it('records an explicit withdrawn-post replacement using the locked original and existing task', async () => {
+    const content = buildContent({ status: 'ready', driveProjectFolderId: 'folder-1' });
+    const previous = buildContent({ id: 40, status: 'archived', publishedAt: new Date('2026-09-02T12:00:00.000Z'), publishedTaskLogId: 88 });
+    mockFindByPk.mockImplementation(async (id: number) => id === 41 ? content : previous);
+    mockLoadContent.mockResolvedValue(content);
+    (replaceWithdrawnSocialMediaPublication as jest.Mock).mockResolvedValue({ taskLogId: 88, userId: 7, taskDate: '2026-09-02', status: 'completed' });
+    const response = createResponse();
+    await publishSocialMediaContent({ params: { id: '41' }, authContext: { id: 7, roleSlug: 'assistant-manager' },
+      body: { platformLinks: { instagram: 'https://instagram.com/p/new', tiktok: 'https://tiktok.com/@test/video/2' },
+        replacement: { contentId: 40, expectedPublishedAt: '2026-09-02T12:00:00.000Z', reason: 'Old video was removed.' } } } as unknown as AuthenticatedRequest, response);
+    expect(replaceWithdrawnSocialMediaPublication).toHaveBeenCalledWith(expect.objectContaining({
+      content, previousContent: previous, actorId: 7, allowCrossUserCompletion: false, transaction,
+    }));
+    expect(mockCompleteTask).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(content.update).toHaveBeenCalledWith(expect.objectContaining({ publishedTaskLogId: 88 }), { transaction });
+  });
+
+  it('rejects malformed replacement input before opening a transaction', async () => {
+    const response = createResponse();
+    await publishSocialMediaContent({ params: { id: '41' }, authContext: { id: 7 }, body: {
+      platformLinks: { instagram: 'https://instagram.com/p/new', tiktok: 'https://tiktok.com/@test/video/2' },
+      replacement: { contentId: 40, expectedPublishedAt: 'invalid', reason: 'Removed.' },
+    } } as unknown as AuthenticatedRequest, response);
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(mockTransaction).not.toHaveBeenCalled();
   });
 
   it('does not publish unless valid Instagram and TikTok links are both supplied', async () => {

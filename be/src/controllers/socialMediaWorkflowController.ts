@@ -26,6 +26,7 @@ import {
 } from '../services/socialMediaAssetStorageService.js';
 import {
   completeTaskForSocialMediaPublication,
+  replaceWithdrawnSocialMediaPublication,
   reassignPublishedSocialMediaTaskDate,
   SocialMediaPublishTaskConflictError,
   syncPublishedSocialMediaTaskEvidence,
@@ -332,6 +333,11 @@ const respondWithItem = async (res: Response, contentId: number): Promise<void> 
 };
 
 const respondError = (res: Response, error: unknown, fallback: string): void => {
+  if (error instanceof UniqueConstraintError
+    && (error.parent as { constraint?: string } | undefined)?.constraint === 'social_media_contents_published_task_log_id_uq') {
+    res.status(409).json({ message: 'This task has already recorded another publication. Refresh the board and use "Replace a withdrawn post" if that post was taken down.' });
+    return;
+  }
   if (
     error instanceof SocialMediaWorkflowError
     || error instanceof HttpError
@@ -991,6 +997,20 @@ export const publishSocialMediaContent = async (
     const actorId = requireActorId(req);
     assertCanPublish(req);
     const platformLinks = normalizePublishLinks(req.body?.platformLinks);
+    let replacement: { contentId: number; expectedPublishedAt: string; reason: string } | null = null;
+    if (req.body?.replacement != null) {
+      const input = req.body.replacement;
+      if (!input || typeof input !== 'object' || Array.isArray(input)
+        || typeof input.expectedPublishedAt !== 'string'
+        || !Number.isFinite(Date.parse(input.expectedPublishedAt))
+        || new Date(input.expectedPublishedAt).toISOString() !== input.expectedPublishedAt
+        || typeof input.reason !== 'string') {
+        throw new SocialMediaWorkflowError('Choose the withdrawn publication and explain why it was taken down.');
+      }
+      replacement = { contentId: parseId(input.contentId, 'Previous content ID'),
+        expectedPublishedAt: input.expectedPublishedAt, reason: input.reason };
+      if (replacement.contentId === contentId) throw new SocialMediaWorkflowError('Choose a different post to replace.');
+    }
     let taskCompletion: SocialMediaTaskCompletionResult | null = null;
     const folderGuard = await requireSequelize().transaction(async (transaction) => {
       const content = await SocialMediaContent.findByPk(contentId, {
@@ -1028,14 +1048,19 @@ export const publishSocialMediaContent = async (
 
       assertStatus(content, 'ready', 'be published');
       const publishedAt = new Date();
-      taskCompletion = await completeTaskForSocialMediaPublication({
+      const publishParams = {
         content,
         actorId,
         allowCrossUserCompletion: canCompleteAnotherUsersTask(req),
         publishedAt,
         platformLinks,
         transaction,
-      });
+      };
+      taskCompletion = replacement
+        ? await replaceWithdrawnSocialMediaPublication({ ...publishParams,
+          previousContent: await loadLockedContent(replacement.contentId, transaction),
+          expectedPublishedAt: replacement.expectedPublishedAt, reason: replacement.reason })
+        : await completeTaskForSocialMediaPublication(publishParams);
       await content.update({
         status: 'published',
         publishedAt,

@@ -223,6 +223,12 @@ export const SocialMediaIdeaViewModal = ({
             </Stack>
           </Paper>
 
+          {item.publicationWithdrawal ? <Paper withBorder radius="lg" p="md" bg="orange.0" ta="center">
+            <Text fw={700}>Withdrawn · Replaced by #{item.publicationWithdrawal.replacementContentId}</Text>
+            <Text size="sm" mt="xs">{item.publicationWithdrawal.reason}</Text>
+            <Text size="xs" c="dimmed" mt="xs">{formatDateTime(item.publicationWithdrawal.withdrawnAt)}</Text>
+          </Paper> : null}
+
           {item.thumbnailUrl ? (
             <Paper withBorder radius="lg" p="xs" bg="gray.0">
               <Image

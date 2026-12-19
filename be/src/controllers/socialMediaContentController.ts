@@ -407,6 +407,7 @@ export const serializeSocialMediaContent = (content: SocialMediaContent) => ({
   publishedBy: content.publishedBy,
   producedBy: content.producedBy ?? null,
   publishedTaskLogId: content.publishedTaskLogId,
+  publicationWithdrawal: content.publicationWithdrawal ?? null,
   createdByName: displayName(content.createdByUser as UserSummary | null | undefined),
   updatedByName: displayName(content.updatedByUser as UserSummary | null | undefined),
   producedByName: displayName(content.producedByUser),

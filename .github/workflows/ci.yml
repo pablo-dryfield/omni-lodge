@@ -431,6 +431,8 @@ jobs:
         run: node --import tsx --test integration-tests/website-enquiry-delivery.test.mjs
       - name: Verify final photos, mixed media and safe migration rollback
         run: node --import tsx --test integration-tests/social-media-final-photos.test.mjs
+      - name: Verify atomic publication replacement and task credit
+        run: node --import tsx --test integration-tests/social-media-publication-replacement.test.mjs
 
       - name: Verify booking counter source capture and safe rollback
         run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs
