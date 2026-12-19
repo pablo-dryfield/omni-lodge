@@ -147,6 +147,8 @@ describe('public storefront custom JSON', () => {
     const catalogProduct = catalogRes.json.mock.calls[0][0].products[0];
     const detailProduct = productRes.json.mock.calls[0][0].product;
     for (const item of [catalogProduct, detailProduct]) {
+      if (id === 28) expect(item.highlightVideo.booking.label).toBe('WATCH OUR PUB CRAWL!');
+      else expect(item).not.toHaveProperty('highlightVideo');
       expect(item.config).toMatchObject(storefrontConfig);
       expect(item.addons[0].config).toEqual(addonConfig);
       expect(item.config).not.toHaveProperty('extra');

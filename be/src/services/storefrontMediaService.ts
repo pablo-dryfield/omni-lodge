@@ -51,7 +51,7 @@ const readRequiredString = (key: string): string => {
   return value.trim();
 };
 
-const getMediaConfig = (): StorefrontMediaConfig => {
+export const getMediaConfig = (options?: { streamingVideo: true }): StorefrontMediaConfig => {
   const accountId = readRequiredString('STOREFRONT_MEDIA_R2_ACCOUNT_ID');
   const accessKeyId = readRequiredString('STOREFRONT_MEDIA_R2_ACCESS_KEY_ID');
   const secretAccessKey = readRequiredString('STOREFRONT_MEDIA_R2_SECRET_ACCESS_KEY');
@@ -65,6 +65,9 @@ const getMediaConfig = (): StorefrontMediaConfig => {
       region: 'auto',
       endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
       credentials: { accessKeyId, secretAccessKey },
+      // Preserve the known file length for streamed video PUTs. Otherwise the
+      // SDK replaces Content-Length with an aws-chunked checksum trailer.
+      ...(options?.streamingVideo && { requestChecksumCalculation: 'WHEN_REQUIRED' as const }),
     }),
   };
 };

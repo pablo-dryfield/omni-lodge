@@ -51,6 +51,7 @@ import {
   cleanProductStorefrontConfig,
 } from "../storefront/StorefrontRulesEditors";
 import ProductMediaEditor from "./ProductMediaEditor";
+import ProductVideoEditor, { hasInvalidVideoLabel } from "./ProductVideoEditor";
 import MeetingPointPhotoEditor from "./MeetingPointPhotoEditor";
 import AdvancedStorefrontJsonEditor from "../storefront/AdvancedStorefrontJsonEditor";
 import {
@@ -118,8 +119,11 @@ const ProductList = ({
   const dispatch = useAppDispatch();
   const { data, loading, error } = useAppSelector((state) => state.products)[0];
   const productTypesState = useAppSelector((state) => state.productTypes)[0];
-  const { loggedUserId } = useAppSelector((state) => state.session);
+  const { loggedUserId, roleSlug } = useAppSelector((state) => state.session);
+  const productScoped = useAppSelector((state) => (state.accessControl?.productTypeIds?.length ?? 0) > 0);
   const permissions = useModuleAccess(moduleSlug);
+  const canEditVideo = permissions.canUpdate && !productScoped
+    && ["admin", "administrator", "owner"].includes(roleSlug?.trim().toLowerCase() ?? "");
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | null>("active");
@@ -134,7 +138,13 @@ const ProductList = ({
   const [sessionUploadedUrls, setSessionUploadedUrls] = useState<string[]>([]);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [meetingPointUploading, setMeetingPointUploading] = useState(false);
-  const mediaUploading = galleryUploading || meetingPointUploading;
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoPreview, setVideoPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canEditVideo) setVideoPreview(null);
+  }, [canEditVideo]);
+  const mediaUploading = galleryUploading || meetingPointUploading || videoUploading;
+  const videoLabelInvalid = canEditVideo && hasInvalidVideoLabel(form.storefrontConfig.content?.highlightVideo);
   const advancedStorefrontError = useMemo(() => {
     try {
       parseAdvancedStorefrontJson(form.advancedStorefrontJson);
@@ -210,6 +220,7 @@ const ProductList = ({
     setSessionUploadedUrls([]);
     setGalleryUploading(false);
     setMeetingPointUploading(false);
+    setVideoUploading(false);
   };
 
   const cleanupImageFiles = async (productId: number, urls: string[]) => {
@@ -217,7 +228,7 @@ const ProductList = ({
   };
 
   const closeForm = () => {
-    if (submitting || mediaUploading) return;
+    if (submitting || mediaUploading || videoPreview) return;
     if (typeof editingProduct?.id === "number" && sessionUploadedUrls.length > 0) {
       void cleanupImageFiles(editingProduct.id, sessionUploadedUrls);
     }
@@ -256,6 +267,7 @@ const ProductList = ({
   };
 
   const handleSubmit = async () => {
+    if (submitting || mediaUploading || videoLabelInvalid) return;
     if (advancedStorefrontError) {
       setFormError(advancedStorefrontError);
       return;
@@ -563,6 +575,8 @@ const ProductList = ({
       <Modal
         opened={formOpen}
         onClose={closeForm}
+        closeOnEscape={!videoPreview}
+        trapFocus={!videoPreview}
         title={editingProduct ? "Edit product" : "New product"}
         size="xl"
         centered
@@ -636,6 +650,25 @@ const ProductList = ({
               setForm((current) => ({ ...current, storefrontConfig }))
             }
           />
+          {formOpen && canEditVideo && editingProduct?.id && (
+            <ProductVideoEditor
+              key={editingProduct.id}
+              productId={editingProduct.id}
+              productName={form.name}
+              imageUrl={form.imageUrl}
+              value={form.storefrontConfig.content?.highlightVideo}
+              saved={editingProduct.storefrontConfig?.content?.highlightVideo}
+              disabled={submitting}
+              onPreview={setVideoPreview}
+              onChange={(video) => setForm((current) => {
+                const content = { ...current.storefrontConfig.content };
+                if (video === undefined) delete content.highlightVideo;
+                else content.highlightVideo = video;
+                return { ...current, storefrontConfig: { ...current.storefrontConfig, content } };
+              })}
+              onUploadingChange={setVideoUploading}
+            />
+          )}
           <AdvancedStorefrontJsonEditor
             value={form.advancedStorefrontJson}
             error={advancedStorefrontError}
@@ -661,11 +694,16 @@ const ProductList = ({
           )}
           <Group justify="flex-end">
             <Button variant="default" onClick={closeForm} disabled={submitting || mediaUploading}>Cancel</Button>
-            <Button loading={submitting} disabled={mediaUploading || Boolean(advancedStorefrontError)} onClick={handleSubmit}>
+            <Button loading={submitting} disabled={mediaUploading || videoLabelInvalid || Boolean(advancedStorefrontError)} onClick={handleSubmit}>
               {editingProduct ? "Save changes" : "Create product"}
             </Button>
           </Group>
         </Stack>
+      </Modal>
+      <Modal opened={Boolean(videoPreview && canEditVideo)} onClose={() => setVideoPreview(null)}
+        title="Video preview" centered>
+        {videoPreview && canEditVideo && <video aria-label="Product video playback" src={videoPreview} controls autoPlay playsInline preload="none"
+          style={{ display: "block", width: "100%", maxHeight: "70vh", background: "black" }} />}
       </Modal>
     </Stack>
   );

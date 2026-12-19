@@ -28,10 +28,11 @@ export const MANAGED_STOREFRONT_KEYS = [
   "participantMode", "minParticipants", "maxParticipants", "sectionOrder",
   "dateRequired", "timeMode", "defaultStartTime", "startTimes",
   "fullNameRequired", "emailRequired", "phoneRequired", "availability",
+  "highlightVideoReadyId", "highlightVideoDurationMs",
 ] as const;
 
 export const MANAGED_STOREFRONT_CONTENT_KEYS = [
-  "summary", "description", "highlights", "importantInformation", "meetingPoint",
+  "summary", "description", "highlights", "importantInformation", "meetingPoint", "highlightVideo",
 ] as const;
 
 const managedKeys = new Set<string>(MANAGED_STOREFRONT_KEYS);

@@ -19,6 +19,15 @@ const event = (
 });
 
 describe("storefront journey cart item formatting", () => {
+  it("distinguishes watching from seeking and identifies the launch location", () => {
+    const row = event("video_exit", { videoId: "ktk-highlights-v1", placement: "nye_booking",
+      quality: "720p", durationMs: 57408, watchedMs: 20240, positionMs: 48001, reason: "close" });
+    expect(storefrontJourneyEventDescription(row)).toBe("Closed pub crawl highlights early");
+    expect(storefrontJourneyEventSummary(row)).toBe("NYE Pub Crawl · Booking panel | 720p | 20.2s watched (35%) | Position 48.0s");
+    const other = event("video_progress", { productId: 99, placement: "product_gallery", milestone: 25 });
+    expect(storefrontJourneyEventDescription(other)).toBe("Watched 25% of product video");
+    expect(storefrontJourneyEventSummary(other)).toContain("Product #99 | Photo gallery");
+  });
   it("identifies homepage buttons by label, placement and destination", () => {
     const clicked = event("homepage_button_clicked", {
       buttonId: "hero-halloween", buttonLabel: "Book Halloween",

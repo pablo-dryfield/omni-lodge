@@ -68,3 +68,22 @@ it('does not add or clear config when a partial product update omits it', async 
   await updateProduct({ params: { id: '48' }, body: { name: 'New name' } } as unknown as AuthenticatedRequest, res as unknown as Response);
   expect(Product.update).toHaveBeenCalledWith({ name: 'New name' }, { where: { id: '48' } });
 });
+
+it('cannot attach or remove a video via the ordinary product write without video permissions', async () => {
+  const privateVideo = {
+    content: { highlightVideo: { assetId: 'ktk-highlights-v1', visible: true,
+      gallery: { enabled: true, label: '' }, booking: { enabled: true, label: '' } } },
+    highlightVideoReadyId: 'ktk-highlights-v1', highlightVideoDurationMs: 57408,
+  };
+  const createRes = response();
+  await createProduct({ body: { productTypeId: 1, storefrontConfig: privateVideo } } as AuthenticatedRequest,
+    createRes as unknown as Response);
+  expect(createRes.status).toHaveBeenCalledWith(403);
+  (requireProductAccess as jest.Mock).mockResolvedValueOnce({ storefrontConfig: privateVideo });
+  const updateRes = response();
+  await updateProduct({ params: { id: '28' }, body: { storefrontConfig: {} } } as unknown as AuthenticatedRequest,
+    updateRes as unknown as Response);
+  expect(updateRes.status).toHaveBeenCalledWith(403);
+  expect(Product.create).not.toHaveBeenCalled();
+  expect(Product.update).not.toHaveBeenCalled();
+});

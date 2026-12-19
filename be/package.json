@@ -67,6 +67,8 @@
         "@aws-sdk/client-s3": "^3.1120.0",
         "@react-email/components": "^0.5.7",
         "@react-email/render": "^1.4.0",
+        "@seankit/ffmpeg": "9.0.2",
+        "@seankit/ffprobe": "9.0.2",
         "@supabase/pg-parser": "0.1.7",
         "@types/bcryptjs": "^2.4.6",
         "@types/cls-hooked": "^4.3.8",

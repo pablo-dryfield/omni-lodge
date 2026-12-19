@@ -12,6 +12,18 @@ export type StorefrontMeetingPoint = {
     photoAlt?: string;
 };
 
+export type ProductVideoButton = {
+    enabled: boolean;
+    label: string;
+};
+
+export type ProductVideo = {
+    assetId: string;
+    visible: boolean;
+    gallery: ProductVideoButton;
+    booking: ProductVideoButton;
+};
+
 export type StorefrontProductContent = {
     /** Additional public content, such as card copy and icon statistics. */
     [key: string]: unknown;
@@ -20,6 +32,8 @@ export type StorefrontProductContent = {
     highlights?: string[];
     importantInformation?: string[];
     meetingPoint?: StorefrontMeetingPoint;
+    /** Omit to inherit a product default. Explicit null detaches it. */
+    highlightVideo?: ProductVideo | null;
 };
 
 export type StorefrontAvailabilityBlockedDate = {

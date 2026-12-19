@@ -14,6 +14,7 @@ import { deleteProductMedia, uploadProductMedia } from '../services/storefrontMe
 import type { StorefrontBookingSection } from '../types/storefront.js';
 import type { StorefrontProductConfig } from '../types/storefront.js';
 import { validateMeetingPointPhoto } from '../services/productMeetingPointService.js';
+import { verifyProductVideo } from '../services/productVideoAccess.js';
 import { kickStorefrontCacheRefresh } from '../jobs/storefrontCacheRefresh.cron.js';
 
 const DEFAULT_STOREFRONT_SECTION_ORDER: StorefrontBookingSection[] = [
@@ -228,6 +229,7 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response): P
   try {
     const payload = normalizeProductPayload(req.body, { isCreate: true });
     await requireProductTypeAccess(req, Number(payload.productTypeId));
+    await verifyProductVideo(req, payload);
     const newProduct = await Product.create(payload);
     kickStorefrontCacheRefresh();
     res.status(201).json([newProduct]);
@@ -240,9 +242,10 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response): P
 export const updateProduct = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    await requireProductAccess(req, Number(id));
+    const current = await requireProductAccess(req, Number(id));
     const payload = normalizeProductPayload(req.body);
     if (payload.productTypeId !== undefined) await requireProductTypeAccess(req, Number(payload.productTypeId));
+    await verifyProductVideo(req, payload, current?.storefrontConfig);
     const [updated] = await Product.update(payload, { where: { id } });
 
     if (!updated) {

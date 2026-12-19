@@ -26,6 +26,25 @@ const context = {
 };
 
 describe('storefront journey service', () => {
+  it('accepts ten bounded video events without raw labels, URLs or contact fields', () => {
+    const details = { videoId: 'ktk-highlights-v1', placement: 'home_cover', durationMs: 57408,
+      quality: '1080p', positionMs: 42000, watchedMs: 15000, environment: 'production' };
+    const normalize = (type: string, extra: Record<string, unknown> = {}) => normalizeClientJourneyEvents([{
+      eventId: '319a56f6-57ab-4d40-8cdd-2d9949f30ab2', visitId: 'c3c7d60f-b420-4925-892f-00484ce786cd',
+      type: 'video_' + type, details: { ...details, ...extra, email: 'private@example.com', url: '/private' },
+    }], context);
+    for (const type of ['impression', 'click', 'start', 'pause', 'resume', 'complete', 'exit', 'replay', 'error']) {
+      expect(normalize(type)[0].details).toEqual(details);
+    }
+    expect(normalize('progress', { milestone: 25 })[0].details).toEqual({ ...details, milestone: 25 });
+    expect(normalize('progress', { milestone: 90 })).toEqual([]);
+    expect(normalize('exit', { reason: 'pagehide', videoId: context.pageId, productId: 33,
+      placement: 'product_booking', quality: 'original', durationMs: 50000 })).toHaveLength(1);
+    for (const bad of [{ videoId: 'raw name' }, { watchedMs: 99000 }, { positionMs: -1 }, { reason: 'private' },
+      { placement: 'pub_gallery', productId: 32 }, { productId: 28 }, { quality: 'custom' }, { environment: 'other' }]) {
+      expect(normalize('exit', bad)).toEqual([]);
+    }
+  });
   beforeEach(() => jest.clearAllMocks());
 
   it('accepts native recording references and drops arbitrary URLs and contact data', () => {
