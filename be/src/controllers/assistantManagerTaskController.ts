@@ -98,6 +98,7 @@ import {
   SOCIAL_MEDIA_CONTENT_SNAPSHOT_META_KEY,
   SOCIAL_MEDIA_PLAN_CONFIG_KEY,
   assertManualSocialMediaPublishTaskCompletionAllowed,
+  assertPublishedSocialMediaTaskEditAllowed,
   buildAssistantManagerTaskSocialMediaSnapshot,
   getStoredSocialMediaContentId,
   getStoredSocialMediaSnapshot,
@@ -4459,6 +4460,11 @@ export const updateTaskLogStatus = async (req: AuthenticatedRequest, res: Respon
         shouldUpdateMeta = true;
       }
 
+      assertPublishedSocialMediaTaskEditAllowed(log.meta, {
+        reopen: status === 'pending' && log.status === 'completed',
+        changeContent: hasSocialMediaContentId
+          && (requestedSocialMediaContentId ?? null) !== getStoredSocialMediaContentId(log.meta),
+      });
       if (hasSocialMediaContentId) {
         await applySocialMediaContentLink(
           nextMeta,

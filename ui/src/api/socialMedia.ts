@@ -58,6 +58,8 @@ export type SocialMediaContentItem = {
   producedByUser: SocialMediaContentPerson | null;
   publishedByUser: SocialMediaContentPerson | null;
   publishedTaskLogId: number | null;
+  publicationWithdrawal?: { taskLogId: number; replacementContentId: number; reason: string;
+    withdrawnAt: string; withdrawnBy: number } | null;
   createdBy: number | null;
   createdByName: string | null;
   createdByUser: SocialMediaContentPerson | null;
@@ -116,6 +118,7 @@ export type PlanSocialMediaContentPayload = {
 
 export type PublishSocialMediaContentPayload = {
   platformLinks: Record<string, string>;
+  replacement?: { contentId: number; expectedPublishedAt: string; reason: string };
 };
 
 export type SocialMediaPublishResult = {
@@ -478,10 +481,10 @@ export const usePublishSocialMediaContent = () => {
   return useMutation<
     SocialMediaPublishResult,
     ApiError,
-    { id: number; platformLinks: Record<string, string> }
+    PublishSocialMediaContentPayload & { id: number }
   >({
-    mutationFn: async ({ id, platformLinks }) => {
-      const payload: PublishSocialMediaContentPayload = { platformLinks };
+    mutationFn: async ({ id, platformLinks, replacement }) => {
+      const payload: PublishSocialMediaContentPayload = { platformLinks, ...(replacement ? { replacement } : {}) };
       const response = await axiosInstance.post<SocialMediaPublishResult>(
         `/social-media/content/${id}/publish`,
         payload,

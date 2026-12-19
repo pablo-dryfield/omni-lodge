@@ -1,6 +1,7 @@
 import {
   buildAssistantManagerTaskSocialMediaSnapshot,
   assertManualSocialMediaPublishTaskCompletionAllowed,
+  assertPublishedSocialMediaTaskEditAllowed,
   getStoredSocialMediaSnapshot,
   isSocialMediaContentTaskReady,
   normalizeCompleteOnSocialMediaPublish,
@@ -22,6 +23,13 @@ const plannedContent: AssistantManagerTaskSocialMediaContentRecord = {
 };
 
 describe('assistant-manager Social Media plan task rule', () => {
+  it('requires the replacement workflow instead of reopening or relinking a recorded publication', () => {
+    const meta = { completedBySocialMediaPublish: true, socialMediaPublicationSnapshot: { contentId: 17 } };
+    expect(() => assertPublishedSocialMediaTaskEditAllowed(meta, { reopen: true, changeContent: false })).toThrow('Replace a withdrawn post');
+    expect(() => assertPublishedSocialMediaTaskEditAllowed(meta, { reopen: false, changeContent: true })).toThrow('Replace a withdrawn post');
+    expect(() => assertPublishedSocialMediaTaskEditAllowed(meta, { reopen: false, changeContent: false })).not.toThrow();
+    expect(() => assertPublishedSocialMediaTaskEditAllowed({}, { reopen: true, changeContent: true })).not.toThrow();
+  });
   it('prefers the generated task snapshot over later template changes', () => {
     expect(resolveRequireSocialMediaPlan(
       { requireSocialMediaPlan: false },

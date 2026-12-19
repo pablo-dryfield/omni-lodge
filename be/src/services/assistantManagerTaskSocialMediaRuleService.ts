@@ -180,6 +180,17 @@ export const assertManualSocialMediaPublishTaskCompletionAllowed = (
   }
 };
 
+export const assertPublishedSocialMediaTaskEditAllowed = (
+  meta: Record<string, unknown> | null | undefined,
+  change: { reopen: boolean; changeContent: boolean },
+): void => {
+  if ((change.reopen || change.changeContent)
+    && (meta?.completedBySocialMediaPublish === true || meta?.socialMediaPublicationSnapshot != null)) {
+    throw new HttpError(409,
+      'This task has already recorded a publication. To replace a post that was taken down, use "Replace a withdrawn post" in Social Media.');
+  }
+};
+
 export const isSocialMediaContentTaskReady = (status: unknown): boolean =>
   typeof status === 'string' &&
   TASK_READY_SOCIAL_MEDIA_STATUSES.has(status as SocialMediaContentStatus);

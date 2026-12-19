@@ -150,6 +150,16 @@ export default class SocialMediaContent extends Model {
   @Column({ field: 'published_task_log_id', type: DataType.INTEGER })
   declare publishedTaskLogId: number | null;
 
+  @AllowNull(true)
+  @Column({ field: 'publication_withdrawal', type: DataType.JSONB })
+  declare publicationWithdrawal: {
+    taskLogId: number;
+    replacementContentId: number;
+    reason: string;
+    withdrawnAt: string;
+    withdrawnBy: number;
+  } | null;
+
   @BelongsTo(() => User, { foreignKey: 'created_by', as: 'createdByUser' })
   declare createdByUser?: NonAttribute<User | null>;
 

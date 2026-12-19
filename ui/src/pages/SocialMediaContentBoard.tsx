@@ -416,6 +416,10 @@ export const SocialContentCard = ({
           ) : null}
           <Text size="sm" c="dimmed" lineClamp={3} mt="xs" ta="center">{item.idea}</Text>
         </Box>
+        {item.publicationWithdrawal ? <Stack gap={4} align="center">
+          <Badge color="orange">Withdrawn · Replaced by #{item.publicationWithdrawal.replacementContentId}</Badge>
+          <Text size="xs" c="dimmed" ta="center">{item.publicationWithdrawal.reason}</Text>
+        </Stack> : null}
         <Group gap={5} justify="center">
           <Badge size="sm" variant="light" color="pink" leftSection={<IconBrandInstagram size={12} />}>
             Instagram
@@ -555,6 +559,8 @@ const SocialMediaContentBoard = () => {
     enabled: canEditPublicationDate && workflowDialog?.type === "attribution",
   });
   const [publishLinks, setPublishLinks] = useState({ instagram: "", tiktok: "" });
+  const [replacementId, setReplacementId] = useState<string | null>(null);
+  const [replacementReason, setReplacementReason] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<UploadProgressState>({});
   const [mobileStage, setMobileStage] = useState<SocialMediaContentStatus>("idea");
@@ -591,6 +597,13 @@ const SocialMediaContentBoard = () => {
       ? allItems.find((item) => item.id === workflowDialog.contentId) ?? null
       : null
   ), [allItems, workflowDialog]);
+  const replacementOptions = useMemo(() => allItems.filter((item) =>
+    item.id !== workflowItem?.id && item.publishedTaskLogId && item.publishedAt
+    && !item.publicationWithdrawal && ["published", "archived"].includes(item.status)
+    && (canEditPublicationDate || item.publishedBy === loggedUserId))
+    .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
+    .map((item) => ({ value: String(item.id), label: `${item.title} — ${item.publishedByName || "Publisher"}` })),
+  [allItems, workflowItem?.id, canEditPublicationDate, loggedUserId]);
   const viewItem = useMemo(() => (
     viewItemId === null
       ? null
@@ -692,6 +705,8 @@ const SocialMediaContentBoard = () => {
       setPlannedDate(dateOnlyToPickerValue(workflowItem.scheduledAt));
     }
     if (workflowDialog.type === "publish") {
+      setReplacementId(null);
+      setReplacementReason("");
       setPublishLinks({
         instagram: workflowItem.platformLinks.instagram ?? "",
         tiktok: workflowItem.platformLinks.tiktok ?? "",
@@ -1077,6 +1092,11 @@ const SocialMediaContentBoard = () => {
       setWorkflowError("Add both the Instagram and TikTok links.");
       return;
     }
+    const previousPublication = replacementId ? allItems.find((item) => String(item.id) === replacementId) : null;
+    if (replacementId && (!previousPublication?.publishedAt || replacementReason.trim().length < 5)) {
+      setWorkflowError("Choose the withdrawn post and explain why it was taken down.");
+      return;
+    }
     try {
       setBusyId(workflowItem.id);
       setWorkflowError(null);
@@ -1096,6 +1116,10 @@ const SocialMediaContentBoard = () => {
       if (handleMissingProjectFolder(folderCheck)) return;
       const result = await publishMutation.mutateAsync({
         id: workflowItem.id,
+        ...(previousPublication?.publishedAt ? { replacement: {
+          contentId: previousPublication.id, expectedPublishedAt: previousPublication.publishedAt,
+          reason: replacementReason.trim(),
+        } } : {}),
         platformLinks: {
           instagram: publishLinks.instagram.trim(),
           tiktok: publishLinks.tiktok.trim(),
@@ -1838,6 +1862,15 @@ const SocialMediaContentBoard = () => {
       >
         <Stack gap="lg">
           {workflowError ? <Alert color="red">{workflowError}</Alert> : null}
+          {workflowItem?.status !== "published" && replacementOptions.length > 0 ? <>
+            <Select label="Replace a withdrawn post (optional)" placeholder="Publish as a new post"
+              searchable clearable data={replacementOptions} value={replacementId} onChange={setReplacementId}
+              disabled={publicationLinksPending} comboboxProps={{ withinPortal: false }} />
+            {replacementId ? <Textarea label="Why was the previous post taken down?" required
+              description="The previous post must already be removed from Instagram and TikTok. Its task is reused once."
+              value={replacementReason} onChange={(event) => setReplacementReason(event.currentTarget.value)}
+              minRows={2} maxLength={1000} disabled={publicationLinksPending} /> : null}
+          </> : null}
           <TextInput
             label="Instagram link"
             placeholder="https://www.instagram.com/reel/..."
@@ -1865,8 +1898,9 @@ const SocialMediaContentBoard = () => {
           )}
           <Group justify="flex-end" grow={Boolean(isMobile)}>
             <Button variant="default" onClick={() => setWorkflowDialog(null)} disabled={publicationLinksPending}>Cancel</Button>
-            <Button color="teal" onClick={() => void publish()} loading={publicationLinksPending}>
-              {workflowItem?.status === "published" ? "Save links" : "Publish"}
+            <Button color="teal" onClick={() => void publish()} loading={publicationLinksPending}
+              disabled={Boolean(replacementId) && replacementReason.trim().length < 5}>
+              {workflowItem?.status === "published" ? "Save links" : replacementId ? "Publish Replacement" : "Publish"}
             </Button>
           </Group>
         </Stack>

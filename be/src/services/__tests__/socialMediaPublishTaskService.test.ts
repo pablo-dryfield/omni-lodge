@@ -10,6 +10,7 @@ jest.mock('../../models/AssistantManagerTaskTemplate.js', () => ({
   __esModule: true,
   default: {},
 }));
+jest.mock('../../models/SocialMediaContent.js', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock('../../models/AuditLog.js', () => ({ __esModule: true, default: { create: jest.fn() } }));
 jest.mock('../../models/StaffPayoutCollectionLog.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/StaffPayoutLedger.js', () => ({ __esModule: true, default: { findOne: jest.fn(), update: jest.fn() } }));
@@ -20,7 +21,7 @@ jest.mock('../configService.js', () => ({
 
 import { Op, UniqueConstraintError } from 'sequelize';
 import AssistantManagerTaskLog from '../../models/AssistantManagerTaskLog';
-import type SocialMediaContent from '../../models/SocialMediaContent';
+import SocialMediaContent from '../../models/SocialMediaContent';
 import {
   completeTaskForSocialMediaPublication,
   SocialMediaPublishTaskConflictError,
@@ -97,6 +98,15 @@ describe('Social Media publication Task Planner completion', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFindOne.mockResolvedValue(null);
+    (SocialMediaContent.findOne as jest.Mock).mockResolvedValue(null);
+  });
+
+  it('rejects a manually reused publication task before a database unique violation', async () => {
+    const log = buildLog({ meta: { completeOnSocialMediaPublish: true, socialMediaContentId: 41 } });
+    mockFindAll.mockResolvedValue([log]);
+    (SocialMediaContent.findOne as jest.Mock).mockResolvedValue({ id: 40, title: 'Withdrawn video' });
+    await expect(callService()).rejects.toThrow('Replace a withdrawn post');
+    expect(log.update).not.toHaveBeenCalled();
   });
 
   it('rejects an explicitly linked cleaning workflow even after its template is switched to Social Media', async () => {

@@ -7,7 +7,7 @@ import HttpError from '../errors/HttpError.js';
 import AssistantManagerTaskLog from '../models/AssistantManagerTaskLog.js';
 import AssistantManagerTaskTemplate from '../models/AssistantManagerTaskTemplate.js';
 import AuditLog from '../models/AuditLog.js';
-import type SocialMediaContent from '../models/SocialMediaContent.js';
+import SocialMediaContent from '../models/SocialMediaContent.js';
 import StaffPayoutCollectionLog from '../models/StaffPayoutCollectionLog.js';
 import StaffPayoutLedger from '../models/StaffPayoutLedger.js';
 import User from '../models/User.js';
@@ -334,6 +334,16 @@ const completeCandidateTask = async (
   taskDate: string,
 ): Promise<SocialMediaTaskCompletionResult> => {
   assertNotCleaningManagedTask(log);
+  const recordedPublication = await SocialMediaContent.findOne({
+    where: { publishedTaskLogId: log.id, id: { [Op.ne]: params.content.id } },
+    attributes: ['id', 'title'],
+    transaction: params.transaction,
+  });
+  if (recordedPublication) {
+    throw new SocialMediaPublishTaskConflictError(
+      `This task already recorded "${recordedPublication.title}". Use "Replace a withdrawn post" in Social Media to replace a post that was taken down.`,
+    );
+  }
   const existingLink = getStoredSocialMediaContentId(log.meta);
   if (existingLink != null && existingLink !== params.content.id) {
     throw new SocialMediaPublishTaskConflictError(
@@ -702,6 +712,79 @@ const assertPublicationTaskPayrollIsUnsettled = async (
     );
   }
 };
+
+/** Withdraw the old publication and reuse its one task obligation atomically. */
+export async function replaceWithdrawnSocialMediaPublication(
+  params: PublishTaskParams & {
+    previousContent: SocialMediaContent;
+    expectedPublishedAt: string;
+    reason: string;
+  },
+): Promise<SocialMediaTaskCompletionResult> {
+  const { previousContent: previous, content, transaction, actorId } = params;
+  const reason = params.reason.trim();
+  if (reason.length < 5 || reason.length > 1000) {
+    throw new HttpError(400, 'Explain why the previous post was taken down (5–1000 characters).');
+  }
+  if (previous.id === content.id || content.status !== 'ready'
+    || !['published', 'archived'].includes(previous.status)
+    || !previous.publishedTaskLogId || !previous.publishedAt
+    || previous.publicationWithdrawal
+    || previous.publishedAt.toISOString() !== params.expectedPublishedAt) {
+    throw new SocialMediaPublishTaskConflictError('The previous publication has changed or cannot be replaced. Refresh the board.');
+  }
+  const log = await AssistantManagerTaskLog.findByPk(previous.publishedTaskLogId, {
+    include: candidateInclude, transaction, lock: transaction.LOCK.UPDATE,
+  }) as CandidateLog | null;
+  const publication = asRecord(log?.meta?.[PUBLICATION_META_KEY]);
+  const linkedId = getStoredSocialMediaContentId(log?.meta);
+  if (!log || !['pending', 'completed'].includes(log.status) || !isPublishEnabled(log)
+    || publication.contentId !== previous.id
+    || ![previous.id, content.id].includes(linkedId ?? 0)
+    || publication.publishedAt !== previous.publishedAt.toISOString()) {
+    throw new SocialMediaPublishTaskConflictError('The original publication task could not be verified. Ask a manager to review it.');
+  }
+  assertCrossUserCompletionAllowed(log, actorId, params.allowCrossUserCompletion === true);
+  if (log.meta?.[DATE_REASSIGNMENT_COMPLETION_BASELINE_META_KEY] != null) {
+    throw new SocialMediaPublishTaskConflictError(
+      'This publication shares a task that was already completed independently. Ask a manager to review that original completion before replacing it.',
+    );
+  }
+  const taskDate = dayjs(params.publishedAt).tz(normalizeTimezone()).format('YYYY-MM-DD');
+  assertPublicationRescheduleAllowed(log, taskDate);
+  await assertPublicationTaskPayrollIsUnsettled(log.userId, [String(log.taskDate), taskDate], transaction);
+  const withdrawal = {
+    taskLogId: log.id, replacementContentId: content.id, reason,
+    withdrawnAt: params.publishedAt.toISOString(), withdrawnBy: actorId,
+  };
+  const previousTask = { taskDate: String(log.taskDate), status: log.status,
+    completedAt: log.completedAt, meta: log.meta, notes: log.notes };
+  const notes = [removePublicationEvidence(log.notes, previous, publication),
+    `Withdrawn publication #${previous.id} (${previous.title}): ${reason}\nReplacement: #${content.id} (${content.title}).`]
+    .filter(Boolean).join('\n\n');
+  if (notes.length + buildManagedEvidenceBlock(content, params.platformLinks).length + 4 > MAX_TASK_NOTES_LENGTH) {
+    throw new SocialMediaPublishTaskConflictError('Shorten the task notes before recording the replacement.');
+  }
+  const meta = { ...(log.meta ?? {}) };
+  for (const key of [PUBLICATION_META_KEY, AUTO_COMPLETION_META_KEY, DATE_REASSIGNMENT_COMPLETION_BASELINE_META_KEY]) delete meta[key];
+  meta[SOCIAL_MEDIA_CONTENT_ID_META_KEY] = content.id;
+  meta.socialMediaWithdrawnPublications = [
+    ...(Array.isArray(meta.socialMediaWithdrawnPublications) ? meta.socialMediaWithdrawnPublications : []),
+    { ...withdrawal, contentId: previous.id, publication },
+  ];
+  // Release the unique publication reservation before assigning it to the replacement.
+  // Archiving alone never does this; only this explicit, audited operation may.
+  await previous.update({ status: 'archived', archivedAt: previous.archivedAt ?? params.publishedAt,
+    publishedTaskLogId: null, publicationWithdrawal: withdrawal, updatedBy: actorId }, { transaction });
+  await log.update({ status: 'pending', completedAt: null, notes, meta, updatedBy: actorId }, { transaction });
+  const completion = await completeCandidateTask(log, params, taskDate);
+  await AuditLog.create({ actorId, action: 'social_media.publication_replaced', entity: 'social_media_content',
+    entityId: String(previous.id), metaJson: { ...withdrawal, previousTask, previousPublication: {
+      id: previous.id, title: previous.title, publishedAt: previous.publishedAt,
+      publishedBy: previous.publishedBy, platformLinks: previous.platformLinks,
+    }, replacementTaskLogId: completion.taskLogId } }, { transaction });
+  return completion;
+}
 
 /**
  * Corrects a publication date by transferring its completion to an existing
