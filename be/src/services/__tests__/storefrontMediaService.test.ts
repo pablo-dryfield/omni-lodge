@@ -1,6 +1,6 @@
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getConfigValue } from '../configService';
-import { deleteProductMedia, uploadProductMedia } from '../storefrontMediaService';
+import { deleteProductMedia, getMediaConfig, uploadProductMedia } from '../storefrontMediaService';
 
 const mockSend = jest.fn();
 
@@ -60,6 +60,13 @@ describe('storefrontMediaService', () => {
       file: { buffer: Buffer.from('file'), mimetype: 'application/pdf' } as Express.Multer.File,
     })).rejects.toThrow('Use a JPEG, PNG, WebP, or GIF image.');
     expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('uses fixed-length uploads only for the streamed video client', () => {
+    getMediaConfig({ streamingVideo: true });
+    expect(S3Client).toHaveBeenLastCalledWith(expect.objectContaining({ requestChecksumCalculation: 'WHEN_REQUIRED' }));
+    getMediaConfig();
+    expect(S3Client).not.toHaveBeenLastCalledWith(expect.objectContaining({ requestChecksumCalculation: 'WHEN_REQUIRED' }));
   });
 
   it('only deletes media belonging to the selected product', async () => {

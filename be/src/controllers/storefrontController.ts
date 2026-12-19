@@ -15,6 +15,7 @@ import {
   type AddonInventoryAvailability,
 } from '../services/inventoryService.js';
 import { getStorefrontPublicConfig } from '../services/storefrontPublicConfigService.js';
+import { projectProductVideo, type PublicVideo } from '../services/storefrontVideo.js';
 import { createProductSlug } from '../utils/storefrontProductSlug.js';
 import {
   collectAvailabilityRedirectProductIds,
@@ -30,6 +31,7 @@ export type StorefrontProduct = {
   name: string;
   imageUrl: string | null;
   images: ProductImage[];
+  highlightVideo?: PublicVideo;
   productType: {
     id: number;
     name: string;
@@ -196,7 +198,7 @@ const serializeProduct = (
       amount: toMoneyAmount(effectivePrice),
       currency: STOREFRONT_CURRENCY,
     },
-    config: withAvailabilityRedirectSlugs(product.storefrontConfig ?? {}, redirectSlugByProductId),
+    ...projectProductVideo(product.id, withAvailabilityRedirectSlugs(product.storefrontConfig ?? {}, redirectSlugByProductId)),
     addons: productAddons
       .map((record) => {
         const addon = record.addon as Addon | undefined;

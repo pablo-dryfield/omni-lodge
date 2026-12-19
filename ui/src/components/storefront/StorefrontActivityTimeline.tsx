@@ -115,8 +115,37 @@ const cartItemSummary = (snapshot: Record<string, unknown> | null): string => {
   ].filter(Boolean).join(" | ");
 };
 
+const videoPlacements: Record<string, string> = {
+  home_cover: "Homepage · Video cover",
+  nye_cover: "NYE page · Video cover",
+  pub_gallery: "Pub Crawl · Photo gallery",
+  pub_booking: "Pub Crawl · Booking panel",
+  nye_gallery: "NYE Pub Crawl · Photo gallery",
+  nye_booking: "NYE Pub Crawl · Booking panel",
+  product_gallery: "Photo gallery",
+  product_booking: "Booking panel",
+};
+
 export const storefrontJourneyEventSummary = (event: StorefrontJourneyEvent): string => {
   const details = event.details || {};
+  if (event.type.startsWith("video_")) {
+    const watched = Number(details.watchedMs);
+    const position = Number(details.positionMs);
+    const duration = Number(details.durationMs);
+    const summary = [
+      eventValue(details.placement).startsWith("product_") ? `Product #${eventValue(details.productId)}` : "",
+      videoPlacements[eventValue(details.placement)],
+      eventValue(details.quality),
+      details.environment === "staging" ? "Staging" : "",
+    ];
+    if (duration > 0 && watched >= 0 && !["video_impression", "video_click", "video_start"].includes(event.type)) {
+      summary.push(`${(watched / 1000).toFixed(1)}s watched (${Math.floor(100 * watched / duration)}%)`);
+      if (position >= 0 && Math.abs(position - watched) >= 1000) {
+        summary.push(`Position ${(position / 1000).toFixed(1)}s`);
+      }
+    }
+    return summary.filter(Boolean).join(" | ");
+  }
   if (event.type === "homepage_viewed") {
     return details.campaign === "nye" ? "New Year's Eve homepage"
       : details.campaign === "halloween" ? "Halloweekend homepage" : "Homepage";
@@ -146,7 +175,18 @@ export const storefrontJourneyEventDescription = (event: StorefrontJourneyEvent)
   const addon = eventValue(details.addonName || "Add-on");
   const number = itemNumber(details);
   const numberedProduct = number ? `item ${number}: ${product}` : product;
+  const film = details.videoId === "ktk-highlights-v1" ? "pub crawl highlights" : "product video";
   const descriptions: Record<string, string> = {
+    video_impression: "Video preview appeared",
+    video_click: `Clicked Play on ${film}`,
+    video_start: `Started ${film}`,
+    video_progress: `Watched ${eventValue(details.milestone)}% of ${film}`,
+    video_pause: `Paused ${film}`,
+    video_resume: `Resumed ${film}`,
+    video_complete: "Reached the end of the video",
+    video_exit: details.reason === "pagehide" ? "Left the page with the video open" : `Closed ${film} early`,
+    video_replay: `Replayed ${film}`,
+    video_error: "Video playback failed",
     clarity_recording_linked: "Clarity recording reference captured",
     homepage_viewed: "Viewed homepage",
     homepage_button_clicked: `Clicked ${eventValue(details.buttonLabel) || "a homepage button"}`,

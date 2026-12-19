@@ -21,6 +21,16 @@ const PERMANENT_CLIENT_EVENT_TYPES = [
 ];
 
 const CLIENT_EVENT_TYPES = new Set([
+  'video_impression',
+  'video_click',
+  'video_start',
+  'video_progress',
+  'video_pause',
+  'video_resume',
+  'video_complete',
+  'video_exit',
+  'video_replay',
+  'video_error',
   'clarity_recording_linked',
   'homepage_viewed',
   'homepage_button_clicked',
@@ -152,6 +162,45 @@ const sanitizeRecordingDetails = (value: unknown): Record<string, unknown> | nul
   return details;
 };
 
+const sanitizeVideoDetails = (type: string, value: unknown): Record<string, unknown> | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { videoId, environment, placement, quality, durationMs, watchedMs, positionMs, milestone, reason, productId } =
+    value as Record<string, unknown>;
+  const launch = videoId === 'ktk-highlights-v1';
+  if (!launch && (typeof videoId !== 'string' || !UUID_PATTERN.test(videoId))) return null;
+  if (typeof durationMs !== 'number' || !Number.isSafeInteger(durationMs)
+    || durationMs < 1 || durationMs > 3600000 || (launch && durationMs !== 57408)) return null;
+  if (environment !== 'production' && environment !== 'staging') return null;
+  if (typeof placement !== 'string' || ![
+    'home_cover', 'nye_cover', 'pub_gallery', 'pub_booking', 'nye_gallery', 'nye_booking',
+    'product_gallery', 'product_booking',
+  ].includes(placement)) return null;
+  if (placement.endsWith('_cover')) {
+    if (!launch || productId !== undefined) return null;
+  } else {
+    if (typeof productId !== 'number' || !Number.isSafeInteger(productId) || productId <= 0) return null;
+    if ((placement.startsWith('pub_') && productId !== 28) || (placement.startsWith('nye_') && productId !== 32)) return null;
+  }
+  if (quality !== (launch ? '1080p' : 'original') && quality !== '720p' && quality !== '540p') return null;
+  for (const ms of [watchedMs, positionMs]) {
+    if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 0 || ms > durationMs) return null;
+  }
+  const details: Record<string, unknown> = {
+    videoId, environment, placement, quality, durationMs, watchedMs, positionMs,
+    ...(productId !== undefined ? { productId } : {}),
+  };
+  if (type === 'video_progress') {
+    if (typeof milestone !== 'number' || ![10, 25, 50, 75, 90].includes(milestone)
+      || typeof watchedMs !== 'number' || watchedMs * 100 < milestone * durationMs) return null;
+    details.milestone = milestone;
+  } else if (milestone !== undefined) return null;
+  if (reason !== undefined) {
+    if (type !== 'video_exit' || (reason !== 'close' && reason !== 'pagehide')) return null;
+    details.reason = reason;
+  }
+  return details;
+};
+
 const sanitizeHomepageDetails = (value: unknown): Record<string, unknown> | null => {
   const input = sanitizeDetails(value);
   if (!input) return null;
@@ -211,6 +260,8 @@ export const normalizeClientJourneyEvents = (
     const visitId = uuid(input.visitId);
     const type = text(input.type, 64);
     if (!eventId || !visitId || !CLIENT_EVENT_TYPES.has(type)) return [];
+    const video = type.startsWith('video_') ? sanitizeVideoDetails(type, input.details) : null;
+    if (type.startsWith('video_') && !video) return [];
     const recording = type === 'clarity_recording_linked' ? sanitizeRecordingDetails(input.details) : null;
     if (type === 'clarity_recording_linked' && !recording) return [];
     const sequenceValue = Number(input.sequence);
@@ -221,7 +272,7 @@ export const normalizeClientJourneyEvents = (
       type,
       occurredAt: eventDate(input.occurredAt, now),
       sequence: Number.isInteger(sequenceValue) && sequenceValue >= 0 ? sequenceValue : null,
-      details: recording ?? (type.startsWith('homepage_') ? sanitizeHomepageDetails(input.details) : sanitizeDetails(input.details)),
+      details: video ?? recording ?? (type.startsWith('homepage_') ? sanitizeHomepageDetails(input.details) : sanitizeDetails(input.details)),
     }];
   });
 };

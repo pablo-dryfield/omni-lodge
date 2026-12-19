@@ -3,6 +3,7 @@ import * as productController from '../controllers/productController.js'; // Adj
 import { check, param, validationResult } from 'express-validator';
 import authMiddleware from '../middleware/authMiddleware.js'; // Adjust the import path as necessary
 import multer from 'multer';
+import productVideoRoutes from './productVideoRoutes.js';
 
 const router: Router = express.Router();
 const imageUpload = multer({
@@ -47,6 +48,7 @@ router.put('/:id', authMiddleware, [...validateId], validate, productController.
 // Upload and remove product media in the configured Cloudflare R2 bucket.
 router.post('/:id/media', authMiddleware, validateId, validate, imageUpload.single('file'), productController.uploadProductImage);
 router.delete('/:id/media', authMiddleware, validateId, validate, productController.removeProductImage);
+router.use('/:id/videos', authMiddleware, validateId, validate, productVideoRoutes);
 
 // Delete a product by ID
 router.delete('/:id', authMiddleware, validateId, validate, productController.deleteProduct);
