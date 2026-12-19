@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import crypto from 'node:crypto';
-import { getConfigValue } from '../services/configService.js';
+import { getConfigValue, refreshConfigCacheKeys } from '../services/configService.js';
 
 type CredentialPair = {
   username: string;
@@ -65,13 +65,20 @@ const matchesConfiguredPair = (candidate: CredentialPair, configured: Credential
 
 const sendChallenge = (res: Response): void => {
   res.setHeader('WWW-Authenticate', `Basic realm="${REALM}"`);
-  res.status(401).json({ error: 'Unauthorized' });
+  res.status(401).json({ errorCode: 'AUTHORIZATION_FAILURE', errorMessage: 'Unauthorized' });
 };
 
-export const getYourGuideBasicAuthMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+export const getYourGuideBasicAuthMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const candidate = readBasicAuthHeader(req.headers.authorization);
   if (!candidate) {
     sendChallenge(res);
+    return;
+  }
+
+  try {
+    await refreshConfigCacheKeys(['GYG_TEST_SUPPLIER_API_USERNAME', 'GYG_TEST_SUPPLIER_API_PASSWORD', 'GYG_PROD_SUPPLIER_API_USERNAME', 'GYG_PROD_SUPPLIER_API_PASSWORD']);
+  } catch {
+    res.status(503).json({ errorCode: 'INTERNAL_SYSTEM_FAILURE', errorMessage: 'Supplier API configuration unavailable' });
     return;
   }
 
@@ -84,13 +91,18 @@ export const getYourGuideBasicAuthMiddleware = (req: Request, res: Response, nex
     'GYG_PROD_SUPPLIER_API_PASSWORD',
   );
 
-  if (
-    !matchesConfiguredPair(candidate, testingCredentials) &&
-    !matchesConfiguredPair(candidate, productionCredentials)
-  ) {
+  const matchesTest = matchesConfiguredPair(candidate, testingCredentials);
+  const matchesProd = matchesConfiguredPair(candidate, productionCredentials);
+  if (!matchesTest && !matchesProd) {
     sendChallenge(res);
     return;
   }
+
+  if (matchesTest && matchesProd) {
+    res.status(503).json({ errorCode: 'INTERNAL_SYSTEM_FAILURE', errorMessage: 'Use distinct sandbox and production credentials' });
+    return;
+  }
+  res.locals.gygMode = matchesTest ? 'test' : 'prod';
 
   next();
 };

@@ -1,5 +1,11 @@
 import type { Request, Response } from 'express';
 import HttpError from '../errors/HttpError.js';
+import { getGygIntegrationStatus } from '../services/getYourGuideAvailabilitySyncService.js';
+
+export const getIntegrationStatus = async (_req: Request, res: Response): Promise<void> => {
+  try { res.json(await getGygIntegrationStatus()); }
+  catch { res.status(503).json({ message: 'GetYourGuide integration status is temporarily unavailable.' }); }
+};
 import {
   getGetYourGuideOutboundDefaults,
   runGetYourGuideOutboundSelfTest,

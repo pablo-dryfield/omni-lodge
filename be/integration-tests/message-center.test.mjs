@@ -131,8 +131,9 @@ before(async () => {
   await(await import('../src/models/AuditLog.ts')).default.sync();
   await(await import('../src/migrations/202609280003-whatsapp-template-management.ts')).up({context:db.getQueryInterface()});
   await db.query(' ALTER TABLE bookings ADD COLUMN pickup_location text; ALTER TABLE bookings ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now()');
+  // The migration defines "today" in Warsaw, including the UTC/Warsaw midnight boundary.
   await db.query(`UPDATE products SET storefront_config='{"content":{"meetingPoint":{"name":"Migration point","address":"Main square"}}}' WHERE id=28;
-    INSERT INTO bookings(id,product_id,experience_date,pickup_location) VALUES(9001,28,CURRENT_DATE,NULL),(9002,28,'2000-01-01',NULL),(9003,28,CURRENT_DATE,'Provider pickup'),(9004,29,CURRENT_DATE,NULL)`);
+    INSERT INTO bookings(id,product_id,experience_date,pickup_location) VALUES(9001,28,(now() AT TIME ZONE 'Europe/Warsaw')::date,NULL),(9002,28,'2000-01-01',NULL),(9003,28,(now() AT TIME ZONE 'Europe/Warsaw')::date,'Provider pickup'),(9004,29,(now() AT TIME ZONE 'Europe/Warsaw')::date,NULL)`);
   await(await import('../src/migrations/202612120001-whatsapp-rich-messages.ts')).up({context:db.getQueryInterface()});
   const [pickupRows]=await db.query('SELECT id,pickup_location,pickup_location_source FROM bookings WHERE id BETWEEN 9001 AND 9004 ORDER BY id');
   assert.equal(pickupRows[0].pickup_location,'Migration point — Main square');assert.equal(pickupRows[0].pickup_location_source,'product_meeting_point');

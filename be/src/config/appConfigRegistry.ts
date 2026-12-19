@@ -1,4 +1,5 @@
 import { AFFILIATE_LINK_SHORTCUTS, defaultAffiliateShortcuts } from './affiliateLinkShortcuts.js';
+import { GYG_API_CONFIG } from './getYourGuideApiConfig.js';
 import { BOOKING_BALANCE_CONFIG } from './bookingBalanceConfig.js';
 import { MESSAGE_AUTOMATION_CONFIG } from './messageAutomationConfig.js';
 import { MESSAGE_CENTER_CONFIG } from './messageCenterConfig.js';
@@ -37,6 +38,7 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...GYG_API_CONFIG,
   ...PERFORMANCE_RELIABILITY_CONFIG,
   ...MESSAGE_CENTER_CONFIG,
   ...BOOKING_BALANCE_CONFIG,
