@@ -19,10 +19,10 @@ beforeEach(()=>{
 });
 it('shows the actual WhatsApp message, number and failed attempt without Gmail or any sending controls',async()=>{
  (messageApi.bookingConversations as jest.Mock).mockResolvedValue({rows:[{id:'chat',channel:'whatsapp',address:'+48123456789'}],imports:[],hasMore:false,contact:{phone:'+48123456789'}});
- (messageApi.detail as jest.Mock).mockResolvedValue({id:'chat',channel:'whatsapp',address:'+48123456789',messages:[{id:'m',providerId:'wamid.test',at:'2026-12-19T12:00:00Z',direction:'outbound',text:'Hi Donna, thanks for joining us!',status:'failed',error:'Meta delivery failed (131026)'}]});
+ (messageApi.detail as jest.Mock).mockResolvedValue({id:'chat',channel:'whatsapp',address:'+48123456789',messages:[{id:'m',providerId:'wamid.test',at:'2026-12-19T12:00:00Z',direction:'outbound',text:'Hi Alex, thanks for joining us!',status:'failed',error:'Meta delivery failed (131026)'}]});
  (messageApi.bookingDeliveries as jest.Mock).mockResolvedValue({rows:[{id:'d',name:'Customer feedback',address:'+48123456789',at:'2026-12-19T12:00:00Z',status:'failed',error:'Recipient unreachable',draft:{text:'Saved submitted draft'}}]});
- view(<BookingCommunications bookingId={12442} channel="whatsapp" readOnly/>);
- expect(await screen.findByText('Hi Donna, thanks for joining us!')).toBeInTheDocument();
+ view(<BookingCommunications bookingId={42001} channel="whatsapp" readOnly/>);
+ expect(await screen.findByText('Hi Alex, thanks for joining us!')).toBeInTheDocument();
  expect(screen.getAllByText('+48123456789').length).toBeGreaterThan(0);
  expect(screen.getByText('Meta delivery failed (131026)')).toBeInTheDocument();
  await waitFor(()=>expect(screen.getByText('Recipient unreachable')).toBeVisible());
@@ -39,14 +39,14 @@ it('retains the email preview while a Gmail refresh never finishes',async()=>{
  await waitFor(()=>expect(messageApi.refreshBookingEmail).toHaveBeenCalledWith(12,'primary',undefined));
 });
 it('resolves existing task sources on the server even when old task metadata has no booking ID',async()=>{
- (messageApi.taskContext as jest.Mock).mockResolvedValue({bookingId:12442,conversationId:null});
- view(<TaskWhatsApp taskLogId={4783}/>);
- await waitFor(()=>expect(messageApi.bookingConversations).toHaveBeenCalledWith(12442,0,'whatsapp',expect.any(AbortSignal)));
- expect(messageApi.taskContext).toHaveBeenCalledWith(4783);
+ (messageApi.taskContext as jest.Mock).mockResolvedValue({bookingId:42001,conversationId:null});
+ view(<TaskWhatsApp taskLogId={4101}/>);
+ await waitFor(()=>expect(messageApi.bookingConversations).toHaveBeenCalledWith(42001,0,'whatsapp',expect.any(AbortSignal)));
+ expect(messageApi.taskContext).toHaveBeenCalledWith(4101);
 });
 it('does not request customer communications without permission',async()=>{
  (useModuleAccess as jest.Mock).mockReturnValue({ready:true,canView:false});
- view(<TaskWhatsApp taskLogId={4783}/>);
+ view(<TaskWhatsApp taskLogId={4101}/>);
  expect(screen.getByText(/Message Center access is required/)).toBeInTheDocument();expect(messageApi.taskContext).not.toHaveBeenCalled();
 });
 

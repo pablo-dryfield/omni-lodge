@@ -92,15 +92,15 @@ describe('automation creates normal planner work', () => {
     expect(log.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'waived', meta: expect.objectContaining({ evidenceItems: meta.evidenceItems }) }), { transaction: tx });
   });
   it('moves a waived task date and owner together, retaining evidence and showing its source reason', async () => {
-    const log = { id:4783, templateId:37, userId:188, taskDate:'2026-12-18', status:'waived',
+    const log = { id:4101, templateId:30, userId:7, taskDate:'2026-12-18', status:'waived',
       meta:{points:1,evidenceItems:[{id:'photo'}],pushNotificationEvents:{old:'sent'}},update:jest.fn() };
     jest.mocked(Log.findByPk).mockResolvedValue(log as never);
     jest.mocked(Template.findByPk).mockResolvedValue(null);
-    await syncAutomationTaskLog({...task,owner_id:191,task_date:'2026-12-19',booking_id:'12442',status:'waived',
+    await syncAutomationTaskLog({...task,owner_id:9,task_date:'2026-12-19',booking_id:'42001',status:'waived',
       meta:{autoWaiver:'booking_no_show'}},rule,tx);
     const saved=log.update.mock.calls[0][0];
-    expect(saved).toMatchObject({userId:191,taskDate:'2026-12-19',status:'waived',completedAt:null,
-      meta:{automationBookingId:12442,automationWaiverReason:'booking_no_show',points:1,evidenceItems:[{id:'photo'}]}});
+    expect(saved).toMatchObject({userId:9,taskDate:'2026-12-19',status:'waived',completedAt:null,
+      meta:{automationBookingId:42001,automationWaiverReason:'booking_no_show',points:1,evidenceItems:[{id:'photo'}]}});
     expect(saved.meta).not.toHaveProperty('pushNotificationEvents');
     expect(Log.create).not.toHaveBeenCalled();
   });

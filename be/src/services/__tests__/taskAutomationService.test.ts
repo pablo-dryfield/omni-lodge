@@ -181,15 +181,15 @@ describe('stationary task source and owner synchronization', () => {
   });
   it('updates a waived follow-up when its recorded published manager is corrected, without reopening it or rewriting completed work', async () => {
     rules=[rules[1]];
-    const waived={id:'294',rule_id:rules[0].id,kind:'booking_review',task_date:'2026-12-04',status:'waived',owner_id:70,shift_assignment_id:8,meta:{autoWaiver:'booking_no_show'}} as AutomationTask;
-    const completed={...waived,id:'295',status:'completed'} as AutomationTask;
+    const waived={id:'10101',rule_id:rules[0].id,kind:'booking_review',task_date:'2026-12-04',status:'waived',owner_id:70,shift_assignment_id:8,meta:{autoWaiver:'booking_no_show'}} as AutomationTask;
+    const completed={...waived,id:'10102',status:'completed'} as AutomationTask;
     items.push(waived,completed);
     (sequelize.query as jest.Mock).mockImplementationOnce(async()=>[waived]);
     (ShiftAssignment.findAll as jest.Mock).mockResolvedValue([{id:8,userId:71,assignee:{status:true,approved:true},shiftRole:{slug:'manager'},shiftInstance:{date:'2026-12-04',shiftTemplateId:7,scheduleWeek:{state:'published'}}}]);
     await synchronizeTaskOwners(transaction as never);
     expect(waived.owner_id).toBe(71);expect(waived.status).toBe('waived');expect(waived.task_date).toBe('2026-12-04');
     expect(completed.owner_id).toBe(70);expect(completed.status).toBe('completed');
-    expect(syncAutomationTaskLog).toHaveBeenCalledWith(expect.objectContaining({id:'294',owner_id:71,status:'waived'}),expect.anything(),transaction);
+    expect(syncAutomationTaskLog).toHaveBeenCalledWith(expect.objectContaining({id:'10101',owner_id:71,status:'waived'}),expect.anything(),transaction);
   });
 
 });
