@@ -88,7 +88,7 @@ export default function ConversationPanel({
   }, [id, detail.data?.id, detail.data?.lastInboundAt, cache]);
   if (!access.canView) return null;
   if (detail.isLoading) return <Loader size="sm" />;
-  const active = live.data ?? detail.data;
+  const active = live.data && live.dataUpdatedAt >= detail.dataUpdatedAt ? live.data : detail.data;
   const linked = bookings.data?.pages.flatMap((p) => p.rows) ?? [];
   return (
     <Stack gap="sm" style={{ minWidth: 0 }}>

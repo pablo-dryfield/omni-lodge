@@ -47,6 +47,7 @@ import {
   IconAdjustments,
   IconAlertTriangle,
   IconBolt,
+  IconBrandWhatsapp,
   IconCalendar,
   IconCamera,
   IconCheck,
@@ -10932,7 +10933,7 @@ const AssistantManagerTaskPlanner = () => {
           <Tabs key={selectedLog.id} defaultValue="details" keepMounted={false}>
             {Boolean(selectedLog.meta.automationItemId) && <Tabs.List grow mb="md">
               <Tabs.Tab value="details">Task Details</Tabs.Tab>
-              <Tabs.Tab value="whatsapp">WhatsApp</Tabs.Tab>
+              <Tabs.Tab value="whatsapp" leftSection={<IconBrandWhatsapp size={16}/>}>WhatsApp</Tabs.Tab>
               <Button variant="subtle" size="compact-xs" onClick={closeLogDetailModal}>Close</Button>
             </Tabs.List>}
             <Tabs.Panel value="details"><Stack gap="md">

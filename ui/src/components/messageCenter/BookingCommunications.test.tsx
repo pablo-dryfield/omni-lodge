@@ -1,7 +1,8 @@
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {render,screen,fireEvent,waitFor,act} from '@testing-library/react';
 import {MantineProvider} from '@mantine/core';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import BookingCommunications from './BookingCommunications';
+import ConversationPanel from './ConversationPanel';
 import TaskWhatsApp from '../assistantManagerTasks/TaskWhatsApp';
 import {messageApi} from '../../api/messageCenter';
 import {useModuleAccess} from '../../hooks/useModuleAccess';
@@ -55,4 +56,15 @@ it('loads additional provider mail with its cursor rather than silently stopping
  view(<BookingCommunications bookingId={12} channel="email"/>);
  fireEvent.click(await screen.findByRole('button',{name:'More matching primary mail'}));
  await waitFor(()=>expect(messageApi.refreshBookingEmail).toHaveBeenLastCalledWith(12,'primary','page-2'));
+});
+
+it('shows a newer saved email reply after the initial live refresh has completed',async()=>{
+ const email=(text:string)=>({id:'email-chat',channel:'email',address:'guest@example.test',messages:[{id:'m',providerId:'abc',at:'2026-12-19T12:00:00Z',direction:'inbound',text}]});
+ (messageApi.detail as jest.Mock).mockImplementation((_id:string,refresh:boolean)=>Promise.resolve(email(refresh?'Full email body':'Saved snippet')));
+ const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
+ render(<MantineProvider><QueryClientProvider client={client}><ConversationPanel id="email-chat" readOnly/></QueryClientProvider></MantineProvider>);
+ expect(await screen.findByText('Full email body')).toBeInTheDocument();
+ act(()=>{client.setQueryData(['mc-detail','email-chat'],email('New customer reply'),{updatedAt:Date.now()+1000});});
+ expect(await screen.findByText('New customer reply')).toBeInTheDocument();
+ expect(screen.queryByText('Full email body')).not.toBeInTheDocument();
 });

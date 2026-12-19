@@ -719,7 +719,10 @@ test('booking communications read both customer mail and reference-only retained
       key:policy.contactKey('whatsapp','+48123456791'),address:policy.seal('+48123456791')}});
   const history=await(await import('../src/services/messageCenter/bookingDeliveryHistory.ts')).bookingDeliveryHistory(19001,'whatsapp');
   assert.equal(history.rows.some(r=>r.status==='failed'&&r.error==='Synthetic unreachable recipient'&&r.draft.text==='Failed draft'),true);
-  const detail=await store.conversationDetail(chat.id);assert.equal(detail.messages[0].text,'Saved actual message');assert.equal(detail.messages[0].status,'failed');
+  await db.query(`UPDATE message_center_recipients SET conversation_id=:conversation,provider_message_id='wamid.comms.fixture' WHERE campaign_id=:campaign`,{replacements:{conversation:chat.id,campaign:campaignId}});
+  const detail=await store.conversationDetail(chat.id);assert.equal(detail.messages[0].text,'Saved actual message');assert.equal(detail.messages[0].status,'failed');assert.equal(detail.messages[0].error,'Synthetic unreachable recipient');
+  await db.query(`UPDATE message_center_messages SET delivery_status='read' WHERE conversation_id=:id`,{replacements:{id:chat.id}});
+  assert.equal((await store.conversationDetail(chat.id)).messages[0].error,null);
 });
 
 test('waived task repair changes stale dates and owners atomically and preserves completed history, evidence and points',async()=>{

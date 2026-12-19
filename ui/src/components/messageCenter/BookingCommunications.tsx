@@ -65,7 +65,7 @@ export default function BookingCommunications({bookingId,channel,readOnly=false}
         <Text size="xs" c="dimmed">{d.address} ? {new Date(d.at).toLocaleString('en-GB')}</Text>
         {d.dueAt&&<Text size="xs">Scheduled: {new Date(d.dueAt).toLocaleString('en-GB')}</Text>}
         {d.error&&<Alert color={d.status==='failed'?'red':'orange'}>{d.error}</Alert>}
-        {d.conversationId&&<Button variant="light" size="compact-xs" onClick={()=>setSelected(d.conversationId)}>View Message</Button>}
+        {d.conversationId&&<Button variant="light" size="compact-xs" onClick={()=>setSelected(d.conversationId)}>View Conversation</Button>}
         {d.draft&&!d.providerId&&<details><summary>Submitted draft</summary><Text size="sm" style={{whiteSpace:'pre-wrap'}}>{d.draft.text||d.draft.templateName||'No text body'}</Text></details>}
       </Stack>)}
       {deliveries.hasNextPage&&<Button size="compact-xs" loading={deliveries.isFetchingNextPage} onClick={()=>void deliveries.fetchNextPage()}>More deliveries</Button>}
