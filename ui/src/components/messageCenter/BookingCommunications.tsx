@@ -18,6 +18,7 @@ function MailboxRefresh({bookingId,account,onRefreshed}:{bookingId:number;accoun
       <Button size="compact-xs" variant="light" loading={refresh.isPending} leftSection={<IconRefresh size={14}/>} onClick={()=>mutate(undefined)}>Refresh {account} mail</Button>
       {cursor&&<Button size="compact-xs" variant="subtle" disabled={refresh.isPending} onClick={()=>mutate(cursor)}>More matching {account} mail</Button>}
     </Group>
+    {refresh.isPending&&<Text size="xs" c="dimmed">Searching {account} Gmail…</Text>}
     {refresh.error&&<Alert color="orange">{messageError(refresh.error)}</Alert>}
     {refresh.data?.warnings.map(w=><Alert key={w} color="orange">{w}</Alert>)}
   </Stack>;
@@ -32,6 +33,11 @@ export default function BookingCommunications({bookingId,channel,readOnly=false}
   const [selected,setSelected]=useState<string|null>(null);
   useEffect(()=>setSelected(null),[bookingId,channel]);
   const key=['mc-booking-conversations',bookingId,channel];
+  // Start mailbox lookup without waiting for the archive search. Gmail failures
+  // never replace the saved preview, and a slow archive cannot prevent Gmail search.
+  const mailbox=useQuery({queryKey:['mc-booking-contact',bookingId],
+    queryFn:({signal})=>messageApi.bookingContact(bookingId,signal),
+    enabled:access.canView&&channel==='email',retry:false,staleTime:60000,refetchOnWindowFocus:false});
   const query=useInfiniteQuery({queryKey:key,initialPageParam:0,
     queryFn:({pageParam,signal})=>messageApi.bookingConversations(bookingId,pageParam,channel,signal),
     getNextPageParam:(last,_all,previous)=>last.hasMore?previous+25:undefined,
@@ -42,13 +48,14 @@ export default function BookingCommunications({bookingId,channel,readOnly=false}
     enabled:access.canView,retry:false,refetchInterval:30000});
   if(!access.ready)return <Loader size="sm"/>;
   if(!access.canView)return <Text size="sm" c="dimmed">Message Center access is required to view customer conversations.</Text>;
-  const items=query.data?.pages.flatMap(p=>p.rows).filter(c=>c.channel===channel)??[];
-  const imports=query.data?.pages.flatMap(p=>p.imports??[])??[];
+  const items=[...new Map((query.data?.pages.flatMap(p=>p.rows).filter(c=>c.channel===channel)??[]).map(c=>[c.id,c])).values()];
+  const imports=[...new Map((query.data?.pages.flatMap(p=>p.imports??[])??[]).map(m=>[m.messageId||m.id,m])).values()];
   const choices=[...items.map(c=>({id:c.id,label:c.subject||c.name||c.address||'Conversation',at:c.lastMessageAt})),
     ...imports.map(m=>({id:'import:'+m.id,label:m.subject||m.fromAddress||'Stored email',at:m.at}))]
     .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   const active=choices.find(c=>c.id===selected)??(selected&&!selected.startsWith('import:')?{id:selected,label:'Conversation',at:''}:choices[0]);
-  const contact=query.data?.pages[0]?.contact;
+  const contact=mailbox.data?.contact??query.data?.pages[0]?.contact;
+  const mailboxes=mailbox.data?.mailboxes??query.data?.pages[0]?.mailboxes??[];
   const attempts=deliveries.data?.pages.flatMap(p=>p.rows)??[];
   return <Stack gap="sm" style={{minWidth:0}}>
     <Group justify="space-between">
@@ -57,7 +64,8 @@ export default function BookingCommunications({bookingId,channel,readOnly=false}
     </Group>
     {query.isLoading&&<Loader size="sm"/>}
     {query.error&&<Alert color="red">{messageError(query.error)} <Button size="compact-xs" onClick={()=>void query.refetch()}>Retry</Button></Alert>}
-    {channel==='email'&&query.data?.pages[0]?.mailboxes?.map(account=><MailboxRefresh key={`${bookingId}:${account}`} bookingId={bookingId} account={account} onRefreshed={()=>void cache.invalidateQueries({queryKey:key})}/>)}
+    {channel==='email'&&mailboxes.map(account=><MailboxRefresh key={`${bookingId}:${account}`} bookingId={bookingId} account={account} onRefreshed={()=>void cache.invalidateQueries({queryKey:key})}/>)}
+    {mailbox.error&&<Alert color="orange">Gmail lookup: {messageError(mailbox.error)}</Alert>}
     {deliveries.error&&<Alert color="orange">Delivery history: {messageError(deliveries.error)}</Alert>}
     {!!attempts.length&&<Accordion variant="contained" defaultValue={attempts.some(d=>['failed','unknown','blocked'].includes(d.status))?'deliveries':null}><Accordion.Item value="deliveries"><Accordion.Control>Delivery History</Accordion.Control><Accordion.Panel><Stack gap="sm">
       {attempts.map(d=><Stack key={d.id} gap={4} p="sm" style={{borderBottom:'1px solid var(--mantine-color-gray-3)'}}>

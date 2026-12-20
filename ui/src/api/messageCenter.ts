@@ -186,6 +186,7 @@ export type BookingDelivery = { id:string; name:string; status:string; error:str
   address:string|null; providerId:string|null; conversationId:string|null;
   draft:{text:string;subject?:string;templateName?:string;templateLanguage?:string;whatsapp?:WhatsAppDraft}|null };
 export const messageApi = {
+  bookingContact:async(id:number,signal?:AbortSignal)=>(await axios.get<{contact:BookingInbox['contact'];mailboxes:string[]}>(`/message-center/booking-contact/${id}`,{timeout:20000,signal})).data,
   taskContext:async(id:number)=>(await axios.get<{bookingId:number|null;conversationId:string|null}>(`/message-center/task-context/${id}`,{timeout:20000})).data,
   bookingDeliveries:async(id:number,channel:Channel,offset=0)=>(await axios.get<{rows:BookingDelivery[];hasMore:boolean}>(`/message-center/booking-deliveries/${id}`,{params:{channel,offset},timeout:20000})).data,
   refreshBookingEmail:async(id:number,account:string,cursor?:string)=>(await axios.post<{nextCursor:string|null;warnings:string[]}>(`/message-center/booking-conversations/${id}/refresh`,{account,cursor},{timeout:180000})).data,

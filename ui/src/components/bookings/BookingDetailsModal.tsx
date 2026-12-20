@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Accordion,
   Badge,
   Box,
   Button,
@@ -713,7 +714,7 @@ const BookingDetailsModal = ({
                 <Tabs.Panel value="whatsapp" p={{base:"md",sm:"xl"}}><BookingCommunications bookingId={bookingId!} channel="whatsapp"/></Tabs.Panel>
                 <Tabs.Panel value="emails" p={{ base: "md", sm: "xl" }}>
                   <BookingCommunications bookingId={bookingId!} channel="email"/>
-                  <Divider my="md" label="Booking ingestion history"/>
+                  <Accordion variant="contained" mt="md"><Accordion.Item value="ingestion"><Accordion.Control>Booking ingestion history</Accordion.Control><Accordion.Panel>
                   {detailsState.data.emails.length === 0 ? (
                     <Box py={48} ta="center">
                       <ThemeIcon size={44} radius="sm" variant="light" color="gray" mx="auto">
@@ -815,6 +816,7 @@ const BookingDetailsModal = ({
                       )}
                     </Stack>
                   )}
+                  </Accordion.Panel></Accordion.Item></Accordion>
                 </Tabs.Panel>
 
                 <Tabs.Panel value="events" p={{ base: "md", sm: "xl" }}>

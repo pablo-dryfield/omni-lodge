@@ -730,6 +730,51 @@ test('booking communications read both customer mail and reference-only retained
   assert.equal((await store.conversationDetail(chat.id)).messages[0].error,null);
 });
 
+test('booking email lookup deduplicates exact mailbox/message identities and retains uncached messages in the same thread',async()=>{
+  const context=await import('../src/services/messageCenter/context.ts');
+  await db.query(`INSERT INTO bookings(id,platform_booking_id,guest_email) VALUES(19002,'REF-DEDUP-19002','dedup@example.test');
+    INSERT INTO booking_emails(message_id,thread_id,subject,from_address,ingestion_status,"createdAt","updatedAt") VALUES
+    ('dedup-1','dedup-thread','REF-DEDUP-19002','relay@platform.test','processed',now(),now()),
+    ('dedup-2','dedup-thread','REF-DEDUP-19002','relay@platform.test','failed',now(),now()),
+    ('backup:dedup-1','backup:dedup-thread','REF-DEDUP-19002','relay@platform.test','ignored',now(),now());`);
+  const chat=await store.archiveMessage({channel:'email',account:'primary',threadId:'dedup-thread',address:'relay@platform.test',providerId:'dedup-1',direction:'inbound',at:new Date(),content:{text:'Saved Gmail message'}});
+  const first=await context.bookingConversations(19002,false,0,'email');
+  assert.deepEqual(first.rows.map(c=>c.id),[chat.id]);
+  assert.deepEqual(new Set(first.imports.map(m=>m.messageId)),new Set(['dedup-2','backup:dedup-1']));
+  assert.equal(first.imports.find(m=>m.messageId==='dedup-2').ingestionStatus,'failed');
+  const backup=await store.archiveMessage({channel:'email',account:'backup',threadId:'dedup-thread',address:'relay@platform.test',providerId:'dedup-1',direction:'inbound',at:new Date(),content:{text:'Different mailbox'}});
+  const second=await context.bookingConversations(19002,false,0,'email');
+  assert.deepEqual(new Set(second.rows.map(c=>c.id)),new Set([chat.id,backup.id]));
+  assert.deepEqual(second.imports.map(m=>m.messageId),['dedup-2']);
+  const info=await context.ingestionDetails('primary',['dedup-1']);
+  assert.equal(info.length,1);assert.equal(info[0].ingestionStatus,'processed');
+});
+
+test('booking email archive scan runs once with a larger unrelated mailbox, with independent result pagination',async()=>{
+  const context=await import('../src/services/messageCenter/context.ts');
+  const {bookingEmailLookupSql}=await import('../src/services/messageCenter/bookingEmailLookup.ts');
+  await db.query(`INSERT INTO bookings(id,platform_booking_id,guest_email) VALUES(19003,'REF-PAGE-19003','page@example.test');
+    INSERT INTO booking_emails(message_id,subject,from_address,ingestion_status,"createdAt","updatedAt")
+    SELECT 'lookup-bench-'||n,'Unrelated message','someone@example.test','ignored',now(),now() FROM generate_series(1,5000) n;
+    INSERT INTO message_center_conversations(id,channel,account_key,provider_thread_id,contact_key,last_message_at)
+    SELECT md5('lookup-bench-'||n)::uuid,'email','primary','lookup-bench-'||n,'unrelated',now() FROM generate_series(1,1500) n;
+    INSERT INTO booking_emails(message_id,subject,from_address,ingestion_status,"createdAt","updatedAt")
+    SELECT 'lookup-page-'||n,'REF-PAGE-19003','relay@platform.test','ignored',now()-n*interval '1 minute',now() FROM generate_series(1,60) n;
+    INSERT INTO message_center_conversations(id,channel,account_key,provider_thread_id,contact_key,booking_ids,last_message_at)
+    SELECT md5('lookup-page-'||n)::uuid,'email','primary','lookup-page-'||n,'unrelated',ARRAY[19003],now()-n*interval '1 minute' FROM generate_series(1,60) n;
+    ANALYZE booking_emails; ANALYZE message_center_conversations; ANALYZE message_center_messages;`);
+  const pages=await Promise.all([0,25,50].map(offset=>context.bookingConversations(19003,false,offset,'email')));
+  assert.deepEqual(pages.map(p=>p.rows.length),[25,25,10]);assert.deepEqual(pages.map(p=>p.imports.length),[25,25,10]);
+  assert.deepEqual(pages.map(p=>p.hasMore),[true,true,false]);
+  assert.equal(new Set(pages.flatMap(p=>p.rows.map(c=>c.id))).size,60);
+  assert.equal(new Set(pages.flatMap(p=>p.imports.map(m=>m.messageId))).size,60);
+  const [explained]=await db.query('EXPLAIN (ANALYZE,FORMAT JSON) '+bookingEmailLookupSql,{replacements:{bookingId:19003,lastMessage:null,emailPattern:null,refPattern:'(^|[^[:alnum:]])REF-PAGE-19003([^[:alnum:]]|$)',channel:'email',emailKey:null,phoneKey:null,offset:0}});
+  const plan=explained[0]['QUERY PLAN'][0],archiveScans=[];
+  const visit=p=>{if(p['Relation Name']==='booking_emails')archiveScans.push(p);for(const child of p.Plans??[])visit(child);};visit(plan.Plan);
+  assert.equal(archiveScans.length,1);assert.equal(archiveScans[0]['Actual Loops'],1);
+  console.log('Booking email lookup: 5,060+ imports / 1,560+ conversations, one archive scan, '+plan['Execution Time']+'ms');
+});
+
 test('waived task repair changes stale dates and owners atomically and preserves completed history, evidence and points',async()=>{
   await db.query(`ALTER TABLE task_automation_items ADD COLUMN task_log_id integer,ADD COLUMN task_date date,ADD COLUMN owner_id integer,ADD COLUMN title text,ADD COLUMN meta jsonb DEFAULT '{}',ADD COLUMN shift_assignment_id integer;
     ALTER TABLE task_automation_queue ADD COLUMN revision bigint DEFAULT 1,ADD COLUMN attempts integer DEFAULT 0,ADD COLUMN error text,ADD COLUMN updated_at timestamptz DEFAULT now();

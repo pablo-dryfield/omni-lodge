@@ -10,6 +10,12 @@ Emails use the existing primary and backup Gmail connections. Replies retain the
 
 Gmail search and pagination run against the provider. Opening a conversation imports its recent messages within a bounded download budget. Large content is explicitly marked and can be opened in its owning Gmail mailbox. HTML rendering uses a sandbox and restrictive content policy, with remote tracking resources blocked. Attachments are retrieved only after an authorized request for that conversation.
 
+### Booking email history
+
+The booking-details Emails tab reads saved history and starts a separate Gmail lookup against the configured primary and backup mailboxes. Gmail matches the customer's email address or platform booking reference, with a paginated **More matching mail** action. Shared platform notification addresses are excluded from customer-address searches. Provider failures remain visible without removing saved messages or rerunning a booking parser.
+
+The archive query resolves matching imported emails once, then joins their mailbox-scoped thread/message identities to stored conversations. An imported message already archived under the same mailbox and Gmail message ID is shown through its conversation only. An uncached message in the same thread remains available as a retained import; identical IDs in different mailboxes remain separate. Parser status and errors stay attached to messages. The collapsed **Booking ingestion history** section retains the original preview and explicit reprocessing controls.
+
 WhatsApp incoming messages, quoted context, edits, revocations and delivery updates flow through the existing verified webhook queue. Conversation content and full contact addresses are encrypted using the existing configuration encryption key. The pre-existing masked WhatsApp source keeps its separate short retention. Message Center history starts with newly received webhook events and any provider history included in a valid onboarding; it cannot reconstruct old full phone numbers from masked suffixes.
 
 ## Groups and broadcasts
