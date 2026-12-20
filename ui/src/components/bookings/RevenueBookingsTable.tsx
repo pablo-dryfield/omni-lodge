@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { ActionIcon, Badge, Button, Group, Paper, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { MantineReactTable, MRT_ShowHideColumnsButton, MRT_ToggleDensePaddingButton, MRT_ToggleFiltersButton,
-  MRT_ToggleFullScreenButton, MRT_ToggleGlobalFilterButton, useMantineReactTable, type MRT_ColumnDef } from "mantine-react-table";
+import { MantineReactTable, MRT_ShowHideColumnsButton as ShowHideColumnsButton, MRT_ToggleDensePaddingButton as ToggleDensePaddingButton, MRT_ToggleFiltersButton as ToggleFiltersButton,
+  MRT_ToggleFullScreenButton as ToggleFullScreenButton, MRT_ToggleGlobalFilterButton as ToggleGlobalFilterButton, useMantineReactTable, type MRT_ColumnDef } from "mantine-react-table";
 import { IconRefresh } from '@tabler/icons-react';
 import { bookingTableCalendarDate, sourceReceivedCalendarDate } from "../../utils/revenueBookingTableDate";
 import { BOOKINGS_SUMMARY_TIMEZONE } from "../../utils/bookingsSummaryDate";
@@ -251,11 +251,11 @@ const RevenueBookingsTable = ({ rows, originFilterLabel, onClearOriginFilter, re
       <Badge variant="light" color="blue" size="lg">
         {`${table.getFilteredRowModel().rows.length.toLocaleString()} ${table.getFilteredRowModel().rows.length === rows.length ? 'total' : 'matching'}`}
       </Badge>
-      <MRT_ToggleGlobalFilterButton table={table} />
-      <MRT_ToggleFiltersButton table={table} />
-      <MRT_ShowHideColumnsButton table={table} />
-      <MRT_ToggleDensePaddingButton table={table} />
-      <MRT_ToggleFullScreenButton table={table} />
+      <ToggleGlobalFilterButton table={table} />
+      <ToggleFiltersButton table={table} />
+      <ShowHideColumnsButton table={table} />
+      <ToggleDensePaddingButton table={table} />
+      <ToggleFullScreenButton table={table} />
       <Tooltip label="Reset Table" withArrow><ActionIcon variant="subtle" color="gray" aria-label="Reset Table" onClick={() => {
         table.resetColumnFilters(); table.resetGlobalFilter(); table.setColumnFilterFns(defaultFilterFns);
         table.resetSorting(); table.resetColumnVisibility(); table.resetColumnOrder();

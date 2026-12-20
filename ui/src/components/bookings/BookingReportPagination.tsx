@@ -1,5 +1,5 @@
 import { Group, Select, Text } from '@mantine/core';
-import { MRT_TablePagination, type MRT_RowData, type MRT_TableInstance } from 'mantine-react-table';
+import { MRT_TablePagination as TablePagination, type MRT_RowData, type MRT_TableInstance } from 'mantine-react-table';
 import { centeredReportSelect } from './bookingReportStyles';
 import classes from './BookingReportLayout.module.css';
 
@@ -18,7 +18,7 @@ export default function BookingReportPagination<TData extends MRT_RowData>({ tab
     {showCount && <Text size="xs" c="dimmed" ta="center">
       {`${first.toLocaleString()}–${Math.min((pageIndex + 1) * pageSize, total).toLocaleString()} of ${total.toLocaleString()} ${rowLabel}`}
     </Text>}
-    <MRT_TablePagination table={table} position="bottom" />
+    <TablePagination table={table} position="bottom" />
     <Select aria-label={`${rowLabel} per page`} value={String(pageSize)} data={pageSizes.map(String)}
       allowDeselect={false} w={100} styles={centeredReportSelect}
       onChange={value => { if (value) { table.setPageSize(Number(value)); table.setPageIndex(0); } }} />
