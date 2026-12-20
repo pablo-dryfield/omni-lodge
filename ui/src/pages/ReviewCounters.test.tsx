@@ -46,9 +46,13 @@ jest.mock('../components/reviews/ReviewOverviewDashboard', () => ({
 
 jest.mock('../components/reviews/ReviewArchivePanel', () => ({
   __esModule: true,
-  default: () => null,
+  default: ({platform,canManage,displayLanguage,onDisplayLanguageChange}:{platform:string;canManage:boolean;displayLanguage?:string;onDisplayLanguageChange?:(value:string)=>void}) => <>
+    <output data-testid="archived-review-provider">{platform}</output>
+    <output data-testid="archive-can-manage">{String(canManage)}</output>
+    <output data-testid="archive-language">{displayLanguage}</output>
+    {onDisplayLanguageChange&&<button onClick={()=>onDisplayLanguageChange('en')}>Translate reviews</button>}
+  </>,
 }));
-jest.mock('../components/reviews/PublicActivityReviews',()=>({__esModule:true,default:({provider}:{provider:string})=><div data-testid="public-review-provider">{provider}</div>}));
 jest.mock('../components/reviews/DailyReviewTrend', () => ({
   __esModule: true,
   default: () => <div>Daily Review Totals</div>,
@@ -107,10 +111,19 @@ describe('ReviewCounters month query', () => {
   afterEach(() => {
     jest.useRealTimers();
   });
-  it.each(['civitatis','freetour'])('opens the %s read-only review tab from its URL',provider=>{
-    renderPage(`/reviews?tab=${provider}&month=2026-12`);
-    expect(screen.getByTestId('public-review-provider')).toHaveTextContent(provider);
-    expect(screen.getByTestId('location-search')).toHaveTextContent(`tab=${provider}`);
+  it('opens the saved Civitatis archive with management controls and language URLs',()=>{
+    renderPage('/reviews?tab=civitatis&month=2026-12');
+    expect(screen.getByTestId('archived-review-provider')).toHaveTextContent('civitatis');
+    expect(screen.getByTestId('archive-can-manage')).toHaveTextContent('true');
+    fireEvent.click(screen.getByRole('button',{name:'Translate reviews'}));
+    expect(screen.getByTestId('location-search')).toHaveTextContent('reviewLanguage=en');
+    expect(screen.getByTestId('archive-language')).toHaveTextContent('en');
+  });
+  it('redirects old FreeTour links to Tripadvisor and removes the duplicate tab',async()=>{
+    renderPage('/reviews?tab=freetour&month=2026-12');
+    expect(screen.getByTestId('archived-review-provider')).toHaveTextContent('tripadvisor');
+    expect(screen.queryByRole('tab',{name:'FreeTour'})).not.toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByTestId('location-search')).toHaveTextContent('tab=tripadvisor'));
   });
 
   it('normalizes invalid query values to the current Warsaw month', async () => {

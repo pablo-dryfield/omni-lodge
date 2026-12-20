@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import * as reviewController from '../controllers/reviewController.js'; // Adjust import path as necessary
 import {readCivitatisPublicReviews,readFreeTourPublicReviews} from '../controllers/publicReviewReadController.js';
+import {syncCivitatisReviews} from '../controllers/civitatisReviewArchiveController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { authorizeModuleAction, requireRoles } from '../middleware/authorizationMiddleware.js';
 import {completeFastReviewSync,completeReviewSync,createManualReviewCredit,deleteManualReviewCredit,failReviewSync,getReviewCreditSummary,getReviewMonthLock,getReviewTrends,ingestReviewSyncPage,listArchivedReviews,lockReviewMonth,replaceReviewAssignments,startReviewSync,unlockReviewMonth,updateManualReviewCredit,updateReviewCreditMonth,updateReviewFlags} from '../controllers/reviewArchiveController.js';
@@ -31,6 +32,7 @@ router.get('/googleReviews', authMiddleware, reviewController.getAllGoogleReview
 router.get('/getyourguideLink', authMiddleware, reviewController.getGetYourGuideReviewLink);
 router.get('/getyourguideReviews', authMiddleware, reviewController.getGetYourGuideReviews);
 router.get('/archive',authMiddleware,archiveView,listArchivedReviews);
+router.post('/archive/civitatis/sync',authMiddleware,archiveView,syncCivitatisReviews);
 router.get('/archive/trends',authMiddleware,archiveView,getReviewTrends);
 router.post('/archive/sync/fast/start',authMiddleware,archiveView,startReviewSync);
 router.post('/archive/sync/fast/:runId/page',authMiddleware,archiveView,ingestReviewSyncPage);

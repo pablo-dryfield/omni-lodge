@@ -191,7 +191,13 @@ export async function listArchivedReviews(req: AuthenticatedRequest, res: Respon
     const where: any = {};
     if (platform) where.platform = platform;
     if (deleted !== 'all') where.isDeleted = deleted === 'true';
-    if (search) where[Op.or] = [{ reviewerName: { [Op.like]: `%${search}%` } }, { comment: { [Op.like]: `%${search}%` } }];
+    if (search) {
+      const operator = platform === 'civitatis' ? Op.iLike : Op.like;
+      where[Op.or] = [{ reviewerName: { [operator]: `%${search}%` } }, { comment: { [operator]: `%${search}%` } }];
+      if (platform === 'civitatis') where[Op.or].push(...['en', 'es', 'fr', 'it', 'pt'].map(language => ({
+        [`rawPayload.civitatis.variants.${language}.comment`]: { [Op.iLike]: `%${search}%` },
+      })));
+    }
     const { rows: reviews, count: total } = await ReviewArchive.findAndCountAll({ where, order: [['reviewCreatedAt', 'DESC']], limit: pageSize, offset: (page - 1) * pageSize });
     const ids = reviews.map(review => review.id);
     const assignments = ids.length ? await ReviewAssignment.findAll({ where: { reviewId: ids } }) : [];

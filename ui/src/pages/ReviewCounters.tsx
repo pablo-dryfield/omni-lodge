@@ -4,7 +4,6 @@ import { useSearchParams } from "react-router-dom";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
 import { PAGE_SLUGS } from "../constants/pageSlugs";
 import ReviewArchivePanel from "../components/reviews/ReviewArchivePanel";
-import PublicActivityReviews from "../components/reviews/PublicActivityReviews";
 import ReviewOverviewDashboard from "../components/reviews/ReviewOverviewDashboard";
 import ReviewCounterList from "../components/reviewCounters/ReviewCounterList";
 import ReviewAnalyticsPanel from "../components/reviewCounters/ReviewAnalyticsPanel";
@@ -13,8 +12,9 @@ import { useAppSelector } from "../store/hooks";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { currentReviewMonthInWarsaw } from "../utils/reviewCreditMonth";
 import classes from "./ReviewCounters.module.css";
+import { competitorLanguageOptions } from "../utils/competitorListingLanguage";
 
-const REVIEW_TABS = ["google", "tripadvisor", "airbnb", "getyourguide", "civitatis", "freetour", "overview"] as const;
+const REVIEW_TABS = ["google", "tripadvisor", "airbnb", "getyourguide", "civitatis", "overview"] as const;
 type ReviewTab = (typeof REVIEW_TABS)[number];
 const DEFAULT_REVIEW_TAB: ReviewTab = "overview";
 
@@ -35,7 +35,9 @@ const ReviewCounters = () => {
   const [historySection, setHistorySection] = useState<string | null>(null);
   const tabParam = useMemo(() => searchParams.get("tab"), [searchParams]);
   const monthParam = useMemo(() => searchParams.get("month"), [searchParams]);
-  const activeTab: ReviewTab = isReviewTab(tabParam) ? tabParam : DEFAULT_REVIEW_TAB;
+  const activeTab: ReviewTab = tabParam === "freetour" ? "tripadvisor" : isReviewTab(tabParam) ? tabParam : DEFAULT_REVIEW_TAB;
+  const languageParam = searchParams.get("reviewLanguage");
+  const displayLanguage = competitorLanguageOptions.some(item => item.value === languageParam) ? languageParam! : "original";
   const defaultMonth = useMemo(() => currentReviewMonthInWarsaw(), []);
   const activeMonth = isReviewMonth(monthParam) ? monthParam : defaultMonth;
 
@@ -90,7 +92,6 @@ const ReviewCounters = () => {
             <Tabs.Tab value="airbnb">Airbnb</Tabs.Tab>
             <Tabs.Tab value="getyourguide">GetYourGuide Reviews</Tabs.Tab>
             <Tabs.Tab value="civitatis">Civitatis</Tabs.Tab>
-            <Tabs.Tab value="freetour">FreeTour</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="google" pt="md" miw={0}>
             <ReviewArchivePanel platform="google" canManage={canManage} />
@@ -105,10 +106,12 @@ const ReviewCounters = () => {
             <ReviewArchivePanel platform="getyourguide" canManage={canManage} />
           </Tabs.Panel>
           <Tabs.Panel value="civitatis" pt="md" miw={0}>
-            <PublicActivityReviews provider="civitatis" />
-          </Tabs.Panel>
-          <Tabs.Panel value="freetour" pt="md" miw={0}>
-            <PublicActivityReviews provider="freetour" />
+            <ReviewArchivePanel platform="civitatis" canManage={canManage} displayLanguage={displayLanguage}
+              onDisplayLanguageChange={value => setSearchParams(previous => {
+                const next = new URLSearchParams(previous);
+                if (value === "original") next.delete("reviewLanguage"); else next.set("reviewLanguage", value);
+                return next;
+              }, { replace: true })} />
           </Tabs.Panel>
           <Tabs.Panel value="overview" pt="md" miw={0}>
             <Stack gap="lg">

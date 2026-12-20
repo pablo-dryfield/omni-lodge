@@ -14,6 +14,9 @@ export const shouldBlockZeroSeenReviewSyncDeletion = ({
   !partial && seenCount === 0 && activeCount > 0;
 
 export const assertReviewSyncCanMarkMissingDeleted = (input: ReviewSyncDeletionSafetyInput): void => {
+  if (input.platform === 'civitatis' && !input.partial) {
+    throw new Error('Civitatis public pages require partial sync. Missing archived reviews cannot be marked deleted from this source.');
+  }
   if (!input.partial && input.platform === 'tripadvisor'
     && input.sourceTotalCount != null && Number.isFinite(input.sourceTotalCount)
     && input.seenCount < input.sourceTotalCount) {
