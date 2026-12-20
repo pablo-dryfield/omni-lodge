@@ -11,6 +11,7 @@ import {
 } from "../bookings/gmailClient.js";
 import { syncEmailThread, emailReadOptions } from "./email.js";
 import { getConfigValue, refreshConfigCacheKeys } from "../configService.js";
+import { bookingEmailLookupSql, type BookingImportRow } from './bookingEmailLookup.js';
 
 export const storedMessageId = (account: string, id: string) =>
   account === "backup" ? `backup:${id}` : id;
@@ -284,6 +285,10 @@ export async function bookingCommunicationContact(bookingId: number) {
   if (!b) throw new HttpError(404, "Booking not found.");
   return b;
 }
+export async function bookingMailboxContact(bookingId: number) {
+  const b = await bookingCommunicationContact(bookingId);
+  return { contact: { email: b.email, phone: b.phone }, mailboxes: ['primary', ...(hasBackupGmailAccount() ? ['backup'] : [])] };
+}
 const regexLiteral = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function bookingEmailSearch(email: string | null, reference: string | null) {
   const address = matchableEmail(normalizeAddress('email', email ?? ''));
@@ -300,18 +305,24 @@ export async function refreshBookingEmail(bookingId: number, account: 'primary' 
   // Direct ingestion links also work for platform relays without a customer email.
   if (!cursor) {
     const linked = await rows<{ thread_id: string | null; message_id: string }>(
-      `SELECT DISTINCT m.thread_id,m.message_id FROM booking_emails m WHERE
-      (m.booking_id=:bookingId OR m.message_id=:lastMessage OR EXISTS
-      (SELECT 1 FROM booking_events e WHERE e.booking_id=:bookingId AND (e.email_id=m.id OR e.email_message_id=m.message_id)))
+      `WITH linked_events AS MATERIALIZED (SELECT email_id,email_message_id FROM booking_events WHERE booking_id=:bookingId)
+      SELECT DISTINCT m.thread_id,m.message_id FROM booking_emails m WHERE
+      (m.booking_id=:bookingId OR m.message_id=:lastMessage
+      OR m.id IN (SELECT email_id FROM linked_events WHERE email_id IS NOT NULL)
+      OR m.message_id IN (SELECT email_message_id FROM linked_events WHERE email_message_id IS NOT NULL))
       AND (m.message_id LIKE 'backup:%')=:backup ORDER BY m.message_id LIMIT 5`,
       { bookingId, lastMessage: b.lastMessage, backup: account === 'backup' });
     linked.forEach(m => { const id=(m.thread_id || m.message_id).replace(/^backup:/,''); if (/^[a-f0-9]{1,128}$/i.test(id)) ids.add(id); });
   }
   let nextCursor: string | null = null;
   if (q) {
-    const result = await getGmailClient(account).users.threads.list({ userId:'me', q, maxResults:5, pageToken:cursor }, await emailReadOptions());
-    result.data.threads?.forEach(t => { if (t.id) ids.add(t.id); });
-    nextCursor = result.data.nextPageToken ?? null;
+    try {
+      const result = await getGmailClient(account).users.threads.list({ userId:'me', q, maxResults:5, pageToken:cursor }, await emailReadOptions());
+      result.data.threads?.forEach(t => { if (t.id) ids.add(t.id); });
+      nextCursor = result.data.nextPageToken ?? null;
+    } catch (error) {
+      warnings.push(`${account} Gmail search could not be completed: ${error instanceof Error ? error.message : 'Provider unavailable'}`);
+    }
   }
   const all=[...ids];
   for (let i=0;i<all.length;i+=2) {
@@ -332,27 +343,17 @@ export async function bookingConversations(bookingId: number, _refresh = false, 
     lastMessage: b.lastMessage,
     emailPattern: email ? `(^|[<[:space:],;])${regexLiteral(email)}([>[:space:],;]|$)` : null,
     refPattern: b.reference && b.reference.trim().length >= 4 ? `(^|[^[:alnum:]])${regexLiteral(b.reference.trim())}([^[:alnum:]]|$)` : null };
-  const emailMatch = `(m.booking_id=:bookingId OR m.message_id=:lastMessage
-    OR EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=:bookingId AND (e.email_id=m.id OR e.email_message_id=m.message_id))
-    OR (:emailPattern IS NOT NULL AND concat_ws(',',m.from_address,m.to_addresses,m.cc_addresses) ~* :emailPattern)
-    OR (:refPattern IS NOT NULL AND concat_ws(' ',m.subject,m.snippet) ~* :refPattern))`;
-  const linkedThread = `(CASE WHEN c.account_key='backup' THEN 'backup:'||c.provider_thread_id ELSE c.provider_thread_id END=m.thread_id
-    AND (m.message_id LIKE 'backup:%')=(c.account_key='backup'))
-    OR EXISTS(SELECT 1 FROM message_center_messages mm WHERE mm.conversation_id=c.id AND m.message_id=CASE WHEN c.account_key='backup' THEN 'backup:'||mm.provider_message_id ELSE mm.provider_message_id END)`;
-  const found = await rows<ConversationRow>(
-    `SELECT c.* FROM message_center_conversations c WHERE (:channel IS NULL OR c.channel=:channel) AND
-    (:bookingId = ANY(c.booking_ids) OR (c.channel='email' AND c.contact_key=:emailKey)
-    OR (c.channel='whatsapp' AND c.contact_key=:phoneKey)
-    OR (c.channel='email' AND EXISTS(SELECT 1 FROM booking_emails m WHERE ${emailMatch} AND (${linkedThread}))))
-    ORDER BY c.last_message_at DESC,c.id DESC LIMIT 26 OFFSET :offset`, params);
-  const imports = channel === 'whatsapp' ? [] : await rows<{
-    id: string; messageId: string; threadId: string | null; subject: string | null; fromAddress: string | null;
-    at: string; ingestionStatus: string; failureReason: string | null;
-  }>(`SELECT m.id::text,m.message_id AS "messageId",m.thread_id AS "threadId",m.subject,
-    m.from_address AS "fromAddress",COALESCE(m.received_at,m.internal_date,m."createdAt") AS at,
-    m.ingestion_status AS "ingestionStatus",m.failure_reason AS "failureReason" FROM booking_emails m
-    WHERE ${emailMatch} AND NOT EXISTS(SELECT 1 FROM message_center_conversations c WHERE c.channel='email' AND (${linkedThread}))
-    ORDER BY COALESCE(m.received_at,m.internal_date,m."createdAt") DESC,m.id DESC LIMIT 26 OFFSET :offset`,params);
+  let found: ConversationRow[], imports: BookingImportRow[];
+  if (channel === 'whatsapp') {
+    found = await rows<ConversationRow>(`SELECT c.* FROM message_center_conversations c WHERE c.channel='whatsapp'
+      AND (c.booking_ids @> ARRAY[CAST(:bookingId AS integer)] OR c.contact_key=:phoneKey)
+      ORDER BY c.last_message_at DESC,c.id DESC LIMIT 26 OFFSET :offset`, params);
+    imports = [];
+  } else {
+    const [result] = await rows<{conversations: ConversationRow[]; imports: BookingImportRow[]}>(bookingEmailLookupSql, params);
+    found = result?.conversations ?? [];
+    imports = result?.imports ?? [];
+  }
   return { rows:found.slice(0,25).map(publicConversation), imports:imports.slice(0,25),
     hasMore:found.length>25 || imports.length>25, warnings:[], contact:{ email:b.email, phone:b.phone },
     mailboxes: channel === 'whatsapp' ? [] : ['primary',...(hasBackupGmailAccount()?['backup']:[])] };

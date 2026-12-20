@@ -86,6 +86,11 @@ export default function ConversationPanel({
         .then(() => cache.invalidateQueries({ queryKey: ["mc-conversations"] }))
         .catch(() => undefined);
   }, [id, detail.data?.id, detail.data?.lastInboundAt, cache]);
+  useEffect(() => {
+    // A full Gmail refresh can archive messages previously shown as retained
+    // imports. Recheck their identities so those copies disappear immediately.
+    if (live.data?.id) void cache.invalidateQueries({queryKey:['mc-booking-conversations']});
+  }, [live.data?.id, live.dataUpdatedAt, cache]);
   if (!access.canView) return null;
   if (detail.isLoading) return <Loader size="sm" />;
   const active = live.data && live.dataUpdatedAt >= detail.dataUpdatedAt ? live.data : detail.data;

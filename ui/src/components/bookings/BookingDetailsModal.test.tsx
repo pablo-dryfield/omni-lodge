@@ -152,7 +152,8 @@ describe("BookingDetailsModal", () => {
     render(<MantineProvider><BookingDetailsModal opened bookingId={12} onClose={jest.fn()} /></MantineProvider>);
     const dialog = await screen.findByRole('dialog', { name: /booking details/i });
     fireEvent.click(await within(dialog).findByRole('tab', { name: 'Emails' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reprocess' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Booking ingestion history' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Reprocess' }));
     await waitFor(() => expect(axiosInstance.post).toHaveBeenCalledWith('/bookings/emails/food-email/reprocess', { bookingId: 12 }, { withCredentials: true }));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Reprocess' })).toBeEnabled());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Preview' }));

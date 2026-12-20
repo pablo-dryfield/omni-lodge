@@ -53,6 +53,7 @@ import {
   importPreview,
   conversationBookings,
   bookingConversations,
+  bookingMailboxContact,
   refreshBookingEmail,
 } from "../services/messageCenter/context.js";
 import { bookingDeliveryHistory } from '../services/messageCenter/bookingDeliveryHistory.js';
@@ -247,6 +248,11 @@ router.get(
     );
   }),
 );
+router.get('/booking-contact/:id', route('view', async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Invalid booking.');
+  res.json(await bookingMailboxContact(id));
+}));
 router.get(
   "/booking-conversations/:id",
   route("view", async (req, res) => {
