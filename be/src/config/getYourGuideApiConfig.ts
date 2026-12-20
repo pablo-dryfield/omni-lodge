@@ -5,7 +5,12 @@ export type GygCategory = typeof GYG_CATEGORIES[number];
 export type GygApiMode = 'test' | 'prod';
 export const GYG_ADDON_TYPES = ['FOOD', 'DRINKS', 'SAFETY', 'TRANSPORT', 'DONATION', 'OTHERS'] as const;
 export type GygCategoryDefinition = { category: GygCategory; minTicketAmount: number; maxTicketAmount: number; ageFrom?: number | null; ageTo?: number | null };
-export type GygAddonMapping = { addonId: number; addonType: typeof GYG_ADDON_TYPES[number]; addonDescription: string };
+export type GygAddonMapping = {
+  addonId: number; addonType: typeof GYG_ADDON_TYPES[number]; addonDescription: string;
+  /** Explicit channel price, in addonCurrency minor units. Existing GYG tier prices remain provider-owned. */
+  retailPrice?: number;
+  fulfillment?: 'entitlement' | 'size-follow-up';
+};
 export const GYG_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 export type GygProductMapping = {
   externalProductId: string;
@@ -101,7 +106,11 @@ export function parseGygProductMappings(input: unknown): GygProductMapping[] {
         const addonDescription = a.addonDescription.trim(), identity = `${a.addonType}:${addonDescription}`;
         if (seen.has(identity) || addonIds.has(addonId)) return fail('add-on identities and addonIds must be unique');
         seen.add(identity); addonIds.add(addonId);
-        return { addonId, addonType: a.addonType as GygAddonMapping['addonType'], addonDescription };
+        if (a.fulfillment !== undefined && !['entitlement', 'size-follow-up'].includes(String(a.fulfillment))) return fail('unsupported add-on fulfillment');
+        if (a.fulfillment !== undefined && a.retailPrice === undefined) return fail('channel fulfillment requires an explicit retailPrice');
+        return { addonId, addonType: a.addonType as GygAddonMapping['addonType'], addonDescription,
+          ...(a.retailPrice !== undefined ? { retailPrice: integer(a.retailPrice, 0, 2147483647, 'addon retailPrice') } : {}),
+          ...(a.fulfillment !== undefined ? { fulfillment: a.fulfillment as GygAddonMapping['fulfillment'] } : {}) };
       });
       if (mapping.addons.length) mapping.addonCurrency = String(r.addonCurrency);
     }
@@ -172,7 +181,7 @@ export const GYG_API_CONFIG: ConfigDefinition[] = [
     key: mode === 'prod' ? 'GYG_API_PRODUCT_MAPPINGS' : 'GYG_API_TEST_PRODUCT_MAPPINGS',
     label: `GetYourGuide ${mode === 'prod' ? 'live' : 'sandbox'} product mappings`,
     category: 'GetYourGuide Integration', valueType: 'json', defaultValue: '[]', impact: 'high',
-    description: 'One externalProductId per option. Required: productId, categories, startTimes (HH:mm), weekdays (1–7), capacity and maxParticipants. Optional: title, minParticipants, categoryDefinitions (category/minTicketAmount/maxTicketAmount/ageFrom/ageTo), availabilityMode (total or byCategory; categories share the same inventory), addons (addonId/addonType/addonDescription) and addonCurrency. Only always-available, quantity-based add-ons without sizes, dates, stock or bundle prices are supported. Add-on prices come from the linked product add-on. Manual pricing leaves ticket prices in GetYourGuide; flat/tiered requires currency and integer minor-unit prices. Storefront date rules apply. Sandbox never creates real bookings. Reloaded per request.',
+    description: 'One externalProductId per option. Required: productId, categories, startTimes (HH:mm), weekdays (1–7), capacity and maxParticipants. Optional: title, minParticipants, categoryDefinitions (category/minTicketAmount/maxTicketAmount/ageFrom/ageTo), availabilityMode (total or byCategory; categories share the same inventory), addons (addonId/addonType/addonDescription) and addonCurrency. Add-ons normally follow the linked product price and reject stock/date/bundle restrictions. For channel-specific entitlements set fulfillment=entitlement plus retailPrice (minor units); size-follow-up permits T-shirt entitlements with later size collection and separate fulfilment. These explicit channel policies preserve storefront rules and never reject an accepted add-on for size stock. Existing GetYourGuide tier prices remain provider-owned. Manual pricing leaves ticket prices in GetYourGuide; flat/tiered requires currency and integer minor-unit prices. Storefront date rules apply. Sandbox never creates real bookings. Reloaded per request.',
     validation: { format: 'getyourguide-product-mappings' },
   })),
   {

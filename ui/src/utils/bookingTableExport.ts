@@ -32,13 +32,29 @@ export const bookingExportCell = (row: RevenueBookingRow, id: string): BookingEx
     case 'status': return textCell(statusLabel(row.status));
     case 'paymentStatus': return textCell(statusLabel(row.paymentStatus));
     case 'currency': return textCell(row.currency);
+    case 'utmSource': return textCell(row.utmSource);
+    case 'utmMedium': return textCell(row.utmMedium);
+    case 'utmCampaign': return textCell(row.utmCampaign);
+    case 'utmTerm': return textCell(row.utmTerm);
+    case 'utmContent': return textCell(row.utmContent);
+    case 'discountCode': return textCell(row.discountCode);
     case 'guests': {
       const value = Math.max(0, Number(row.guests) || 0);
       return { value, text: value.toLocaleString('en-US') };
     }
-    case 'revenue': {
-      const value = Number.isFinite(row.revenue) ? row.revenue : 0;
-      const currency = /^[A-Z]{3}$/.test(row.currency) ? row.currency : 'PLN';
+    case 'revenue':
+    case 'grossRevenue':
+    case 'revenueAfterCommission':
+    case 'platformCommission':
+    case 'discountAmount':
+    case 'processingFee':
+    case 'tipAmount':
+    case 'refundedAmount': {
+      if ((id === 'processingFee' || id === 'platformCommission') && row[id] == null) return textCell('');
+      const value = Number.isFinite(Number(row[id])) ? Number(row[id]) : 0;
+      const unit = id === 'processingFee' ? row.processingFeeCurrency || row.currency
+        : id === 'refundedAmount' ? row.refundedCurrency || row.currency : row.currency;
+      const currency = /^[A-Z]{3}$/.test(unit) ? unit : 'PLN';
       return {
         value, text: `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`,
         numberFormat: `#,##0.00 "${currency}"`,

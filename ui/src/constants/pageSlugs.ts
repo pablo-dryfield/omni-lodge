@@ -29,6 +29,7 @@ export const PAGE_SLUGS = {
   performance: "performance",
   errorMonitoring: "error-monitoring",
   reviews: "reviews",
+  competitors: "competitors",
   volunteerProgress: "volunteer-progress",
   scheduling: "scheduling",
   cerebro: "cerebro",

@@ -1,4 +1,4 @@
-jest.mock('../../services/bookingCounterReconciliationService.js', () => ({ reconciliationReport: jest.fn(), reconcileCounter: jest.fn(), reconcileCounters: jest.fn(), validateReconciliationRange: jest.fn() }));
+jest.mock('../../services/bookingCounterReconciliationService.js', () => ({ counterReviewWindow: jest.fn(() => ({ cutoffTime: '22:20', timeZone: 'Europe/Warsaw', latestExperienceDate: '2026-12-19', includesToday: false })), reconciliationReport: jest.fn(), reconcileCounter: jest.fn(), reconcileCounters: jest.fn(), validateReconciliationRange: jest.fn() }));
 jest.mock('../../services/productScopeService.js', () => ({ getAllowedProductTypeIds: jest.fn() }));
 jest.mock('../../middleware/authorizationMiddleware.js', () => ({ hasModuleActionPermission: jest.fn() }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
@@ -20,7 +20,12 @@ beforeEach(() => {
 it('intersects requested products with the authenticated product scope rather than trusting URL values', async () => {
   const res = response();
   await getBookingCounterReconciliation({ query: { productTypeIds: '1,3' }, authContext: { id: 8, roleSlug: 'owner' } } as never, res as never);
-  expect(reconciliationReport).toHaveBeenCalledWith('2026-11-01', '2026-11-30', [3], false);
+  expect(reconciliationReport).toHaveBeenCalledWith('2026-11-01', '2026-11-30', [3], false, undefined);
+});
+it('passes the server-side review window for the actionable report without changing product permissions', async () => {
+  const res = response();
+  await getBookingCounterReconciliation({ query: { productTypeIds: '1,3', actionableOnly: 'true' }, authContext: { id: 8, roleSlug: 'owner' } } as never, res as never);
+  expect(reconciliationReport).toHaveBeenCalledWith('2026-11-01', '2026-11-30', [3], false, expect.objectContaining({ latestExperienceDate: '2026-12-19', includesToday: false }));
 });
 it('does not advertise write access for ordinary users with a viewable report', async () => {
   const res = response();

@@ -1,0 +1,102 @@
+.section {
+  text-align: center;
+}
+
+.multiSelect:not(:focus-within) :global(.mantine-MultiSelect-inputField:not(:only-child)) {
+  flex: 0 0 0;
+  min-width: 0;
+  width: 0;
+  padding-inline: 0;
+}
+
+.headerCell :global(.mrt-table-head-cell-content) {
+  justify-content: center;
+  align-items: center;
+}
+
+.headerCell :global(.mrt-table-head-cell-labels) {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.headerCell :global(.mrt-table-head-cell-content-wrapper) {
+  justify-content: center;
+  text-align: center;
+}
+
+.headerCell :global(.mrt-table-head-cell-content-actions):empty {
+  display: none;
+}
+
+.toolbar > :global(.mantine-Flex-root) {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+}
+
+.toolbar > :global(.mantine-Flex-root) > :global(.mantine-Flex-root) {
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.toolbar > :global(.mantine-Flex-root) > span:empty {
+  display: none;
+}
+
+.pagination {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-top: var(--mantine-spacing-sm);
+  padding-bottom: var(--mantine-spacing-sm);
+}
+
+.pagination :global(.mrt-table-pagination) {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.accordionControl {
+  position: relative;
+  padding-inline: 2.5rem;
+}
+
+.accordionControl :global(.mantine-Accordion-chevron) {
+  position: absolute;
+  inset-inline-end: var(--mantine-spacing-md);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.accordionControl :global(.mantine-Accordion-label) {
+  text-align: center;
+}
+
+.counterRow {
+  position: relative;
+  padding-inline: 1.75rem;
+}
+
+.counterSelection {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 1.1rem;
+}
+
+.modalTitle {
+  flex: 1;
+  margin-inline-start: 2rem;
+  text-align: center;
+}
+
+@media (max-width: 36em) {
+  .counterRow {
+    padding-inline: 1.5rem;
+  }
+
+  .toolbar > :global(.mantine-Flex-root) {
+    flex-direction: column;
+  }
+}

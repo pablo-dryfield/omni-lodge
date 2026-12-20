@@ -38,6 +38,7 @@ const defaultRoles = [
 const defaultPages = [
   {slug:'message-center',name:'Message Center',description:'Email and WhatsApp conversations and broadcasts',sortOrder:3},
   { slug: 'customer-enquiries', name: 'Customer Enquiries', description: 'Website enquiries and notification templates', sortOrder: 10 },
+  { slug: 'competitors', name: 'Competitors', description: 'Daily competitor review counts and ratings', sortOrder: 8 },
   { slug: 'dashboard', name: 'Dashboard', description: 'System overview', sortOrder: 1 },
   { slug: 'bookings', name: 'Bookings', description: 'Booking management', sortOrder: 2 },
   { slug: 'bookings-manifest', name: 'Bookings Manifest', description: 'Bookings manifest view', sortOrder: 3 },
@@ -90,6 +91,7 @@ const defaultModules = [
   {slug:'message-center-conversations',name:'Message Center',pageSlug:'message-center',description:'Team conversations and broadcasts',componentRef:'MessageCenter',sortOrder:1},
   { slug: 'customer-enquiries-inbox', name: 'Customer Enquiries Inbox', pageSlug: 'customer-enquiries', description: 'Review and coordinate enquiry follow-up', componentRef: 'CustomerEnquiries', sortOrder: 1 },
   { slug: 'customer-enquiry-templates', name: 'Enquiry Email Templates', pageSlug: 'customer-enquiries', description: 'Edit and preview enquiry notification templates', componentRef: 'CustomerEnquiries', sortOrder: 2 },
+  { slug: 'competitor-reviews', name: 'Competitor reviews', pageSlug: 'competitors', description: 'Compare and configure daily listing observations', componentRef: 'Competitors', sortOrder: 1 },
   { slug: 'dashboard-overview', name: 'Dashboard Overview', pageSlug: 'dashboard', description: 'Key platform metrics', componentRef: 'DashboardOverview', sortOrder: 1 },
   { slug: 'booking-management', name: 'Booking Management', pageSlug: 'bookings', description: 'Create and manage bookings', componentRef: 'BookingTable', sortOrder: 1 },
   { slug: 'bank-transfer-booking-management', name: 'Bank Transfer Bookings', pageSlug: 'bookings', description: 'Create bank-transfer reservations and reconcile received payments', componentRef: 'BankTransferBookingManagement', sortOrder: 2 },
@@ -406,6 +408,11 @@ roleModuleMatrix['social-media'] = Object.fromEntries(
   Object.entries(roleModuleMatrix.guide).map(([moduleSlug, actions]) => [moduleSlug, [...actions]])
 );
 roleModuleMatrix['social-media']['social-media-content'] = ['view', 'create', 'update', 'delete'];
+
+for (const role of ['admin', 'administrator', 'owner', 'manager']) {
+  rolePageMatrix[role].push('competitors');
+  roleModuleMatrix[role]['competitor-reviews'] = role === 'manager' ? ['view'] : ['view', 'create', 'update'];
+}
 
 export const ACCESS_CONTROL_SEED_KEYS = {
   roles: 'access-control.roles',

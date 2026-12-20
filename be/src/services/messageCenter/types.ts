@@ -48,6 +48,8 @@ export type DispatchPayload = {
   html?: string;
   automationDeliveryId?: string;
   staffInviteDeliveryId?: string;
+  tshirtSizeDeliveryId?: string;
+  tshirtSizeNonce?: string;
   subject: string;
   mode: "new" | "reply" | "reply-all" | "forward";
   conversationId?: string;

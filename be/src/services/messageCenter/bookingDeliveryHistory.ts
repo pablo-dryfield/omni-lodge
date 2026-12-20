@@ -17,6 +17,8 @@ export async function bookingDeliveryHistory(bookingId: number, channel: Message
     UNION ALL SELECT d.id::text,r.name,d.status,d.reason,d.created_at,d.due_at,NULL::uuid,NULL::varchar,NULL::jsonb,NULL::jsonb
     FROM message_automation_deliveries d JOIN message_automation_rules r ON r.id=d.rule_id
     WHERE d.booking_id=:bookingId AND r.definition->>'channel'=:channel AND d.campaign_id IS NULL
+    UNION ALL SELECT s.id::text,'T-shirt size selection',s.status,s.last_error,s.updated_at,NULL::timestamptz,NULL::uuid,NULL::varchar,NULL::jsonb,NULL::jsonb
+    FROM booking_tshirt_size_requests s WHERE :channel = 'whatsapp' AND s.booking_id=:bookingId AND s.campaign_id IS NULL
     ORDER BY at DESC,id DESC LIMIT 26 OFFSET :offset`,
   { bookingId, channel, key:address ? contactKey(channel,address) : null, offset });
   return { rows:found.slice(0,25).map(r => {

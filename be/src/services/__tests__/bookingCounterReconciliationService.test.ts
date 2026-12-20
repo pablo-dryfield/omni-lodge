@@ -17,7 +17,7 @@ import Channel from '../../models/Channel.js';
 import Addon from '../../models/Addon.js';
 import AuditLog from '../../models/AuditLog.js';
 import CounterRegistryService from '../counterRegistryService.js';
-import { bookedDifferences, attendanceConflicts, channelGuestTotal, validateReconciliationRange, processCounterSourceChange, reconcileCounter, reconcileCounters } from '../bookingCounterReconciliationService.js';
+import { counterReviewWindow, bookedDifferences, attendanceConflicts, channelGuestTotal, validateReconciliationRange, processCounterSourceChange, reconcileCounter, reconcileCounters } from '../bookingCounterReconciliationService.js';
 import { createHash } from 'node:crypto';
 import { buildMetricKey } from '../counterMetricUtils.js';
 import type { MetricCell } from '../counterMetricUtils.js';
@@ -26,6 +26,14 @@ const metric = (qty: number, patch: Partial<MetricCell> = {}): MetricCell => ({ 
   kind: 'people', addonId: null, tallyType: 'booked', period: 'before_cutoff', qty, ...patch });
 const sources = { channels: [{ id: 2, name: 'Viator' }], addons: [{ id: 1, name: 'Cocktails' }] } as never;
 describe('counter reconciliation calculations', () => {
+  it('excludes the whole current day until exactly 22:20 in Warsaw', () => {
+    expect(counterReviewWindow('22:20', 'Europe/Warsaw', new Date('2026-12-20T21:19:59Z'))).toMatchObject({ includesToday: false, latestExperienceDate: '2026-12-19' });
+    expect(counterReviewWindow('22:20', 'Europe/Warsaw', new Date('2026-12-20T21:20:00Z'))).toMatchObject({ includesToday: true, latestExperienceDate: '2026-12-20' });
+  });
+  it('uses the summer offset and stays on the correct local calendar date at midnight', () => {
+    expect(counterReviewWindow('22:20', 'Europe/Warsaw', new Date('2026-06-20T20:20:00Z')).includesToday).toBe(true);
+    expect(counterReviewWindow('22:20', 'Europe/Warsaw', new Date('2026-06-20T22:01:00Z')).latestExperienceDate).toBe('2026-06-20');
+  });
   it('does not count photographs or double count attended guests', () => {
     expect(channelGuestTotal([metric(4), metric(3, { tallyType: 'attended', period: null }),
       metric(2, { kind: 'addon', addonId: 1 }), metric(8, { kind: 'addon', addonId: 3 })], new Set([1]))).toBe(6);

@@ -21,6 +21,7 @@ export function startMessageCenterJob() {
       await processMessageQueue();
       if (getConfigValue("MESSAGE_CENTER_ENABLED") !== true) return;
       await processMessageAutomations();
+      await (await import('../services/messageCenter/tshirtSizes.js')).processTshirtSizeRequests().catch(error => logger.warn('[tshirt-sizes] ' + (error instanceof Error ? error.message : 'Size request processing failed.')));
       await processStaffInvitations().catch(error => logger.warn('[staff-invitations] ' + (error instanceof Error ? error.message : 'Staff invitation scheduling failed.')));
       if (Date.now() - lastSync > 60000) {
         lastSync = Date.now();

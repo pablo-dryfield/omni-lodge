@@ -330,7 +330,7 @@ const normalizeMessage = (
     contactName: context.contactName,
     messageType,
     text,
-    ...(action==='create'&&['image','audio','video','document','sticker','location','contacts','reaction','interactive'].includes(messageType)&&message[messageType]&&JSON.stringify(message[messageType]).length<=100000?{content:message[messageType] as Record<string,unknown>|Record<string,unknown>[]} :{}),
+    ...(action==='create'&&['image','audio','video','document','sticker','location','contacts','reaction','interactive','button'].includes(messageType)&&message[messageType]&&JSON.stringify(message[messageType]).length<=100000?{content:message[messageType] as Record<string,unknown>|Record<string,unknown>[]} :{}),
     contextMessageId,
     timestamp,
   };

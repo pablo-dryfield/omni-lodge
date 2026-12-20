@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   ActionIcon,
@@ -53,6 +53,8 @@ import BookingDetailsModal, { getBookingIdFromOrder } from "./BookingDetailsModa
 import PlatformRevenueComparisonModal from "./PlatformRevenueComparisonModal";
 import BookingCostsDashboard, { type BookingCostsSummary } from "./BookingCostsDashboard";
 import RevenueBookingsTable, { type RevenueBookingRow } from "./RevenueBookingsTable";
+import BookingOriginReport from "./BookingOriginReport";
+import { describeOriginSelection, selectOriginBookings, type OriginSelection } from '../../utils/bookingOriginReport';
 
 export type { BookingCostsSummary } from "./BookingCostsDashboard";
 
@@ -505,6 +507,9 @@ const BookingsExecutiveDashboard = ({
 }: Props) => {
   const [platformComparisonOpen, setPlatformComparisonOpen] = useState(false);
   const [detailsBookingId, setDetailsBookingId] = useState<number | null>(null);
+  const [originSelection, setOriginSelection] = useState<OriginSelection | null>(null);
+  const [originResetToken, setOriginResetToken] = useState(0);
+  const bookingsSectionRef = useRef<HTMLDivElement>(null);
   const toFinancialRow = useMemo(
     () => (order: UnifiedOrder) => {
       const raw = asRecord(order.rawData);
@@ -532,7 +537,16 @@ const BookingsExecutiveDashboard = ({
       );
       const recognizedBase = baseAmountAfterChannelCommissionValue ?? baseAmountValue ?? priceNetValue ?? 0;
       const recognizedRevenue = roundMoney(Math.max(recognizedBase + tipAmount, 0));
-      const commissionAmount = explicitlyUnpaid ? 0 : asNumber(raw.commissionAmount);
+      const recordedCommissionAmount = explicitlyUnpaid ? 0 : asNullableNumber(raw.commissionAmount);
+      const commissionAmount = recordedCommissionAmount ?? 0;
+      // The configured channel amount is the deduction used by this Summary.
+      // A supplier's recorded commission may already be excluded from baseAmount;
+      // use it only as a fallback display value, never subtract it again.
+      const configuredCommissionAmount = channelCommissionAmountValue ?? (
+        baseAmountAfterChannelCommissionValue !== null
+          ? Math.max(recognizedBaseWithoutChannelCommission - recognizedBase, 0) : null
+      );
+      const platformCommission = configuredCommissionAmount ?? recordedCommissionAmount;
       const processingFee = explicitlyUnpaid
         ? 0
         : Math.max(
@@ -613,6 +627,7 @@ const BookingsExecutiveDashboard = ({
         baseRevenueNoChannelCommission: roundMoney(recognizedBaseWithoutChannelCommission),
         tipRevenue: financial.tipAmount,
         commissionAmount: financial.commissionAmount,
+        platformCommission: platformCommission === null ? null : roundMoney(Math.max(0, platformCommission)),
         processingFee: financial.processingFee,
         processingFeeCurrency: financial.processingFeeCurrency,
         discountAmount: financial.discountAmount,
@@ -631,6 +646,7 @@ const BookingsExecutiveDashboard = ({
   const bookingTableRows = useMemo<RevenueBookingRow[]>(
     () => bookingTableOrders.map((order, index) => {
       const financial = bookingTableFinancialRows[index];
+      const raw = asRecord(order.rawData);
       const bookingId = getBookingIdFromOrder(order) ?? order.id;
       return {
         bookingId,
@@ -650,6 +666,21 @@ const BookingsExecutiveDashboard = ({
           (financial?.netRevenue ?? 0) - Math.max(0, Number(financial?.processingFee) || 0),
         ),
         currency: financial?.currency ?? "PLN",
+        grossRevenue: financial?.grossRevenue ?? 0,
+        revenueAfterCommission: financial?.baseRevenue ?? 0,
+        platformCommission: financial?.platformCommission ?? null,
+        utmSource: String(raw.utmSource ?? '').trim() || null,
+        utmMedium: String(raw.utmMedium ?? '').trim() || null,
+        utmCampaign: String(raw.utmCampaign ?? '').trim() || null,
+        utmTerm: String(raw.utmTerm ?? '').trim() || null,
+        utmContent: String(raw.utmContent ?? '').trim() || null,
+        discountCode: String(raw.discountCode ?? '').trim() || null,
+        discountAmount: asNumber(raw.discountAmount),
+        processingFee: asNullableNumber(raw.processingFee),
+        processingFeeCurrency: String(raw.processingFeeCurrency ?? '').trim().toUpperCase() || null,
+        tipAmount: asNumber(raw.tipAmount),
+        refundedAmount: asNumber(raw.refundedAmount),
+        refundedCurrency: String(raw.refundedCurrency ?? '').trim().toUpperCase() || null,
         onSeeDetails: () => {
           const normalizedId = Number(bookingId);
           setDetailsBookingId(Number.isSafeInteger(normalizedId) && normalizedId > 0 ? normalizedId : null);
@@ -658,6 +689,14 @@ const BookingsExecutiveDashboard = ({
     }),
     [bookingTableFinancialRows, bookingTableOrders],
   );
+  const originDetailRows = useMemo(() => originSelection ? selectOriginBookings(bookingTableRows, originSelection)
+    : bookingTableRows, [bookingTableRows, originSelection]);
+  const openOriginBookings = useCallback((selection: OriginSelection) => {
+    setOriginSelection(selection);
+    setOriginResetToken(token => token + 1);
+    bookingsSectionRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    bookingsSectionRef.current?.focus({ preventScroll: true });
+  }, []);
   const orderIdSet = useMemo(() => {
     const next = new Set<number>();
     bookingFinancialRows.forEach((row) => {
@@ -778,6 +817,17 @@ const BookingsExecutiveDashboard = ({
     () => roundMoney(Math.max(totalRevenueAfterChannelCommission - totalProcessingFees, 0)),
     [totalRevenueAfterChannelCommission, totalProcessingFees],
   );
+  const platformCommissionSummary = useMemo(() => {
+    const knownRows = bookingFinancialRows.filter(row => row.platformCommission !== null);
+    const totals = new Map<string, number>();
+    knownRows.forEach(row => totals.set(row.currency,
+      roundMoney((totals.get(row.currency) ?? 0) + (row.platformCommission ?? 0))));
+    return {
+      amountLabel: knownRows.length ? [...totals].sort(([a], [b]) => a.localeCompare(b))
+        .map(([currency, value]) => formatMoney(value, currency)).join(' · ') : 'Not recorded',
+      missing: bookingFinancialRows.length - knownRows.length,
+    };
+  }, [bookingFinancialRows]);
   const addonCatalogUnitPriceByKey = useMemo(() => {
     const map = new Map<CanonicalAddonKey, number>();
     addonCatalog.forEach((row) => {
@@ -1195,12 +1245,12 @@ const BookingsExecutiveDashboard = ({
           info={
             <SectionInfo
               title="Online Revenue"
-              formula="Online Revenue = Base Amount + Tip Amount - Processing Fees"
+              formula="Online Revenue = Base Amount after Channel Commission + Tip Amount - Processing Fees"
               variables={[
                 {
-                  name: "Base Amount",
+                  name: "Base Amount after Channel Commission",
                   description:
-                    "Website Price - Discounts - Platform Commission - Partial Refunds",
+                    "Recorded booking base after the date-effective channel commission. Amounts already withheld by a supplier or refunded in that base are not deducted again.",
                 },
                 { name: "Tip Amount", description: "Tip collected for the booking." },
                 { name: "Processing Fees", description: "Payment processing fees captured per booking." },
@@ -1252,25 +1302,32 @@ const BookingsExecutiveDashboard = ({
                     {formatMoney(totalProcessingFees, defaultCurrency)}
                   </Text>
                 </Group>
-                <Group justify="space-between" gap="xs" wrap="nowrap">
-                  <Text size="xs" c="dimmed">
-                    Platform Commission
-                  </Text>
-                  <Group gap={4} wrap="nowrap">
-                    <Text size="xs" fw={700}>
-                      No data available
+                <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+                  <Group gap={4} wrap="nowrap" align="center">
+                    <Text size="xs" c="dimmed">
+                      Platform Commission
                     </Text>
                     <Popover withArrow width={250} shadow="md" position="bottom-end">
                       <Popover.Target>
-                        <ActionIcon variant="subtle" size="xs" color="gray" aria-label="Platform commission note">
+                        <ActionIcon variant="subtle" size="xs" color="gray" aria-label={platformCommissionSummary.missing > 0
+                          ? `Platform commission details: ${platformCommissionSummary.missing} bookings missing commission data`
+                          : 'Platform commission details'}>
                           <IconInfoCircle size={12} />
                         </ActionIcon>
                       </Popover.Target>
                       <Popover.Dropdown>
-                        <Text size="xs">Commission removed before Omni-Lodge ingestion</Text>
+                        <Stack gap="xs">
+                          {platformCommissionSummary.missing > 0 && <Text size="xs" fw={600}>
+                            Commission is not recorded for {platformCommissionSummary.missing} {platformCommissionSummary.missing === 1 ? 'booking' : 'bookings'}. The total includes available amounts only.
+                          </Text>}
+                          <Text size="xs">Uses the configured channel commission when available, otherwise the supplier commission saved on the booking. Supplier amounts may already be excluded from the recorded booking base and are not deducted again. Missing amounts are not assumed to be zero.</Text>
+                        </Stack>
                       </Popover.Dropdown>
                     </Popover>
                   </Group>
+                  <Text size="xs" fw={700} ta="right">
+                    {platformCommissionSummary.amountLabel}
+                  </Text>
                 </Group>
               </Stack>
             </Stack>
@@ -1861,7 +1918,12 @@ const BookingsExecutiveDashboard = ({
         </Paper>
       </SimpleGrid>
 
-      <RevenueBookingsTable rows={bookingTableRows} />
+      <BookingOriginReport rows={bookingTableRows} onViewBookings={openOriginBookings} />
+      <Box ref={bookingsSectionRef} tabIndex={-1} aria-label="Booking details for Origin Report" style={{ scrollMarginTop: 96 }}>
+        <RevenueBookingsTable rows={originDetailRows} resetToken={originResetToken}
+          originFilterLabel={originSelection ? describeOriginSelection(originSelection) : undefined}
+          onClearOriginFilter={() => { setOriginSelection(null); setOriginResetToken(token => token + 1); }} />
+      </Box>
 
       <Paper withBorder radius="lg" p="md" shadow="sm">
         <Group gap={6} align="center" justify="center" mb="xs">

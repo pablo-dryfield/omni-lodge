@@ -150,6 +150,8 @@ export async function archiveWhatsAppEvents(batch: WhatsAppWebhookBatch) {
         );
       continue;
     }
+    if (event.direction === 'inbound' && ['button', 'interactive'].includes(event.messageType))
+      await (await import('./tshirtSizes.js')).acceptTshirtSizeReply(event);
     const c = await archiveMessage({
       channel: "whatsapp",
       account,

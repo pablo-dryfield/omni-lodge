@@ -1,11 +1,13 @@
 import { parseAffiliateShortcuts } from '../config/affiliateLinkShortcuts.js';
 import { parseGygProductMappings } from '../config/getYourGuideApiConfig.js';
+import { parseBookingOriginRules } from '../config/bookingOriginReportConfig.js';
 import { parseBookingQrRules } from './messageCenter/bookingQrPolicy.js';
 import { parseWhatsAppRateCards } from '../config/whatsappPricingConfig.js';
 import { parseStaffInviteSettings } from '../config/staffWhatsAppInvites.js';
 import { parseWhatsAppGroups } from './messageCenter/whatsappGroupPolicy.js';
 import { parseXperienceResaleSenders } from '../config/xperienceParserConfig.js';
 import { validateSystemManagementValue, validateManagementOrigin } from '../config/systemManagementConfig.js';
+import { parseCompetitorTracking, parseCompetitorPlatformSites } from '../config/competitorReviewConfig.js';
 import { parseWalkInTicketTypes } from '../config/walkInTicketConfig.js';
 import { parseTaskAutomationRules } from '../config/taskAutomationConfig.js';
 import { parseMarketingProductScopes } from '../config/marketingProductConfig.js';
@@ -219,6 +221,10 @@ const validateValue = (definition: ConfigDefinition, raw: string | null): void =
     try { parseGygProductMappings(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid GetYourGuide mappings.'); }
   }
+  if (raw !== null && rules.format === 'booking-origin-report-rules') {
+    try { parseBookingOriginRules(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid combined origin rules.'); }
+  }
   if (raw !== null && rules.format === 'affiliate-link-shortcuts') {
     try { parseAffiliateShortcuts(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid affiliate link shortcuts.'); }
@@ -234,6 +240,14 @@ const validateValue = (definition: ConfigDefinition, raw: string | null): void =
   if (raw !== null && rules.format === 'task-automation-rules') {
     try { parseTaskAutomationRules(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid task automation rules.'); }
+  }
+  if (raw !== null && rules.format === 'competitor-platform-sites') {
+    try { parseCompetitorPlatformSites(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid competitor platform websites.'); }
+  }
+  if (raw !== null && rules.format === 'competitor-review-tracking') {
+    try { parseCompetitorTracking(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid competitor tracking settings.'); }
   }
   if (raw !== null && rules.format === 'storefront-recovery-offers') {
     try { parseRecoveryOfferRules(raw); }

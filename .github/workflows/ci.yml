@@ -437,6 +437,9 @@ jobs:
       - name: Verify booking counter source capture and safe rollback
         run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs
 
+      - name: Verify competitor tracking schema and permissions
+        run: node --import tsx --test integration-tests/competitor-review-migration.test.mjs
+
       - name: Verify GetYourGuide reservations, retries, amendments and email ownership
         run: node --import tsx --test integration-tests/getyourguide-contract.test.mjs
 

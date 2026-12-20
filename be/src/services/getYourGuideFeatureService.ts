@@ -51,7 +51,7 @@ export async function getGygPricingCategories(id: string, mode: GygApiMode) {
 }
 export async function getGygAddons(id: string, mode: GygApiMode) {
   const { mapping } = await mappedProduct(id, mode);
-  return { addons: (await getGygAddonCatalog(mapping)).map(({ addonId: _id, name: _name, ...addon }) => addon) };
+  return { addons: (await getGygAddonCatalog(mapping)).map(({ addonType, addonDescription, retailPrice, currency }) => ({ addonType, addonDescription, retailPrice, currency })) };
 }
 /** Read-only certification fixture: never called by booking or live catalog handlers. */
 export async function getGygCertificationAddons(id: string) {
@@ -61,7 +61,7 @@ export async function getGygCertificationAddons(id: string) {
     throw new HttpError(503, 'The isolated GetYourGuide add-on test is disabled or expired');
   }
   const { mapping } = await mappedProduct(id, 'test');
-  return { addons: (await getGygAddonCatalog(mapping, undefined, true)).map(({ addonId: _id, name: _name, ...addon }) => addon) };
+  return { addons: (await getGygAddonCatalog(mapping, undefined, true)).map(({ addonType, addonDescription, retailPrice, currency }) => ({ addonType, addonDescription, retailPrice, currency })) };
 }
 const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown, maximum: number) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';

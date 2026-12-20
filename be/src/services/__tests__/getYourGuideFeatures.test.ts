@@ -69,6 +69,24 @@ it('stores add-on quantities and provider prices without adding any guests or re
   expect(result.amount).toBe('48.00'); expect(result.complete).toBe(true);
   expect(result.snapshot.addons).toEqual([expect.objectContaining({ addonId: 2, quantity: 2, unitPrice: 19, totalPrice: 38, requiresReview: false }), expect.objectContaining({ addonId: null, quantity: 1, requiresReview: true })]);
 });
+it('exports explicit channel entitlements while preserving storefront day rules and bundles', async () => {
+  mapping.addons = [{ addonId: 2, addonType: 'DRINKS', addonDescription: 'Unlimited Cocktails', fulfillment: 'entitlement', retailPrice: 4000 }]; mapping.addonCurrency = 'PLN';
+  const storefrontConfig = { availability: { daysOfWeek: [1, 2, 3, 4, 7] }, options: [{ quantity: 3, price: 40 }] };
+  (ProductAddon.findOne as jest.Mock).mockResolvedValue({ priceOverride: 30, storefrontConfig });
+  expect(await getGygAddons('pubcrawl', 'prod')).toEqual({ addons: [{ addonType: 'DRINKS', addonDescription: 'Unlimited Cocktails', retailPrice: 4000, currency: 'PLN' }] });
+  expect(storefrontConfig.availability.daysOfWeek).toEqual([1, 2, 3, 4, 7]);
+  const result = await projectGygAddons([{ addonType: 'DRINKS', addonDescription: 'Unlimited Cocktails', count: 2, retailPrice: 3900 }], mapping, 'PLN');
+  expect(result.amount).toBe('78.00');
+  expect(result.snapshot.addons[0]).toMatchObject({ addonId: 2, quantity: 2, requiresReview: false });
+});
+it('permits stock-backed shirts only with an explicit size-follow-up entitlement', async () => {
+  mapping.addons = [{ addonId: 2, addonType: 'OTHERS', addonDescription: 'Pub Crawl T-shirt', fulfillment: 'size-follow-up', retailPrice: 6000 }]; mapping.addonCurrency = 'PLN';
+  (Addon.findByPk as jest.Mock).mockResolvedValue({ id: 2, name: 'T-Shirts', basePrice: 44, isActive: true });
+  (AddonInventoryMapping.findOne as jest.Mock).mockResolvedValue({ id: 1 });
+  expect((await getGygAddons('pubcrawl', 'prod')).addons[0].retailPrice).toBe(6000);
+  mapping.addons[0].fulfillment = 'entitlement';
+  await expect(getGygAddons('pubcrawl', 'prod')).rejects.toThrow('stock capacity');
+});
 it('allows a stock-backed T-shirt fixture only in the expiring read-only certification catalog', async () => {
   const normalConfig = (getConfigValue as jest.Mock).getMockImplementation()!;
   (getConfigValue as jest.Mock).mockImplementation(key => key === 'GYG_API_ADDON_CERTIFICATION_UNTIL' ? new Date(Date.now()+600000).toISOString() : normalConfig(key));

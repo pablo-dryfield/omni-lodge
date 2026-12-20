@@ -258,6 +258,8 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
       if (booking) await booking.update(values as Partial<Booking>, { transaction });
       else booking = await Booking.create({ platform: PLATFORM, platformBookingId: gygReference, attendanceStatus: 'pending', ...values } as never, { transaction });
       await syncGygBookingAddons(booking.id, extras.snapshot.addons, currency, transaction);
+      const sizeAddons = (mapping.addons ?? []).filter(a => a.fulfillment === 'size-follow-up').map(a => a.addonId);
+      if (sizeAddons.length) await (await import('./messageCenter/tshirtSizes.js')).registerTshirtSizeRequests(booking, sizeAddons, transaction);
       await BookingEvent.create({ bookingId: booking.id, platform: PLATFORM, eventType, statusAfter: booking.status, occurredAt: now, processedAt: now, eventPayload: { source: 'getyourguide-api', operation, bookingReference, reservationReference, rawPayload: payload, retailPriceAvailable: gross !== null } } as never, { transaction });
     }
     await hold.update({ status: 'confirmed', bookingReference, bookingId: booking?.id ?? null }, { transaction });

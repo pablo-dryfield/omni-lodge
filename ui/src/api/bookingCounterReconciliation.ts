@@ -13,6 +13,7 @@ export type CounterReconciliationReport = {
   bulkLimit?: number;
   coverageWarnings?: string[];
   autoSync?: { enabled: boolean; intervalMinutes: number };
+  reviewWindow?: { cutoffTime: string; timeZone: string; latestExperienceDate: string; includesToday: boolean };
   start: string; end: string; checkedAt: string; rows: CounterReconciliationRow[]; canReconcile: boolean;
   totals: { savedGuests: number; currentGuests: number; bookingGuests: number; difference: number;
     differences: number; missingCounters: number; reviewRequired: number };
@@ -21,7 +22,7 @@ export type CounterReconciliationReport = {
 };
 export async function fetchCounterReconciliation(startDate: string, endDate: string, productTypeIds: number[], signal?: AbortSignal) {
   return (await axiosInstance.get<CounterReconciliationReport>('/bookings/counter-reconciliation', {
-    params: { startDate, endDate, productTypeIds: productTypeIds.join(',') }, signal,
+    params: { startDate, endDate, productTypeIds: productTypeIds.join(','), actionableOnly: true }, signal,
   })).data;
 }
 export async function applyCounterReconciliation(row: CounterReconciliationRow, reason: string) {
