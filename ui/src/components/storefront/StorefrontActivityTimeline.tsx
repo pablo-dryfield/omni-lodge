@@ -126,6 +126,48 @@ const videoPlacements: Record<string, string> = {
   product_booking: "Booking panel",
 };
 
+// Older homepage events can include absolute links. Never render a raw URL,
+// query, contact address, or arbitrary fragment from a journey record.
+const navigationText = (value: unknown) => {
+  if (typeof value !== "string" || value.length > 120 || /[<>@\\=]|https?:|mailto:|tel:|\/\/|www\.|\p{Bidi_Control}|\d{7}/iu.test(value)) return "";
+  return value.trim().replace(/\s+/g, " ");
+};
+
+const navigationPath = (value: unknown, target = false): string => {
+  if (typeof value !== "string" || value.length > 240) return "";
+  if (target && value === "contact:email") return "Email contact";
+  if (target && value === "contact:telephone") return "Telephone contact";
+  const path = value.replace(/^https?:\/\/(?:www\.)?krawlthroughkrakow\.com(?=\/)/i, "").split(/[?#]/, 1)[0];
+  if (!/^\/(?:[a-z0-9][a-z0-9-]*\/)*[a-z0-9-]*$/i.test(path)
+      || /(?:^|[/-])(?:cart|checkout|payment|pay|login|account|auth|oauth|reset|recovery|password|token|secret|admin|wp-json)(?=[/-]|$)/i.test(path)
+      || /\/private(?:\/|$)/i.test(path)
+      || /[a-f0-9]{16}|\d{7}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-/i.test(path)) return "";
+  return target && value.endsWith("#book") ? `${path}#book` : path;
+};
+
+const navigationSummary = (event: StorefrontJourneyEvent) => {
+  const homepage = event.type === "homepage_button_clicked";
+  if (!homepage && event.type !== "navigation_clicked") return null;
+  const details = event.details || {};
+  const staging = details.environment === "staging";
+  const path = navigationPath(details.pagePath);
+  const from = path || (homepage ? (staging ? "/staging/" : "/") : "");
+  const target = homepage || details.action === "link" ? navigationPath(details.destination, true) : "";
+  const context = [navigationText(details.placement), staging ? "Staging" : ""].filter(Boolean).join(" · ");
+  return { context, from, target };
+};
+
+const navigationDescription = (details: Record<string, unknown>) => {
+  const label = navigationText(details.buttonLabel);
+  switch (details.action) {
+    case "open_menu": return "Clicked Open menu";
+    case "close_menu": return "Clicked Close menu";
+    case "toggle_submenu": return label ? `Clicked submenu toggle for ${label}` : "Clicked a submenu toggle";
+    case "link": return `Clicked ${label || "a link"}`;
+    default: return "Clicked a navigation control";
+  }
+};
+
 export const storefrontJourneyEventSummary = (event: StorefrontJourneyEvent): string => {
   const details = event.details || {};
   if (event.type.startsWith("video_")) {
@@ -150,8 +192,10 @@ export const storefrontJourneyEventSummary = (event: StorefrontJourneyEvent): st
     return details.campaign === "nye" ? "New Year's Eve homepage"
       : details.campaign === "halloween" ? "Halloweekend homepage" : "Homepage";
   }
-  if (event.type === "homepage_button_clicked") {
-    return [eventValue(details.placement), eventValue(details.destination)].filter(Boolean).join(" | ");
+  const navigation = navigationSummary(event);
+  if (navigation) {
+    const { context, from, target } = navigation;
+    return [context, from && `From ${from}`, target && `Link target ${target}`].filter(Boolean).join(" | ");
   }
   if (event.type === "cart_item_updated") {
     const previous = cartItemSummary(detailRecord(details.previousItem));
@@ -189,7 +233,8 @@ export const storefrontJourneyEventDescription = (event: StorefrontJourneyEvent)
     video_error: "Video playback failed",
     clarity_recording_linked: "Clarity recording reference captured",
     homepage_viewed: "Viewed homepage",
-    homepage_button_clicked: `Clicked ${eventValue(details.buttonLabel) || "a homepage button"}`,
+    homepage_button_clicked: `Clicked ${navigationText(details.buttonLabel) || "a homepage button"}`,
+    navigation_clicked: navigationDescription(details),
     product_viewed: `Viewed ${product}`,
     booking_builder_reached: "Build Your Booking reached",
     participant_changed: `${participant} changed from ${previous} to ${next}`,
@@ -265,7 +310,7 @@ export const StorefrontActivityTimeline = ({
           && visit.browserInstanceId
           && visit.browserInstanceId === visits[visitIndex - 1]?.browserInstanceId;
         return (
-          <Paper key={visit.id} withBorder radius="sm" p={{ base: "sm", sm: "md" }}>
+          <Paper key={visit.id} withBorder radius="sm" p={{ base: "sm", sm: "md" }} miw={0}>
             <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm" mb="md">
               <Group gap="sm" wrap="nowrap">
                 <ThemeIcon size={36} radius="sm" variant="light" color={sameBrowser ? "teal" : "blue"}>
@@ -288,7 +333,8 @@ export const StorefrontActivityTimeline = ({
 
             <Box ml={17} pl="lg" style={{ borderLeft: "2px solid var(--mantine-color-gray-3)" }}>
               {visit.events.map((event, eventIndex) => {
-                const summary = storefrontJourneyEventSummary(event);
+                const navigation = navigationSummary(event);
+                const summary = navigation ? navigation.context : storefrontJourneyEventSummary(event);
                 return (
                   <Box
                     key={event.id}
@@ -305,7 +351,7 @@ export const StorefrontActivityTimeline = ({
                       style={{ borderRadius: "50%", boxShadow: "0 0 0 4px var(--mantine-color-body)" }}
                     />
                     <Group justify="space-between" align="flex-start" wrap="wrap" gap={6}>
-                      <Text size="sm" fw={650} style={{ flex: "1 1 260px" }}>
+                      <Text size="sm" fw={650} miw={0} style={{ flex: "1 1 260px", overflowWrap: "anywhere" }}>
                         {storefrontJourneyEventDescription(event)}
                       </Text>
                       <Group gap={6}>
@@ -317,7 +363,21 @@ export const StorefrontActivityTimeline = ({
                         </Text>
                       </Group>
                     </Group>
-                    {summary && <Text size="xs" c="dimmed" mt={4}>{summary}</Text>}
+                    {summary && <Text size="xs" c="dimmed" mt={4} style={{ overflowWrap: "anywhere" }}>{summary}</Text>}
+                    {navigation && (navigation.from || navigation.target) && (
+                      <Box component="dl" m={0} mt={4} style={{
+                        display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 10px", overflowWrap: "anywhere",
+                      }}>
+                        {navigation.from && <>
+                          <Text component="dt" size="xs" c="dimmed">From</Text>
+                          <Text component="dd" size="xs" m={0}>{navigation.from}</Text>
+                        </>}
+                        {navigation.target && <>
+                          <Text component="dt" size="xs" c="dimmed">Link target</Text>
+                          <Text component="dd" size="xs" m={0}>{navigation.target}</Text>
+                        </>}
+                      </Box>
+                    )}
                   </Box>
                 );
               })}
