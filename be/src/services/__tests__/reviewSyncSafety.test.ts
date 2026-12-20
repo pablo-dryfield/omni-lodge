@@ -4,6 +4,14 @@ import {
 } from '../reviewSyncSafety.js';
 
 describe('review sync deletion safety', () => {
+  it('never treats partial Civitatis public pages as proof of deleted archived reviews', () => {
+    expect(() => assertReviewSyncCanMarkMissingDeleted({
+      platform: 'civitatis', partial: false, seenCount: 3, activeCount: 20,
+    })).toThrow('Civitatis public pages require partial sync');
+    expect(() => assertReviewSyncCanMarkMissingDeleted({
+      platform: 'civitatis', partial: true, seenCount: 3, activeCount: 20,
+    })).not.toThrow();
+  });
   it('blocks a full sync from deleting active archive rows when the source unexpectedly returns zero reviews', () => {
     const input = {
       platform: 'tripadvisor',

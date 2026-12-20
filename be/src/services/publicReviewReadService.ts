@@ -2,12 +2,18 @@ import {DomUtils,parseDocument} from 'htmlparser2';
 import {fetchCompetitorListing} from './competitorReviewFetch.js';
 import {loadCompetitorTracking} from './competitorReviewService.js';
 import {getConfigValue,refreshConfigCacheKeys} from './configService.js';
-import {parseCivitatisPublicReviews,mergeCivitatisReviews} from './civitatisPublicReviews.js';
+import {parseCivitatisPublicReviews,mergeCivitatisReviews,type CivitatisPublicPage,type CivitatisPublicReview} from './civitatisPublicReviews.js';
 import {tripAdvisorListing} from './competitorTripAdvisor.js';
 
-const cache=new Map<string,{key:string;expires:number;data:unknown}>(),pending=new Map<string,Promise<unknown>>();
+export type OwnCivitatisReviews={provider:'civitatis';observedAt:string;partial:boolean;sources:Array<Omit<CivitatisPublicPage,'reviews'>>;reviews:CivitatisPublicReview[]};
+export type OwnFreeTourReviews={provider:'freetour';mode:'tripadvisor';observedAt:string;sourceUrl:string;tripadvisorUrl:string;displayedExternalCount:number|null};
+type OwnPublicReviews=OwnCivitatisReviews|OwnFreeTourReviews;
+const cache=new Map<string,{key:string;expires:number;data:OwnPublicReviews}>(),pending=new Map<string,Promise<OwnPublicReviews>>();
 const keys=['PUBLIC_REVIEW_READ_TIMEOUT_MS','PUBLIC_REVIEW_READ_CACHE_SECONDS','CIVITATIS_REVIEWS_PROVIDER_ID'];
-export async function readOwnPublicReviews(provider:'civitatis'|'freetour'){
+export function readOwnPublicReviews(provider:'civitatis'):Promise<OwnCivitatisReviews>;
+export function readOwnPublicReviews(provider:'freetour'):Promise<OwnFreeTourReviews>;
+export function readOwnPublicReviews(provider:'civitatis'|'freetour'):Promise<OwnPublicReviews>;
+export async function readOwnPublicReviews(provider:'civitatis'|'freetour'):Promise<OwnPublicReviews>{
   await refreshConfigCacheKeys(keys);const config=await loadCompetitorTracking();
   const own=config.competitors.find(c=>c.isOwn&&c.enabled);if(!own)throw new Error('Configure the own-business listings in Competitors first.');
   const listings=own.listings.filter(l=>l.enabled&&l.method==='public-page'&&['www.'+provider+'.com',provider+'.com'].includes(new URL(l.url).hostname));
@@ -18,7 +24,7 @@ export async function readOwnPublicReviews(provider:'civitatis'|'freetour'){
   const previous=cache.get(provider);if(previous?.key===key&&previous.expires>Date.now())return previous.data;
   const inflight=pending.get(key);if(inflight)return inflight;
   const work=(async()=>{
-    let result:unknown;
+    let result:OwnPublicReviews;
     if(provider==='civitatis'){
       const pages=await Promise.all(listings.map(async l=>parseCivitatisPublicReviews(await fetchCompetitorListing(l.url,'https://www.civitatis.com',timeout),l.url,l.label,supplier)));
       result={provider,observedAt:new Date().toISOString(),partial:pages.some(p=>p.partial),sources:pages.map(({reviews,...source})=>source),reviews:mergeCivitatisReviews(pages)};

@@ -6,13 +6,15 @@ import ReviewDailySnapshot from '../models/ReviewDailySnapshot.js';
 import ReviewSyncRun from '../models/ReviewSyncRun.js';
 import { getAirbnbReviews, getAllGoogleReviews, getTripAdvisorReviews } from '../controllers/reviewController.js';
 import { assertReviewSyncCanMarkMissingDeleted } from './reviewSyncSafety.js';
+import { syncCivitatisReviewArchive } from './civitatisReviewArchiveService.js';
 
-type Platform = 'google' | 'tripadvisor' | 'airbnb';
+type LegacyPlatform = 'google' | 'tripadvisor' | 'airbnb';
+type Platform = LegacyPlatform | 'civitatis';
 type SourcePayload = { data?: any[]; columns?: any[] };
 const handlers = { google: getAllGoogleReviews, tripadvisor: getTripAdvisorReviews, airbnb: getAirbnbReviews };
 const rating = (value: unknown) => ({ ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 }[String(value).toUpperCase() as 'ONE'] ?? Number(value) ?? 0);
 
-const fetchPage = async (platform: Platform, query: Record<string, string | number>): Promise<SourcePayload> =>
+const fetchPage = async (platform: LegacyPlatform, query: Record<string, string | number>): Promise<SourcePayload> =>
   new Promise((resolve, reject) => {
     let statusCode = 200;
     const response = {
@@ -27,6 +29,7 @@ const fetchPage = async (platform: Platform, query: Record<string, string | numb
   });
 
 export async function runFullReviewSync(platform: Platform): Promise<{ seen: number; deleted: number }> {
+  if (platform === 'civitatis') return syncCivitatisReviewArchive();
   const run = await ReviewSyncRun.create({ platform, status: 'running', seenCount: 0, deletedCount: 0, startedAt: new Date(), completedAt: null, createdBy: null });
   let token: string | undefined, cursor: string | undefined, offset = 0, seen = 0;
   let sourceTotalCount: number | null = null, averageRating: number | null = null;
@@ -85,7 +88,7 @@ export async function runFullReviewSync(platform: Platform): Promise<{ seen: num
 
 export async function runAllFullReviewSyncs(): Promise<Array<{ platform: Platform; seen?: number; deleted?: number; error?: string }>> {
   const results: Array<{ platform: Platform; seen?: number; deleted?: number; error?: string }> = [];
-  for (const platform of ['google', 'tripadvisor', 'airbnb'] as Platform[]) {
+  for (const platform of ['google', 'tripadvisor', 'airbnb', 'civitatis'] as Platform[]) {
     try { results.push({ platform, ...await runFullReviewSync(platform) }); }
     catch (error) { results.push({ platform, error: error instanceof Error ? error.message : 'Unknown sync error' }); }
   }

@@ -11,6 +11,7 @@ import {
   MultiSelect,
   Pagination,
   Paper,
+  Select,
   SegmentedControl,
   SimpleGrid,
   Stack,
@@ -36,8 +37,9 @@ import {
   reviewMonthInWarsaw,
 } from '../../utils/reviewCreditMonth';
 import { inspectGetYourGuideReviewHtml } from '../../utils/getYourGuideReviewHtml';
+import { competitorLanguageOptions } from '../../utils/competitorListingLanguage';
 
-type Platform = 'google' | 'tripadvisor' | 'airbnb' | 'getyourguide';
+type Platform = 'google' | 'tripadvisor' | 'airbnb' | 'getyourguide' | 'civitatis';
 type User = { id: number; firstName: string; lastName: string; username: string };
 type Review = {
   id: number;
@@ -58,6 +60,11 @@ type Review = {
   rawPayload: {
     sourceCreatedAtLabel?: string | null;
     sourceDatePrecision?: string | null;
+    civitatis?: {
+      originalLanguage?: string;
+      commentLanguage?: string;
+      variants?: Record<string, { comment: string | null; url: string }>;
+    };
   } | null;
 };
 type GoogleMeta = { nextPageToken?: string | null; totalCount?: number; averageRating?: number };
@@ -67,6 +74,15 @@ const labels = {
   tripadvisor: 'TripAdvisor',
   airbnb: 'Airbnb',
   getyourguide: 'GetYourGuide',
+  civitatis: 'Civitatis',
+};
+
+const civitatisListingUrl = (value: string | undefined): string | null => {
+  try {
+    const url = new URL(value ?? '');
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      ['www.civitatis.com', 'civitatis.com'].includes(url.hostname) ? url.href : null;
+  } catch { return null; }
 };
 
 const centeredFieldStyles = {
@@ -89,10 +105,14 @@ export default function ReviewArchivePanel({
   platform,
   canManage = false,
   autoSync = true,
+  displayLanguage = 'original',
+  onDisplayLanguageChange,
 }: {
   platform: Platform;
   canManage?: boolean;
   autoSync?: boolean;
+  displayLanguage?: string;
+  onDisplayLanguageChange?: (language: string) => void;
 }) {
   const isMobile = useMediaQuery('(max-width: 48em)');
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -130,6 +150,14 @@ export default function ReviewArchivePanel({
       const syncBase = full ? '/reviews/archive/sync' : '/reviews/archive/sync/fast';
       let runId: number | null = null;
       try {
+        if (platform === 'civitatis') {
+          setImportMessage('');
+          const response = await axiosInstance.post('/reviews/archive/civitatis/sync');
+          setSourceStats({});
+          setImportMessage(`Saved ${response.data.seen} reviews. Reviews outside the available public pages are retained.`);
+          setPage(1);
+          return;
+        }
         const started = await axiosInstance.post(`${syncBase}/start`, { platform });
         runId = started.data.run.id;
         let token: string | undefined;
@@ -329,7 +357,7 @@ export default function ReviewArchivePanel({
                 fullWidth={isMobile}
                 maw={220}
               >
-                Full sync
+                {platform === 'civitatis' ? 'Sync reviews' : 'Full sync'}
               </Button>
               {platform === 'getyourguide' && (
                 <FileButton resetRef={resetImportFile} disabled={loading || importing} onChange={(file) => void importSavedHtml(file)} accept="text/html,.html,.htm" inputProps={{ 'aria-label': 'Saved GetYourGuide review HTML' }}>
@@ -450,11 +478,20 @@ export default function ReviewArchivePanel({
           )
         )}
         {importMessage && (
-          <Alert color="green" mt="sm" title="GetYourGuide import complete" ta="center">
+          <Alert color="green" mt="sm" title={platform === 'civitatis' ? 'Civitatis sync complete' : 'GetYourGuide import complete'} ta="center">
             {importMessage}
           </Alert>
         )}
       </Paper>
+
+      {platform === 'civitatis' && (
+        <Group justify="center">
+          <Select label="Display Language" value={displayLanguage}
+            data={[{ value: 'original', label: 'Original' }, ...competitorLanguageOptions]}
+            onChange={(value) => onDisplayLanguageChange?.(value ?? 'original')}
+            styles={centeredFieldStyles} w="100%" maw={360} />
+        </Group>
+      )}
 
       <SimpleGrid cols={{ base: 1, xl: 2 }} style={{ minWidth: 0 }}>
         {reviews.map((review) => {
@@ -467,7 +504,9 @@ export default function ReviewArchivePanel({
             (review.rawPayload?.sourceDatePrecision === 'month' ||
               (!sourceCreatedAtLabel && created.getUTCDate() === 1 && created.getUTCHours() === 0));
           const createdLabel =
-            sourceCreatedAtLabel ||
+            (platform === 'civitatis' && review.rawPayload?.sourceDatePrecision === 'day'
+              ? created.toLocaleDateString(undefined, { timeZone: REVIEW_CREDIT_TIMEZONE })
+              : sourceCreatedAtLabel) ||
             (monthOnly
               ? created.toLocaleDateString(undefined, {
                   month: 'long',
@@ -479,6 +518,13 @@ export default function ReviewArchivePanel({
           const countedMonth = effectiveReviewMonth(review.reviewCreatedAt, review.creditMonth);
           const wasUpdated = !!updated && updated.getTime() - created.getTime() > 60_000;
           const suspicious = wasUpdated && reviewMonthInWarsaw(created) !== reviewMonthInWarsaw(updated!);
+          const translations = review.rawPayload?.civitatis?.variants;
+          const translated = displayLanguage === 'original' ? null : translations?.[displayLanguage];
+          const comment = translated?.comment ?? review.comment;
+          const commentLanguage = translated?.comment ? displayLanguage : review.rawPayload?.civitatis?.commentLanguage;
+          const listingUrl = platform === 'civitatis' ? civitatisListingUrl(
+            translated?.url ?? translations?.[commentLanguage ?? '']?.url ?? Object.values(translations ?? {})[0]?.url,
+          ) : null;
           const cardColor = review.isBadReview
             ? 'red'
             : review.isNoName
@@ -523,6 +569,9 @@ export default function ReviewArchivePanel({
                   <Badge color="yellow" leftSection={<IconStarFilled size={12} />}>
                     {Number(review.rating).toFixed(1)}
                   </Badge>
+                  {platform === 'civitatis' && commentLanguage && (
+                    <Badge variant="light">{competitorLanguageOptions.find(item => item.value === commentLanguage)?.label ?? commentLanguage}</Badge>
+                  )}
                   {wasUpdated && (
                     <Badge color="blue" leftSection={<IconEdit size={12} />}>
                       Updated
@@ -548,8 +597,10 @@ export default function ReviewArchivePanel({
                 ta="center"
                 style={{ overflowWrap: 'anywhere' }}
               >
-                {review.comment || 'No written comment'}
+                {comment || 'No written comment'}
               </Text>
+
+              {listingUrl && <Text ta="center" size="sm" mb="md"><Anchor href={listingUrl} target="_blank" rel="noopener noreferrer">View Listing</Anchor></Text>}
 
               {canManage ? (
                 <Stack align="center" gap="md">

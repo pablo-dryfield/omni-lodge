@@ -3,10 +3,11 @@ import { MantineProvider } from '@mantine/core';
 import axiosInstance from '../../utils/axiosInstance';
 import ReviewArchivePanel from './ReviewArchivePanel';
 
-jest.mock('../../utils/axiosInstance', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
+jest.mock('../../utils/axiosInstance', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }));
 
 const get = axiosInstance.get as jest.Mock;
 const post = axiosInstance.post as jest.Mock;
+const put = axiosInstance.put as jest.Mock;
 let totalCount: number;
 let nextOffset: (offset: number) => number;
 
@@ -107,4 +108,45 @@ test('a failed HTML import closes its sync run and allows a retry', async () => 
   expect(post).toHaveBeenCalledWith('/reviews/archive/sync/fast/2/fail');
   expect(post).not.toHaveBeenCalledWith('/reviews/archive/sync/fast/2/complete', expect.anything());
   expect(screen.getByRole('button', { name: 'Import saved HTML' })).toBeEnabled();
+});
+
+const civitatisReview = () => ({
+  id: 401, sourceReviewId: '81001', reviewerName: 'Synthetic guest', reviewerPhotoUrl: null,
+  comment: 'Original saved comment', rating: 5, reviewCreatedAt: '2026-12-15T12:00:00Z', reviewUpdatedAt: null,
+  creditMonth: null, isDeleted: false, isNoName: false, isBadReview: false, deletedDetectedAt: null,
+  assignedUserIds: [2], credit: 1, rawPayload: { sourceDatePrecision: 'day', civitatis: {
+    originalLanguage: 'es', commentLanguage: 'es', variants: {
+      en: { comment: 'English saved comment', url: 'https://www.civitatis.com/en/krakow/pub-crawl/' },
+      es: { comment: 'Original saved comment', url: 'https://www.civitatis.com/es/cracovia/pub-crawl-cracovia/' },
+    },
+  } },
+});
+
+test('saved Civitatis reviews expose normal assignments and translations after verified sync',async()=>{
+  const review = civitatisReview();
+  get.mockResolvedValue({data:{reviews:[review],users:[{id:2,firstName:'Guide',lastName:'A'},{id:3,firstName:'Guide',lastName:'B'}],pagination:{total:1,totalPages:1}}});
+  post.mockResolvedValue({data:{seen:1,partial:true}});
+  put.mockImplementation((_url,body)=>{review.assignedUserIds=body.userIds;return Promise.resolve({data:{}});});
+  render(<MantineProvider><ReviewArchivePanel platform="civitatis" canManage displayLanguage="en" /></MantineProvider>);
+  expect(await screen.findByText('English saved comment')).toBeInTheDocument();
+  expect(post).toHaveBeenCalledWith('/reviews/archive/civitatis/sync');
+  expect(post.mock.calls.some(([url])=>url.includes('/sync/fast/'))).toBe(false);
+  expect(screen.getByRole('button',{name:'Sync reviews'})).toBeInTheDocument();
+  expect(screen.getByLabelText('No name')).toBeInTheDocument();
+  expect(screen.getByLabelText('Bad review')).toBeInTheDocument();
+  expect(screen.getByLabelText('Count in month')).toHaveValue('2026-12');
+  expect(screen.getByText(`Created ${new Date(review.reviewCreatedAt).toLocaleDateString(undefined,{timeZone:'Europe/Warsaw'})}`)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('textbox',{name:'Credit this review to'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Guide B',exact:true}));
+  await waitFor(()=>expect(put).toHaveBeenCalledWith('/reviews/archive/401/assignments',{userIds:[2,3]}));
+});
+
+test('a provider outage still displays the persisted Civitatis archive without granting management access',async()=>{
+  get.mockResolvedValue({data:{reviews:[civitatisReview()],users:[],pagination:{total:1,totalPages:1}}});
+  post.mockRejectedValue(new Error('Civitatis returned HTTP 403'));
+  render(<MantineProvider><ReviewArchivePanel platform="civitatis" /></MantineProvider>);
+  expect(await screen.findByText('Civitatis returned HTTP 403')).toBeInTheDocument();
+  expect(await screen.findByText('Original saved comment')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Credit this review to')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Bad review')).not.toBeInTheDocument();
 });
