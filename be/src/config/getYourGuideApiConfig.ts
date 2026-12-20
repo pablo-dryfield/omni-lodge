@@ -138,6 +138,12 @@ export function parseGygProductMappings(input: unknown): GygProductMapping[] {
 }
 
 export const GYG_API_CONFIG: ConfigDefinition[] = [
+  {
+    key: 'GYG_API_ADDON_CERTIFICATION_UNTIL', label: 'GetYourGuide isolated add-on test expiry',
+    category: 'GetYourGuide Integration', valueType: 'string', defaultValue: '', impact: 'medium',
+    description: 'Temporary read-only /api/gyg/certification/1/products/{id}/addons/ endpoint. Uses only sandbox product/add-on mappings and existing authenticated credentials. Inventory-backed add-ons are sample catalog data here; no booking, stock allocation or customer message can be created. Empty or expired UTC timestamp disables it automatically. Set a short test window, restore the provider production path after testing, and keep live Addons Over API disabled.',
+    validation: { maxLength: 24, pattern: '^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z)?$' },
+  },
   ...[
     ['GYG_API_SUPPLIER_ID', 'GetYourGuide catalog supplier ID', '', 'Supplier identifier used by the product-list endpoint. Set the retained supplier account ID, not an email address. Empty disables discovery.'],
     ['GYG_API_SUPPLIER_NAME', 'GetYourGuide catalog supplier name', '', 'Legal or public supplier name returned only to authenticated GetYourGuide requests.'],

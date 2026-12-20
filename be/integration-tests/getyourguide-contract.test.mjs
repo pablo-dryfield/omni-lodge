@@ -194,6 +194,25 @@ test('real PostgreSQL GetYourGuide holds, retries, amendments, email ownership a
       const extraMapping = { ...mapping, availabilityMode: 'byCategory', addons: [{ addonId: addon.id, addonType: 'OTHERS', addonDescription: 'Synthetic photo' }], addonCurrency: 'PLN' };
       await ConfigValue.update({ value: JSON.stringify([extraMapping]) }, { where: { key: 'GYG_API_TEST_PRODUCT_MAPPINGS' } });
       assert.deepEqual((await get('/products/contract-adult/addons/')).data.addons, [{ addonType: 'OTHERS', addonDescription: 'Synthetic photo', retailPrice: 1500, currency: 'PLN' }]);
+      // The native add-on test requires a non-empty list. Test stock-backed merchandise
+      // through an expiring read-only namespace, without exposing it in live catalogs.
+      await AddonInventoryMapping.create({ addonId: addon.id, inventoryItemId: 1, variant: 'M', quantityPerAddon: '1', isActive: true });
+      const fixtureUri = uri.replace('/gyg/1', '/gyg/certification/1');
+      const liveHeaders = { ...headers, Authorization: 'Basic '+Buffer.from('contract-live:contract-live-only').toString('base64') };
+      const fixture = () => fetch(fixtureUri+'/products/contract-adult/addons/', { method: 'POST', headers: liveHeaders }).then(r => r.json());
+      assert.match((await fixture()).errorMessage, /disabled or expired/);
+      await ConfigValue.create({ key: 'GYG_API_ADDON_CERTIFICATION_UNTIL', value: new Date(Date.now()+600000).toISOString() });
+      const fixtureBookingCount = await Booking.count(), fixtureEventCount = await BookingEvent.count();
+      assert.deepEqual((await fixture()).data.addons, [{ addonType: 'OTHERS', addonDescription: 'Synthetic photo', retailPrice: 1500, currency: 'PLN' }]);
+      assert.match((await get('/products/contract-adult/addons/')).errorMessage, /stock capacity/);
+      for (const operation of ['reserve', 'book', 'cancel-booking', 'notify']) {
+        assert.equal((await fetch(fixtureUri+'/'+operation+'/', { method: 'POST', headers: liveHeaders, body: JSON.stringify(input('GYGCERTNOCANONICAL')) })).status, 404);
+      }
+      assert.equal(await Booking.count(), fixtureBookingCount); assert.equal(await BookingEvent.count(), fixtureEventCount);
+      assert.equal(await AddonInventoryMapping.count(), 1, 'Certification does not remove stock/size mappings');
+      await ConfigValue.update({ value: new Date(Date.now()-1000).toISOString() }, { where: { key: 'GYG_API_ADDON_CERTIFICATION_UNTIL' } });
+      assert.match((await fixture()).errorMessage, /disabled or expired/);
+      await AddonInventoryMapping.destroy({ where: { addonId: addon.id } });
       const categorySlots = await get('/get-availabilities/?productId=contract-adult&fromDateTime=2099-01-05T00:00:00Z&toDateTime=2099-01-06T00:00:00Z');
       assert.ok(categorySlots.data.availabilities.length); assert.ok(categorySlots.data.availabilities.every(slot => slot.vacanciesByCategory && !('vacancies' in slot)));
       // Confirm one synthetic live booking locally to verify real add-on ledger projection.
