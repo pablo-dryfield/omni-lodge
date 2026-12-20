@@ -5,6 +5,8 @@ jest.mock('../../models/AuditLog.js',()=>({__esModule:true,default:{create:jest.
 jest.mock('../configService.js',()=>({getConfigValue:jest.fn(),refreshConfigCacheKeys:jest.fn(async()=>{})}));
 jest.mock('../competitorReviewFetch.js',()=>({fetchCompetitorListing:jest.fn(),platformListingUrl:jest.fn()}));
 jest.mock('../competitorGoogleMaps.js',()=>({fetchGoogleMapsAggregate:jest.fn(),googleListingId:jest.fn()}));
+jest.mock('../competitorTripAdvisor.js',()=>({...jest.requireActual('../competitorTripAdvisor.js'),fetchTripAdvisorAggregate:jest.fn()}));
+jest.mock('../competitorGetYourGuide.js',()=>({...jest.requireActual('../competitorGetYourGuide.js'),fetchGetYourGuideAggregate:jest.fn()}));
 jest.mock('../../utils/logger.js',()=>({__esModule:true,default:{error:jest.fn()}}));
 
 import sequelize from '../../config/database.js';
@@ -14,11 +16,13 @@ import Audit from '../../models/AuditLog.js';
 import {getConfigValue} from '../configService.js';
 import {fetchCompetitorListing} from '../competitorReviewFetch.js';
 import {fetchGoogleMapsAggregate} from '../competitorGoogleMaps.js';
+import {fetchTripAdvisorAggregate} from '../competitorTripAdvisor.js';
+import {fetchGetYourGuideAggregate} from '../competitorGetYourGuide.js';
 import {COMPETITOR_CONFIG_KEY,DEFAULT_COMPETITOR_TRACKING} from '../../config/competitorReviewConfig.js';
 import {competitorCheckSlot} from '../competitorReviewParser.js';
 import {competitorOverview,competitorSourceKey,recordCompetitorObservation,runCompetitorChecks} from '../competitorReviewService.js';
 
-const listing={platformId:2,url:'https://www.tripadvisor.com/Attraction_Review-d123-Reviews-Crawl.html',label:'Test Crawl',method:'public-page' as const,enabled:true};
+const listing={platformId:2,url:'https://www.freetour.com/example/crawl',label:'Test Crawl',method:'public-page' as const,enabled:true};
 const config={...DEFAULT_COMPETITOR_TRACKING,checksPerDay:4,competitors:[{...DEFAULT_COMPETITOR_TRACKING.competitors[0],listings:[listing]}]};
 const key=competitorSourceKey(config.competitors[0].id,listing);
 const now=new Date('2026-11-17T13:05:00Z');
@@ -29,7 +33,7 @@ beforeEach(()=>{
   jest.clearAllMocks();jest.useFakeTimers().setSystemTime(now);
   mock(sequelize.transaction).mockImplementation(async(fn:(transaction:object)=>unknown)=>fn({}));
   mock(sequelize.query).mockResolvedValue([[{locked:true}]]);
-  mock(Platform.findAll).mockResolvedValue([{id:2,name:'Tripadvisor',slug:'tripadvisor',platformUrl:null,isActive:true}]);
+  mock(Platform.findAll).mockResolvedValue([{id:2,name:'FreeTour',slug:'freetour',platformUrl:null,isActive:true}]);
   mock(getConfigValue).mockImplementation((name:string)=>name===COMPETITOR_CONFIG_KEY?config:name==='SCHED_TZ'?'Europe/Warsaw':undefined);
   mock(Check.findByPk).mockResolvedValue(null);mock(Check.findAll).mockResolvedValue([]);
   mock(Snapshot.findOne).mockResolvedValue(null);mock(Snapshot.findAll).mockResolvedValue([]);
@@ -92,13 +96,42 @@ it('retains older latest observations but calculates changes only from consecuti
   expect((await competitorOverview(7)).sources[0].dailyChange).toBeNull();
 });
 it('collects Google before Tripadvisor and records its provider method accurately',async()=>{
+  const tripadvisor={...listing,url:'https://www.tripadvisor.com/Attraction_Review-d123-Reviews-Crawl.html'};
   const google={...listing,platformId:1,url:'https://www.google.com/maps?cid=13029801561964341792',method:'google-maps' as const};
-  const configured={...config,competitors:[{...config.competitors[0],listings:[listing,google]}]};
+  const configured={...config,competitors:[{...config.competitors[0],listings:[tripadvisor,google]}]};
   mock(Platform.findAll).mockResolvedValue([{id:2,name:'Tripadvisor',slug:'tripadvisor',isActive:true},{id:1,name:'Google',slug:'google',isActive:true}]);
   mock(getConfigValue).mockImplementation((name:string)=>name===COMPETITOR_CONFIG_KEY?configured:name==='SCHED_TZ'?'Europe/Warsaw':name==='SERPAPI_API_KEY'?'private-key':undefined);
   mock(fetchGoogleMapsAggregate).mockResolvedValue({reviewCount:70,rating:4.9,ratingMax:5});
+  mock(fetchTripAdvisorAggregate).mockResolvedValue({reviewCount:40,rating:4.8,ratingMax:5});
   await runCompetitorChecks(7);
-  expect(mock(fetchGoogleMapsAggregate).mock.invocationCallOrder[0]).toBeLessThan(mock(fetchCompetitorListing).mock.invocationCallOrder[0]);
+  expect(mock(fetchGoogleMapsAggregate).mock.invocationCallOrder[0]).toBeLessThan(mock(fetchTripAdvisorAggregate).mock.invocationCallOrder[0]);
+  expect(fetchCompetitorListing).not.toHaveBeenCalled();
+  expect(fetchTripAdvisorAggregate).toHaveBeenCalledWith(tripadvisor.url,tripadvisor.label,12000,'/WidgetEmbed-cdsratingsonlywide');
   expect(Snapshot.upsert).toHaveBeenCalledWith(expect.objectContaining({method:'google-maps',reviewCount:70}),expect.anything());
+  expect(Snapshot.upsert).toHaveBeenCalledWith(expect.objectContaining({reviewCount:40,rating:4.8}),expect.anything());
+  expect(Audit.create).toHaveBeenCalledWith(expect.objectContaining({metaJson:expect.objectContaining({collector:'tripadvisor-rating-widget',locationId:123,scope:'overall-listing'})}),expect.anything());
   expect((await competitorOverview(7)).platforms.map(p=>p.slug)).toEqual(['google','tripadvisor']);
+});
+
+it('preserves the prior Tripadvisor observation if the widget is blocked',async()=>{
+  const tripadvisor={...listing,url:'https://www.tripadvisor.com/Attraction_Review-d123-Reviews-Crawl.html'};
+  mock(Platform.findAll).mockResolvedValue([{id:2,name:'Tripadvisor',slug:'tripadvisor',isActive:true}]);
+  mock(getConfigValue).mockImplementation((name:string)=>name===COMPETITOR_CONFIG_KEY?{...config,competitors:[{...config.competitors[0],listings:[tripadvisor]}]}:undefined);
+  mock(fetchTripAdvisorAggregate).mockRejectedValue(new Error('Tripadvisor rating widget returned HTTP 403; the previous observation is preserved.'));
+  await runCompetitorChecks(7);
+  expect(Snapshot.upsert).not.toHaveBeenCalled();
+  expect(fetchCompetitorListing).not.toHaveBeenCalled();
+  expect(Check.upsert).toHaveBeenCalledWith(expect.objectContaining({status:'failed',error:expect.stringContaining('HTTP 403')}),expect.anything());
+});
+
+it('uses the exact GetYourGuide activity widget and records its overall scope',async()=>{
+  const listingGyg={...listing,platformId:3,url:'https://www.getyourguide.com/example-l1/test-crawl-t456/'};
+  mock(Platform.findAll).mockResolvedValue([{id:3,name:'GetYourGuide',slug:'reviews-from-getyourguide',isActive:true}]);
+  mock(getConfigValue).mockImplementation((name:string)=>name===COMPETITOR_CONFIG_KEY?{...config,competitors:[{...config.competitors[0],listings:[listingGyg]}]}:undefined);
+  mock(fetchGetYourGuideAggregate).mockResolvedValue({reviewCount:129,rating:4.7,ratingMax:5});
+  await runCompetitorChecks(7);
+  expect(fetchGetYourGuideAggregate).toHaveBeenCalledWith(listingGyg.url,listingGyg.label,12000,'/default/activities.frame');
+  expect(fetchCompetitorListing).not.toHaveBeenCalled();
+  expect(Snapshot.upsert).toHaveBeenCalledWith(expect.objectContaining({reviewCount:129,rating:4.7}),expect.anything());
+  expect(Audit.create).toHaveBeenCalledWith(expect.objectContaining({metaJson:expect.objectContaining({collector:'getyourguide-activity-widget',activityId:456,scope:'overall-activity'})}),expect.anything());
 });
