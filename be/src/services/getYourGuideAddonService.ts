@@ -11,13 +11,13 @@ import { GYG_CURRENCIES, type GygProductMapping } from '../config/getYourGuideAp
 const digits = (currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
 /** GYG add-ons have no inventory, dated restrictions, size choices or bundle pricing. */
-export async function getGygAddonCatalog(mapping: GygProductMapping, transaction?: Transaction) {
+export async function getGygAddonCatalog(mapping: GygProductMapping, transaction?: Transaction, inventoryFixture = false) {
   const result: Array<{ addonId: number; name: string; addonType: string; addonDescription: string; retailPrice: number; currency: string }> = [];
   for (const configured of mapping.addons ?? []) {
     const link = await ProductAddon.findOne({ where: { productId: mapping.productId, addonId: configured.addonId }, transaction });
     const addon = link ? await Addon.findByPk(configured.addonId, { transaction }) : null;
     if (!link || !addon?.isActive) continue;
-    if (await AddonInventoryMapping.findOne({ where: { addonId: addon.id, isActive: true }, transaction })) {
+    if (!inventoryFixture && await AddonInventoryMapping.findOne({ where: { addonId: addon.id, isActive: true }, transaction })) {
       throw new HttpError(503, 'GetYourGuide add-ons cannot have their own stock capacity');
     }
     const config = link.storefrontConfig ?? {};

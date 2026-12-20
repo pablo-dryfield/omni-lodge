@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import HttpError from '../errors/HttpError.js';
-import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, recordGygNotification } from '../services/getYourGuideFeatureService.js';
+import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, getGygCertificationAddons, recordGygNotification } from '../services/getYourGuideFeatureService.js';
 import {
   fetchGetYourGuideBooking,
   getGetYourGuideAvailabilities,
@@ -191,4 +191,5 @@ export const getProductList = feature((req, mode) => getGygProductList(req.param
 export const getProductDetails = feature((req, mode) => getGygProductDetails(req.params.productId, mode));
 export const getPricingCategories = feature((req, mode) => getGygPricingCategories(req.params.productId, mode));
 export const getAddons = feature((req, mode) => getGygAddons(req.params.productId, mode));
+export const getCertificationAddons = feature(req => getGygCertificationAddons(req.params.productId));
 export const ingestNotification = feature((req, mode) => recordGygNotification(req.body, mode));

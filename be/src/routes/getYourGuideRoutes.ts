@@ -8,10 +8,16 @@ import {
   ingestCancellation,
   ingestReservation,
   cancelReservation,
-  getProductList, getProductDetails, getPricingCategories, getAddons, ingestNotification,
+  getProductList, getProductDetails, getPricingCategories, getAddons, getCertificationAddons, ingestNotification,
 } from '../controllers/getYourGuideController.js';
 
 const router = Router();
+
+// Dedicated, expiring read-only test namespace. It cannot reach booking handlers,
+// even if the native portal uses its stored production credentials for certification.
+router.get('/certification/:version/products/:productId/addons', getYourGuideBasicAuthMiddleware, getCertificationAddons);
+router.post('/certification/:version/products/:productId/addons', getYourGuideBasicAuthMiddleware, getCertificationAddons);
+router.all('/certification/*', (_req, res) => { res.sendStatus(404); });
 
 router.get('/', getYourGuideBasicAuthMiddleware, healthCheck);
 router.get('/health', getYourGuideBasicAuthMiddleware, healthCheck);

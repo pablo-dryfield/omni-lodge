@@ -1,5 +1,5 @@
 jest.mock('../../services/getYourGuideIntegrationService.js', () => ({ ingestGetYourGuidePayload: jest.fn(), getGetYourGuideAvailabilities: jest.fn(), fetchGetYourGuideBooking: jest.fn() }));
-jest.mock('../../services/getYourGuideFeatureService.js', () => ({ getGygProductList: jest.fn(), getGygProductDetails: jest.fn(), getGygPricingCategories: jest.fn(), getGygAddons: jest.fn(), recordGygNotification: jest.fn() }));
+jest.mock('../../services/getYourGuideFeatureService.js', () => ({ getGygProductList: jest.fn(), getGygProductDetails: jest.fn(), getGygPricingCategories: jest.fn(), getGygAddons: jest.fn(), getGygCertificationAddons: jest.fn(), recordGygNotification: jest.fn() }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 import express from 'express';
 import request from 'supertest';
@@ -7,7 +7,7 @@ import router from '../../routes/getYourGuideRoutes.js';
 import { getConfigValue, refreshConfigCacheKeys } from '../../services/configService.js';
 import { ingestGetYourGuidePayload, getGetYourGuideAvailabilities } from '../../services/getYourGuideIntegrationService.js';
 import HttpError from '../../errors/HttpError.js';
-import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, recordGygNotification } from '../../services/getYourGuideFeatureService.js';
+import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, getGygCertificationAddons, recordGygNotification } from '../../services/getYourGuideFeatureService.js';
 
 const app = express(); app.use(express.json()); app.use('/api/gyg', router);
 beforeEach(() => {
@@ -61,4 +61,17 @@ it('authenticates every additional feature endpoint and propagates sandbox mode'
   expect((await request(app).post('/api/gyg/1/notify/').auth('sandbox', 'sandbox-secret').send({ data: {} })).body).toEqual({ data: {} });
   expect(recordGygNotification).toHaveBeenLastCalledWith({ data: {} }, 'test');
   expect((await request(app).post('/api/gyg/1/products/28/addons/').auth('sandbox', 'sandbox-secret')).body).toEqual({ data: { test: true } });
+});
+it('keeps the certification namespace authenticated and read-only with either existing credential pair', async () => {
+  const path = '/api/gyg/certification/1/products/28/addons/';
+  expect((await request(app).post(path)).status).toBe(401);
+  (getGygCertificationAddons as jest.Mock).mockResolvedValue({ addons: [{ addonDescription: 'KTK T-shirt' }] });
+  for (const [user, password] of [['live', 'live-secret'], ['sandbox', 'sandbox-secret']]) {
+    expect((await request(app).post(path).auth(user, password)).body).toEqual({ data: { addons: [{ addonDescription: 'KTK T-shirt' }] } });
+    expect((await request(app).get(path).auth(user, password)).status).toBe(200);
+    for (const operation of ['book', 'reserve', 'cancel-booking', 'cancel-reservation', 'notify']) {
+      expect((await request(app).post('/api/gyg/certification/1/'+operation+'/').auth(user, password).send({ data: {} })).status).toBe(404);
+    }
+  }
+  expect(getGygAddons).not.toHaveBeenCalled(); expect(ingestGetYourGuidePayload).not.toHaveBeenCalled(); expect(recordGygNotification).not.toHaveBeenCalled();
 });

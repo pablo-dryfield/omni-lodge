@@ -53,6 +53,16 @@ export async function getGygAddons(id: string, mode: GygApiMode) {
   const { mapping } = await mappedProduct(id, mode);
   return { addons: (await getGygAddonCatalog(mapping)).map(({ addonId: _id, name: _name, ...addon }) => addon) };
 }
+/** Read-only certification fixture: never called by booking or live catalog handlers. */
+export async function getGygCertificationAddons(id: string) {
+  await refreshConfigCacheKeys(['GYG_API_ADDON_CERTIFICATION_UNTIL']);
+  const until = String(getConfigValue('GYG_API_ADDON_CERTIFICATION_UNTIL') || '');
+  if (!until || !Number.isFinite(Date.parse(until)) || Date.parse(until) <= Date.now()) {
+    throw new HttpError(503, 'The isolated GetYourGuide add-on test is disabled or expired');
+  }
+  const { mapping } = await mappedProduct(id, 'test');
+  return { addons: (await getGygAddonCatalog(mapping, undefined, true)).map(({ addonId: _id, name: _name, ...addon }) => addon) };
+}
 const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown, maximum: number) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 export async function recordGygNotification(input: unknown, mode: GygApiMode) {

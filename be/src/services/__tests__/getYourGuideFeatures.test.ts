@@ -13,7 +13,7 @@ import ProductAddon from '../../models/ProductAddon.js';
 import AddonInventoryMapping from '../../models/AddonInventoryMapping.js';
 import { getGygMappings } from '../getYourGuideIntegrationService.js';
 import { getConfigValue } from '../configService.js';
-import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, recordGygNotification } from '../getYourGuideFeatureService.js';
+import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, getGygCertificationAddons, recordGygNotification } from '../getYourGuideFeatureService.js';
 import { projectGygAddons } from '../getYourGuideAddonService.js';
 import type { GygProductMapping } from '../../config/getYourGuideApiConfig.js';
 let mapping: GygProductMapping;
@@ -68,6 +68,23 @@ it('stores add-on quantities and provider prices without adding any guests or re
   const result = await projectGygAddons([{ addonType: 'DRINKS', addonDescription: 'One cocktail', count: 2, retailPrice: 1900 }, { addonType: 'OTHERS', addonDescription: 'Photo', count: 1, retailPrice: 1000 }], mapping, 'PLN');
   expect(result.amount).toBe('48.00'); expect(result.complete).toBe(true);
   expect(result.snapshot.addons).toEqual([expect.objectContaining({ addonId: 2, quantity: 2, unitPrice: 19, totalPrice: 38, requiresReview: false }), expect.objectContaining({ addonId: null, quantity: 1, requiresReview: true })]);
+});
+it('allows a stock-backed T-shirt fixture only in the expiring read-only certification catalog', async () => {
+  const normalConfig = (getConfigValue as jest.Mock).getMockImplementation()!;
+  (getConfigValue as jest.Mock).mockImplementation(key => key === 'GYG_API_ADDON_CERTIFICATION_UNTIL' ? new Date(Date.now()+600000).toISOString() : normalConfig(key));
+  mapping.addons = [{ addonId: 2, addonType: 'OTHERS', addonDescription: 'KTK T-shirt' }]; mapping.addonCurrency = 'PLN';
+  (Addon.findByPk as jest.Mock).mockResolvedValue({ id: 2, name: 'T-Shirts', basePrice: '44.00', isActive: true });
+  (ProductAddon.findOne as jest.Mock).mockResolvedValue({ priceOverride: null, storefrontConfig: { selectionMode: 'range', minQuantity: 1, maxQuantity: 100 } });
+  (AddonInventoryMapping.findOne as jest.Mock).mockResolvedValue({ id: 1 });
+  expect(await getGygCertificationAddons('pubcrawl')).toEqual({ addons: [{ addonType: 'OTHERS', addonDescription: 'KTK T-shirt', retailPrice: 4400, currency: 'PLN' }] });
+  expect(getGygMappings).toHaveBeenLastCalledWith('test');
+  await expect(getGygAddons('pubcrawl', 'prod')).rejects.toThrow('stock capacity');
+  await expect(getGygAddons('pubcrawl', 'test')).rejects.toThrow('stock capacity');
+});
+it.each(['', 'invalid', '2020-01-01T00:00:00Z'])('disables the isolated catalog for missing, invalid or expired test windows: %s', async until => {
+  (getConfigValue as jest.Mock).mockReturnValue(until);
+  await expect(getGygCertificationAddons('pubcrawl')).rejects.toThrow('disabled or expired');
+  expect(getGygMappings).not.toHaveBeenCalled(); expect(Product.findByPk).not.toHaveBeenCalled();
 });
 it('does not publish a fabricated total when paid add-on amounts are malformed', async () => {
   const result = await projectGygAddons([{ addonType: 'DRINKS', count: 2, retailPrice: '2000' }], mapping, 'PLN');
