@@ -22,3 +22,11 @@ it('rejects price/category mismatches instead of inventing prices', () => {
   expect(() => parseGygProductMappings([{ ...product(), priceMode: 'flat', currency: 'EUR', prices: [{ category: 'CHILD', price: 1000 }] }])).toThrow();
   expect(() => parseGygProductMappings([{ ...product(), priceMode: 'flat', currency: 'EUR', prices: [{ category: 'ADULT', price: 28.5 }] }])).toThrow();
 });
+it.each([{ availabilityMode: 'separate' }, { minParticipants: 100 }, { categoryDefinitions: [] }, { categoryDefinitions: [{ category: 'CHILD' }] },
+  { categoryDefinitions: [{ category: 'ADULT', ageFrom: 18, ageTo: 15 }] },
+  { addons: [{ addonId: 2, addonType: 'DRINKS', addonDescription: 'Cocktail' }] },
+  { addonCurrency: 'PLN', addons: [{ addonId: 2, addonType: 'UNKNOWN', addonDescription: 'Cocktail' }] },
+])('rejects inconsistent additional-feature configuration %j', patch => expect(() => parseGygProductMappings([{ ...product(), ...patch }])).toThrow());
+it('retains explicit category, catalog and add-on settings', () => {
+  expect(parseGygProductMappings([{ ...product(), availabilityMode: 'byCategory', minParticipants: 2, title: 'Regular Pub Crawl', categoryDefinitions: [{ category: 'ADULT', ageFrom: 18, ageTo: 99 }], addonCurrency: 'PLN', addons: [{ addonId: 2, addonType: 'DRINKS', addonDescription: 'Cocktail' }] }])[0]).toMatchObject({ availabilityMode: 'byCategory', minParticipants: 2, categoryDefinitions: [{ category: 'ADULT', minTicketAmount: 1, maxTicketAmount: 99, ageFrom: 18, ageTo: 99 }] });
+});

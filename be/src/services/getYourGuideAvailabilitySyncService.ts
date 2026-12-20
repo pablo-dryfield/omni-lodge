@@ -7,6 +7,7 @@ import HttpError from '../errors/HttpError.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { getGygMappings, getGetYourGuideAvailabilities } from './getYourGuideIntegrationService.js';
 import { notifyAvailabilityUpdate, type GygAvailabilityItem } from './getYourGuideOutboundService.js';
+import { getGygNotifications } from './getYourGuideFeatureService.js';
 
 dayjs.extend(utc); dayjs.extend(timezone);
 type Change = { external_product_id: string; scope_date: string; times: string[]; revision: string; attempts: number };
@@ -51,9 +52,10 @@ export async function processGygAvailabilityChanges(): Promise<number> {
       const times = [...new Set([...(change.times ?? []), ...(mapping?.startTimes ?? [])])].sort();
       const availabilities: GygAvailabilityItem[] = times.map(time => {
         const current = byTime.get(time);
-        if (!current) return { dateTime: dayjs.tz(`${change.scope_date} ${time}`, zone).format('YYYY-MM-DDTHH:mm:ssZ'), vacancies: 0 };
-        const { dateTime, vacancies, currency, pricesByCategory, tieredPricesByCategory } = current;
-        return { dateTime, vacancies, ...(currency ? { currency } : {}), ...(pricesByCategory ? { pricesByCategory } : {}), ...(tieredPricesByCategory ? { tieredPricesByCategory } : {}) };
+        if (!current) return { dateTime: dayjs.tz(`${change.scope_date} ${time}`, zone).format('YYYY-MM-DDTHH:mm:ssZ'),
+          ...(mapping?.availabilityMode === 'byCategory' ? { vacanciesByCategory: mapping.categories.map(category => ({ category, vacancies: 0 })) } : { vacancies: 0 }) };
+        const { dateTime, vacancies, vacanciesByCategory, currency, pricesByCategory, tieredPricesByCategory } = current;
+        return { dateTime, ...(vacanciesByCategory ? { vacanciesByCategory } : { vacancies }), ...(currency ? { currency } : {}), ...(pricesByCategory ? { pricesByCategory } : {}), ...(tieredPricesByCategory ? { tieredPricesByCategory } : {}) };
       });
       if (availabilities.length) {
         const response = await notifyAvailabilityUpdate({ data: { productId: change.external_product_id, availabilities } }, 'prod');
@@ -82,5 +84,6 @@ export async function getGygIntegrationStatus() {
     attempts,last_error,last_success_at,next_attempt_at FROM getyourguide_availability_queue
     WHERE revision>processed_revision ORDER BY (last_error IS NOT NULL) DESC,scope_date LIMIT 100`, { type: QueryTypes.SELECT });
   return { products: mappings.map(m => ({ externalProductId: m.externalProductId, productId: m.productId, categories: m.categories, priceMode: m.priceMode })),
-    availabilityPushEnabled: getConfigValue('GYG_API_AVAILABILITY_PUSH_ENABLED') === true, pendingChanges: queue };
+    availabilityPushEnabled: getConfigValue('GYG_API_AVAILABILITY_PUSH_ENABLED') === true, pendingChanges: queue,
+    notifications: await getGygNotifications() };
 }

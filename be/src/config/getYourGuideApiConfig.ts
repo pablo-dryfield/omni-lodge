@@ -3,6 +3,9 @@ import type { ConfigDefinition } from './appConfigRegistry.js';
 export const GYG_CATEGORIES = ['ADULT', 'CHILD', 'YOUTH', 'INFANT', 'SENIOR', 'STUDENT', 'EU_CITIZEN', 'MILITARY', 'EU_CITIZEN_STUDENT'] as const;
 export type GygCategory = typeof GYG_CATEGORIES[number];
 export type GygApiMode = 'test' | 'prod';
+export const GYG_ADDON_TYPES = ['FOOD', 'DRINKS', 'SAFETY', 'TRANSPORT', 'DONATION', 'OTHERS'] as const;
+export type GygCategoryDefinition = { category: GygCategory; minTicketAmount: number; maxTicketAmount: number; ageFrom?: number | null; ageTo?: number | null };
+export type GygAddonMapping = { addonId: number; addonType: typeof GYG_ADDON_TYPES[number]; addonDescription: string };
 export const GYG_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 export type GygProductMapping = {
   externalProductId: string;
@@ -14,6 +17,12 @@ export type GygProductMapping = {
   maxParticipants: number;
   cutoffMinutes: number;
   priceMode: 'manual' | 'flat' | 'tiered';
+  title?: string;
+  minParticipants?: number;
+  availabilityMode?: 'total' | 'byCategory';
+  categoryDefinitions?: GygCategoryDefinition[];
+  addons?: GygAddonMapping[];
+  addonCurrency?: string;
   currency?: string;
   prices?: Array<{ category: GygCategory; price: number }>;
   tieredPrices?: Array<{ category: GygCategory; tiers: Array<{ lowerBound: number; upperBound: number | null; price: number }> }>;
@@ -58,6 +67,44 @@ export function parseGygProductMappings(input: unknown): GygProductMapping[] {
       maxParticipants: integer(r.maxParticipants ?? 99, 1, 5000, 'maxParticipants'),
       cutoffMinutes: integer(r.cutoffMinutes ?? 0, 0, 10080, 'cutoffMinutes'), priceMode: priceMode as GygProductMapping['priceMode'],
     };
+    if (r.title !== undefined) {
+      if (typeof r.title !== 'string' || !r.title.trim() || r.title.length > 512) return fail('title must contain 1–512 characters');
+      mapping.title = r.title.trim();
+    }
+    if (r.minParticipants !== undefined) mapping.minParticipants = integer(r.minParticipants, 1, mapping.maxParticipants, 'minParticipants');
+    if (r.availabilityMode !== undefined) {
+      if (!['total', 'byCategory'].includes(String(r.availabilityMode))) return fail('availabilityMode must be total or byCategory');
+      mapping.availabilityMode = r.availabilityMode as 'total' | 'byCategory';
+    }
+    if (r.categoryDefinitions !== undefined) {
+      if (!Array.isArray(r.categoryDefinitions) || r.categoryDefinitions.length !== categories.length) return fail('categoryDefinitions must cover every category');
+      const seen = new Set<string>();
+      mapping.categoryDefinitions = r.categoryDefinitions.map(value => {
+        const d = record(value), c = category(d.category);
+        if (!categories.includes(c) || seen.has(c)) return fail('categoryDefinitions must match configured categories');
+        seen.add(c);
+        const minTicketAmount = integer(d.minTicketAmount ?? 1, 0, mapping.maxParticipants, 'minTicketAmount');
+        const maxTicketAmount = integer(d.maxTicketAmount ?? mapping.maxParticipants, Math.max(1, minTicketAmount), mapping.maxParticipants, 'maxTicketAmount');
+        const ageFrom = d.ageFrom == null ? null : integer(d.ageFrom, 0, 120, 'ageFrom');
+        const ageTo = d.ageTo == null ? null : integer(d.ageTo, ageFrom ?? 0, 120, 'ageTo');
+        return { category: c, minTicketAmount, maxTicketAmount, ageFrom, ageTo };
+      });
+    }
+    if (r.addons !== undefined) {
+      if (!Array.isArray(r.addons) || r.addons.length > 50) return fail('addons must contain up to 50 mappings');
+      if (r.addons.length && (typeof r.addonCurrency !== 'string' || !GYG_CURRENCIES.has(r.addonCurrency))) return fail('addons require addonCurrency');
+      const seen = new Set<string>(), addonIds = new Set<number>();
+      mapping.addons = r.addons.map(value => {
+        const a = record(value), addonId = integer(a.addonId, 1, 2147483647, 'addonId');
+        if (!GYG_ADDON_TYPES.includes(a.addonType as never)) return fail('unsupported addonType');
+        if (typeof a.addonDescription !== 'string' || !a.addonDescription.trim() || a.addonDescription.length > 50) return fail('addonDescription must contain 1–50 characters');
+        const addonDescription = a.addonDescription.trim(), identity = `${a.addonType}:${addonDescription}`;
+        if (seen.has(identity) || addonIds.has(addonId)) return fail('add-on identities and addonIds must be unique');
+        seen.add(identity); addonIds.add(addonId);
+        return { addonId, addonType: a.addonType as GygAddonMapping['addonType'], addonDescription };
+      });
+      if (mapping.addons.length) mapping.addonCurrency = String(r.addonCurrency);
+    }
     if (priceMode !== 'manual') {
       if (typeof r.currency !== 'string' || !/^[A-Z]{3}$/.test(r.currency)) return fail('pricing requires an ISO currency');
       if (!GYG_CURRENCIES.has(r.currency)) return fail('invalid currency');
@@ -91,6 +138,14 @@ export function parseGygProductMappings(input: unknown): GygProductMapping[] {
 }
 
 export const GYG_API_CONFIG: ConfigDefinition[] = [
+  ...[
+    ['GYG_API_SUPPLIER_ID', 'GetYourGuide catalog supplier ID', '', 'Supplier identifier used by the product-list endpoint. Set the retained supplier account ID, not an email address. Empty disables discovery.'],
+    ['GYG_API_SUPPLIER_NAME', 'GetYourGuide catalog supplier name', '', 'Legal or public supplier name returned only to authenticated GetYourGuide requests.'],
+    ['GYG_API_DESTINATION_CITY', 'GetYourGuide catalog city', '', 'Destination city without diacritics, in UN/LOCODE NameWoDiacritics format.'],
+    ['GYG_API_DESTINATION_COUNTRY', 'GetYourGuide catalog country', '', 'Destination ISO 3166-1 alpha-3 country code, for example POL.'],
+  ].map(([key, label, defaultValue, description]): ConfigDefinition => ({ key, label, defaultValue, description, category: 'GetYourGuide Integration', valueType: 'string', impact: 'medium',
+    validation: { maxLength: key.endsWith('COUNTRY') ? 3 : key.endsWith('_ID') ? 192 : 512,
+      ...(key.endsWith('COUNTRY') ? { pattern: '^(?:[A-Z]{3})?$' } : key.endsWith('_ID') ? { pattern: '^[A-Za-z0-9._:-]{0,192}$' } : {}) } })),
   {
     key: 'GYG_EMAIL_BOOKING_IMPORT_ENABLED', label: 'Keep GetYourGuide email booking fallback',
     category: 'GetYourGuide Integration', valueType: 'boolean', defaultValue: true, impact: 'high',
@@ -111,7 +166,7 @@ export const GYG_API_CONFIG: ConfigDefinition[] = [
     key: mode === 'prod' ? 'GYG_API_PRODUCT_MAPPINGS' : 'GYG_API_TEST_PRODUCT_MAPPINGS',
     label: `GetYourGuide ${mode === 'prod' ? 'live' : 'sandbox'} product mappings`,
     category: 'GetYourGuide Integration', valueType: 'json', defaultValue: '[]', impact: 'high',
-    description: 'One externalProductId per GetYourGuide option. Set productId, categories (e.g. ["ADULT"]), startTimes (HH:mm), weekdays (1–7), guest capacity and maxParticipants. Storefront blocked/fixed dates also apply. Manual pricing leaves prices managed in GetYourGuide; flat/tiered pricing requires currency and integer minor-unit prices matching the option. Sandbox credentials never create real bookings. Reloaded per request.',
+    description: 'One externalProductId per option. Required: productId, categories, startTimes (HH:mm), weekdays (1–7), capacity and maxParticipants. Optional: title, minParticipants, categoryDefinitions (category/minTicketAmount/maxTicketAmount/ageFrom/ageTo), availabilityMode (total or byCategory; categories share the same inventory), addons (addonId/addonType/addonDescription) and addonCurrency. Only always-available, quantity-based add-ons without sizes, dates, stock or bundle prices are supported. Add-on prices come from the linked product add-on. Manual pricing leaves ticket prices in GetYourGuide; flat/tiered requires currency and integer minor-unit prices. Storefront date rules apply. Sandbox never creates real bookings. Reloaded per request.',
     validation: { format: 'getyourguide-product-mappings' },
   })),
   {

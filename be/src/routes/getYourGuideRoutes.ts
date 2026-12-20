@@ -8,6 +8,7 @@ import {
   ingestCancellation,
   ingestReservation,
   cancelReservation,
+  getProductList, getProductDetails, getPricingCategories, getAddons, ingestNotification,
 } from '../controllers/getYourGuideController.js';
 
 const router = Router();
@@ -19,6 +20,17 @@ router.get('/:version/get-availabilities', getYourGuideBasicAuthMiddleware, getA
 router.get('/:version/get-availabilities/', getYourGuideBasicAuthMiddleware, getAvailability);
 router.get('/products/:productId/availability', getYourGuideBasicAuthMiddleware, getAvailability);
 router.get('/bookings/:platformBookingId', getYourGuideBasicAuthMiddleware, getBooking);
+router.get('/:version/suppliers/:supplierId/products', getYourGuideBasicAuthMiddleware, getProductList);
+router.get('/:version/products/:productId/pricing-categories', getYourGuideBasicAuthMiddleware, getPricingCategories);
+router.get('/:version/products/:productId/addons', getYourGuideBasicAuthMiddleware, getAddons);
+router.get('/:version/products/:productId', getYourGuideBasicAuthMiddleware, getProductDetails);
+// The native additional-features tool reports POST for catalog reads (observed for add-ons).
+// Keep documented GETs and accept authenticated, read-only POST aliases for compatibility.
+router.post('/:version/suppliers/:supplierId/products', getYourGuideBasicAuthMiddleware, getProductList);
+router.post('/:version/products/:productId/pricing-categories', getYourGuideBasicAuthMiddleware, getPricingCategories);
+router.post('/:version/products/:productId/addons', getYourGuideBasicAuthMiddleware, getAddons);
+router.post('/:version/products/:productId', getYourGuideBasicAuthMiddleware, getProductDetails);
+router.post('/:version/notify', getYourGuideBasicAuthMiddleware, ingestNotification);
 
 router.post('/bookings', getYourGuideBasicAuthMiddleware, ingestBooking);
 router.post('/bookings/:platformBookingId', getYourGuideBasicAuthMiddleware, ingestBooking);

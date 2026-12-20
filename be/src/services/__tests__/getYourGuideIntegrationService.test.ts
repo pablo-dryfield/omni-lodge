@@ -5,6 +5,7 @@ jest.mock('../../models/GetYourGuideReservation.js', () => ({ __esModule: true, 
 jest.mock('../../models/Channel.js', () => ({ __esModule: true, default: { findOne: jest.fn(async () => ({ id: 3 })) } }));
 jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock('../configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
+jest.mock('../getYourGuideAddonService.js', () => ({ projectGygAddons: jest.fn(async () => ({ snapshot: { addons: [] }, amount: '0.00', complete: true })), syncGygBookingAddons: jest.fn() }));
 jest.mock('../bookings/bookingReassignmentRulesService.js', () => ({ applyAutomaticBookingReassignmentRules: jest.fn(async (_, patch) => ({ patch })) }));
 
 import { Op } from 'sequelize';
@@ -164,6 +165,15 @@ describe('GetYourGuide official booking contract', () => {
     expect(slot).not.toHaveProperty('pricesByCategory'); expect(slot).not.toHaveProperty('currency');
     expect(slot.dateTime).toBe('2027-01-04T21:00:00+01:00');
   });
+  it('reports category vacancies from the common pool and never also reports total vacancies', async () => {
+    mapping.categories = ['ADULT', 'CHILD']; mapping.availabilityMode = 'byCategory';
+    bookings.push(row({ platform: 'viator', productId: 28, experienceStartAt: new Date('2027-01-04T20:00:00Z'), status: 'confirmed', partySizeTotal: 4 }, 8));
+    const slot = (await availability()).availabilities[0];
+    expect(slot).not.toHaveProperty('vacancies');
+    expect(slot.vacanciesByCategory).toEqual([{ category: 'ADULT', vacancies: 6 }, { category: 'CHILD', vacancies: 6 }]);
+    const input = request(); input.data.bookingItems = [{ category: 'ADULT', count: 4, retailPrice: 12000 }, { category: 'CHILD', count: 3, retailPrice: 10000 }];
+    await expect(ingestGetYourGuidePayload(input, { operation: 'reserve' })).rejects.toMatchObject({ details: { errorCode: 'NO_AVAILABILITY' } });
+  });
   it('applies blocked storefront dates', async () => {
     (Product.findByPk as jest.Mock).mockResolvedValue({ id: 28, name: 'Pub Crawl', status: true, storefrontConfig: { availability: { blockedDates: [{ date: '2027-01-04' }] } } });
     expect((await availability()).availabilities).toEqual([]);
@@ -187,7 +197,7 @@ describe('GetYourGuide official booking contract', () => {
   it('accepts a paid booking with missing price metadata', async () => {
     const input = request(); delete (input.data.bookingItems[0] as Row).retailPrice;
     expect((await reserveThenBook(input)).booking?.paymentStatus).toBe('paid');
-    expect(bookings[0].priceGross).toBeUndefined();
+    expect(bookings[0].priceGross).toBeNull();
   });
   it('normalizes zero-decimal currency amounts', async () => {
     const input = request(); input.data.currency = 'JPY'; input.data.bookingItems[0].retailPrice = 12000;
@@ -196,7 +206,14 @@ describe('GetYourGuide official booking contract', () => {
   it('does not reject a confirmed payment when its retail metadata exceeds the database amount range', async () => {
     const input = request(); input.data.bookingItems[0].retailPrice = 9000000000000;
     expect((await reserveThenBook(input)).booking?.paymentStatus).toBe('paid');
-    expect(bookings[0].priceGross).toBeUndefined();
+    expect(bookings[0].priceGross).toBeNull();
+  });
+  it('clears stale financial values if an amendment has unusable price metadata', async () => {
+    await reserveThenBook(); bookings[0].priceNet = '250.00'; bookings[0].commissionAmount = '110.00';
+    const changed = request(); changed.data.bookingItems[0].count = 2;
+    delete (changed.data.bookingItems[0] as Row).retailPrice;
+    const result = await reserveThenBook(changed);
+    expect(result.booking).toMatchObject({ priceGross: null, baseAmount: null, priceNet: null, commissionAmount: null, paymentStatus: 'paid' });
   });
   it('clears stale net amounts when an amendment changes the gross total', async () => {
     await reserveThenBook(); bookings[0].priceNet = '250.00';

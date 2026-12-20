@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import HttpError from '../errors/HttpError.js';
+import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, recordGygNotification } from '../services/getYourGuideFeatureService.js';
 import {
   fetchGetYourGuideBooking,
   getGetYourGuideAvailabilities,
@@ -181,3 +182,13 @@ export const getAvailability = async (req: Request, res: Response): Promise<void
     respondWithError(res, error);
   }
 };
+
+const feature = (operation: (req: Request, mode: 'prod' | 'test') => Promise<unknown>) => async (req: Request, res: Response): Promise<void> => {
+  try { res.status(200).json({ data: await operation(req, res.locals.gygMode === 'test' ? 'test' : 'prod') }); }
+  catch (error) { respondWithError(res, error); }
+};
+export const getProductList = feature((req, mode) => getGygProductList(req.params.supplierId, mode));
+export const getProductDetails = feature((req, mode) => getGygProductDetails(req.params.productId, mode));
+export const getPricingCategories = feature((req, mode) => getGygPricingCategories(req.params.productId, mode));
+export const getAddons = feature((req, mode) => getGygAddons(req.params.productId, mode));
+export const ingestNotification = feature((req, mode) => recordGygNotification(req.body, mode));

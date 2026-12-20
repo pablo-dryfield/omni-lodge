@@ -16,6 +16,7 @@ import { evaluateStorefrontAvailability } from './storefrontAvailabilityService.
 import { defaultBookingPickup } from './bookings/bookingPickupPolicy.js';
 import { applyAutomaticBookingReassignmentRules } from './bookings/bookingReassignmentRulesService.js';
 import type { GygAvailabilityItem } from './getYourGuideOutboundService.js';
+import { projectGygAddons, syncGygBookingAddons } from './getYourGuideAddonService.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -58,7 +59,11 @@ const readItems = (input: unknown, mapping?: GygProductMapping): Items => {
     counts.set(category, (counts.get(category) ?? 0) + item.count);
   }
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  if (mapping && total > mapping.maxParticipants) return fail('INVALID_PARTICIPANTS_CONFIGURATION', 'Participants configuration is not supported', { participantsConfiguration: { min: 1, max: mapping.maxParticipants } });
+  if (mapping && (total > mapping.maxParticipants || total < (mapping.minParticipants ?? 1))) return fail('INVALID_PARTICIPANTS_CONFIGURATION', 'Participants configuration is not supported', { participantsConfiguration: { min: mapping.minParticipants ?? 1, max: mapping.maxParticipants } });
+  for (const [c, count] of counts) {
+    const definition = mapping?.categoryDefinitions?.find(d => d.category === c);
+    if (definition && (count < definition.minTicketAmount || count > definition.maxTicketAmount)) return fail('INVALID_PARTICIPANTS_CONFIGURATION', 'Ticket count is outside its configured category bounds');
+  }
   return [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([category, count]) => ({ category, count }));
 };
 const totalItems = (items: Items) => items.reduce((sum, item) => sum + item.count, 0);
@@ -127,9 +132,11 @@ export async function getGetYourGuideAvailabilities(query: Record<string, unknow
       if (local.format('HH:mm') !== time || departure < from || departure > to) continue;
       const rules = departureRules(mapping, product, departure);
       if (!rules.available) continue;
+      const vacancies = Math.max(0, mapping.capacity - (used.get(departure.toISOString()) ?? 0));
       availabilities.push({
         productId: externalProductId, dateTime: local.format('YYYY-MM-DDTHH:mm:ssZ'),
-        vacancies: Math.max(0, mapping.capacity - (used.get(departure.toISOString()) ?? 0)), cutoffSeconds: rules.cutoffMinutes * 60,
+        ...(mapping.availabilityMode === 'byCategory' ? { vacanciesByCategory: mapping.categories.map(category => ({ category, vacancies })) } : { vacancies }),
+        cutoffSeconds: rules.cutoffMinutes * 60,
         ...(mapping.priceMode === 'flat' ? { currency: mapping.currency, pricesByCategory: { retailPrices: mapping.prices! } } : {}),
         ...(mapping.priceMode === 'tiered' ? { currency: mapping.currency, tieredPricesByCategory: { retailPrices: mapping.tieredPrices! } } : {}),
       });
@@ -223,7 +230,11 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
       } catch { /* The existing default is safe when no channel map is configured. */ }
       const channel = await Channel.findOne({ where: { name: channelName }, transaction });
       if (!channel) throw new HttpError(503, 'GetYourGuide channel is not configured');
-      const currency = text(data.currency).toUpperCase(), gross = retailTotal(data.bookingItems, currency), now = new Date();
+      const currency = text(data.currency).toUpperCase(), ticketsTotal = retailTotal(data.bookingItems, currency), now = new Date();
+      const { mapping } = await productMapping(externalProductId, mode, transaction);
+      const extras = await projectGygAddons(data.addonItems, mapping, currency, transaction);
+      const total = ticketsTotal !== null && extras.amount !== null ? Number(ticketsTotal) + Number(extras.amount) : null;
+      const gross = total !== null && Number.isFinite(total) && total <= 9999999999.99 ? total.toFixed(2) : null;
       const children = items.filter((item) => ['CHILD', 'INFANT'].includes(item.category)).reduce((sum, item) => sum + item.count, 0);
       const patch = {
         channelId: channel.id, productId: product.id, productName: product.name,
@@ -236,15 +247,17 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
         ...(text(data.travelerHotel) ? { hotelName: text(data.travelerHotel).slice(0, 255) } : {}),
         ...(text(data.comment) ? { notes: text(data.comment) } : {}),
         ...(!booking?.pickupLocation ? { pickupLocation: defaultBookingPickup(product.storefrontConfig) } : {}),
-        ...(gross !== null ? { currency, baseAmount: gross, priceGross: gross,
-          ...(booking && (booking.currency !== currency || Number(booking.priceGross) !== Number(gross)) ? { priceNet: null, commissionAmount: null } : {}),
-        } : {}),
+        addonsSnapshot: extras.snapshot, addonsAmount: extras.amount,
+        ...(GYG_CURRENCIES.has(currency) ? { currency } : {}),
+        baseAmount: ticketsTotal, priceGross: gross,
+        ...(booking && (gross === null || booking.currency !== currency || Number(booking.priceGross) !== Number(gross)) ? { priceNet: null, commissionAmount: null } : {}),
       };
       const reassignment = await applyAutomaticBookingReassignmentRules({ platform: PLATFORM, productId: booking?.productId ?? null, productName: booking?.productName ?? null, experienceDate: booking?.experienceDate ?? null, experienceStartAt: booking?.experienceStartAt ?? null }, patch, { transaction, timezoneName: timeZone() });
       const values = { ...reassignment.patch, platformOrderId: bookingReference, status: booking ? 'amended' as const : 'confirmed' as const, paymentStatus: 'paid' as const, cancelledAt: null, statusChangedAt: now, processedAt: now, sourceReceivedAt: now };
       const eventType = booking ? 'amended' : 'created';
       if (booking) await booking.update(values as Partial<Booking>, { transaction });
       else booking = await Booking.create({ platform: PLATFORM, platformBookingId: gygReference, attendanceStatus: 'pending', ...values } as never, { transaction });
+      await syncGygBookingAddons(booking.id, extras.snapshot.addons, currency, transaction);
       await BookingEvent.create({ bookingId: booking.id, platform: PLATFORM, eventType, statusAfter: booking.status, occurredAt: now, processedAt: now, eventPayload: { source: 'getyourguide-api', operation, bookingReference, reservationReference, rawPayload: payload, retailPriceAvailable: gross !== null } } as never, { transaction });
     }
     await hold.update({ status: 'confirmed', bookingReference, bookingId: booking?.id ?? null }, { transaction });
