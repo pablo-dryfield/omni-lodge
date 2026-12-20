@@ -6,6 +6,7 @@
 .toolbar > * { flex:1; min-width:150px; }
 .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .card { text-align:center; border-top:4px solid var(--competitor-color); min-width:0; }
+.listingObservation { width:100%; min-width:0; overflow-wrap:anywhere; }
 .value { font-size:clamp(28px,3vw,42px); font-weight:750; line-height:1.2; }
 .chart { width:100%; height:320px; min-width:0; }
 .error { border:1px solid var(--mantine-color-red-3); background:var(--mantine-color-red-0); border-radius:12px; padding:16px; overflow-wrap:anywhere; }

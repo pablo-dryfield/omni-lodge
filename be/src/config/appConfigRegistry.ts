@@ -12,6 +12,7 @@ import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './task
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
 import { CACHE_REFRESH_CONFIG } from './storefrontCacheRefreshConfig.js';
 import { competitorReviewConfigDefinitions } from './competitorReviewConfig.js';
+import { publicReviewReadConfigDefinitions } from './publicReviewReadConfig.js';
 import { partnerConfigDefinitions } from './partnerConfig.js';
 import { DEFAULT_WALK_IN_TICKET_TYPES, WALK_IN_TICKET_CONFIG_KEY } from './walkInTicketConfig.js';
 import {
@@ -41,6 +42,7 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...publicReviewReadConfigDefinitions,
   ...TSHIRT_SIZE_FOLLOWUP_CONFIG,
   ...GYG_API_CONFIG,
   {

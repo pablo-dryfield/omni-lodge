@@ -42,6 +42,11 @@ const startFullSync = async (beforeFullSync?: () => void) => {
   beforeFullSync?.();
   fireEvent.click(button);
 };
+test('a passive FreeTour mirror reads the existing archive without starting any sync or credit mutation',async()=>{
+  render(<MantineProvider><ReviewArchivePanel platform="tripadvisor" canManage={false} autoSync={false}/></MantineProvider>);
+  await waitFor(()=>expect(get).toHaveBeenCalledWith('/reviews/archive',expect.any(Object)));
+  expect(post).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Full sync'})).not.toBeInTheDocument();
+});
 
 test('the browser full sync follows more than 250 TripAdvisor pages before completing', async () => {
   await startFullSync();

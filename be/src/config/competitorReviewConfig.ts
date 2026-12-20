@@ -55,6 +55,15 @@ export function listingUrl(value: unknown): string {
   url.searchParams.sort();
   return url.toString();
 }
+/** Localized Civitatis listings remain independent sources, never summed together. */
+export function competitorListingLanguage(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (!['civitatis.com', 'www.civitatis.com'].includes(url.hostname)) return null;
+    const locale = url.pathname.split('/')[1];
+    return ({ en:'en', es:'es', ar:'es', mx:'es', fr:'fr', it:'it', pt:'pt', br:'pt' } as Record<string,string>)[locale] ?? null;
+  } catch { return null; }
+}
 export function parseCompetitorTracking(value: unknown): CompetitorTrackingConfig {
   const input = object(typeof value === 'string' ? JSON.parse(value) : value);
   if (typeof input.enabled !== 'boolean' || !Number.isInteger(input.hour) || Number(input.hour) < 0 || Number(input.hour) > 23) throw new Error('Set enabled and a daily check hour from 0 to 23.');
@@ -68,11 +77,14 @@ export function parseCompetitorTracking(value: unknown): CompetitorTrackingConfi
     if (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 120 || typeof c.enabled !== 'boolean' || typeof c.isOwn !== 'boolean') throw new Error('Each competitor needs a name, enabled flag and own-business flag.');
     if (c.isOwn) own++;
     if (!Array.isArray(c.listings) || c.listings.length > 20) throw new Error('Configure up to 20 platform listings per competitor.');
-    const platforms = new Set<number>();
+    const platforms = new Set<string>();
     const listings = c.listings.map(value => {
       const l = object(value); total++;
-      if (!Number.isSafeInteger(l.platformId) || Number(l.platformId) < 1 || platforms.has(Number(l.platformId))) throw new Error('Choose each platform only once per competitor.');
-      platforms.add(Number(l.platformId));
+      const language = competitorListingLanguage(String(l.url));
+      if (typeof l.url === 'string' && /^https:\/\/(?:www\.)?civitatis\.com\//i.test(l.url) && !language) throw new Error('Use a Civitatis listing in English, Spanish, French, Italian or Portuguese.');
+      const platformScope = `${l.platformId}:${language ?? ''}`;
+      if (!Number.isSafeInteger(l.platformId) || Number(l.platformId) < 1 || platforms.has(platformScope)) throw new Error('Choose each platform only once per competitor and Civitatis language.');
+      platforms.add(platformScope);
       if (!['public-page', 'google-maps', 'manual'].includes(String(l.method)) || typeof l.enabled !== 'boolean' || typeof l.label !== 'string' || !l.label.trim() || l.label.length > 200) throw new Error('Each listing needs its exact title, method and enabled flag.');
       const url = listingUrl(l.url), identity = `${l.platformId}:${competitorListingIdentity(url)}`;
       if (urls.has(identity)) throw new Error('The same listing cannot be assigned to two competitors.');
