@@ -1,19 +1,21 @@
 import { createHash } from 'node:crypto';
 import { Op } from 'sequelize';
 import sequelize from '../config/database.js';
-import { COMPETITOR_CONFIG_KEY, COMPETITOR_SITES_KEY, DEFAULT_COMPETITOR_PLATFORM_SITES, DEFAULT_COMPETITOR_TRACKING, competitorPlatformPriority, parseCompetitorPlatformSites, parseCompetitorTracking, type CompetitorListing, type TrackedCompetitor } from '../config/competitorReviewConfig.js';
+import { COMPETITOR_CONFIG_KEY, COMPETITOR_SITES_KEY, COMPETITOR_TRIPADVISOR_WIDGET_PATH_KEY, DEFAULT_TRIPADVISOR_WIDGET_PATH, COMPETITOR_GYG_WIDGET_PATH_KEY, DEFAULT_GYG_WIDGET_PATH, DEFAULT_COMPETITOR_PLATFORM_SITES, DEFAULT_COMPETITOR_TRACKING, competitorPlatformPriority, parseCompetitorPlatformSites, parseCompetitorTracking, type CompetitorListing, type TrackedCompetitor } from '../config/competitorReviewConfig.js';
 import CompetitorReviewSnapshot, { CompetitorReviewCheck } from '../models/CompetitorReviewSnapshot.js';
 import ReviewPlatform from '../models/ReviewPlatform.js';
 import AuditLog from '../models/AuditLog.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { fetchCompetitorListing, platformListingUrl } from './competitorReviewFetch.js';
 import {fetchGoogleMapsAggregate,googleListingId} from './competitorGoogleMaps.js';
+import {fetchTripAdvisorAggregate,tripAdvisorListing} from './competitorTripAdvisor.js';
+import {fetchGetYourGuideAggregate,getYourGuideListing} from './competitorGetYourGuide.js';
 import { competitorDay, competitorCheckSlot, parseListingAggregate, validateReviewAggregate, type ReviewAggregate } from './competitorReviewParser.js';
 import logger from '../utils/logger.js';
 
 export const competitorSourceKey = (id:string,l:CompetitorListing):string => createHash('sha256').update(JSON.stringify([id,l.platformId,l.url])).digest('hex');
 export async function loadCompetitorTracking(){
-  await refreshConfigCacheKeys([COMPETITOR_CONFIG_KEY,COMPETITOR_SITES_KEY,'COMPETITOR_REVIEW_TIMEOUT_MS','COMPETITOR_REVIEW_GOOGLE_TIMEOUT_MS','SERPAPI_API_KEY','SCHED_TZ']);
+  await refreshConfigCacheKeys([COMPETITOR_CONFIG_KEY,COMPETITOR_SITES_KEY,COMPETITOR_TRIPADVISOR_WIDGET_PATH_KEY,COMPETITOR_GYG_WIDGET_PATH_KEY,'COMPETITOR_REVIEW_TIMEOUT_MS','COMPETITOR_REVIEW_GOOGLE_TIMEOUT_MS','SERPAPI_API_KEY','SCHED_TZ']);
   return parseCompetitorTracking(getConfigValue(COMPETITOR_CONFIG_KEY) ?? DEFAULT_COMPETITOR_TRACKING);
 }
 export const competitorTimezone = ():string => String(getConfigValue('SCHED_TZ') || 'Europe/Warsaw');
@@ -27,7 +29,11 @@ export async function validateCompetitorPlatforms(value:unknown){
   const platforms=await ReviewPlatform.findAll();
   for(const c of config.competitors)for(const l of c.listings){
     const p=platforms.find(p=>p.id===l.platformId);if(!p)throw new Error('A selected review platform no longer exists.');
-    if(l.method==='public-page')platformListingUrl(l.url,platformWebsite(p));
+    if(l.method==='public-page'){
+      platformListingUrl(l.url,platformWebsite(p));
+      if(competitorPlatformPriority(p)===1)tripAdvisorListing(l.url);
+      if(competitorPlatformPriority(p)===2)getYourGuideListing(l.url);
+    }
     if(l.method==='google-maps'){
       if(competitorPlatformPriority(p)!==0)throw new Error('Google Maps collection is available only for the Google review platform.');
       googleListingId(l.url);
@@ -86,7 +92,10 @@ async function storeObservation(source:Source,aggregate:ReviewAggregate,method:C
     const values={sourceKey:source.key,snapshotDate:date,competitorId:source.competitor.id,platformId:source.platform.id,listingUrl:source.listing.url,reviewCount:aggregate.reviewCount,rating:aggregate.rating,ratingMax:aggregate.ratingMax,method,observedAt:now};
     await CompetitorReviewSnapshot.upsert(values,{transaction});
     await CompetitorReviewCheck.upsert({sourceKey:source.key,checkedAt:now,status:'success',slotKey,error:null},{transaction});
-    await AuditLog.create({actorId,action:'competitor-review.observed',entity:'competitor-review',entityId:source.key,metaJson:{date,method,reason,previous:previous?{reviewCount:previous.reviewCount,rating:previous.rating}:null,reviewCount:aggregate.reviewCount,rating:aggregate.rating,ratingMax:aggregate.ratingMax}},{transaction});
+    const collector=method!=='public-page'?{}:competitorPlatformPriority(source.platform)===1
+      ?{collector:'tripadvisor-rating-widget',locationId:tripAdvisorListing(source.listing.url).locationId,scope:'overall-listing'}
+      :competitorPlatformPriority(source.platform)===2?{collector:'getyourguide-activity-widget',activityId:getYourGuideListing(source.listing.url).activityId,scope:'overall-activity'}:{};
+    await AuditLog.create({actorId,action:'competitor-review.observed',entity:'competitor-review',entityId:source.key,metaJson:{date,method,reason,...collector,previous:previous?{reviewCount:previous.reviewCount,rating:previous.rating}:null,reviewCount:aggregate.reviewCount,rating:aggregate.rating,ratingMax:aggregate.ratingMax}},{transaction});
   });
 }
 export async function recordCompetitorObservation(key:string,value:Record<string,unknown>,actorId:number){
@@ -122,6 +131,10 @@ export async function runCompetitorChecks(actorId:number|null,scheduled=false,so
         if(source.listing.method==='google-maps'){
           if(competitorPlatformPriority(source.platform)!==0)throw new Error('Google Maps collection is available only for the Google review platform.');
           aggregate=await fetchGoogleMapsAggregate(source.listing.url,source.listing.label,String(getConfigValue('SERPAPI_API_KEY')??''),Number(getConfigValue('COMPETITOR_REVIEW_GOOGLE_TIMEOUT_MS')||45000));
+        }else if(competitorPlatformPriority(source.platform)===1){
+          aggregate=await fetchTripAdvisorAggregate(source.listing.url,source.listing.label,timeout,String(getConfigValue(COMPETITOR_TRIPADVISOR_WIDGET_PATH_KEY)??DEFAULT_TRIPADVISOR_WIDGET_PATH));
+        }else if(competitorPlatformPriority(source.platform)===2){
+          aggregate=await fetchGetYourGuideAggregate(source.listing.url,source.listing.label,timeout,String(getConfigValue(COMPETITOR_GYG_WIDGET_PATH_KEY)??DEFAULT_GYG_WIDGET_PATH));
         }else{
           const html=await fetchCompetitorListing(source.listing.url,platformWebsite(source.platform),timeout);
           aggregate=parseListingAggregate(html,source.listing.url,source.listing.label);
