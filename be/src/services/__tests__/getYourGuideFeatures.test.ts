@@ -73,6 +73,15 @@ it('does not publish a fabricated total when paid add-on amounts are malformed',
   const result = await projectGygAddons([{ addonType: 'DRINKS', count: 2, retailPrice: '2000' }], mapping, 'PLN');
   expect(result.amount).toBeNull(); expect(result.snapshot.addons[0].requiresReview).toBe(true);
 });
+it.each([
+  { count: 1, retailPrice: Number.MAX_SAFE_INTEGER },
+  { count: Number.MAX_SAFE_INTEGER, retailPrice: 2000 },
+  { count: 5000, retailPrice: 999999999999 },
+])('retains malformed paid add-ons without overflowing ledger money or integer columns: %j', async item => {
+  const result = await projectGygAddons([{ addonType: 'DRINKS', ...item }], mapping, 'PLN');
+  expect(result.amount).toBeNull(); expect(result.snapshot.addons[0]).toMatchObject({ requiresReview: true, unitPrice: null, totalPrice: null });
+  expect(result.snapshot.addons[0].quantity).toBeLessThanOrEqual(5000);
+});
 it('uses ISO currency minor units for zero-decimal add-ons', async () => {
   const result = await projectGygAddons([{ addonType: 'FOOD', count: 2, retailPrice: 500 }], mapping, 'JPY');
   expect(result.amount).toBe('1000.00');

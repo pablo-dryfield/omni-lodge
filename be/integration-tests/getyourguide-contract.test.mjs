@@ -211,6 +211,16 @@ test('real PostgreSQL GetYourGuide holds, retries, amendments, email ownership a
       const changedHold = await ingest(changed, { operation: 'reserve' }); changed.data.reservationReference = changedHold.reservationReference;
       const changedBooking = await ingest(changed);
       assert.equal(changedBooking.booking.addonsAmount, '0.00'); assert.equal(await BookingAddon.count({ where: { bookingId: extraBooking.booking.id } }), 0, 'Amendment removes prior API extras');
+      const badMoney = input('GYGBADADDONLOCAL', 1); badMoney.data.dateTime = '2099-01-06T21:00:00+01:00';
+      badMoney.data.addonItems = [{ addonType: 'OTHERS', addonDescription: 'Malformed provider item', count: 1, retailPrice: Number.MAX_SAFE_INTEGER },
+        { addonType: 'OTHERS', addonDescription: 'Malformed provider quantity', count: Number.MAX_SAFE_INTEGER, retailPrice: 100 }];
+      const badHold = await ingest(badMoney, { operation: 'reserve' }); badMoney.data.reservationReference = badHold.reservationReference;
+      const savedBadMoney = await ingest(badMoney);
+      assert.equal(savedBadMoney.booking.paymentStatus, 'paid'); assert.equal(savedBadMoney.booking.baseAmount, '120.00');
+      assert.equal(savedBadMoney.booking.addonsAmount, null); assert.equal(savedBadMoney.booking.priceGross, null);
+      const badLedger = await BookingAddon.findOne({ where: { bookingId: savedBadMoney.booking.id } });
+      assert.equal(badLedger.unitPrice, null); assert.equal(badLedger.metadata.requiresReview, true);
+      assert.equal(await BookingAddon.count({ where: { bookingId: savedBadMoney.booking.id } }), 2);
     } finally { await new Promise(resolve => api.close(resolve)); }
     await notificationMigration.down({ context: q });
     await migration.down({ context: q });

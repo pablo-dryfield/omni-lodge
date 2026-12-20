@@ -248,9 +248,9 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
         ...(text(data.comment) ? { notes: text(data.comment) } : {}),
         ...(!booking?.pickupLocation ? { pickupLocation: defaultBookingPickup(product.storefrontConfig) } : {}),
         addonsSnapshot: extras.snapshot, addonsAmount: extras.amount,
-        ...(gross !== null ? { currency, baseAmount: ticketsTotal, priceGross: gross,
-          ...(booking && (booking.currency !== currency || Number(booking.priceGross) !== Number(gross)) ? { priceNet: null, commissionAmount: null } : {}),
-        } : {}),
+        ...(GYG_CURRENCIES.has(currency) ? { currency } : {}),
+        baseAmount: ticketsTotal, priceGross: gross,
+        ...(booking && (gross === null || booking.currency !== currency || Number(booking.priceGross) !== Number(gross)) ? { priceNet: null, commissionAmount: null } : {}),
       };
       const reassignment = await applyAutomaticBookingReassignmentRules({ platform: PLATFORM, productId: booking?.productId ?? null, productName: booking?.productName ?? null, experienceDate: booking?.experienceDate ?? null, experienceStartAt: booking?.experienceStartAt ?? null }, patch, { transaction, timezoneName: timeZone() });
       const values = { ...reassignment.patch, platformOrderId: bookingReference, status: booking ? 'amended' as const : 'confirmed' as const, paymentStatus: 'paid' as const, cancelledAt: null, statusChangedAt: now, processedAt: now, sourceReceivedAt: now };

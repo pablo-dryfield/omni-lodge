@@ -47,11 +47,13 @@ export async function projectGygAddons(input: unknown, mapping: GygProductMappin
     const description = typeof item.addonDescription === 'string' ? item.addonDescription.trim() : '';
     const match = catalog.find(a => a.addonType === type && (!description || a.addonDescription === description) &&
       (description || catalog.filter(other => other.addonType === type).length === 1));
-    const valid = Number.isSafeInteger(item.count) && Number(item.count) > 0 && Number(item.count) <= 5000 &&
+    const validInput = Number.isSafeInteger(item.count) && Number(item.count) > 0 && Number(item.count) <= 5000 &&
       Number.isSafeInteger(item.retailPrice) && Number(item.retailPrice) >= 0 && GYG_CURRENCIES.has(currency);
+    const quantity = Number.isSafeInteger(item.count) && Number(item.count) > 0 && Number(item.count) <= 5000 ? Number(item.count) : 0;
+    const candidatePrice = validInput ? new Decimal(Number(item.retailPrice)).div(new Decimal(10).pow(digits(currency))) : null;
+    const valid = !!candidatePrice && candidatePrice.lte('9999999999.99') && candidatePrice.times(quantity).lte('9999999999.99');
     complete = complete && valid;
-    const quantity = Number.isSafeInteger(item.count) && Number(item.count) > 0 ? Number(item.count) : 0;
-    const unitPrice = valid ? new Decimal(Number(item.retailPrice)).div(new Decimal(10).pow(digits(currency))) : null;
+    const unitPrice = valid ? candidatePrice : null;
     if (unitPrice) total = total.plus(unitPrice.times(quantity));
     return { addonId: match?.addonId ?? null, name: match?.name ?? (description.slice(0, 512) || type || 'Unmapped GetYourGuide add-on'),
       quantity, unitPrice: unitPrice?.toNumber() ?? null, total: unitPrice?.times(quantity).toNumber() ?? null, totalPrice: unitPrice?.times(quantity).toNumber() ?? null,
