@@ -52,6 +52,9 @@ jest.mock('../../controllers/publicReviewReadController.js',()=>({
   readCivitatisPublicReviews:jest.fn((_req:AuthenticatedRequest,res:Response)=>res.status(204).send()),
   readFreeTourPublicReviews:jest.fn((_req:AuthenticatedRequest,res:Response)=>res.status(204).send()),
 }));
+jest.mock('../../controllers/civitatisReviewArchiveController.js',()=>({
+  syncCivitatisReviews:jest.fn((_req:AuthenticatedRequest,res:Response)=>res.status(204).send()),
+}));
 
 jest.mock('../../controllers/reviewArchiveController.js', () => {
   const respond = jest.fn((_req: AuthenticatedRequest, res: Response) => res.status(204).send());
@@ -85,6 +88,18 @@ const buildApp = () => {
   app.use('/api/reviews', reviewRoutes);
   return app;
 };
+
+describe('verified Civitatis archive refresh authorization',()=>{
+  it('requires authentication',async()=>{
+    expect((await request(buildApp()).post('/api/reviews/archive/civitatis/sync')).status).toBe(401);
+  });
+  it('requires review view access',async()=>{
+    expect((await request(buildApp()).post('/api/reviews/archive/civitatis/sync').set('x-test-role','guide')).status).toBe(403);
+  });
+  it('allows the same verified refresh access as other archive fast syncs',async()=>{
+    expect((await request(buildApp()).post('/api/reviews/archive/civitatis/sync').set('x-test-role','assistant-manager').set('x-test-actions','view')).status).toBe(204);
+  });
+});
 
 describe('review assignment authorization', () => {
   beforeEach(() => jest.clearAllMocks());

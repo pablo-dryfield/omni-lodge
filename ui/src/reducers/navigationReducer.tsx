@@ -3,13 +3,13 @@ import { NavigationState, NavigationPage } from "../types/general/NavigationStat
 import { PAGE_SLUGS } from "../constants/pageSlugs";
 
 export const baseNavigationPages: NavigationPage[] = [
-  { name: "Message Center", path: "/message-center", slug: PAGE_SLUGS.messageCenter, icon: "assignmentTurnedIn" },
   { name: "Bookings", path: "/bookings", slug: PAGE_SLUGS.bookings, icon: 'eventAvailable' },
   { name: "Counters", path: "/counters", slug: PAGE_SLUGS.counters, icon: 'person' },
   { name: "Venue Numbers", path: "/venueNumbers", slug: PAGE_SLUGS.venueNumbers, icon: 'formatListNumbered' },
   { name: "Channel Numbers", path: "/channelNumbers", slug: PAGE_SLUGS.channelNumbers, icon: 'barChart' },
   { name: "Marketing", path: "/marketing", slug: PAGE_SLUGS.marketing, icon: 'barChart' },
   { name: "Social Media", path: "/social-media", slug: PAGE_SLUGS.socialMedia, icon: 'barChart' },
+  { name: "Message Center", path: "/message-center", slug: PAGE_SLUGS.messageCenter, icon: "assignmentTurnedIn" },
   { name: "Search Console", path: "/search-console", slug: PAGE_SLUGS.searchConsole, icon: 'barChart' },
   { name: "Affiliates", path: "/affiliates", slug: PAGE_SLUGS.affiliates, icon: 'barChart' },
   { name: "Partners", path: "/partners", slug: PAGE_SLUGS.partners, icon: 'barChart' },

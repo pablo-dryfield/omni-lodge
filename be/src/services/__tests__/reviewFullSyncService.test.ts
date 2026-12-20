@@ -7,6 +7,7 @@ jest.mock('../../models/ReviewSyncRun.js', () => ({ __esModule: true, default: {
 jest.mock('../../controllers/reviewController.js', () => ({
   getAirbnbReviews: jest.fn(), getAllGoogleReviews: jest.fn(), getTripAdvisorReviews: jest.fn(),
 }));
+jest.mock('../civitatisReviewArchiveService.js',()=>({syncCivitatisReviewArchive:jest.fn()}));
 
 import sequelize from '../../config/database.js';
 import ReviewArchive from '../../models/ReviewArchive.js';
@@ -14,9 +15,17 @@ import ReviewDailySnapshot from '../../models/ReviewDailySnapshot.js';
 import ReviewSyncRun from '../../models/ReviewSyncRun.js';
 import { getTripAdvisorReviews } from '../../controllers/reviewController.js';
 import { runFullReviewSync } from '../reviewFullSyncService.js';
+import { syncCivitatisReviewArchive } from '../civitatisReviewArchiveService.js';
 
 const run = { id: 123, update: jest.fn() };
 const source = getTripAdvisorReviews as jest.Mock;
+
+test('daily Civitatis sync uses the verified partial archive path',async()=>{
+  (syncCivitatisReviewArchive as jest.Mock).mockResolvedValue({seen:3,deleted:0});
+  expect(await runFullReviewSync('civitatis')).toEqual({seen:3,deleted:0});
+  expect(syncCivitatisReviewArchive).toHaveBeenCalledTimes(1);
+  expect(source).not.toHaveBeenCalled();
+});
 
 beforeEach(() => {
   jest.resetAllMocks();

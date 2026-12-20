@@ -3,7 +3,7 @@ import type { ReviewPlatform } from '../../types/reviewPlatforms/ReviewPlatform'
 export type ConfiguredReviewPlatform = Pick<ReviewPlatform, 'slug' | 'name' | 'isActive' | 'sourceKey' | 'aliases'>;
 
 const ARCHIVE_LABELS: Record<string, string> = {
-  google: 'Google', tripadvisor: 'TripAdvisor', airbnb: 'Airbnb', getyourguide: 'GetYourGuide', manual: 'Manual',
+  google: 'Google', tripadvisor: 'TripAdvisor', airbnb: 'Airbnb', getyourguide: 'GetYourGuide', civitatis: 'Civitatis', manual: 'Manual',
 };
 const normalized = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 

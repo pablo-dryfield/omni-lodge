@@ -156,6 +156,11 @@ jobs:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
         run: node --import tsx --test integration-tests/message-center.test.mjs
 
+      - name: Test Civitatis archive persistence and shared credit against isolated PostgreSQL
+        env:
+          WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
+        run: node --import tsx --test integration-tests/civitatis-review-archive.test.mjs
+
       - name: Test Database Workspace against PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres

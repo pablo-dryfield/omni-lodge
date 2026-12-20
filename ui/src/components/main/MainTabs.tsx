@@ -62,7 +62,6 @@ const MainTabs = ({
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const allowedPages = useAppSelector(selectAllowedNavigationPages);
-  const { currentPage } = useAppSelector((state) => state.navigation);
   const session = useAppSelector((state) => state.session);
   const sessionUserName = session.user;
   const loggedUserId = session.loggedUserId;
@@ -133,24 +132,13 @@ const MainTabs = ({
   }, [sessionUserName]);
 
   const activeTab = useMemo(() => {
-    if (allowedPages.length === 0 || location.pathname === '/account') {
-      return undefined;
-    }
-
-    const matchByPath = allowedPages.find((page) => {
+    return allowedPages.find((page) => {
       if (page.path === "/") {
         return location.pathname === "/";
       }
-      return location.pathname.startsWith(page.path);
-    });
-
-    if (matchByPath) {
-      return matchByPath.path;
-    }
-
-    const matchByName = allowedPages.find((page) => page.name === currentPage);
-    return matchByName?.path ?? allowedPages[0]?.path;
-  }, [allowedPages, location.pathname, currentPage]);
+      return location.pathname === page.path || location.pathname.startsWith(`${page.path}/`);
+    })?.path;
+  }, [allowedPages, location.pathname]);
 
   const loadRecentNotifications = useCallback(async () => {
     if (!loggedUserId || !notificationInboxPollingEnabled) {
