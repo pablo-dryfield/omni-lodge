@@ -88,9 +88,11 @@ const formatWarsawDateTime = (value: Date): string =>
 export default function ReviewArchivePanel({
   platform,
   canManage = false,
+  autoSync = true,
 }: {
   platform: Platform;
   canManage?: boolean;
+  autoSync?: boolean;
 }) {
   const isMobile = useMediaQuery('(max-width: 48em)');
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -216,11 +218,11 @@ export default function ReviewArchivePanel({
   );
 
   useEffect(() => {
-    if (fastSyncedPlatform.current !== platform) {
+    if (autoSync && fastSyncedPlatform.current !== platform) {
       fastSyncedPlatform.current = platform;
       void sync(false);
     }
-  }, [platform, sync]);
+  }, [autoSync, platform, sync]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);

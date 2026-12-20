@@ -48,6 +48,7 @@ jest.mock('../components/reviews/ReviewArchivePanel', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('../components/reviews/PublicActivityReviews',()=>({__esModule:true,default:({provider}:{provider:string})=><div data-testid="public-review-provider">{provider}</div>}));
 jest.mock('../components/reviews/DailyReviewTrend', () => ({
   __esModule: true,
   default: () => <div>Daily Review Totals</div>,
@@ -105,6 +106,11 @@ describe('ReviewCounters month query', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+  it.each(['civitatis','freetour'])('opens the %s read-only review tab from its URL',provider=>{
+    renderPage(`/reviews?tab=${provider}&month=2026-12`);
+    expect(screen.getByTestId('public-review-provider')).toHaveTextContent(provider);
+    expect(screen.getByTestId('location-search')).toHaveTextContent(`tab=${provider}`);
   });
 
   it('normalizes invalid query values to the current Warsaw month', async () => {

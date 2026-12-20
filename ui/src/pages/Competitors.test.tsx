@@ -1,5 +1,7 @@
 import { competitorChartData, competitorDiagnostics,competitorPlatformCoverage } from './Competitors';
 import type { CompetitorOverview } from '../api/competitors';
+import {competitorChartSeries} from '../utils/competitorReviewViews';
+import {competitorListingLanguage} from '../utils/competitorListingLanguage';
 const fixture:CompetitorOverview={
   config:{enabled:true,hour:8,checksPerDay:4,competitors:[{id:'our',name:'Our Crawl',isOwn:true,enabled:true,listings:[]}]},
   today:'2026-11-17',start:'2026-11-15',timeZone:'Europe/Warsaw',schedule:['02:00','08:00','14:00','20:00'],running:false,
@@ -19,4 +21,21 @@ it('provides shareable source-specific errors and the last good observation',()=
 it('distinguishes missing listing setup from failed collection and older observations',()=>{
   const data:CompetitorOverview={...fixture,config:{...fixture.config,competitors:[...fixture.config.competitors,{id:'other',name:'Other Crawl',enabled:true,isOwn:false,listings:[]}]}};
   expect(competitorPlatformCoverage(data,1)).toEqual({total:2,current:0,missing:['Other Crawl'],failed:['Our Crawl']});
+});
+it('keeps localized Civitatis counts and ratings in separate series without summing or overwriting them',()=>{
+  const data:CompetitorOverview=JSON.parse(JSON.stringify(fixture));
+  data.sources=['en','es','fr','it','pt'].map((lang,i)=>({...fixture.sources[0],key:`civi-${lang}`,platformId:6,url:`https://www.civitatis.com/${lang}/krakow/pub-crawl/`,check:null,latest:{...fixture.sources[0].latest!,date:data.today,reviewCount:i+3}}));
+  data.snapshots=data.sources.map((s,i)=>({...fixture.snapshots[1],sourceKey:s.key,reviewCount:i+3,rating:9.3}));
+  const all=competitorChartData(data,6,'reviewCount').at(-1)!;
+  expect(all).toMatchObject({'civi-en':3,'civi-es':4,'civi-fr':5,'civi-it':6,'civi-pt':7});
+  expect(all).not.toHaveProperty('our');
+  expect(competitorChartSeries(data,6).map(s=>s.name)).toContain('Our Crawl · English');
+  expect(competitorChartData(data,6,'reviewCount','en').at(-1)).toEqual({date:data.today,our:3});
+  expect(competitorChartData(data,6,'rating','en').at(-1)?.our).toBe(4.65);
+  expect(competitorPlatformCoverage(data,6).current).toBe(1);
+  data.sources[4].latest!.date='2026-11-15';
+  expect(competitorPlatformCoverage(data,6).current).toBe(0);
+  expect(competitorPlatformCoverage(data,6,'en').current).toBe(1);
+  expect(competitorListingLanguage('https://www.civitatis.com/br/cracovia/pub-crawl/')).toBe('pt');
+  expect(competitorListingLanguage('https://evil.example/en/')).toBeNull();
 });

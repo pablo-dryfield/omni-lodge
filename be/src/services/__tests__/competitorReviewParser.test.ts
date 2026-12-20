@@ -58,6 +58,15 @@ describe('configuration and network boundaries',()=>{
     expect(()=>parseCompetitorTracking({...DEFAULT_COMPETITOR_TRACKING,competitors:[{...DEFAULT_COMPETITOR_TRACKING.competitors[0],listings:[source,source]}]})).toThrow('only once');
     expect(()=>parseCompetitorTracking({...DEFAULT_COMPETITOR_TRACKING,competitors:[{...DEFAULT_COMPETITOR_TRACKING.competitors[0],listings:[source]},{...DEFAULT_COMPETITOR_TRACKING.competitors[1],listings:[{...source,url:url.replace('Crawl.html','Another_Slug.html')}]}]})).toThrow('same listing');
   });
+  it('keeps five Civitatis languages as separate sources and rejects duplicate language variants',()=>{
+    const languages=['en','es','fr','it','pt'];
+    const source={platformId:6,label:'Pub Crawl',enabled:true,method:'public-page'};
+    const listings=languages.map(language=>({...source,url:`https://www.civitatis.com/${language}/krakow/pub-crawl/`}));
+    const config={...DEFAULT_COMPETITOR_TRACKING,competitors:[{...DEFAULT_COMPETITOR_TRACKING.competitors[0],listings}]};
+    expect(parseCompetitorTracking(config).competitors[0].listings).toHaveLength(5);
+    expect(()=>parseCompetitorTracking({...config,competitors:[{...config.competitors[0],listings:[...listings,{...source,url:'https://www.civitatis.com/ar/krakow/pub-crawl/'}]}]})).toThrow('only once');
+    expect(()=>parseCompetitorTracking({...config,competitors:[...config.competitors,{...DEFAULT_COMPETITOR_TRACKING.competitors[1],listings:[listings[0]]}]})).toThrow('same listing');
+  });
   it('rejects credentials, cross-platform redirects and private or mapped network addresses',()=>{
     expect(()=>listingUrl('https://example.com/?api_key=secret')).toThrow('credentials');
     expect(()=>platformListingUrl('https://evil.example/listing','https://tripadvisor.com/')).toThrow('configured review platform');

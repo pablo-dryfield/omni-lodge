@@ -48,6 +48,10 @@ jest.mock('../../controllers/reviewController.js', () => ({
   getGetYourGuideReviewLink: jest.fn(),
   getGetYourGuideReviews: jest.fn(),
 }));
+jest.mock('../../controllers/publicReviewReadController.js',()=>({
+  readCivitatisPublicReviews:jest.fn((_req:AuthenticatedRequest,res:Response)=>res.status(204).send()),
+  readFreeTourPublicReviews:jest.fn((_req:AuthenticatedRequest,res:Response)=>res.status(204).send()),
+}));
 
 jest.mock('../../controllers/reviewArchiveController.js', () => {
   const respond = jest.fn((_req: AuthenticatedRequest, res: Response) => res.status(204).send());
@@ -119,5 +123,12 @@ describe('review assignment authorization', () => {
 
     expect(response.status).toBe(403);
     expect(replaceReviewAssignments).not.toHaveBeenCalled();
+  });
+});
+describe('own public review read authorization',()=>{
+  it.each(['civitatis','freetour'])('requires authentication and the existing Reviews view permission for %s',async provider=>{
+    expect((await request(buildApp()).get(`/api/reviews/public/${provider}`)).status).toBe(401);
+    expect((await request(buildApp()).get(`/api/reviews/public/${provider}`).set('x-test-role','assistant-manager')).status).toBe(403);
+    expect((await request(buildApp()).get(`/api/reviews/public/${provider}`).set('x-test-role','assistant-manager').set('x-test-actions','view')).status).toBe(204);
   });
 });

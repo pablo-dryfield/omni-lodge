@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import * as reviewController from '../controllers/reviewController.js'; // Adjust import path as necessary
+import {readCivitatisPublicReviews,readFreeTourPublicReviews} from '../controllers/publicReviewReadController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { authorizeModuleAction, requireRoles } from '../middleware/authorizationMiddleware.js';
 import {completeFastReviewSync,completeReviewSync,createManualReviewCredit,deleteManualReviewCredit,failReviewSync,getReviewCreditSummary,getReviewMonthLock,getReviewTrends,ingestReviewSyncPage,listArchivedReviews,lockReviewMonth,replaceReviewAssignments,startReviewSync,unlockReviewMonth,updateManualReviewCredit,updateReviewCreditMonth,updateReviewFlags} from '../controllers/reviewArchiveController.js';
@@ -10,6 +11,8 @@ const archiveCreate=authorizeModuleAction('review-counter-management','create');
 const archiveUpdate=authorizeModuleAction('review-counter-management','update');
 const archiveDelete=authorizeModuleAction('review-counter-management','delete');
 const reviewManager=requireRoles(['owner','manager','assistant-manager','admin','administrator']);
+router.get('/public/civitatis',authMiddleware,archiveView,readCivitatisPublicReviews);
+router.get('/public/freetour',authMiddleware,archiveView,readFreeTourPublicReviews);
 
 // Get all reviews
 // router.get('/', reviewController.getAllReviews);

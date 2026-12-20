@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { PageAccessGuard } from "../components/access/PageAccessGuard";
 import { PAGE_SLUGS } from "../constants/pageSlugs";
 import ReviewArchivePanel from "../components/reviews/ReviewArchivePanel";
+import PublicActivityReviews from "../components/reviews/PublicActivityReviews";
 import ReviewOverviewDashboard from "../components/reviews/ReviewOverviewDashboard";
 import ReviewCounterList from "../components/reviewCounters/ReviewCounterList";
 import ReviewAnalyticsPanel from "../components/reviewCounters/ReviewAnalyticsPanel";
@@ -13,7 +14,7 @@ import { useModuleAccess } from "../hooks/useModuleAccess";
 import { currentReviewMonthInWarsaw } from "../utils/reviewCreditMonth";
 import classes from "./ReviewCounters.module.css";
 
-const REVIEW_TABS = ["google", "tripadvisor", "airbnb", "getyourguide", "overview"] as const;
+const REVIEW_TABS = ["google", "tripadvisor", "airbnb", "getyourguide", "civitatis", "freetour", "overview"] as const;
 type ReviewTab = (typeof REVIEW_TABS)[number];
 const DEFAULT_REVIEW_TAB: ReviewTab = "overview";
 
@@ -88,6 +89,8 @@ const ReviewCounters = () => {
             <Tabs.Tab value="tripadvisor">TripAdvisor</Tabs.Tab>
             <Tabs.Tab value="airbnb">Airbnb</Tabs.Tab>
             <Tabs.Tab value="getyourguide">GetYourGuide Reviews</Tabs.Tab>
+            <Tabs.Tab value="civitatis">Civitatis</Tabs.Tab>
+            <Tabs.Tab value="freetour">FreeTour</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="google" pt="md" miw={0}>
             <ReviewArchivePanel platform="google" canManage={canManage} />
@@ -100,6 +103,12 @@ const ReviewCounters = () => {
           </Tabs.Panel>
           <Tabs.Panel value="getyourguide" pt="md" miw={0}>
             <ReviewArchivePanel platform="getyourguide" canManage={canManage} />
+          </Tabs.Panel>
+          <Tabs.Panel value="civitatis" pt="md" miw={0}>
+            <PublicActivityReviews provider="civitatis" />
+          </Tabs.Panel>
+          <Tabs.Panel value="freetour" pt="md" miw={0}>
+            <PublicActivityReviews provider="freetour" />
           </Tabs.Panel>
           <Tabs.Panel value="overview" pt="md" miw={0}>
             <Stack gap="lg">

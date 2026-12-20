@@ -29,9 +29,9 @@ const data:CompetitorOverview={
   snapshots:[],
 };
 const Location=()=>{const location=useLocation();return <output data-testid="location">{location.search}</output>;};
-function show(){
+function show(entry='/competitors?days=7&platform=1'){
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/competitors?days=7&platform=1']}><MantineProvider><Competitors/><Location/></MantineProvider></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><MantineProvider><Competitors/><Location/></MantineProvider></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(()=>{
   jest.clearAllMocks();mockCanConfigure=false;
@@ -98,4 +98,20 @@ it('opens the right competitor and platform when an owner configures a missing l
   expect(within(dialog).getByRole('textbox',{name:'Competitor name'})).toHaveValue('Other Crawl');
   expect(within(dialog).getByRole('textbox',{name:'Platform'})).toHaveValue('Google');
   expect(within(dialog).getByRole('textbox',{name:'Listing URL'})).toHaveValue('');
+});
+it('shows all five Civitatis observations and keeps a chosen language in the URL',async()=>{
+  const localized:CompetitorOverview=JSON.parse(JSON.stringify(data));
+  localized.platforms=[{id:6,name:'Civitatis',slug:'civitatis',isActive:true,platformUrl:'https://www.civitatis.com/'}];
+  localized.sources=['en','es','fr','it','pt'].map((language,i)=>({...data.sources[0],key:`civi-${language}`,platformId:6,url:`https://www.civitatis.com/${language}/krakow/pub-crawl/`,label:`Pub Crawl ${language}`,check:null,latest:{...data.sources[0].latest!,date:localized.today,reviewCount:i+3,rating:9.3,ratingMax:10}}));
+  localized.config.competitors[0].listings=localized.sources.map(s=>({platformId:6,url:s.url,label:s.label,method:'public-page',enabled:true}));
+  (getCompetitors as jest.Mock).mockResolvedValue(localized);show('/competitors?days=7&platform=6');
+  const selector=await screen.findByRole('textbox',{name:'Listing language'});
+  expect(selector).toHaveValue('All Languages');
+  expect(screen.getAllByTestId(/^listing-civi-/)).toHaveLength(5);
+  expect(within(screen.getByTestId('listing-civi-en')).getByText('3',{exact:true})).toBeInTheDocument();
+  expect(within(screen.getByTestId('listing-civi-pt')).getByText('7',{exact:true})).toBeInTheDocument();
+  fireEvent.click(selector);fireEvent.click(await screen.findByRole('option',{name:'English',exact:true}));
+  expect(screen.getByTestId('location')).toHaveTextContent('language=en');
+  expect(screen.getAllByTestId(/^listing-civi-/)).toHaveLength(1);
+  expect(screen.getByTestId('listing-civi-en')).toBeInTheDocument();
 });
