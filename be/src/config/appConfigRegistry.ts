@@ -1,5 +1,7 @@
+import { TSHIRT_SIZE_FOLLOWUP_CONFIG } from './tshirtSizeFollowupConfig.js';
 import { AFFILIATE_LINK_SHORTCUTS, defaultAffiliateShortcuts } from './affiliateLinkShortcuts.js';
 import { GYG_API_CONFIG } from './getYourGuideApiConfig.js';
+import { BOOKING_ORIGIN_RULES_KEY, DEFAULT_BOOKING_ORIGIN_RULES } from './bookingOriginReportConfig.js';
 import { BOOKING_BALANCE_CONFIG } from './bookingBalanceConfig.js';
 import { MESSAGE_AUTOMATION_CONFIG } from './messageAutomationConfig.js';
 import { MESSAGE_CENTER_CONFIG } from './messageCenterConfig.js';
@@ -9,6 +11,7 @@ import { SYSTEM_MANAGEMENT_CONFIG } from './systemManagementConfig.js';
 import { DEFAULT_TASK_AUTOMATION_RULES, TASK_AUTOMATION_RULES_KEY } from './taskAutomationConfig.js';
 import { WEBSITE_ENQUIRY_CONFIG } from './websiteEnquiryConfig.js';
 import { CACHE_REFRESH_CONFIG } from './storefrontCacheRefreshConfig.js';
+import { competitorReviewConfigDefinitions } from './competitorReviewConfig.js';
 import { partnerConfigDefinitions } from './partnerConfig.js';
 import { DEFAULT_WALK_IN_TICKET_TYPES, WALK_IN_TICKET_CONFIG_KEY } from './walkInTicketConfig.js';
 import {
@@ -38,7 +41,14 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...TSHIRT_SIZE_FOLLOWUP_CONFIG,
   ...GYG_API_CONFIG,
+  {
+    key: BOOKING_ORIGIN_RULES_KEY, label: 'Combined origins for Booking Summary', category: 'Bookings',
+    description: 'Groups different attribution routes into one named Origin Report row, such as Source Nomadtable OR discount code NOMADTABLE. Configure names, AND/OR field conditions and case sensitivity. Rules run in list order; the first matching enabled origin receives a booking, so totals never double-count it. Unmatched bookings retain their source or discount label. Changes apply on the next report rule refresh without restart and do not modify saved booking attribution.',
+    valueType: 'json', defaultValue: JSON.stringify(DEFAULT_BOOKING_ORIGIN_RULES),
+    validation: { required: true, maxLength: 50000, format: 'booking-origin-report-rules' }, impact: 'low',
+  },
   ...PERFORMANCE_RELIABILITY_CONFIG,
   ...MESSAGE_CENTER_CONFIG,
   ...BOOKING_BALANCE_CONFIG,
@@ -53,6 +63,16 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     key: 'TASK_AUTOMATION_BATCH_SIZE', label: 'Task automation work per minute', category: 'Task Planner',
     description: 'Maximum queued booking, arrival and schedule changes processed per one-minute tick. Failed entries remain visible for retry. Applies on the next tick without restart.',
     valueType: 'number', defaultValue: 50, validation: { required: true, integer: true, min: 1, max: 200 }, impact: 'medium',
+  },
+  {
+    key: 'COUNTER_RECONCILIATION_REVIEW_TIME', label: 'Show today’s counter differences after', category: 'Counters',
+    description: 'Local 24-hour time after which today’s experience dates enter the Bookings & counters comparison. Future dates are always excluded from this review view. Does not delay automatic counter synchronization or change booking totals. Applies on the next comparison request without restart.',
+    valueType: 'string', defaultValue: '22:20', validation: { required: true, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', patternDescription: 'a 24-hour time (HH:mm)' }, impact: 'low',
+  },
+  {
+    key: 'COUNTER_RECONCILIATION_REVIEW_TIMEZONE', label: 'Counter difference review timezone', category: 'Counters',
+    description: 'IANA timezone used for the counter review day and daily cutoff. Applies to the comparison display only, on the next request without restart.',
+    valueType: 'string', defaultValue: 'Europe/Warsaw', validation: { required: true, format: 'timezone' }, impact: 'medium',
   },
   {
     key: 'COUNTER_RECONCILIATION_BULK_LIMIT', label: 'Maximum counters per manual reconciliation batch', category: 'Counters',
@@ -76,6 +96,7 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   ...WEBSITE_ENQUIRY_CONFIG,
   ...CACHE_REFRESH_CONFIG,
+  ...competitorReviewConfigDefinitions,
   ...partnerConfigDefinitions,
   {
     key: 'SEARCH_CONSOLE_PAGE_SIZE', label: 'Search Console detail page size', category: 'Google API',
@@ -909,7 +930,7 @@ Best,
     key: 'SERPAPI_API_KEY',
     label: 'SerpApi API key',
     description:
-      'API key used to fetch live Google SERP samples for SEO analysis.',
+      'Shared SerpApi key for live Google SERP samples in SEO analysis and Google Maps review totals in Competitors. Both features use the same account search quota.',
     category: 'SEO',
     valueType: 'string',
     defaultValue: null,

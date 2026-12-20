@@ -52,6 +52,7 @@ import {
   counterBookingAddonRefund,
 } from '../controllers/bookingController.js';
 import { listBookingsWithSummary } from '../controllers/bookingSummaryController.js';
+import { getBookingOriginRules } from '../controllers/bookingOriginReportController.js';
 import { bookingPaymentDetails, bookingPaymentEvents } from '../controllers/bookingPaymentController.js';
 import { previewLocalBookingAction, amendLocalBooking, cancelLocalBooking, getBookingAmendProducts } from '../controllers/localBookingActionController.js';
 
@@ -70,6 +71,7 @@ router.post('/:bookingId/balance/cancel-card',...balanceAccess,cancelBookingCard
 router.get('/:bookingId/balance/history',authMiddleware,authorizeModuleAction('booking-management','view'),requireBookingProductScope,listBookingBalanceHistory);
 
 router.get(['/', ''], authMiddleware, listBookingsWithSummary);
+router.get('/origin-rules', authMiddleware, authorizeModuleAction('booking-management', 'view'), getBookingOriginRules);
 router.get('/pending-external-refunds', authMiddleware, requireRoles(MANAGER_ROLES), authorizeModuleAction('booking-management', 'view'), getPendingExternalRefunds);
 router.get('/counter-reconciliation', authMiddleware, authorizeModuleAction('booking-management', 'view'), getBookingCounterReconciliation);
 router.post('/counter-reconciliation/bulk', authMiddleware, requireRoles(MANAGER_ROLES), authorizeModuleAction('booking-management', 'update'), applyBulkBookingCounterReconciliation);

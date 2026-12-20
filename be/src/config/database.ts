@@ -1,4 +1,5 @@
 import { Sequelize } from "sequelize-typescript";
+import CompetitorReviewSnapshot, { CompetitorReviewCheck } from '../models/CompetitorReviewSnapshot.js';
 import dotenv from "dotenv";
 import User from "../models/User.js";
 import Booking from "../models/Booking.js";
@@ -249,6 +250,8 @@ const sequelize = new Sequelize({
     ssl: false,
   },
   models: [
+    CompetitorReviewSnapshot,
+    CompetitorReviewCheck,
     ...partnerModels,
     User,
     Currency,

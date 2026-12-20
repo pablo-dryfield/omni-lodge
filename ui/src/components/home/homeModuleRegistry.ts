@@ -57,6 +57,11 @@ export const HOME_MODULE_PRESENTATIONS: Record<string, HomeModulePresentation> =
     staffDescription: "Review and follow up on the customer enquiries available to you.",
     group: "operations", tone: "amber", icon: AssignmentRoundedIcon,
   },
+  [PAGE_SLUGS.competitors]: {
+    description: "Compare daily review counts and ratings across competing operators.",
+    staffDescription: "View review counts and ratings for competing operators.",
+    group: "growth", tone: "cyan", icon: TrendingUpRoundedIcon,
+  },
   [PAGE_SLUGS.bookings]: {
     description: "Manage reservations, guests, dates, and booking details.",
     staffDescription: "Find reservations, guest details, dates, and booking information.",

@@ -31,6 +31,7 @@ const Counters = lazyRoute(() => import("../../pages/Counters"), loadCountersRed
 const VenueNumbers = lazyRoute(() => import("../../pages/VenueNumbers"), loadVenueNumbersReducers);
 const ChannelNumbers = lazyRoute(() => import("../../pages/ChannelNumbers"), loadChannelNumbersReducers);
 const MarketingPage = lazy(() => import("../../pages/MarketingPage"));
+const Competitors = lazy(() => import("../../pages/Competitors"));
 const SocialMediaContentBoard = lazy(() => import("../../pages/SocialMediaContentBoard"));
 const SearchConsolePage = lazy(() => import("../../pages/SearchConsolePage"));
 const AffiliatesPage = lazy(() => import("../../pages/AffiliatesPage"));
@@ -164,6 +165,7 @@ const Routes = () => {
         <Route path="/performance" element={<PerformancePage title="Performance" />} />
         <Route path="/error-monitoring" element={<ErrorMonitoringPage />} />
         <Route path="/reviews" element={<ReviewCounters />} />
+        <Route path="/competitors" element={<Competitors />} />
         <Route path="/pays" element={<Pays />} />
         <Route path="/cerebro" element={<Cerebro />} />
         <Route path="/assistant-manager-tasks" element={<AssistantManagerTasks />} />

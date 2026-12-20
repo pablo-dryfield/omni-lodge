@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render as renderUI, screen, within } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import type { UnifiedOrder } from "../../store/bookingPlatformsTypes";
 import BookingsExecutiveDashboard from "./BookingsExecutiveDashboard";
+
+const render = (ui: ReactNode) => renderUI(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+jest.mock('../../api/bookingOriginReport', () => ({ fetchBookingOriginRules: async () => ({ rules: [], canManage: false }) }));
 
 jest.mock("recharts", () => {
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -278,7 +282,7 @@ describe("BookingsExecutiveDashboard revenue bookings", () => {
     expect(within(pendingRow).getByText("Pending Transfer Guest")).toBeInTheDocument();
     expect(within(pendingRow).getByText("3")).toBeInTheDocument();
     expect(within(pendingRow).getByText("Unpaid")).toBeInTheDocument();
-    expect(within(pendingRow).getByText(/0\.00/)).toBeInTheDocument();
+    expect(within(pendingRow).getAllByText(/0\.00/).length).toBeGreaterThan(0);
 
     const bookingCountMetric = screen.getByLabelText("Bookings & Guests metric");
     expect(within(bookingCountMetric).getByText("3 Guests")).toBeInTheDocument();

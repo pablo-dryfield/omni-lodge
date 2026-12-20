@@ -1,9 +1,14 @@
-import { useMemo } from "react";
-import { Badge, Button, Group, Paper, Text } from "@mantine/core";
-import { MantineReactTable, useMantineReactTable, type MRT_ColumnDef } from "mantine-react-table";
+import { useEffect, useMemo } from "react";
+import { ActionIcon, Badge, Button, Group, Paper, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { MantineReactTable, MRT_ShowHideColumnsButton as ShowHideColumnsButton, MRT_ToggleDensePaddingButton as ToggleDensePaddingButton, MRT_ToggleFiltersButton as ToggleFiltersButton,
+  MRT_ToggleFullScreenButton as ToggleFullScreenButton, MRT_ToggleGlobalFilterButton as ToggleGlobalFilterButton, useMantineReactTable, type MRT_ColumnDef } from "mantine-react-table";
+import { IconRefresh } from '@tabler/icons-react';
 import { bookingTableCalendarDate, sourceReceivedCalendarDate } from "../../utils/revenueBookingTableDate";
 import { BOOKINGS_SUMMARY_TIMEZONE } from "../../utils/bookingsSummaryDate";
 import BookingTableExportControls from "./BookingTableExportControls";
+import BookingReportPagination from './BookingReportPagination';
+import { centeredReportInput, centeredReportSelect } from './bookingReportStyles';
+import classes from './BookingReportLayout.module.css';
 import { useMediaQuery } from "@mantine/hooks";
 
 export type RevenueBookingRow = {
@@ -21,12 +26,30 @@ export type RevenueBookingRow = {
   status: string;
   paymentStatus: string;
   revenue: number;
+  grossRevenue?: number;
+  revenueAfterCommission?: number;
+  platformCommission?: number | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  discountCode?: string | null;
+  discountAmount?: number;
+  processingFee?: number | null;
+  processingFeeCurrency?: string | null;
+  tipAmount?: number;
+  refundedAmount?: number;
+  refundedCurrency?: string | null;
   currency: string;
   onSeeDetails: () => void;
 };
 
 type RevenueBookingsTableProps = {
   rows: RevenueBookingRow[];
+  originFilterLabel?: string;
+  onClearOriginFilter?: () => void;
+  resetToken?: number;
 };
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
@@ -95,11 +118,11 @@ export const sortRevenueBookingRowsBySourceReceivedAt = (
 
 const TEXT_FILTER_MODES = ["contains", "equals", "notEquals", "startsWith", "endsWith", "empty", "notEmpty"];
 const COMPARISON_FILTER_MODES = ["equals", "notEquals", "greaterThan", "greaterThanOrEqualTo", "lessThan", "lessThanOrEqualTo", "between", "betweenInclusive", "empty", "notEmpty"];
-const OPTIONAL_COLUMNS = { experienceTime: false, currency: false };
+const OPTIONAL_COLUMNS = { experienceTime: false, currency: false, utmTerm: false, utmContent: false };
 const BookingTextCell = ({ value, strong = false }: { value: unknown; strong?: boolean }) =>
   <Text size="sm" fw={strong ? 700 : undefined} ta="center" style={{ maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere" }}>{cleanText(value)}</Text>;
 
-const RevenueBookingsTable = ({ rows }: RevenueBookingsTableProps) => {
+const RevenueBookingsTable = ({ rows, originFilterLabel, onClearOriginFilter, resetToken = 0 }: RevenueBookingsTableProps) => {
   const canPinColumns = useMediaQuery('(min-width: 48em)');
   const data = useMemo(() => sortRevenueBookingRowsBySourceReceivedAt(rows), [rows]);
   const columns = useMemo<MRT_ColumnDef<RevenueBookingRow>[]>(() => [
@@ -152,6 +175,23 @@ const RevenueBookingsTable = ({ rows }: RevenueBookingsTableProps) => {
       accessorKey: "revenue", header: "Revenue", size: 170, filterFn: "greaterThanOrEqualTo", columnFilterModeOptions: COMPARISON_FILTER_MODES,
       Cell: ({ row }) => <Text size="sm" fw={800} style={{ whiteSpace: "nowrap" }}>{formatMoney(row.original.revenue, row.original.currency)}</Text>,
     },
+    ...([
+      ['utmSource', 'Source'], ['utmMedium', 'Medium'], ['utmCampaign', 'Campaign'],
+      ['utmTerm', 'Term'], ['utmContent', 'Content'], ['discountCode', 'Discount Code'],
+    ] as const).map(([accessorKey, header]): MRT_ColumnDef<RevenueBookingRow> => ({
+      accessorKey, header, size: 190, filterVariant: 'autocomplete', filterFn: 'equals',
+      Cell: ({ cell }) => <BookingTextCell value={cell.getValue()} />,
+    })),
+    ...([
+      ['grossRevenue', 'Booking Value'], ['revenueAfterCommission', 'Revenue After Commission'],
+      ['discountAmount', 'Discount Amount'], ['platformCommission', 'Platform Commission'], ['processingFee', 'Processing Fees'],
+      ['tipAmount', 'Tips'], ['refundedAmount', 'Refunded'],
+    ] as const).map(([accessorKey, header]): MRT_ColumnDef<RevenueBookingRow> => ({
+      accessorKey, header, size: 180, filterFn: 'greaterThanOrEqualTo', columnFilterModeOptions: COMPARISON_FILTER_MODES,
+      Cell: ({ row }) => <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{(accessorKey === 'processingFee' || accessorKey === 'platformCommission') && row.original[accessorKey] == null ? 'Not recorded' : formatMoney(Number(row.original[accessorKey]) || 0,
+        accessorKey === 'processingFee' ? row.original.processingFeeCurrency || row.original.currency
+          : accessorKey === 'refundedAmount' ? row.original.refundedCurrency || row.original.currency : row.original.currency)}</Text>,
+    })),
     { accessorKey: "experienceTime", header: "Experience Time", size: 180, filterFn: "contains" },
     { accessorKey: "currency", header: "Currency", size: 150, filterVariant: "autocomplete", filterFn: "equals" },
     {
@@ -174,8 +214,9 @@ const RevenueBookingsTable = ({ rows }: RevenueBookingsTableProps) => {
     enableColumnActions: false,
     enableColumnPinning: canPinColumns, enableColumnResizing: true, enableStickyHeader: true, enableRowSelection: false,
     paginationDisplayMode: "pages", sortDescFirst: false,
+    state: { columnPinning: canPinColumns ? { left: ['reference'], right: ['actions'] } : { left: [], right: [] } },
     initialState: {
-      showColumnFilters: true, showGlobalFilter: true, density: "xs",
+      showColumnFilters: false, showGlobalFilter: false, density: "xs",
       sorting: [{ id: "sourceReceivedAt", desc: true }],
       pagination: { pageIndex: 0, pageSize: PAGE_SIZE_OPTIONS[0] },
       columnVisibility: OPTIONAL_COLUMNS, columnPinning: { left: ["reference"], right: ["actions"] },
@@ -183,50 +224,64 @@ const RevenueBookingsTable = ({ rows }: RevenueBookingsTableProps) => {
     mantineTableProps: { "aria-label": "Bookings revenue table", striped: true, highlightOnHover: true, withColumnBorders: true },
     mantineTableHeadCellProps: ({ column }) => ({
       scope: "col", align: "center", "aria-label": column.columnDef.header,
-      style: { verticalAlign: "middle", justifyContent: "center", textAlign: "center" },
+      className: classes.headerCell,
+      style: { verticalAlign: "middle", justifyContent: "center", textAlign: "center", ...(column.getIsPinned() ? { backgroundColor: 'var(--mantine-color-body)', opacity: 1 } : {}) },
       "aria-sort": column.getIsSorted() === "asc" ? "ascending" : column.getIsSorted() === "desc" ? "descending" : "none",
     }),
-    mantineTableBodyCellProps: { align: "center", style: { verticalAlign: "middle", justifyContent: "center", alignItems: "center", textAlign: "center", overflowWrap: "anywhere" } },
+    mantineTableBodyCellProps: ({ column }) => ({ align: "center", style: { verticalAlign: "middle", justifyContent: "center", alignItems: "center", textAlign: "center", overflowWrap: "anywhere", ...(column.getIsPinned() ? { backgroundColor: 'var(--mantine-color-body)', opacity: 1 } : {}) } }),
     mantineTableContainerProps: { style: { maxHeight: 640 } },
     mantinePaperProps: { withBorder: false, shadow: undefined },
-    mantinePaginationProps: { rowsPerPageOptions: PAGE_SIZE_OPTIONS.map(String) },
-    mantineSearchTextInputProps: { placeholder: "Search all booking columns", "aria-label": "Search all booking columns" },
+    mantineTopToolbarProps: { className: classes.toolbar },
+    mantinePaginationProps: { rowsPerPageOptions: PAGE_SIZE_OPTIONS.map(String), showRowsPerPage: false },
+    mantineSearchTextInputProps: { placeholder: "Search all booking columns", "aria-label": "Search all booking columns", styles: centeredReportInput },
     mantineFilterTextInputProps: ({ column, rangeFilterIndex }) => ({
       "aria-label": `Filter ${column.columnDef.header}${rangeFilterIndex === 0 ? " minimum" : rangeFilterIndex === 1 ? " maximum" : ""}`,
-      type: ["revenue", "guests"].includes(column.id) ? "number" : "text",
+      type: ["revenue", "guests", "grossRevenue", "revenueAfterCommission", "platformCommission", "discountAmount", "processingFee", "tipAmount", "refundedAmount"].includes(column.id) ? "number" : "text",
+      styles: centeredReportInput,
     }),
-    mantineFilterAutocompleteProps: ({ column }) => ({ "aria-label": `Filter ${column.columnDef.header}` }),
+    mantineFilterAutocompleteProps: ({ column }) => ({ "aria-label": `Filter ${column.columnDef.header}`, styles: centeredReportSelect }),
     mantineFilterDateInputProps: ({ column, rangeFilterIndex }) => ({
       valueFormat: "YYYY-MM-DD",
+      styles: centeredReportInput,
       "aria-label": `Filter ${column.columnDef.header}${rangeFilterIndex === 0 ? " minimum" : rangeFilterIndex === 1 ? " maximum" : ""}`,
     }),
-    renderTopToolbarCustomActions: ({ table }) => <Group gap="xs" wrap="wrap">
-      <Badge variant="light">{`${table.getFilteredRowModel().rows.length.toLocaleString()} matching`}</Badge>
-      <Button size="xs" variant="subtle" onClick={() => {
+    renderTopToolbar: ({ table }) => <Stack gap="sm" p="sm" align="center">
+    <Group gap="xs" justify="center" align="center">
+      <Text fw={800} size="lg">Bookings</Text>
+      <Badge variant="light" color="blue" size="lg">
+        {`${table.getFilteredRowModel().rows.length.toLocaleString()} ${table.getFilteredRowModel().rows.length === rows.length ? 'total' : 'matching'}`}
+      </Badge>
+      <ToggleGlobalFilterButton table={table} />
+      <ToggleFiltersButton table={table} />
+      <ShowHideColumnsButton table={table} />
+      <ToggleDensePaddingButton table={table} />
+      <ToggleFullScreenButton table={table} />
+      <Tooltip label="Reset Table" withArrow><ActionIcon variant="subtle" color="gray" aria-label="Reset Table" onClick={() => {
         table.resetColumnFilters(); table.resetGlobalFilter(); table.setColumnFilterFns(defaultFilterFns);
         table.resetSorting(); table.resetColumnVisibility(); table.resetColumnOrder();
         table.resetColumnPinning(); table.resetPagination();
-      }}>Reset table</Button>
-    </Group>,
-    renderBottomToolbarCustomActions: ({ table }) => {
-      const total = table.getFilteredRowModel().rows.length;
-      const { pageIndex, pageSize } = table.getState().pagination;
-      const first = total ? pageIndex * pageSize + 1 : 0;
-      return <Text size="xs" c="dimmed">{`Showing ${first}\u2013${Math.min((pageIndex + 1) * pageSize, total)} of ${total.toLocaleString()}`}</Text>;
-    },
+        table.setShowColumnFilters(false); table.setShowGlobalFilter(false);
+      }}><IconRefresh size={19} /></ActionIcon></Tooltip>
+    </Group>
+    {table.getState().showGlobalFilter && <TextInput w={{ base: '100%', sm: 420 }} aria-label="Search all booking columns" placeholder="Search all booking columns"
+      value={String(table.getState().globalFilter ?? '')} onChange={event => table.setGlobalFilter(event.currentTarget.value)} styles={centeredReportInput} />}
+    </Stack>,
+    renderBottomToolbar: ({ table }) => <BookingReportPagination table={table} pageSizes={PAGE_SIZE_OPTIONS} rowLabel="bookings" showCount={false} />,
     renderEmptyRowsFallback: () => <Text ta="center" p="xl" c="dimmed">No bookings found for the selected filters.</Text>,
   });
-  return <Paper withBorder radius="lg" p={{ base: "sm", sm: "md" }} shadow="sm">
-    <Group gap="xs" mb="xs">
-      <Text fw={800} size="lg">Bookings</Text>
-      <Badge variant="light" color="blue" size="lg">{`${rows.length.toLocaleString()} total`}</Badge>
-    </Group>
-    <Text size="xs" c="dimmed" mb="sm">
-      Filter multiple columns together. Use the filter menus for conditions and ranges; Shift-click headers to sort by multiple columns.
-      Show/hide columns to customize this list. Summary totals above stay unchanged.
-    </Text>
-    <BookingTableExportControls table={table} />
+  useEffect(() => {
+    // Applying a report selection must not silently intersect with stale table searches.
+    table.resetColumnFilters(); table.resetGlobalFilter(); table.setColumnFilterFns(defaultFilterFns);
+    table.setShowColumnFilters(false); table.setShowGlobalFilter(false);
+    table.setPagination(previous => ({ ...previous, pageIndex: 0 }));
+  }, [resetToken, table, defaultFilterFns]);
+  return <Paper className={classes.section} withBorder radius="lg" p={{ base: "sm", sm: "md" }} shadow="sm">
+    {originFilterLabel && <Stack gap="xs" mb="sm" align="center">
+      <Text size="sm" c="blue" ta="center">Origin Report: {originFilterLabel}</Text>
+      <Button size="xs" variant="subtle" onClick={onClearOriginFilter}>Clear Origin Filters</Button>
+    </Stack>}
     <MantineReactTable table={table} />
+    <BookingTableExportControls table={table} />
   </Paper>;
 };
 

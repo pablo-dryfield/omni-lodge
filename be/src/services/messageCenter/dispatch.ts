@@ -429,6 +429,9 @@ export async function processMessageQueue(
         await rows('UPDATE message_center_campaigns SET payload_encrypted=CAST(:payload AS jsonb) WHERE id = :id RETURNING id',
           {id:campaign.id,payload:seal(payload)});
       }
+      if (payload.tshirtSizeDeliveryId) {
+        payload = await (await import('./tshirtSizes.js')).guardTshirtSizeDispatch(payload.tshirtSizeDeliveryId, payload.tshirtSizeNonce ?? '', claim.contact_key, campaign.created_by);
+      }
       if (payload.staffInviteDeliveryId) {
         payload = await guardStaffInvitationDispatch(payload.staffInviteDeliveryId,claim.contact_key,campaign.created_by);
       }

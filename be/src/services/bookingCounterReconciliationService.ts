@@ -2,6 +2,8 @@ import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc.js';
+import timezone from 'dayjs/plugin/timezone.js';
 import sequelize from '../config/database.js';
 import Booking from '../models/Booking.js';
 import Counter from '../models/Counter.js';
@@ -15,6 +17,23 @@ import AuditLog from '../models/AuditLog.js';
 import HttpError from '../errors/HttpError.js';
 import CounterRegistryService, { type CounterMetricProjectionSources } from './counterRegistryService.js';
 import { buildMetricKey, type MetricCell } from './counterMetricUtils.js';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+export type CounterReviewWindow = {
+  cutoffTime: string;
+  timeZone: string;
+  latestExperienceDate: string;
+  includesToday: boolean;
+};
+
+export function counterReviewWindow(cutoffTime: string, timeZone: string, now = new Date()): CounterReviewWindow {
+  const localNow = dayjs(now).tz(timeZone);
+  const includesToday = localNow.format('HH:mm') >= cutoffTime;
+  return { cutoffTime, timeZone, includesToday,
+    latestExperienceDate: (includesToday ? localNow : localNow.subtract(1, 'day')).format('YYYY-MM-DD') };
+}
 
 const ACTIVE = new Set(['pending', 'confirmed', 'amended', 'completed', 'rebooked', 'no_show']);
 const BOOKING_FIELDS = ['id', 'platform', 'channelId', 'status', 'experienceDate', 'productId', 'sourceReceivedAt',
@@ -135,12 +154,19 @@ async function preview(counter: Counter, metrics: CounterChannelMetric[], source
     changes, warnings, fingerprint: fingerprint(counter, saved, current), syncError: null };
 }
 
-export async function reconciliationReport(start: string, end: string, productTypeIds: number[] | null, includeUnassignedWarnings = false) {
+export async function reconciliationReport(start: string, end: string, productTypeIds: number[] | null,
+  includeUnassignedWarnings = false, reviewWindow?: CounterReviewWindow) {
+  const comparisonEnd = reviewWindow && reviewWindow.latestExperienceDate < end ? reviewWindow.latestExperienceDate : end;
+  if (comparisonEnd < start) {
+    return { start, end, checkedAt: new Date().toISOString(), rows: [], coverageWarnings: [], reviewWindow,
+      totals: { savedGuests: 0, currentGuests: 0, bookingGuests: 0, difference: 0,
+        differences: 0, missingCounters: 0, reviewRequired: 0 }, history: [] };
+  }
   return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ, readOnly: true }, async transaction => {
     const products = await Product.findAll({ where: productTypeIds === null ? {} : { productTypeId: { [Op.in]: productTypeIds } }, transaction });
     const allTypes = await ProductType.findAll({ attributes: ['id'], transaction });
     const aggregateAllChannels = productTypeIds === null || allTypes.every(t => productTypeIds.includes(t.id));
-    const ids = products.map(p => p.id), range = { [Op.between]: [start, end] };
+    const ids = products.map(p => p.id), range = { [Op.between]: [start, comparisonEnd] };
     const unassignedCount = includeUnassignedWarnings ? await Counter.count({ where: { date: range, productId: null }, transaction }) : 0;
     const coverageWarnings = unassignedCount ? [`${unassignedCount} counter(s) have no assigned product and are excluded from this comparison. Assign their product before treating the totals as fully reconciled.`] : [];
     const [sources, counters, bookings, queued] = await Promise.all([
@@ -148,7 +174,7 @@ export async function reconciliationReport(start: string, end: string, productTy
       Counter.findAll({ where: { date: range, productId: { [Op.in]: ids } }, order: [['date', 'ASC'], ['id', 'ASC']], transaction }),
       Booking.findAll({ where: excludeMergedBookings({ experienceDate: range, productId: { [Op.in]: ids } }), attributes: BOOKING_FIELDS, transaction }),
       sequelize.query<QueueRow>('SELECT * FROM booking_counter_sync_queue WHERE scope_date BETWEEN :start AND :end AND product_id IN (:ids)',
-        { replacements: { start, end, ids: ids.length ? ids : [0] }, type: QueryTypes.SELECT, transaction }),
+        { replacements: { start, end: comparisonEnd, ids: ids.length ? ids : [0] }, type: QueryTypes.SELECT, transaction }),
     ]);
     const counterIds = counters.map(c => c.id);
     const metrics = counterIds.length ? await CounterChannelMetric.findAll({ where: { counterId: { [Op.in]: counterIds } }, transaction }) : [];
@@ -190,7 +216,7 @@ export async function reconciliationReport(start: string, end: string, productTy
     const savedTotal = aggregateAllChannels ? channelGuestTotal(metricCells(metrics), cocktails(sources)) : totalByProduct(metricCells(metrics));
     const currentTotal = (aggregateAllChannels ? channelGuestTotal(projectedMetrics, cocktails(sources)) : totalByProduct(projectedMetrics)) + rows.filter(r => r.counterId == null).reduce((n, r) => n + r.currentGuests, 0);
     const sum = (field: 'savedGuests' | 'currentGuests' | 'bookingGuests') => rows.reduce((n, r) => n + r[field], 0);
-    return { start, end, checkedAt: new Date().toISOString(), rows, coverageWarnings,
+    return { start, end, checkedAt: new Date().toISOString(), rows, coverageWarnings, reviewWindow,
       totals: { savedGuests: savedTotal, currentGuests: currentTotal, bookingGuests: sum('bookingGuests'),
         difference: savedTotal - currentTotal, differences: rows.filter(r => r.changes.length).length,
         missingCounters: missing.size, reviewRequired: rows.filter(r => r.status === 'review').length },

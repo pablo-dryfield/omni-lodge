@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { getAllowedProductTypeIds } from '../services/productScopeService.js';
 import { hasModuleActionPermission } from '../middleware/authorizationMiddleware.js';
-import { reconciliationReport, reconcileCounter, reconcileCounters, validateReconciliationRange } from '../services/bookingCounterReconciliationService.js';
+import { counterReviewWindow, reconciliationReport, reconcileCounter, reconcileCounters, validateReconciliationRange } from '../services/bookingCounterReconciliationService.js';
 import { getConfigValue, refreshConfigCacheKeys } from '../services/configService.js';
 import HttpError from '../errors/HttpError.js';
 import logger from '../utils/logger.js';
@@ -23,8 +23,13 @@ export async function getBookingCounterReconciliation(req: AuthenticatedRequest,
       if (selected.some(n => !Number.isSafeInteger(n))) throw new HttpError(400, 'Invalid product type selection.');
     }
     const allowed = scope === null ? selected : selected === null ? scope : selected.filter(id => scope.includes(id));
-    const result = await reconciliationReport(start, end, allowed, scope === null);
-    await refreshConfigCacheKeys(['COUNTER_BOOKING_SYNC_ENABLED', 'COUNTER_BOOKING_SYNC_INTERVAL_MINUTES', 'COUNTER_RECONCILIATION_BULK_LIMIT']);
+    await refreshConfigCacheKeys(['COUNTER_BOOKING_SYNC_ENABLED', 'COUNTER_BOOKING_SYNC_INTERVAL_MINUTES', 'COUNTER_RECONCILIATION_BULK_LIMIT',
+      'COUNTER_RECONCILIATION_REVIEW_TIME', 'COUNTER_RECONCILIATION_REVIEW_TIMEZONE']);
+    const reviewWindow = req.query.actionableOnly === 'true' ? counterReviewWindow(
+      String(getConfigValue('COUNTER_RECONCILIATION_REVIEW_TIME') ?? '22:20'),
+      String(getConfigValue('COUNTER_RECONCILIATION_REVIEW_TIMEZONE') ?? 'Europe/Warsaw'),
+    ) : undefined;
+    const result = await reconciliationReport(start, end, allowed, scope === null, reviewWindow);
     const role = req.authContext?.roleSlug?.toLowerCase().replace(/[ _]/g, '-') ?? '';
     const manager = ['admin', 'administrator', 'owner', 'manager', 'assistant-manager'].includes(role);
     res.json({ ...result, bulkLimit: Number(getConfigValue('COUNTER_RECONCILIATION_BULK_LIMIT')) || 100, autoSync: { enabled: getConfigValue('COUNTER_BOOKING_SYNC_ENABLED') === true

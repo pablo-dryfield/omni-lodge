@@ -10,24 +10,28 @@ import { GYG_CURRENCIES, type GygProductMapping } from '../config/getYourGuideAp
 
 const digits = (currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
-/** GYG add-ons have no inventory, dated restrictions, size choices or bundle pricing. */
+/** Channel entitlements never borrow storefront bundles, day restrictions or stock promises. */
 export async function getGygAddonCatalog(mapping: GygProductMapping, transaction?: Transaction, inventoryFixture = false) {
   const result: Array<{ addonId: number; name: string; addonType: string; addonDescription: string; retailPrice: number; currency: string }> = [];
   for (const configured of mapping.addons ?? []) {
     const link = await ProductAddon.findOne({ where: { productId: mapping.productId, addonId: configured.addonId }, transaction });
     const addon = link ? await Addon.findByPk(configured.addonId, { transaction }) : null;
     if (!link || !addon?.isActive) continue;
-    if (!inventoryFixture && await AddonInventoryMapping.findOne({ where: { addonId: addon.id, isActive: true }, transaction })) {
+    if (configured.fulfillment === 'size-follow-up' && !addon.name.toLowerCase().includes('shirt')) {
+      throw new HttpError(503, 'Size follow-up requires a T-shirt add-on');
+    }
+    if (!inventoryFixture && configured.fulfillment !== 'size-follow-up' && await AddonInventoryMapping.findOne({ where: { addonId: addon.id, isActive: true }, transaction })) {
       throw new HttpError(503, 'GetYourGuide add-ons cannot have their own stock capacity');
     }
     const config = link.storefrontConfig ?? {};
-    if (config.availability?.enabled === false || config.availability?.daysOfWeek?.length || config.options?.length ||
-      config.selectionMode === 'options' || Object.keys(config.quantityPrices ?? {}).length) {
+    if (!configured.fulfillment && (config.availability?.enabled === false || config.availability?.daysOfWeek?.length || config.options?.length ||
+      config.selectionMode === 'options' || Object.keys(config.quantityPrices ?? {}).length)) {
       throw new HttpError(503, 'GetYourGuide add-on requires unsupported dates, options or bundle pricing');
     }
     const sourcePrice = link.priceOverride ?? addon.basePrice;
-    if (sourcePrice == null || !mapping.addonCurrency) throw new HttpError(503, 'GetYourGuide add-on price or currency is not configured');
-    const price = new Decimal(sourcePrice).times(new Decimal(10).pow(digits(mapping.addonCurrency)));
+    if ((configured.retailPrice === undefined && sourcePrice == null) || !mapping.addonCurrency) throw new HttpError(503, 'GetYourGuide add-on price or currency is not configured');
+    const price = configured.retailPrice !== undefined ? new Decimal(configured.retailPrice)
+      : new Decimal(sourcePrice!).times(new Decimal(10).pow(digits(mapping.addonCurrency)));
     if (!price.isInteger() || price.isNegative() || price.gt(2147483647)) throw new HttpError(503, 'Invalid GetYourGuide add-on price');
     result.push({ ...configured, name: addon.name, retailPrice: price.toNumber(), currency: mapping.addonCurrency });
   }

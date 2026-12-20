@@ -18,6 +18,7 @@ export const baseNavigationPages: NavigationPage[] = [
   { name: "Performance", path: "/performance", slug: PAGE_SLUGS.performance, icon: 'barChart' },
   { name: "Error Monitor", path: "/error-monitoring", slug: PAGE_SLUGS.errorMonitoring, icon: 'errorOutline' },
   { name: "Reviews", path: "/reviews", slug: PAGE_SLUGS.reviews, icon: 'star' },
+  { name: "Competitors", path: "/competitors", slug: PAGE_SLUGS.competitors, icon: 'barChart' },
   { name: "Volunteer Progress", path: "/volunteer-progress", slug: PAGE_SLUGS.volunteerProgress, icon: 'star' },
   { name: "Staff Payment", path: "/pays", slug: PAGE_SLUGS.pays, icon: 'person' },
   { name: "Cerebro", path: "/cerebro", slug: PAGE_SLUGS.cerebro, icon: 'assignmentTurnedIn' },

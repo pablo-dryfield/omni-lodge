@@ -28,6 +28,8 @@ import channelRoutes from './routes/channelRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import sessionRoutes from './routes/sessionRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
+import competitorRoutes from './routes/competitorRoutes.js';
+import { startCompetitorReviewJob } from './jobs/competitorReviews.cron.js';
 import reviewCounterRoutes from './routes/reviewCounterRoutes.js';
 import reviewPlatformRoutes from './routes/reviewPlatformRoutes.js';
 import assistantManagerTaskRoutes from './routes/assistantManagerTaskRoutes.js';
@@ -236,6 +238,7 @@ const startApplicationBackgroundJobs = (): void => {
   }
   startDailyMidnightClosureJob();
   startReviewFullSyncJob();
+  startCompetitorReviewJob();
   startStorefrontAbandonedCartJob();
   startBookingStripeFeeSyncJob();
   startAdsAttributionJob();
@@ -360,6 +363,7 @@ app.use('/api/channelProductPrices', channelProductPriceRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/session', sessionRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/competitors', competitorRoutes);
 app.use('/api/reviewCounters', reviewCounterRoutes);
 app.use('/api/reviewPlatforms', reviewPlatformRoutes);
 app.use('/api/assistantManagerTasks', assistantManagerTaskRoutes);

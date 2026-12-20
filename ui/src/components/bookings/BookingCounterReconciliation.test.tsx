@@ -52,9 +52,9 @@ it('requires a preview and reason, then submits the preview fingerprint and refr
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   expect(applyReport).toHaveBeenCalledWith(fixture.rows[0], 'Verified external add-on refund');
 });
-it('explains a source-date mismatch instead of comparing different date bases', () => {
+it('hides reconciliation for a source-date report instead of comparing different date bases', () => {
   show({ dateField: 'source_received_at' });
-  expect(screen.getByText(/Select Experience date/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Booking and counter reconciliation')).not.toBeInTheDocument();
   expect(fetchReport).not.toHaveBeenCalled();
 });
 it('does not expose reconcile actions to viewers and shows request failures honestly', async () => {

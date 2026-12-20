@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, Button, Group, Menu, Select, Stack, Text, Tooltip } from '@mantine/core';
+import { Alert, Button, Group, Menu, Select, Stack, Tooltip } from '@mantine/core';
 import { IconCheck, IconChevronDown, IconCopy, IconDownload, IconFileSpreadsheet, IconFileTypeCsv, IconFileTypePdf, IconPhoto } from '@tabler/icons-react';
 import type { MRT_TableInstance } from 'mantine-react-table';
 import type { RevenueBookingRow } from './RevenueBookingsTable';
 import { buildBookingExport, copyBookingExportImage, downloadBookingExport, type BookingExportFormat, type BookingExportScope } from '../../utils/bookingTableExport';
+import { centeredReportSelect } from './bookingReportStyles';
 
 const filterText = (value: unknown): string => {
   if (value instanceof Date) return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
@@ -53,15 +54,15 @@ const BookingTableExportControls = ({ table }: { table: MRT_TableInstance<Revenu
     } finally { setBusy(null); }
   };
 
-  return <Stack gap="xs" mb="sm" p="sm" style={{ background: 'var(--mantine-color-default-hover)', borderRadius: 'var(--mantine-radius-md)' }}>
-    <Group justify="space-between" align="flex-end" gap="sm" wrap="wrap">
+  return <Stack gap="xs" mb="sm" p="sm" style={{ background: 'var(--mantine-color-default-hover)', borderRadius: 'var(--mantine-radius-md)', textAlign: 'center' }}>
+    <Group justify="center" align="flex-end" gap="sm" wrap="wrap">
       <Select label="Rows to share or download" aria-label="Export row scope" value={scope}
         onChange={value => setScope(value === 'page' ? 'page' : 'all')} disabled={!!busy}
-        allowDeselect={false} style={{ flex: '1 1 250px', maxWidth: 380 }} data={[
+        allowDeselect={false} styles={centeredReportSelect} style={{ flex: '0 1 380px', width: '100%' }} data={[
           { value: 'all', label: 'All matching bookings' },
           { value: 'page', label: 'Current page' },
         ]} />
-      <Group gap="xs" wrap="wrap">
+      <Group gap="xs" justify="center" align="center" wrap="wrap">
         <Tooltip label="Copy a PNG image to your clipboard" withArrow><Button variant="light" leftSection={<IconCopy size={16} />} disabled={disabled} loading={busy === 'copy'} onClick={() => void run('copy')}>Share image</Button></Tooltip>
         <Menu shadow="md" position="bottom-end" withinPortal>
           <Menu.Target><Button leftSection={<IconDownload size={16} />} rightSection={<IconChevronDown size={14} />} disabled={disabled} loading={!!busy && busy !== 'copy'}>Download</Button></Menu.Target>
@@ -75,7 +76,6 @@ const BookingTableExportControls = ({ table }: { table: MRT_TableInstance<Revenu
         </Menu>
       </Group>
     </Group>
-    <Text size="xs" c="dimmed">{`${selectedRows.length.toLocaleString()} ${selectedRows.length === 1 ? 'booking' : 'bookings'} · ${visibleColumns.length} visible columns. Current filters and sorting apply. All matching bookings includes every page in the selected Summary scope.`}</Text>
     {notice && <Alert color={notice.error ? 'red' : 'teal'} title={notice.error ? 'Export unavailable' : 'Ready'}
       icon={notice.error ? undefined : <IconCheck size={16} />} withCloseButton onClose={() => setNotice(null)} role={notice.error ? 'alert' : 'status'}>{notice.message}</Alert>}
   </Stack>;

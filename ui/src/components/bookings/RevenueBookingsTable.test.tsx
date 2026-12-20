@@ -94,7 +94,8 @@ describe("RevenueBookingsTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "2" }));
     expect(within(table).getByText("Guest 1")).toBeInTheDocument();
     expect(within(table).queryByText("Guest 26")).not.toBeInTheDocument();
-    expect(screen.getByText("Showing 26\u201326 of 26")).toBeInTheDocument();
+    expect(screen.getByText('26 total')).toBeInTheDocument();
+    expect(screen.queryByText("Showing 26\u201326 of 26")).not.toBeInTheDocument();
   });
 
   it("shows source-received and experience dates in separate columns", () => {
@@ -111,24 +112,28 @@ describe("RevenueBookingsTable", () => {
     const rows = buildRows(26).map((row, index) => ({ ...row, platform: index % 2 ? 'Viator' : 'OmniLodge' }));
     renderTable(rows);
     fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Filter Platform', exact: true }), { target: { value: 'Viator' } });
+    expect(screen.queryByRole('textbox', { name: 'Filter Platform', exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show/Hide filters' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Filter Platform', exact: true }), { target: { value: 'Viator' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Filter Customer', exact: true }), { target: { value: 'Guest 2' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Filter Revenue', exact: true }), { target: { value: '230' } });
     expect(await screen.findByText('2 matching')).toBeInTheDocument();
-    expect(await screen.findByText('Showing 1–2 of 2')).toBeInTheDocument();
     const table = screen.getByRole('table');
-    expect(within(table).getByText('Guest 24')).toBeInTheDocument();
+    expect(await within(table).findByText('Guest 24')).toBeInTheDocument();
     expect(within(table).getByText('Guest 26')).toBeInTheDocument();
     expect(within(table).queryByText('Guest 22')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset table' }));
-    expect(await screen.findByText('26 matching')).toBeInTheDocument();
-    expect(screen.getByRole('spinbutton', { name: 'Filter Revenue', exact: true })).toHaveValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Table' }));
+    expect(await screen.findByText('26 total')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: 'Filter Revenue', exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show/Hide filters' }));
+    expect(await screen.findByRole('spinbutton', { name: 'Filter Revenue', exact: true })).toHaveValue(null);
   });
 
   it('supports inclusive numeric ranges, numeric sorting and multiple sort columns', async () => {
     renderTable(buildRows(4));
+    fireEvent.click(screen.getByRole('button', { name: 'Show/Hide filters' }));
     const revenueHeader = screen.getByRole('columnheader', { name: 'Revenue', exact: true });
-    fireEvent.click(within(revenueHeader).getByRole('button', { name: 'Change filter mode' }));
+    fireEvent.click(await within(revenueHeader).findByRole('button', { name: 'Change filter mode' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /Between Inclusive/ }));
     fireEvent.change(await screen.findByRole('spinbutton', { name: 'Filter Revenue minimum' }), { target: { value: '20' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Filter Revenue maximum' }), { target: { value: '30' } });
@@ -149,14 +154,17 @@ describe("RevenueBookingsTable", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show/Hide columns' }));
     fireEvent.click(await screen.findByRole('switch', { name: 'Customer Email' }));
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.queryByRole('columnheader', { name: 'Customer Email', exact: true })).not.toBeInTheDocument());
+    expect(screen.queryByRole('textbox', { name: 'Search all booking columns' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show/Hide search' }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Search all booking columns' }), { target: { value: 'guest1@example.com' } });
     expect(await screen.findByText('1 matching')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Share image' }));
     expect(await screen.findByText('Image copied to clipboard. You can paste it into your message.')).toBeInTheDocument();
     expect(JSON.stringify((copyBookingExportImage as jest.Mock).mock.calls[0][0])).not.toContain('guest1@example.com');
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset table' }));
-    expect(await screen.findByText('2 matching')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Table' }));
+    expect(await screen.findByText('2 total')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Customer Email', exact: true })).toBeInTheDocument();
   });
 
@@ -165,8 +173,9 @@ describe("RevenueBookingsTable", () => {
       '2026-08-01T21:59:59Z', '2026-08-01T22:00:00Z', '2026-08-02T21:59:59Z',
     ][index] }));
     renderTable(rows);
+    fireEvent.click(screen.getByRole('button', { name: 'Show/Hide filters' }));
     const header = screen.getByRole('columnheader', { name: 'Source Received At (Europe/Warsaw)', exact: true });
-    fireEvent.click(within(header).getByRole('button', { name: 'Change filter mode' }));
+    fireEvent.click(await within(header).findByRole('button', { name: 'Change filter mode' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: '= Equals', exact: true }));
     const input = await screen.findByRole('textbox', { name: 'Filter Source Received At (Europe/Warsaw)', exact: true });
     fireEvent.change(input, { target: { value: '2026-08-02' } });
@@ -183,12 +192,15 @@ describe("RevenueBookingsTable", () => {
     await waitFor(() => expect(copyBookingExportImage).toHaveBeenCalledTimes(1));
     const all = (copyBookingExportImage as jest.Mock).mock.calls[0][0];
     expect(all.rows).toHaveLength(26);
-    expect(all.columns).toHaveLength(12);
+    expect(all.columns).toHaveLength(23);
+    expect(all.columns.map((column: { id: string }) => column.id)).toEqual(expect.arrayContaining(['utmSource', 'utmMedium', 'utmCampaign', 'discountCode', 'platformCommission', 'processingFee', 'tipAmount', 'refundedAmount']));
     expect(all.columns.map((column: { id: string }) => column.id)).not.toEqual(expect.arrayContaining(['actions', 'experienceTime', 'currency', 'mrt-row-spacer']));
     expect(all.rows[0][0].value).toBe('REF-26');
     expect(all.rows[25][0].value).toBe('REF-1');
     expect(await screen.findByText('Image copied to clipboard. You can paste it into your message.')).toBeInTheDocument();
-    expect(screen.getByText('Showing 1–25 of 26')).toBeInTheDocument();
+    expect(screen.getByText('26 total')).toBeInTheDocument();
+    expect(screen.getByText('Guest 26')).toBeInTheDocument();
+    expect(screen.queryByText('Guest 1')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('textbox', { name: 'Export row scope' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Current page', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: '2', exact: true }));

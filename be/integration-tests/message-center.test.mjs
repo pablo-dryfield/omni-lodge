@@ -129,6 +129,7 @@ before(async () => {
     await (await import(`../src/models/${model}.ts`)).default.sync();
   }
   await(await import('../src/models/AuditLog.ts')).default.sync();
+  await(await import('../src/migrations/202612200004-tshirt-size-followups.ts')).up({context:db.getQueryInterface()});
   await(await import('../src/migrations/202609280003-whatsapp-template-management.ts')).up({context:db.getQueryInterface()});
   await db.query(' ALTER TABLE bookings ADD COLUMN pickup_location text; ALTER TABLE bookings ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now()');
   // The migration defines "today" in Warsaw, including the UTC/Warsaw midnight boundary.
@@ -718,8 +719,11 @@ test('booking communications read both customer mail and reference-only retained
     VALUES(:recipient,:id,:key,CAST(:address AS jsonb),ARRAY[19001],'failed','Synthetic unreachable recipient')`,
     {replacements:{id:campaignId,recipient:randomUUID(),payload:policy.seal({text:'Failed draft',mode:'new'}),hash:'0'.repeat(64),
       key:policy.contactKey('whatsapp','+48123456791'),address:policy.seal('+48123456791')}});
+  await db.query(`INSERT INTO booking_tshirt_size_requests(id,booking_id,addon_id,quantity,nonce,status,last_error)
+    VALUES(:id,19001,2,1,:nonce,'blocked','Size template is awaiting approval')`,{replacements:{id:randomUUID(),nonce:randomUUID()}});
   const history=await(await import('../src/services/messageCenter/bookingDeliveryHistory.ts')).bookingDeliveryHistory(19001,'whatsapp');
   assert.equal(history.rows.some(r=>r.status==='failed'&&r.error==='Synthetic unreachable recipient'&&r.draft.text==='Failed draft'),true);
+  assert.equal(history.rows.some(r=>r.status==='blocked'&&r.error==='Size template is awaiting approval'&&r.providerId===null),true);
   await db.query(`UPDATE message_center_recipients SET conversation_id=:conversation,provider_message_id='wamid.comms.fixture' WHERE campaign_id=:campaign`,{replacements:{conversation:chat.id,campaign:campaignId}});
   const detail=await store.conversationDetail(chat.id);assert.equal(detail.messages[0].text,'Saved actual message');assert.equal(detail.messages[0].status,'failed');assert.equal(detail.messages[0].error,'Synthetic unreachable recipient');
   await db.query(`UPDATE message_center_messages SET delivery_status='read' WHERE conversation_id=:id`,{replacements:{id:chat.id}});

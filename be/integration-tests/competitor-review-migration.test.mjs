@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import dotenv from 'dotenv';
+import fs from 'node:fs';
+import { up, down } from '../src/migrations/202612200002-competitor-reviews.ts';
+import {up as googleUp,down as googleDown,verify as googleVerify} from '../src/migrations/202612200003-competitor-google-maps.ts';
+
+test('competitor migration creates constrained snapshots and grants only the requested roles',async()=>{
+  const local=fs.existsSync('.env.dev')?dotenv.parse(fs.readFileSync('.env.dev')):{};
+  const env={...local,...process.env};
+  assert.ok(['localhost','127.0.0.1','::1'].includes(env.DB_HOST),'Requires local PostgreSQL');
+  const client=new pg.Client({host:env.DB_HOST,port:Number(env.DB_PORT||5432),database:env.DB_NAME,user:env.DB_USER,password:env.DB_PASSWORD});
+  await client.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA competitor_test_${process.pid}; SET LOCAL search_path=competitor_test_${process.pid};
+      CREATE TABLE review_platforms(id integer PRIMARY KEY);
+      CREATE TABLE pages(id serial PRIMARY KEY,slug text UNIQUE,name text,description text,"sortOrder" int,status boolean,"createdAt" timestamptz,"updatedAt" timestamptz);
+      CREATE TABLE modules(id serial PRIMARY KEY,slug text UNIQUE,name text,description text,"pageId" int,"sortOrder" int,status boolean,"createdAt" timestamptz,"updatedAt" timestamptz);
+      CREATE TABLE actions(id serial PRIMARY KEY,key text UNIQUE);
+      CREATE TABLE "userTypes"(id serial PRIMARY KEY,slug text);
+      CREATE TABLE "moduleActions"("moduleId" int,"actionId" int,enabled boolean,"createdAt" timestamptz,"updatedAt" timestamptz,UNIQUE("moduleId","actionId"));
+      CREATE TABLE "rolePagePermissions"("userTypeId" int,"pageId" int,"canView" boolean,status boolean,"createdAt" timestamptz,"updatedAt" timestamptz,UNIQUE("userTypeId","pageId"));
+      CREATE TABLE "roleModulePermissions"("userTypeId" int,"moduleId" int,"actionId" int,allowed boolean,status boolean,"createdAt" timestamptz,"updatedAt" timestamptz,UNIQUE("userTypeId","moduleId","actionId"));
+      INSERT INTO actions(key) VALUES('view'),('create'),('update'),('delete');
+      INSERT INTO "userTypes"(slug) VALUES('admin'),('administrator'),('owner'),('manager'),('assistant-manager'),('guide');
+      INSERT INTO review_platforms VALUES(1);
+    `);
+    const context={sequelize:{transaction:async fn=>fn({}),query:async sql=>{const r=await client.query(sql);return[r.rows,r];}}};
+    await up({context});
+    const roles=(await client.query(`SELECT u.slug,a.key FROM "roleModulePermissions" r JOIN "userTypes" u ON u.id=r."userTypeId" JOIN actions a ON a.id=r."actionId"`)).rows;
+    assert.equal(roles.length,10);
+    assert.equal((await client.query('SELECT * FROM "rolePagePermissions" WHERE "canView"=true')).rowCount,4);
+    assert.deepEqual(roles.filter(r=>r.slug==='manager').map(r=>r.key),['view']);
+    assert.equal(roles.filter(r=>['assistant-manager','guide'].includes(r.slug)).length,0);
+    await client.query(`INSERT INTO competitor_review_snapshots VALUES('source','2026-11-17','crawl',1,'https://example.com',0,NULL,5,'manual',NOW())`);
+    await client.query('SAVEPOINT invalid');
+    await assert.rejects(client.query(`INSERT INTO competitor_review_snapshots VALUES('source','2026-11-16','crawl',1,'https://example.com',5,NULL,5,'public-page',NOW())`),/check constraint/);
+    await client.query('ROLLBACK TO SAVEPOINT invalid');
+    await client.query('SAVEPOINT duplicate');
+    await assert.rejects(client.query(`INSERT INTO competitor_review_snapshots VALUES('source','2026-11-17','crawl',1,'https://example.com',0,NULL,5,'manual',NOW())`),/duplicate key/);
+    await client.query('ROLLBACK TO SAVEPOINT duplicate');
+    await googleUp({context});
+    assert.equal((await googleVerify({context})).ok,true);
+    await client.query(`INSERT INTO competitor_review_snapshots VALUES('google','2026-11-17','crawl',1,'https://www.google.com/maps?cid=123',20,5,5,'google-maps',NOW())`);
+    await assert.rejects(googleDown({context}),/observations exist/);
+    await client.query("DELETE FROM competitor_review_snapshots WHERE source_key='google'");
+    await googleDown({context});
+    await assert.rejects(down({context}),/observations or check receipts/);
+    await client.query('DELETE FROM competitor_review_snapshots');
+    await down({context});
+    assert.equal((await client.query("SELECT to_regclass('competitor_review_snapshots') AS t")).rows[0].t,null);
+  }finally{await client.query('ROLLBACK').catch(()=>{});await client.end();}
+});
