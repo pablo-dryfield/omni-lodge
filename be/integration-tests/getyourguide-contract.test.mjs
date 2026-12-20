@@ -33,10 +33,14 @@ test('real PostgreSQL GetYourGuide holds, retries, amendments, email ownership a
     const { default: Channel } = await import('../src/models/Channel.ts');
     const { default: ConfigValue } = await import('../src/models/ConfigValue.ts');
     const { default: Reservation } = await import('../src/models/GetYourGuideReservation.ts');
+    const { default: Addon } = await import('../src/models/Addon.ts');
+    const { default: ProductAddon } = await import('../src/models/ProductAddon.ts');
+    const { default: AddonInventoryMapping } = await import('../src/models/AddonInventoryMapping.ts');
+    const { default: BookingAddon } = await import('../src/models/BookingAddon.ts');
     const q = database.getQueryInterface();
     // Synthetic tables use the actual model columns. Strip unrelated foreign keys;
     // the new migration's booking/product references and indexes are tested intact.
-    for (const model of [Product, Booking, BookingEvent, Channel, ConfigValue]) {
+    for (const model of [Product, Booking, BookingEvent, Channel, ConfigValue, Addon, ProductAddon, AddonInventoryMapping, BookingAddon]) {
       const attributes = Object.fromEntries(Object.values(model.getAttributes()).map(attribute => {
         const copy = { ...attribute }; delete copy.references;
         return [attribute.field, copy];
@@ -45,6 +49,8 @@ test('real PostgreSQL GetYourGuide holds, retries, amendments, email ownership a
     }
     const migration = await import('../src/migrations/202612190003-getyourguide-reservations.ts');
     await migration.up({ context: q });
+    const notificationMigration = await import('../src/migrations/202612200001-getyourguide-notifications.ts');
+    await notificationMigration.up({ context: q });
     const product = await Product.create({ name: 'Contract test', price: 120, productTypeId: 1, createdBy: 1, status: true,
       storefrontConfig: { content: { meetingPoint: { name: 'Synthetic meeting point' } } } });
     await Channel.create({ name: 'GetYourGuide', description: 'Synthetic', apiKey: '', apiSecret: '', createdBy: 1, paymentMethodId: 1 });
@@ -168,7 +174,45 @@ test('real PostgreSQL GetYourGuide holds, retries, amendments, email ownership a
         productId: 'contract-adult', gygBookingReference: 'GYGHTTPTEST', bookingReference: confirmed.data.bookingReference,
       } }) }).then(r => r.json());
       assert.deepEqual(cancelled, { data: {} });
+      // Optional feature contracts use the same authentication and the real database.
+      for (const [key, value] of Object.entries({ GYG_API_SUPPLIER_ID: 'contract-supplier', GYG_API_SUPPLIER_NAME: 'Synthetic supplier', GYG_API_DESTINATION_CITY: 'Krakow', GYG_API_DESTINATION_COUNTRY: 'POL' })) {
+        await ConfigValue.create({ key, value });
+      }
+      const get = path => fetch(uri+path, { headers }).then(r => r.json());
+      assert.deepEqual((await get('/suppliers/contract-supplier/products/')).data.products, [{ productId: 'contract-adult', productTitle: 'Contract test' }]);
+      assert.equal((await get('/suppliers/not-our-supplier/products/')).errorCode, 'INVALID_SUPPLIER');
+      assert.deepEqual((await get('/products/contract-adult/')).data.destinationLocation, { city: 'Krakow', country: 'POL' });
+      assert.equal((await get('/products/invalid/pricing-categories/')).errorCode, 'INVALID_PRODUCT');
+      assert.equal((await get('/products/contract-adult/pricing-categories/')).data.pricingCategories[0].category, 'ADULT');
+      const notification = { data: { notificationType: 'PRODUCT_DEACTIVATION', description: 'Synthetic certification', dateTime: '2026-12-20T01:00:00Z', productDetails: { productId: 'contract-adult', gygTourOptionId: 'synthetic-only' }, notificationDetails: { errorType: 'no_availability' } } };
+      for (let i=0; i<2; i++) assert.deepEqual(await fetch(uri+'/notify/', { method: 'POST', headers, body: JSON.stringify(notification) }).then(r => r.json()), { data: {} });
+      const [notifications] = await database.query('SELECT * FROM getyourguide_notifications');
+      assert.equal(notifications.length, 1, 'Duplicate notification delivery creates one durable alert');
+      assert.equal(notifications[0].mode, 'test'); assert.equal((await Product.findByPk(product.id)).status, true);
+      const addon = await Addon.create({ name: 'Synthetic photo', basePrice: 20, isActive: true });
+      await ProductAddon.create({ productId: product.id, addonId: addon.id, priceOverride: 15 });
+      const extraMapping = { ...mapping, availabilityMode: 'byCategory', addons: [{ addonId: addon.id, addonType: 'OTHERS', addonDescription: 'Synthetic photo' }], addonCurrency: 'PLN' };
+      await ConfigValue.update({ value: JSON.stringify([extraMapping]) }, { where: { key: 'GYG_API_TEST_PRODUCT_MAPPINGS' } });
+      assert.deepEqual((await get('/products/contract-adult/addons/')).data.addons, [{ addonType: 'OTHERS', addonDescription: 'Synthetic photo', retailPrice: 1500, currency: 'PLN' }]);
+      const categorySlots = await get('/get-availabilities/?productId=contract-adult&fromDateTime=2099-01-05T00:00:00Z&toDateTime=2099-01-06T00:00:00Z');
+      assert.ok(categorySlots.data.availabilities.length); assert.ok(categorySlots.data.availabilities.every(slot => slot.vacanciesByCategory && !('vacancies' in slot)));
+      // Confirm one synthetic live booking locally to verify real add-on ledger projection.
+      await ConfigValue.update({ value: JSON.stringify([extraMapping]) }, { where: { key: 'GYG_API_PRODUCT_MAPPINGS' } });
+      const extraInput = input('GYGADDONLOCAL', 1); extraInput.data.dateTime = '2099-01-05T21:00:00+01:00';
+      extraInput.data.addonItems = [{ addonType: 'OTHERS', addonDescription: 'Synthetic photo', count: 2, retailPrice: 1700 }];
+      const extraHold = await ingest(extraInput, { operation: 'reserve' }); extraInput.data.reservationReference = extraHold.reservationReference;
+      const extraBooking = await ingest(extraInput);
+      assert.equal(extraBooking.booking.partySizeTotal, 1); assert.equal(extraBooking.booking.priceGross, '154.00');
+      assert.equal(extraBooking.booking.baseAmount, '120.00'); assert.equal(extraBooking.booking.addonsAmount, '34.00');
+      assert.equal(extraBooking.booking.addonsSnapshot.addons[0].addonId, addon.id);
+      assert.equal(await BookingAddon.count({ where: { bookingId: extraBooking.booking.id } }), 1);
+      await ingest(extraInput); assert.equal(await BookingAddon.count({ where: { bookingId: extraBooking.booking.id } }), 1, 'Delivery retries do not duplicate extras');
+      const changed = input('GYGADDONLOCAL', 2); changed.data.dateTime = extraInput.data.dateTime;
+      const changedHold = await ingest(changed, { operation: 'reserve' }); changed.data.reservationReference = changedHold.reservationReference;
+      const changedBooking = await ingest(changed);
+      assert.equal(changedBooking.booking.addonsAmount, '0.00'); assert.equal(await BookingAddon.count({ where: { bookingId: extraBooking.booking.id } }), 0, 'Amendment removes prior API extras');
     } finally { await new Promise(resolve => api.close(resolve)); }
+    await notificationMigration.down({ context: q });
     await migration.down({ context: q });
     assert.ok(await Reservation.count(), 'Rollback retains confirmation identities and audit data');
   } finally {

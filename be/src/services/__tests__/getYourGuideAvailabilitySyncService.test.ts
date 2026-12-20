@@ -42,4 +42,13 @@ it('closes availability when the product has been disabled', async () => {
   await processGygAvailabilityChanges();
   expect((notifyAvailabilityUpdate as jest.Mock).mock.calls[0][0].data.availabilities.every((s: { vacancies: number }) => s.vacancies === 0)).toBe(true);
 });
+it('preserves category availability on pushes and closes every category for removed departures', async () => {
+  (getGygMappings as jest.Mock).mockResolvedValue([{ externalProductId: '28', startTimes: ['21:00'], availabilityMode: 'byCategory', categories: ['ADULT', 'CHILD'] }]);
+  (getGetYourGuideAvailabilities as jest.Mock).mockResolvedValue({ availabilities: [{ productId: '28', dateTime: '2027-01-04T21:00:00+01:00', vacanciesByCategory: [{ category: 'ADULT', vacancies: 5 }, { category: 'CHILD', vacancies: 5 }] }] });
+  await processGygAvailabilityChanges();
+  const slots = (notifyAvailabilityUpdate as jest.Mock).mock.calls[0][0].data.availabilities;
+  expect(slots[0].vacanciesByCategory).toEqual([{ category: 'ADULT', vacancies: 0 }, { category: 'CHILD', vacancies: 0 }]);
+  expect(slots[1].vacanciesByCategory).toEqual([{ category: 'ADULT', vacancies: 5 }, { category: 'CHILD', vacancies: 5 }]);
+  expect(slots.every((slot: Record<string, unknown>) => !('vacancies' in slot))).toBe(true);
+});
 afterEach(() => { delete process.env.DISABLE_BACKGROUND_JOBS; });

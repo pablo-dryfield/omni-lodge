@@ -1,4 +1,5 @@
 jest.mock('../../services/getYourGuideIntegrationService.js', () => ({ ingestGetYourGuidePayload: jest.fn(), getGetYourGuideAvailabilities: jest.fn(), fetchGetYourGuideBooking: jest.fn() }));
+jest.mock('../../services/getYourGuideFeatureService.js', () => ({ getGygProductList: jest.fn(), getGygProductDetails: jest.fn(), getGygPricingCategories: jest.fn(), getGygAddons: jest.fn(), recordGygNotification: jest.fn() }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 import express from 'express';
 import request from 'supertest';
@@ -6,6 +7,7 @@ import router from '../../routes/getYourGuideRoutes.js';
 import { getConfigValue, refreshConfigCacheKeys } from '../../services/configService.js';
 import { ingestGetYourGuidePayload, getGetYourGuideAvailabilities } from '../../services/getYourGuideIntegrationService.js';
 import HttpError from '../../errors/HttpError.js';
+import { getGygProductList, getGygProductDetails, getGygPricingCategories, getGygAddons, recordGygNotification } from '../../services/getYourGuideFeatureService.js';
 
 const app = express(); app.use(express.json()); app.use('/api/gyg', router);
 beforeEach(() => {
@@ -46,4 +48,17 @@ it('returns provider error codes without leaking an internal database error', as
   (ingestGetYourGuidePayload as jest.Mock).mockRejectedValueOnce(new Error('database connection private-details'));
   const failed = await request(app).post('/api/gyg/1/book/').auth('live', 'live-secret').send({ data: {} });
   expect(failed.body.errorCode).toBe('INTERNAL_SYSTEM_FAILURE'); expect(JSON.stringify(failed.body)).not.toContain('private-details');
+});
+it('authenticates every additional feature endpoint and propagates sandbox mode', async () => {
+  for (const [path, fn] of [['suppliers/264786/products/', getGygProductList], ['products/28/', getGygProductDetails], ['products/28/pricing-categories/', getGygPricingCategories], ['products/28/addons/', getGygAddons]] as const) {
+    expect((await request(app).get('/api/gyg/1/'+path)).status).toBe(401);
+    (fn as jest.Mock).mockResolvedValue({ test: true });
+    const r = await request(app).get('/api/gyg/1/'+path).auth('sandbox', 'sandbox-secret');
+    expect(r.status).toBe(200); expect(r.body).toEqual({ data: { test: true } }); expect(fn).toHaveBeenLastCalledWith(path.includes('suppliers') ? '264786' : '28', 'test');
+  }
+  (recordGygNotification as jest.Mock).mockResolvedValue({});
+  expect((await request(app).post('/api/gyg/1/notify/').send({ data: {} })).status).toBe(401);
+  expect((await request(app).post('/api/gyg/1/notify/').auth('sandbox', 'sandbox-secret').send({ data: {} })).body).toEqual({ data: {} });
+  expect(recordGygNotification).toHaveBeenLastCalledWith({ data: {} }, 'test');
+  expect((await request(app).post('/api/gyg/1/products/28/addons/').auth('sandbox', 'sandbox-secret')).body).toEqual({ data: { test: true } });
 });
