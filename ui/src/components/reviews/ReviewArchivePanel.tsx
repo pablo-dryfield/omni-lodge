@@ -344,7 +344,9 @@ export default function ReviewArchivePanel({
               {labels[platform]} review archive
             </Title>
             <Text c="dimmed" size="sm" ta="center">
-              Persistent history, deletion monitoring, edits, and shared staff credit.
+              {platform === 'civitatis'
+                ? 'Saved public reviews and shared staff credit. Reviews outside the available public pages are retained.'
+                : 'Persistent history, deletion monitoring, edits, and shared staff credit.'}
             </Text>
           </Stack>
           {canManage && (
