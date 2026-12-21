@@ -49,10 +49,15 @@ const publicInfo = (row: UpgradeRow) => ({ originalBookingId: Number(row.origina
   originalGuests: Number(row.original_snapshot.booking.partySizeTotal),
   principal: row.principal_choice, priorPaymentAmount: Number(row.prior_payment_amount) });
 
+// Marketplace order references share the booking field, but are not native order UUIDs.
+const storefrontOrderReference = (value: unknown): string | null =>
+  typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value : null;
+
 async function assertOriginal(booking: Booking, transaction?: Transaction) {
   assertUpgradeableBooking(booking);
   if ((await query(`SELECT 1 FROM storefront_orders WHERE public_id=:reference
-    AND metadata->>'partnerId' IS NOT NULL`, { reference: booking.platformOrderId ?? null }, transaction)).length) {
+    AND metadata->>'partnerId' IS NOT NULL`, { reference: storefrontOrderReference(booking.platformOrderId) }, transaction)).length) {
     throw new HttpError(409, 'Use the partner amendment workflow for this integrated booking so its agreement and payment ledger remain reconciled.');
   }
   if ((await query('SELECT 1 FROM booking_merges WHERE source_booking_id=:id', { id: booking.id }, transaction)).length) {
@@ -115,8 +120,8 @@ export async function latestPreparedUpgradePayment(booking: Booking): Promise<St
 export async function recordPreparedUpgradeStripeFee(booking: Booking, amount: string | number, currency: string, transaction: Transaction) {
   const affected = await query<UpgradeRow>(`UPDATE booking_upgrade_requests r SET additional_processing_fee=:fee,
     additional_fee_currency=:currency,updated_at=now() FROM storefront_orders o WHERE r.order_id=o.id
-    AND o.public_id=:reference AND :platform='omnilodge' RETURNING r.*`,
-  { fee: amount, currency, reference: booking.platformOrderId, platform: booking.platform }, transaction);
+    AND o.public_id=:reference AND :platform = 'omnilodge' RETURNING r.*`,
+  { fee: amount, currency, reference: storefrontOrderReference(booking.platformOrderId), platform: booking.platform }, transaction);
   const baselines = await query<UpgradeRow>(`UPDATE booking_upgrade_requests SET original_processing_fee=:fee,
     original_fee_currency=:currency,updated_at=now() WHERE original_booking_id=:booking
     AND original_snapshot->>'previousUpgradeId' IS NULL RETURNING *`,

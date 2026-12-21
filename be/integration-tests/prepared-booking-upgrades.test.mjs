@@ -64,7 +64,7 @@ after(async () => {
 
 beforeEach(async () => {
   await db.query('TRUNCATE booking_upgrade_requests,booking_merges,booking_balance_collections,storefront_saved_carts,storefront_orders,booking_addons,booking_events,audit_logs,bookings,booking_counter_sync_queue,task_automation_queue RESTART IDENTITY CASCADE');
-  original = await Booking.create({ platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', channelId: 5, productId: 32, productName: 'Synthetic NYE',
+  original = await Booking.create({ platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-0000000000', channelId: 5, productId: 32, productName: 'Synthetic NYE',
     experienceDate: '2030-12-31', experienceStartAt: new Date('2030-12-31T20:00:00Z'), partySizeTotal: 2, partySizeAdults: 2,
     guestFirstName: 'Synthetic', guestLastName: 'Guest', status: 'confirmed', paymentStatus: 'paid', currency: 'PLN',
     priceGross: '213', priceNet: '213', baseAmount: '213', attendedTotal: 0, pickupLocation: 'Synthetic meeting point',
@@ -84,6 +84,7 @@ beforeEach(async () => {
   { original: original.id, cart: saved.id, order: order.id, fingerprint: policy.bookingUpgradeFingerprint(snap.booking, addons), snapshot: JSON.stringify(snap) });
   requestId = request.id;
   await order.update({ metadata: { ...order.metadata, bookingUpgradeRequestId: requestId } });
+  await saved.update({ metadata: { bookingUpgradeRequestId: requestId } });
 });
 
 async function settle(principal = 'existing', rollback = false) {
@@ -102,6 +103,36 @@ async function settle(principal = 'existing', rollback = false) {
 const canonical = () => select(`SELECT b.id,b.platform,b.channel_id,b.party_size_total,b.price_gross,b.commission_amount,
   (SELECT coalesce(sum(a.quantity),0) FROM booking_addons a WHERE a.booking_id=b.id) AS addons
   FROM bookings b WHERE NOT EXISTS(SELECT 1 FROM booking_merges m WHERE m.source_booking_id=b.id)`);
+
+test('a Viator BR order reference can be revalidated and credited without UUID conversion', async () => {
+  const quote = await service.quotePreparedBookingUpgrade(saved, {
+    ...fullQuote, items: [{ productId: 32, quantity: 2, total: 500 }],
+  });
+  assert.equal(quote.totalBeforeCredit, 500);
+  assert.equal(quote.priorPaymentCredit, 300);
+  assert.equal(quote.total, 200);
+  await original.reload();
+  assert.equal(original.platformOrderId, 'BR-0000000000');
+  assert.equal((await Booking.findAll()).length, 1);
+});
+
+test('native UUID partner orders still require the partner amendment workflow', async () => {
+  await original.update({ platform: 'omnilodge', platformOrderId: order.publicId });
+  await order.update({ metadata: { ...order.metadata, partnerId: 7 } });
+  await assert.rejects(() => service.quotePreparedBookingUpgrade(saved, {
+    ...fullQuote, items: [{ productId: 32, quantity: 2, total: 500 }],
+  }), /partner amendment workflow/);
+});
+
+test('external order references remain valid when recording each receipt fee', async () => {
+  const replacement = await settle();
+  await db.transaction(transaction => service.recordPreparedUpgradeStripeFee(original, '0', 'PLN', transaction));
+  await db.transaction(transaction => service.recordPreparedUpgradeStripeFee(replacement, '6.20', 'PLN', transaction));
+  await original.reload();
+  assert.equal(Number(original.processingFee), 6.2);
+  assert.equal(original.processingFeeCurrency, 'PLN');
+  assert.equal(original.platformOrderId, 'BR-0000000000');
+});
 
 test('existing principal retains Viator, two guests, full500 value,87 commission, and no removed Cocktails', async () => {
   const replacement = await settle();

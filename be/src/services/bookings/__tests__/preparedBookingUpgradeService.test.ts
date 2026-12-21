@@ -39,7 +39,7 @@ const req = { authContext: { id: 7 } };
 
 beforeEach(() => {
   jest.resetAllMocks();
-  original = record({ id: 10, platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', productId: 32, productName: 'NYE Pub Crawl',
+  original = record({ id: 10, platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-0000000000', productId: 32, productName: 'NYE Pub Crawl',
     experienceDate: '2026-12-31', experienceStartAt: '2026-12-31T20:00:00.000Z', partySizeTotal: 2, partySizeAdults: 2,
     status: 'confirmed', paymentStatus: 'paid', currency: 'PLN', priceGross: '213', priceNet: '213', baseAmount: '213',
     refundedAmount: null, attendedTotal: 0, commissionAmount: null, processingFee: null, notes: '',
@@ -155,6 +155,7 @@ it.each(['channelId', 'platformOrderId', 'paymentMethod'])('rejects a changed or
 });
 
 it('keeps integrated partner orders in the partner amendment workflow that owns their ledger', async () => {
+  original.platformOrderId = '11111111-2222-4333-8444-555555555555';
   const base = (database.query as jest.Mock).getMockImplementation()!;
   (database.query as jest.Mock).mockImplementation((sql, options) => sql.startsWith('SELECT 1 FROM storefront_orders')
     ? Promise.resolve([{ '?column?': 1 }]) : base(sql, options));
