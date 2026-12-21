@@ -1,3 +1,4 @@
+jest.mock('../configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 jest.mock('../../config/database.js', () => ({
   __esModule: true,
   default: { transaction: jest.fn() },
@@ -56,6 +57,7 @@ import Addon from '../../models/Addon';
 import Booking from '../../models/Booking';
 import Channel from '../../models/Channel';
 import Counter from '../../models/Counter';
+import Product from '../../models/Product';
 import CounterChannelMetric from '../../models/CounterChannelMetric';
 import CounterUser from '../../models/CounterUser';
 import CounterRegistryService from '../counterRegistryService';
@@ -466,5 +468,45 @@ describe('surplus cocktail purchases are not guests', () => {
     expect(result.totals.addons.cocktails).toMatchObject({ bookedAfter: 1, attended: 1, nonShow: 0 });
     expect(result.totals.addons.photos).toMatchObject({ bookedAfter: 3, attended: 3 });
     expect(booking.addonsSnapshot.extras.cocktails).toBe(2);
+  });
+});
+
+
+describe('CounterRegistryService departure creation', () => {
+  const counter = { id: 920, date: '2026-12-31', userId: 2, productId: 32, departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' };
+  const methods = CounterRegistryService as unknown as { buildContext: (...args: unknown[]) => unknown; buildPayload: (...args: unknown[]) => unknown };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    Object.assign(Counter, { findOne: jest.fn().mockResolvedValue(null),
+      findOrCreate: jest.fn().mockResolvedValue([counter, true]) });
+    Object.assign(Product, { findByPk: jest.fn().mockResolvedValue({ id: 32, storefrontConfig: { startTimes: ['17:00', '19:30'] } }) });
+    jest.spyOn(CounterRegistryService, 'loadUser').mockResolvedValue({ id: 2 } as never);
+    jest.spyOn(CounterRegistryService, 'loadCounterById').mockResolvedValue(counter as never);
+    jest.spyOn(methods, 'buildContext').mockResolvedValue({} as never);
+    jest.spyOn(methods, 'buildPayload').mockReturnValue({ counter });
+  });
+  afterEach(() => jest.restoreAllMocks());
+  it('requires an explicit configured choice for a multi-departure product', async () => {
+    await expect(CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32 }, 1)).rejects.toThrow('Select a configured departure');
+    expect(Counter.findOrCreate).not.toHaveBeenCalled();
+  });
+  it('automatically selects the only configured departure and snapshots its timezone', async () => {
+    (Product.findByPk as jest.Mock).mockResolvedValue({ id: 32, storefrontConfig: { startTimes: ['17:00'] } });
+    await CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32 }, 1);
+    expect(Counter.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ departureTime: '17:00' }),
+      defaults: expect.objectContaining({ departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' }) }));
+  });
+  it('does not silently replace the existing departure manager', async () => {
+    (Counter.findOrCreate as jest.Mock).mockResolvedValue([{ ...counter, userId: 3 }, false]);
+    await expect(CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32, departureTime: '17:00' }, 1)).rejects.toThrow('Open it to change its manager');
+  });
+  it('cannot create a timed departure alongside a historical daily counter', async () => {
+    (Counter.findOne as jest.Mock).mockResolvedValue({ ...counter, departureTime: null });
+    await expect(CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32, departureTime: '19:30' }, 1)).rejects.toThrow('cannot overlap');
+    expect(Counter.findOrCreate).not.toHaveBeenCalled();
+  });
+  it('keeps the saved departure immutable when reopening a counter', async () => {
+    await expect(CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32, counterId: counter.id, departureTime: '19:30' }, 1)).rejects.toThrow('keeps its departure');
+    expect(Counter.findOrCreate).not.toHaveBeenCalled();
   });
 });

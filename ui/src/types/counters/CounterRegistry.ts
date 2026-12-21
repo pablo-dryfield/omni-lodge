@@ -30,6 +30,8 @@ export type CatalogProduct = {
   productTypeId: number;
   price: number;
   allowedAddOns: AddonConfig[];
+  departureTimes?: string[];
+  departureTimeZone?: string;
 };
 
 export type ChannelConfig = {
@@ -116,6 +118,8 @@ export type CounterRegistryPayload = {
   counter: {
     id: number;
     date: string;
+    departureTime?: string | null;
+    departureTimeZone?: string | null;
     userId: number;
     status: CounterStatus;
     notes: string | null;

@@ -1,3 +1,4 @@
+import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import { buildConfiguredCartFollowupExample } from '../services/storefrontCartFollowupPreview.js';
 import { validateEmailBody } from '../services/messageCenter/emailTemplates.js';
 import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
@@ -4059,7 +4060,14 @@ export const importEcwidBooking = async (req: AuthenticatedRequest, res: Respons
 export const getManifest = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const allowedProductTypeIds = await getAllowedProductTypeIds(req);
-    const { date, productId, time, search } = req.query as QueryParams;
+    const counterIdRaw = req.query.counterId;
+    if (counterIdRaw !== undefined && (typeof counterIdRaw !== 'string' || !/^[1-9]\d*$/.test(counterIdRaw))) throw new HttpError(400, 'Invalid counter ID.');
+    const counterContext = counterIdRaw === undefined ? null : await Counter.findByPk(Number(counterIdRaw));
+    if (counterIdRaw !== undefined && !counterContext) throw new HttpError(404, 'Counter not found.');
+    const query = req.query as QueryParams;
+    const { time, search } = query;
+    const date = counterContext?.date ?? query.date;
+    const productId = counterContext?.productId == null ? query.productId : String(counterContext.productId);
     const searchTerm = typeof search === 'string' ? search.trim() : '';
     const hasSearch = searchTerm.length > 0;
     const targetDate = normalizeDate(date ?? dayjs().format(DATE_FORMAT), 'start');
@@ -4092,12 +4100,11 @@ export const getManifest = async (req: AuthenticatedRequest, res: Response): Pro
 
     const aliasIds = hasSearch ? await mergedBookingSearchIds(searchTerm) : [];
     const rows = await Booking.findAll({
-      where: excludeMergedBookings(hasSearch
-        ? { [Op.or]: [buildManifestBookingSearchWhere(searchTerm), ...(aliasIds.length ? [{ id: { [Op.in]: aliasIds } }] : [])] }
-        : {
-            experienceDate: targetDate,
-            ...(hasNumericProductId ? { productId: numericProductId } : {}),
-          }),
+      where: excludeMergedBookings(counterContext
+        ? counterBookingWhere(counterContext, hasSearch ? { [Op.or]: [buildManifestBookingSearchWhere(searchTerm), ...(aliasIds.length ? [{ id: { [Op.in]: aliasIds } }] : [])] } : {})
+        : hasSearch
+          ? { [Op.or]: [buildManifestBookingSearchWhere(searchTerm), ...(aliasIds.length ? [{ id: { [Op.in]: aliasIds } }] : [])] }
+          : { experienceDate: targetDate, ...(hasNumericProductId ? { productId: numericProductId } : {}) }),
       include: [{
         model: Product,
         as: 'product',
@@ -4114,7 +4121,8 @@ export const getManifest = async (req: AuthenticatedRequest, res: Response): Pro
 
     const baseOrders = rows
       .map((booking) => bookingToUnifiedOrder(booking))
-      .filter((order): order is UnifiedOrder => order !== null);
+      .filter((order): order is UnifiedOrder => order !== null)
+      .map(order => counterContext?.departureTime ? { ...order, date: counterContext.date, timeslot: counterContext.departureTime } : order);
 
     const scopedOrders = hasSearch
       ? baseOrders
@@ -4246,7 +4254,7 @@ export const getManifest = async (req: AuthenticatedRequest, res: Response): Pro
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to build manifest';
-    res.status(500).json({ message });
+    res.status(error instanceof HttpError ? error.status : 500).json({ message });
   }
 };
 

@@ -73,7 +73,7 @@ describe('finalizeCounterReservations', () => {
 
   it('persists attended storefront add-ons instead of clamping them to zero', async () => {
     const booking = {
-      id: 9918,
+      id: '9918',
       platform: 'omnilodge',
       platformBookingId: '491630b4-2709-4cc0-8d81-f90a46cec0f9-39',
       status: 'confirmed',
@@ -95,7 +95,7 @@ describe('finalizeCounterReservations', () => {
       save: jest.fn().mockResolvedValue(undefined),
     };
     mockBookingFindAll.mockResolvedValue([booking]);
-    mockCounterFindByPk.mockResolvedValue(null);
+    mockCounterFindByPk.mockResolvedValue({ id: 920, date: '2026-12-31', productId: 32, departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' });
     mockGetCounterById.mockResolvedValue({ counter: { id: 920 } });
 
     const response = {
@@ -140,6 +140,7 @@ describe.each([commitCounterRegistry, finalizeCounterReservations])('counter sav
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetCounterById.mockResolvedValue({ counter: { id: 920 } });
+    mockCounterFindByPk.mockResolvedValue({ id: 920, date: '2026-12-31', productId: 32, departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' });
   });
   const request = (roleSlug = 'manager') => ({ params: { id: '920' }, query: { format: 'registry' }, authContext: { id: 99, roleSlug }, body: {
     metrics: [], notes: 'Current Walk-In prices', status: 'final', staffFreeChanges: { additions: [{ userId: 7 }], removals: [] },
@@ -168,4 +169,21 @@ describe.each([commitCounterRegistry, finalizeCounterReservations])('counter sav
     expect(CounterRegistryService.updateCounterMetadata).not.toHaveBeenCalledWith(920, expect.objectContaining({ status: 'final' }), 99);
     expect(res.status).not.toHaveBeenCalledWith(200);
   });
+});
+
+
+test('rejects a booking from another departure before changing attendance, stock or metrics', async () => {
+  jest.clearAllMocks();
+  mockCounterFindByPk.mockResolvedValue({ id: 920, date: '2026-12-31', productId: 32, departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' });
+  mockBookingFindAll.mockResolvedValue([]);
+  const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+  await finalizeCounterReservations({ query: { format: 'registry' }, params: { id: '920' },
+    authContext: { id: 191 }, body: { attendanceUpdates: [{ bookingId: 9918, attendedTotal: 1 }] } } as never, res as never);
+  expect(res.status).toHaveBeenCalledWith(409);
+  expect(mockUpsertMetrics).not.toHaveBeenCalled();
+  expect(CounterRegistryService.updateCounterMetadata).not.toHaveBeenCalled();
+  const where = mockBookingFindAll.mock.calls[0][0].where;
+  expect(where.experienceDate).toBe('2026-12-31');
+  expect(where.productId).toBe(32);
+  expect(Object.getOwnPropertySymbols(where).length).toBeGreaterThan(0);
 });

@@ -78,6 +78,6 @@ export const bookingScanWarning = (kind: Exclude<BookingScanKind, 'found'>) => {
   return {
     title: 'No booking found',
     message: 'This booking could not be found in the current counter. Verify the ticket before admitting the customer.',
-    help: 'Check the booking reference, experience date, product, and selected channels.',
+    help: 'Check the booking reference, experience date, departure time, product, and selected channels.',
   };
 };

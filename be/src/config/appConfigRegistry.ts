@@ -44,6 +44,11 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  {
+    key: 'COUNTER_DEFAULT_TIMEZONE', label: 'Default counter departure timezone', category: 'Counters',
+    valueType: 'string', defaultValue: 'Europe/Warsaw', validation: { required: true, format: 'timezone' },
+    description: 'Timezone used for new departure counters when the product has no timeZone setting. Saved counters retain their timezone; changes apply to the next counter creation and setup catalog request.',
+  },
   ...Object.entries(RECOVERY_TRACKING_DEFAULTS).map(([key, defaultValue]): ConfigDefinition => ({
     key, label: `Cart recovery: ${key.includes('FIRST_') ? 'first email UTM content' : key.includes('FOLLOWUP_') ? 'follow-up UTM content' : `UTM ${key.split('_').at(-1)?.toLowerCase()}`}`,
     category: 'Storefront', valueType: 'string', defaultValue, impact: 'low',

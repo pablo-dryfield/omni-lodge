@@ -1,3 +1,4 @@
+import { bookingMatchesCounterDeparture } from '../counterDepartureScope.js';
 import { createHash, randomUUID } from "node:crypto";
 import { QueryTypes, type Transaction } from "sequelize";
 import type Stripe from "stripe";
@@ -225,7 +226,7 @@ async function context(
   if (
     booking.platform !== "xperiencepoland" ||
     counter.productId !== booking.productId ||
-    counter.date !== booking.experienceDate
+    !bookingMatchesCounterDeparture(counter, booking)
   )
     throw new HttpError(
       409,

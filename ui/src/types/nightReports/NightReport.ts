@@ -3,6 +3,8 @@ export type NightReportStatus = 'draft' | 'submitted';
 export type NightReportSummary = {
   id: number;
   activityDate: string;
+  departureTime?: string | null;
+  departureTimeZone?: string | null;
   leaderName: string;
   status: NightReportStatus;
   venuesCount: number;
@@ -33,6 +35,8 @@ export type NightReportLeader = {
 export type NightReportCounterRef = {
   id: number;
   date: string;
+  departureTime?: string | null;
+  departureTimeZone?: string | null;
 };
 
 export type NightReportVenue = {

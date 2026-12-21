@@ -1,3 +1,5 @@
+import { counterBookingWhere, configuredCounterDepartures, normalizeCounterDepartureTime, counterDepartureTimeZone, counterDepartureWindow } from './counterDepartureScope.js';
+import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
@@ -137,6 +139,8 @@ export type CounterRegistryPayload = {
   counter: {
     id: number;
     date: string;
+    departureTime: string | null;
+    departureTimeZone: string | null;
     userId: number;
     status: CounterStatus;
     notes: string | null;
@@ -165,6 +169,8 @@ export type CounterRegistryPayload = {
 };
 
 type FindOrCreateParams = {
+  counterId?: number;
+  departureTime?: string | null;
   date: string;
   userId: number;
   productId?: number | null;
@@ -653,40 +659,44 @@ export default class CounterRegistryService {
 
     const resolvedProductId = await this.resolveProductId(params.productId);
 
-    const where: WhereOptions<Counter> = {
-      date: normalizedDate,
-      productId: resolvedProductId ?? null,
-    };
-
-    const [counter] = await Counter.findOrCreate({
-      where,
-      defaults: {
-        userId: params.userId,
-        productId: resolvedProductId,
-        notes: params.notes ?? null,
-        status: 'draft',
-        createdBy: actorUserId,
-        updatedBy: actorUserId,
-      },
-    });
-
-    const delta: Partial<Counter> & { [key: string]: unknown } = {};
-
-    if (counter.userId !== params.userId) {
-      delta.userId = params.userId;
+    if (params.counterId != null) {
+      const existing = await this.loadCounterById(params.counterId);
+      if (!existing || existing.date !== normalizedDate) throw new HttpError(409, 'The counter date changed. Reopen this counter.');
+      if (params.departureTime !== undefined && normalizeCounterDepartureTime(params.departureTime) !== (existing.departureTime ?? null)) {
+        throw new HttpError(409, 'A saved counter keeps its departure. Create a counter for another departure.');
+      }
+      return this.updateCounterMetadata(existing.id, { userId: params.userId, productId: resolvedProductId, notes: params.notes }, actorUserId);
     }
-    if (params.notes !== undefined && params.notes !== counter.notes) {
-      delta.notes = params.notes ?? null;
+    const product = resolvedProductId == null ? null : await Product.findByPk(resolvedProductId);
+    const times = configuredCounterDepartures(product?.storefrontConfig);
+    let departureTime = normalizeCounterDepartureTime(params.departureTime);
+    const legacy = await Counter.findOne({ where: { date: normalizedDate, productId: resolvedProductId ?? null, departureTime: null } });
+    if (!departureTime && legacy) {
+      if (legacy.userId !== params.userId) throw new HttpError(409, 'A daily counter already exists. Open that counter to change its manager.');
+    } else {
+      if (!departureTime && times.length === 1) departureTime = times[0];
+      if (!departureTime) throw new HttpError(400, 'Select a configured departure time.');
+      if (departureTime && times.length && !times.includes(departureTime)) throw new HttpError(400, 'Select a departure configured for this product.');
+      if (departureTime && legacy) throw new HttpError(409, 'An existing daily counter covers all departures for this product and date. It cannot overlap departure counters.');
     }
-    if (resolvedProductId !== counter.productId) {
-      delta.productId = resolvedProductId;
+    if (departureTime && resolvedProductId == null) throw new HttpError(400, 'Select a product for this departure.');
+    await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
+    const departureTimeZone = departureTime
+      ? counterDepartureTimeZone(product?.storefrontConfig, String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw')) : null;
+    counterDepartureWindow({ date: normalizedDate, departureTime, departureTimeZone });
+    const where: WhereOptions<Counter> = { date: normalizedDate, productId: resolvedProductId ?? null, departureTime };
+    let counter: Counter;
+    try {
+      [counter] = await Counter.findOrCreate({ where, defaults: {
+        userId: params.userId, productId: resolvedProductId, departureTime, departureTimeZone,
+        notes: params.notes ?? null, status: 'draft', createdBy: actorUserId, updatedBy: actorUserId,
+      } });
+    } catch (error) {
+      const code = (error as { original?: { code?: string } }).original?.code;
+      if (code === '23P01' || code === '23505') throw new HttpError(409, 'A counter already covers this departure. Refresh and open the existing counter.');
+      throw error;
     }
-
-    if (Object.keys(delta).length > 0) {
-      delta.updatedBy = actorUserId;
-      counter.set(delta);
-      await counter.save();
-    }
+    if (counter.userId !== params.userId) throw new HttpError(409, 'A counter already exists for this departure. Open it to change its manager.');
 
     const refreshed = await this.loadCounterById(counter.id);
     if (!refreshed) {
@@ -697,12 +707,15 @@ export default class CounterRegistryService {
     return this.buildPayload(context);
   }
 
-  static async getCounterByDate(date: string, productId?: number | null): Promise<CounterRegistryPayload> {
+  static async getCounterByDate(date: string, productId?: number | null, departureTime?: string | null): Promise<CounterRegistryPayload> {
     const normalized = this.normalizeDate(date);
     const where: WhereOptions<Counter> = { date: normalized };
     if (productId !== undefined) {
       where.productId = productId ?? null;
     }
+    if (departureTime !== undefined) where.departureTime = normalizeCounterDepartureTime(departureTime);
+    const candidates = await Counter.findAll({ where, attributes: ['id'], limit: 2 });
+    if (candidates.length > 1) throw new HttpError(409, 'Select a specific counter or departure time.');
     const counter = await this.loadCounter(where);
     if (!counter) {
       throw new HttpError(404, 'Counter not found');
@@ -779,6 +792,7 @@ export default class CounterRegistryService {
     }
 
     if (updates.productId !== undefined) {
+      if (counter.departureTime && counter.productId !== updates.productId) throw new HttpError(409, 'A departure counter keeps its product. Create another counter for a different product.');
       if (counter.productId !== updates.productId && await StaffFreeEntry.count({ where: { counterId } })) {
         throw new HttpError(409, 'This counter has staff free-entry history. Preserve its product and create another counter for a different product.');
       }
@@ -846,10 +860,7 @@ export default class CounterRegistryService {
     actorUserId: number,
     transaction: Transaction,
   ): Promise<void> {
-    const where: WhereOptions = {
-      experienceDate: counter.date,
-      productId: counter.productId ?? null,
-    };
+    const where = counterBookingWhere(counter);
     const bookings = await Booking.findAll({ where: excludeMergedBookings(where), transaction });
     for (const booking of bookings) {
       const nextAttendanceStatus = resolveBookingAttendanceStatusForFinalization(booking);
@@ -975,7 +986,8 @@ export default class CounterRegistryService {
       const addedUserIds = uniqueUserIds.filter((id) => !existingUserIds.has(id));
       const removedUserIds = Array.from(existingUserIds).filter((id) => !uniqueUserIds.includes(id));
 
-      await this.syncScheduleAssignmentsForCounter(
+      // A published work shift can start before either departure. Never guess which roster to rewrite.
+      if (!counter.departureTime) await this.syncScheduleAssignmentsForCounter(
         {
           date: counter.date,
           productId: counter.productId ?? null,
@@ -1067,11 +1079,9 @@ export default class CounterRegistryService {
     if (counter.productId) {
       const bookings = options.sources?.bookings ?? await Booking.findAll({
         transaction: outerTransaction,
-        where: excludeMergedBookings({
-          experienceDate: counter.date,
-          productId: counter.productId,
+        where: excludeMergedBookings(counterBookingWhere(counter, {
           status: { [Op.in]: Array.from(SUMMARY_BOOKED_METRIC_BOOKING_STATUSES) },
-        }),
+        })),
         attributes: [
           'id',
           'platform',
@@ -1768,6 +1778,8 @@ export default class CounterRegistryService {
       counter: {
         id: counter.id,
         date: counter.date,
+        departureTime: counter.departureTime ?? null,
+        departureTimeZone: counter.departureTimeZone ?? null,
         userId: counter.userId,
         status: counter.status as CounterStatus,
         notes: counter.notes ?? null,
@@ -1822,11 +1834,9 @@ export default class CounterRegistryService {
     });
 
     const bookings = await Booking.findAll({
-      where: excludeMergedBookings({
-        experienceDate: counter.date,
-        productId: counter.productId,
+      where: excludeMergedBookings(counterBookingWhere(counter, {
         status: { [Op.in]: Array.from(SUMMARY_NOSHOW_BOOKING_STATUSES) },
-      }),
+      })),
       attributes: [
         'id',
         'platform',

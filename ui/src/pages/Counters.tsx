@@ -2106,6 +2106,7 @@ const Counters = (props: GenericPageProps) => {
   }, [catalog.addons, registry.addons]);
   const nightReportListState = useAppSelector((state) => state.nightReports.list[0]);
   const [selectedDate, setSelectedDate] = useState<Dayjs>(dayjs());
+  const [selectedDepartureTime, setSelectedDepartureTime] = useState<string | null>(null);
   const [selectedManagerId, setSelectedManagerId] = useState<number | null>(null);
   const resolvedManagerId = useMemo(
     () => selectedManagerId ?? (loggedUserIsManager ? loggedUserId : null),
@@ -2605,6 +2606,15 @@ const Counters = (props: GenericPageProps) => {
 
   const currentProductId = pendingProductId ?? counterProductId ?? null;
   const selectedDateString = selectedDate.format(COUNTER_DATE_FORMAT);
+  const departureProduct = catalog.products.find(product => product.id === currentProductId);
+  const availableDepartureTimes = departureProduct?.departureTimes ?? [];
+  const departureTimeZone = registry.counter?.counter.departureTimeZone ?? departureProduct?.departureTimeZone;
+  const departureOptionsKey = availableDepartureTimes.join('|');
+  useEffect(() => {
+    if (counterId != null) return;
+    const times = departureOptionsKey ? departureOptionsKey.split('|') : [];
+    setSelectedDepartureTime(current => current && times.includes(current) ? current : times.length === 1 ? times[0] : null);
+  }, [counterId, currentProductId, departureOptionsKey]);
 
   const isFinal = counterStatus === 'final';
   const allCatalogUsers = useMemo(() => {
@@ -2679,7 +2689,7 @@ const Counters = (props: GenericPageProps) => {
         const counterIdValue = counter.id ?? null;
         const counterDate = counter.date ? dayjs(counter.date) : null;
         const dateLabel = counterDate?.isValid()
-          ? counterDate.format('dddd, MMM D, YYYY')
+          ? counterDate.format('dddd, MMM D, YYYY') + (counter.departureTime ? ` - ${counter.departureTime} ${counter.departureTimeZone ?? ''}` : '')
           : 'Unknown date';
         const managerNameFromPayload = counter.manager
           ? composeName(counter.manager.firstName, counter.manager.lastName)
@@ -2858,6 +2868,7 @@ const Counters = (props: GenericPageProps) => {
 
       const managerId = counterRecord.userId ?? null;
       setSelectedManagerId(managerId);
+      setSelectedDepartureTime(counterRecord.departureTime ?? null);
 
       const parsedDate = dayjs(counterRecord.date);
       if (parsedDate.isValid()) {
@@ -4337,6 +4348,8 @@ const loadCounterById = useCallback(
       await dispatch(
         submitCounterSetup({
           date: String(counterRecord.date),
+          counterId: counterRecord.id,
+          departureTime: counterRecord.departureTime ?? null,
           userId: desiredManagerId ?? counterRecord.userId,
           productId: desiredProductId,
           staffIds: shouldUpdateStaff ? pendingStaffIds : undefined,
@@ -4450,6 +4463,7 @@ const loadCounterById = useCallback(
       setCounterListError(null);
       setSelectedManagerId(managerId ?? null);
       setSelectedDate(today);
+      setSelectedDepartureTime(null);
       setPendingProductId(null);
       setPendingStaffIds([]);
       setSelectedChannelIds([]);
@@ -4531,7 +4545,7 @@ const handleCounterListSelect = useCallback(
       }
       if (counterDateValue?.isValid()) {
         setSelectedDate(counterDateValue);
-        setSummaryPreviewTitle(counterDateValue.format('MMM D, YYYY'));
+        setSummaryPreviewTitle(counterDateValue.format('MMM D, YYYY') + (counterSummary.departureTime ? ` - ${counterSummary.departureTime}` : ''));
       } else {
         setSummaryPreviewTitle('');
       }
@@ -5210,6 +5224,7 @@ useEffect(() => {
           params: {
             date: selectedDateString,
             productId: currentProductId,
+            counterId: counterId ?? undefined,
           },
           withCredentials: true,
         });
@@ -5277,6 +5292,7 @@ useEffect(() => {
     onlineScopedChannelIdSet.size,
     summaryPreviewOpen,
     selectedDateString,
+    counterId,
   ]);
 
   const refreshOnlineReservations = useCallback(async () => {
@@ -7238,6 +7254,10 @@ useEffect(() => {
 
     setCounterListError(null);
 
+    if (!registry.counter && !selectedDepartureTime) {
+      setCounterListError('Select a departure time before continuing.');
+      return;
+    }
     const formatted = selectedDate.format(COUNTER_DATE_FORMAT);
     const counterRecord = registry.counter?.counter ?? null;
     const payloadDate = counterRecord ? String(counterRecord.date) : formatted;
@@ -7248,6 +7268,8 @@ useEffect(() => {
       const payload = await dispatch(
         submitCounterSetup({
           date: payloadDate,
+          counterId: counterRecord?.id,
+          departureTime: counterRecord?.departureTime ?? selectedDepartureTime,
           userId: managerId,
           productId: currentProductId ?? null,
           staffIds: shouldSendStaff ? pendingStaffIds : undefined,
@@ -7302,6 +7324,7 @@ useEffect(() => {
     selectedDate,
     dispatch,
     currentProductId,
+    selectedDepartureTime,
     pendingStaffDirty,
     pendingStaffIds,
     registry.counter,
@@ -7593,10 +7616,11 @@ useEffect(() => {
   const renderDetailsStep = () => (
     <Stack spacing={3}>
       <Grid container spacing={2}>
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, md: 3 }}>
           <TextField
             label="Counter Date"
             type="date"
+            disabled={counterId != null}
             value={selectedDate.format(COUNTER_DATE_FORMAT)}
             onChange={(event) => {
               const nextValue = event.target.value ? dayjs(event.target.value) : null;
@@ -7608,7 +7632,7 @@ useEffect(() => {
             InputLabelProps={{ shrink: true }}
           />
         </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, md: 3 }}>
           <Autocomplete
             options={managerOptions}
             value={managerValue}
@@ -7621,14 +7645,14 @@ useEffect(() => {
             isOptionEqualToValue={(option, val) => option.id === val.id}
           />
         </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
+        <Grid size={{ xs: 12, md: 3 }}>
           <Autocomplete
             options={productOptions}
             value={productValue}
             onChange={handleProductSelection}
             getOptionLabel={(option) => option.name}
             loading={catalog.loading}
-            disabled={(!counterId && modalMode !== 'create') || registry.savingProduct || isFinal}
+            disabled={Boolean(registry.counter?.counter.departureTime) || (!counterId && modalMode !== 'create') || registry.savingProduct || isFinal}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -7638,6 +7662,23 @@ useEffect(() => {
             )}
             isOptionEqualToValue={(option, val) => option.id === val.id}
           />
+        </Grid>
+        <Grid size={{ xs: 12, md: 3 }}>
+          {counterId != null && !registry.counter?.counter.departureTime ? (
+            <TextField label="Departure Time" value="All Departures (Legacy)" disabled fullWidth />
+          ) : availableDepartureTimes.length > 0 ? (
+            <Autocomplete
+              options={availableDepartureTimes}
+              value={selectedDepartureTime}
+              onChange={(_event, value) => setSelectedDepartureTime(value)}
+              disabled={counterId != null}
+              renderInput={params => <TextField {...params} label="Departure Time" required helperText={departureTimeZone} />}
+            />
+          ) : (
+            <TextField label="Departure Time" type="time" value={selectedDepartureTime ?? ''}
+              onChange={event => setSelectedDepartureTime(event.target.value || null)}
+              disabled={counterId != null} fullWidth InputLabelProps={{ shrink: true }} helperText={departureTimeZone} />
+          )}
         </Grid>
         <Grid size={{ xs: 12 }}>
           <Autocomplete

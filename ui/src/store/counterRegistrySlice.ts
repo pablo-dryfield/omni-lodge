@@ -35,6 +35,8 @@ type CounterRegistryState = {
 };
 
 type EnsureCounterPayload = {
+  departureTime?: string | null;
+  counterId?: number;
   date: string;
   userId: number;
   productId?: number | null;
@@ -112,6 +114,8 @@ type FinalizeCounterReservationsArgs = {
 };
 
 type SubmitCounterSetupArgs = {
+  departureTime?: string | null;
+  counterId?: number;
   date: string;
   userId: number;
   productId?: number | null;
@@ -215,13 +219,14 @@ export const ensureCounterForDate = createAsyncThunk<
 
 export const fetchCounterByDate = createAsyncThunk<
   CounterRegistryPayload,
-  { date: string; productId?: number | null },
+  { date: string; productId?: number | null; departureTime?: string | null },
   { rejectValue: CounterRegistryError }
->('counterRegistry/fetchCounterByDate', async ({ date, productId }, { rejectWithValue }) => {
+>('counterRegistry/fetchCounterByDate', async ({ date, productId, departureTime }, { rejectWithValue }) => {
   try {
     const response = await axiosInstance.get<CounterRegistryPayload>('/counters', {
       params: {
         format: 'registry',
+        departureTime,
         date,
         productId: productId !== undefined ? productId : undefined,
       },

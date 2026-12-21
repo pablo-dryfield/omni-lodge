@@ -1,3 +1,4 @@
+import { counterBookingWhere } from './counterDepartureScope.js';
 import { Op, type Transaction } from 'sequelize';
 
 import HttpError from '../errors/HttpError.js';
@@ -366,21 +367,11 @@ const getFinalizedOrderItemIds = async (
   if (dates.length === 0) return new Set();
   const counters = await Counter.findAll({
     where: { date: { [Op.in]: dates }, status: 'final' },
-    attributes: ['date', 'productId'],
+    attributes: ['date', 'productId', 'departureTime', 'departureTimeZone'],
     transaction,
   });
-  const finalizedPairs = new Set(counters
-    .filter((counter) => counter.productId != null)
-    .map((counter) => `${counter.date}:${Number(counter.productId)}`));
-  const wildcardDates = new Set(counters
-    .filter((counter) => counter.productId == null)
-    .map((counter) => String(counter.date)));
-  return new Set(items
-    .filter((item) => Boolean(item.experienceDate) && (
-      wildcardDates.has(String(item.experienceDate))
-      || finalizedPairs.has(`${item.experienceDate}:${Number(item.productId)}`)
-    ))
-    .map((item) => Number(item.id)));
+  return new Set(items.filter(item => counters.some(counter => counter.date === item.experienceDate && (counter.productId == null || counter.productId === item.productId)
+    && (!counter.departureTime || String(item.experienceTime ?? '').slice(0, 5) === counter.departureTime))).map(item => Number(item.id)));
 };
 
 /**
@@ -556,7 +547,7 @@ export const releaseStorefrontOrderResourceReservations = async (
  * order -> order item -> reservation sequence as payment and amendments.
  */
 export const lockStorefrontInventoryReservationsForCounter = async (
-  counter: Pick<Counter, 'date' | 'productId'>,
+  counter: Pick<Counter, 'date' | 'productId'> & Partial<Pick<Counter, 'departureTime' | 'departureTimeZone'>>,
   transaction: Transaction,
 ): Promise<CounterInventoryReservationSettlement> => {
   // Counter reconciliation iterates every active mapping, including mappings
@@ -575,12 +566,7 @@ export const lockStorefrontInventoryReservationsForCounter = async (
     .sort((left, right) => left - right);
 
   const bookings = await Booking.findAll({
-    where: {
-      platform: 'omnilodge',
-      experienceDate: counter.date,
-      ...(counter.productId != null ? { productId: counter.productId } : {}),
-      platformOrderId: { [Op.ne]: null },
-    },
+    where: counterBookingWhere(counter, { platform: 'omnilodge', platformOrderId: { [Op.ne]: null } }),
     attributes: ['platformOrderId'],
     transaction,
   });
@@ -606,6 +592,7 @@ export const lockStorefrontInventoryReservationsForCounter = async (
           orderId: { [Op.in]: orderIds },
           experienceDate: counter.date,
           ...(counter.productId != null ? { productId: counter.productId } : {}),
+          ...(counter.departureTime ? { [Op.or]: [{ experienceTime: counter.departureTime }, { experienceTime: counter.departureTime + ':00' }] } : {}),
         },
         attributes: ['id'],
         order: [['id', 'ASC']],

@@ -445,7 +445,7 @@ jobs:
         run: node --import tsx --test integration-tests/social-media-publication-replacement.test.mjs
 
       - name: Verify booking counter source capture and safe rollback
-        run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs
+        run: node --import tsx --test integration-tests/booking-counter-sync-migration.test.mjs integration-tests/counter-departures.test.mjs
 
       - name: Verify competitor tracking schema and permissions
         run: node --import tsx --test integration-tests/competitor-review-migration.test.mjs

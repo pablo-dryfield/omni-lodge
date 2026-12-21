@@ -158,7 +158,7 @@ export default function BookingCounterReconciliation({ startDate, endDate, produ
               onChange={e => { const checked = e.currentTarget.checked; setSelectedKeys(keys => checked ? [...keys, row.key] : keys.filter(key => key !== row.key)); }} />}
             <Accordion.Item value={row.key} style={{ flex: 1, minWidth: 0 }}>
             <Accordion.Control><Stack align="center" gap="xs">
-              <Stack gap={2}><Text size="sm" fw={600}>{row.date} · {row.product}</Text>
+              <Stack gap={2}><Text size="sm" fw={600}>{row.date}{row.departureTime ? ` ${row.departureTime} ${row.departureTimeZone ?? ''}` : ''} · {row.product}</Text>
                 <Text size="xs" c="dimmed">Current {row.currentGuests} · Saved {row.savedGuests} · Difference {signed(row.difference)}</Text></Stack>
               <Badge color={colors[row.status]}>{row.pendingSync && row.status === 'difference' ? 'Automatic update queued' : labels[row.status]}</Badge>
             </Stack></Accordion.Control>

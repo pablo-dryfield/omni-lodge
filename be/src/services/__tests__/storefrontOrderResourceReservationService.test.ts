@@ -342,6 +342,22 @@ describe('storefront order resource reservation service', () => {
     );
   });
 
+  it('limits booking and order-item inventory settlement to the saved departure', async () => {
+    addonInventoryMappingModel.findAll.mockResolvedValue([{ inventoryItemId: 4 }]);
+    bookingModel.findAll.mockResolvedValue([{ platformOrderId: 'order_public' }]);
+    orderModel.findAll.mockResolvedValue([{ id: 41 }]);
+    orderItemModel.findAll.mockResolvedValue([]);
+    reservationModel.findAll.mockResolvedValue([]);
+    await lockStorefrontInventoryReservationsForCounter({ date: '2026-12-31', productId: 32,
+      departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' } as never, transaction);
+    const where = bookingModel.findAll.mock.calls[0][0].where;
+    expect(where.experienceDate).toBe('2026-12-31'); expect(where.productId).toBe(32);
+    expect(where[Op.and]).toEqual(expect.arrayContaining([expect.objectContaining({ experienceStartAt: expect.any(Object) })]));
+    expect(orderItemModel.findAll).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      [Op.or]: [{ experienceTime: '17:00' }, { experienceTime: '17:00:00' }],
+    }) }));
+  });
+
   it('locks every actively mapped inventory item even without a bank reservation', async () => {
     addonInventoryMappingModel.findAll.mockResolvedValue([
       { inventoryItemId: 9 },

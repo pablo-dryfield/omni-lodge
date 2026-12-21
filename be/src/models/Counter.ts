@@ -1,4 +1,4 @@
-import { Model, Table, Column, PrimaryKey, AutoIncrement, AllowNull, Default, DataType, ForeignKey, BelongsTo, HasMany, Unique } from 'sequelize-typescript';
+import { Model, Table, Column, PrimaryKey, AutoIncrement, AllowNull, Default, DataType, ForeignKey, BelongsTo, HasMany } from 'sequelize-typescript';
 import User from './User.js';
 import Product from './Product.js';
 import CounterChannelMetric from './CounterChannelMetric.js';
@@ -19,9 +19,16 @@ export default class Counter extends Model {
   declare id: number;
 
   @AllowNull(false)
-  @Unique('counter_date_unique')
   @Column(DataType.DATEONLY)
   declare date: string;
+
+  @AllowNull(true)
+  @Column({ field: 'departure_time', type: DataType.STRING(5) })
+  declare departureTime: string | null;
+
+  @AllowNull(true)
+  @Column({ field: 'departure_time_zone', type: DataType.STRING(64) })
+  declare departureTimeZone: string | null;
 
   @ForeignKey(() => User)
   @AllowNull(false)

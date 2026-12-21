@@ -1,3 +1,4 @@
+import { counterBookingWhere } from './counterDepartureScope.js';
 import { fn, col, Transaction } from 'sequelize';
 import AddonInventoryMapping from '../models/AddonInventoryMapping.js';
 import Counter from '../models/Counter.js';
@@ -177,7 +178,7 @@ export async function reconcileCounterInventory(counter: Counter, actorId: numbe
   });
   const attended = new Map(metrics.map((row) => [Number(row.addonId), Number(row.get('totalQty') ?? 0)]));
   const variantMappingsByAddon = new Set(mappings.filter(mapping => Boolean(mapping.variant)).map(mapping => mapping.addonId));
-  const bookings = variantMappingsByAddon.size ? await Booking.findAll({ where: { experienceDate: counter.date, ...(counter.productId ? { productId: counter.productId } : {}) }, attributes: ['attendedTshirtSizes'], transaction }) : [];
+  const bookings = variantMappingsByAddon.size ? await Booking.findAll({ where: counterBookingWhere(counter), attributes: ['attendedTshirtSizes'], transaction }) : [];
   const allocatedVariants = new Set(bookings.flatMap(booking => Object.entries(booking.attendedTshirtSizes ?? {}).filter(([, quantity]) => Number(quantity) > 0).map(([variant]) => variant.toUpperCase())));
   for (const addonId of variantMappingsByAddon) {
     const mappedVariants = new Set(mappings.filter(mapping => mapping.addonId === addonId && mapping.variant).map(mapping => mapping.variant!.toUpperCase()));
