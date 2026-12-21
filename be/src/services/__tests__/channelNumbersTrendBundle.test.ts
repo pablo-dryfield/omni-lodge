@@ -143,6 +143,19 @@ describe('getChannelNumbersTrendBundle', () => {
     ]);
   });
 
+  it('keeps both departure counters when aggregating the same product and day', async () => {
+    counterFindAll.mockResolvedValue([
+      { id: 2, date: '2026-12-31', productId: 22, departureTime: '17:00' },
+      { id: 3, date: '2026-12-31', productId: 22, departureTime: '19:30' },
+    ]);
+    metricFindAll.mockResolvedValue([2, 3].map((counterId, index) => ({ counterId, channelId: 10,
+      kind: 'people', addonId: null, tallyType: 'attended', period: null, qty: index + 2 })));
+    const result = await getChannelNumbersTrendBundle({ referenceDate: '2026-12-31' });
+    const people = result.current.entries.filter(e => e.productId === 22 && e.addonKey == null);
+    expect(new Set(people.map(e => e.counterId))).toEqual(new Set([2, 3]));
+    expect(people.reduce((n, e) => n + e.attended, 0)).toBe(5);
+  });
+
   it('loads both years once and returns attended and clamped non-show values per bucket', async () => {
     const result = await getChannelNumbersTrendBundle({ referenceDate: '2026-08-31' });
 

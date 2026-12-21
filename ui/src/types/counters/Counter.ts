@@ -3,6 +3,8 @@ export type Counter = {
     userId: number;
     total: number;
     date: Date | string;
+    departureTime?: string | null;
+    departureTimeZone?: string | null;
     createdAt: Date;
     updatedAt: Date;
     createdBy: number;

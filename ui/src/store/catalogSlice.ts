@@ -77,6 +77,8 @@ type CompactChannelResponse = {
 };
 
 type CompactProductResponse = {
+  departureTimes?: string[];
+  departureTimeZone?: string;
   id: number;
   name: string;
   status: boolean;
@@ -171,6 +173,8 @@ export const loadCatalog = createAsyncThunk<CatalogPayload, CatalogLoadOptions |
         status: product.status,
         productTypeId: product.productTypeId,
         price: product.price,
+        departureTimes: product.departureTimes ?? [],
+        departureTimeZone: product.departureTimeZone,
         allowedAddOns: product.allowedAddOns.map((addon) => ({
           addonId: addon.addonId,
           name: addon.name,

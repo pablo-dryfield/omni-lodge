@@ -2,7 +2,7 @@ import axiosInstance from '../utils/axiosInstance';
 
 export type CounterReconciliationChange = { channel: string; item: string; period: string; saved: number; current: number };
 export type CounterReconciliationRow = {
-  key: string; date: string; productId: number | null; product: string; counterId: number | null;
+  key: string; date: string; departureTime?: string | null; departureTimeZone?: string | null; productId: number | null; product: string; counterId: number | null;
   status: 'matched' | 'difference' | 'missing_counter' | 'review';
   pendingSync?: boolean;
   savedGuests: number; currentGuests: number; difference: number; bookingGuests: number;

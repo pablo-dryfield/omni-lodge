@@ -533,7 +533,7 @@ const formatUserFullName = (user: Partial<User> | StaffOption | undefined): stri
 
 const formatNightReportOptionLabel = (report: NightReportSummary): string => {
   const segments = [
-    dayjs(report.activityDate).format("MMM D, YYYY"),
+    dayjs(report.activityDate).format("MMM D, YYYY") + (report.departureTime ? ` - ${report.departureTime}` : ""),
     report.productName?.trim() || null,
     report.leaderName?.trim() || null,
   ].filter(Boolean);
@@ -3653,7 +3653,7 @@ const VenueNumbersList = ({ active = true }: { active?: boolean }) => {
       const activityDateRaw = nightReportDetail.data?.activityDate ?? formState.activityDate;
       const formattedActivityDate = activityDateRaw ? dayjs(activityDateRaw).format("dddd, MMM D, YYYY") : "-";
       const counterDateRaw = currentCounter?.date ?? null;
-      const formattedCounterDate = counterDateRaw ? dayjs(counterDateRaw).format("dddd, MMM D, YYYY") : null;
+      const formattedCounterDate = counterDateRaw ? dayjs(counterDateRaw).format("dddd, MMM D, YYYY") + (currentCounter?.departureTime ? ` - ${currentCounter.departureTime}` : "") : null;
       const leaderName =
         selectedLeaderOption?.fullName?.trim() ||
         nightReportDetail.data?.leader?.fullName?.trim() ||
@@ -4817,7 +4817,7 @@ const VenueNumbersList = ({ active = true }: { active?: boolean }) => {
                             >
                               <Stack direction="row" spacing={1} alignItems="center" sx={{ flexGrow: 1 }}>
                                 <Typography fontWeight={600} sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                                  {`${dayjs(report.activityDate).format("MMM D, YYYY")}${counterForReport?.product?.name ? " \u2022 " + counterForReport.product.name : ""}`}
+                                  {`${dayjs(report.activityDate).format("MMM D, YYYY")}${report.departureTime ? ` - ${report.departureTime}` : ""}${counterForReport?.product?.name ? " \u2022 " + counterForReport.product.name : ""}`}
                                 </Typography>
                                 <Chip
                                   size="small"

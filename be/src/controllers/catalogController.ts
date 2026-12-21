@@ -1,3 +1,5 @@
+import { configuredCounterDepartures, counterDepartureTimeZone } from '../services/counterDepartureScope.js';
+import { getConfigValue, refreshConfigCacheKeys } from '../services/configService.js';
 import type { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import Addon from '../models/Addon.js';
@@ -95,6 +97,7 @@ export const getCounterSetupCatalog = async (req: Request, res: Response): Promi
       };
     });
 
+    await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
     const productPayload = products.map((product) => {
       const productAddons = (product as Product & { productAddons?: ProductAddon[] }).productAddons ?? [];
       const allowedAddOns = productAddons
@@ -122,6 +125,8 @@ export const getCounterSetupCatalog = async (req: Request, res: Response): Promi
         productTypeId: product.productTypeId,
         price: product.price,
         allowedAddOns,
+        departureTimes: configuredCounterDepartures(product.storefrontConfig),
+        departureTimeZone: counterDepartureTimeZone(product.storefrontConfig, String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw')),
       };
     });
 

@@ -1,3 +1,4 @@
+import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import { saveStaffPaidTickets } from '../services/staffPaidTicketService.js';
 import { Response } from 'express';
 import { Op } from 'sequelize';
@@ -622,14 +623,27 @@ function handleError(res: Response, error: unknown): void {
   res.status(500).json({ message: 'Internal server error' });
 }
 
+async function requireCounterSetupAccess(req: AuthenticatedRequest, body: { counterId?: number; productId?: number | null }) {
+  if (body.productId != null) await requireProductAccess(req, body.productId);
+  if (body.counterId != null) {
+    if (!Number.isSafeInteger(body.counterId) || body.counterId < 1) throw new HttpError(400, 'Invalid counter ID.');
+    const existing = await Counter.findByPk(body.counterId, { attributes: ['id', 'productId'] });
+    if (!existing) throw new HttpError(404, 'Counter not found.');
+    if (existing.productId != null) await requireProductAccess(req, existing.productId);
+  }
+}
+
 export const createOrLoadCounter = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const format = resolveFormat(req);
 
   if (format !== REGISTRY_FORMAT) {
     try {
       if (req.body?.productId != null) await requireProductAccess(req, Number(req.body.productId));
-      const newCounter = await Counter.create(req.body);
-      res.status(201).json([newCounter]);
+      const actorId = requireActorId(req);
+      const payload = await CounterRegistryService.findOrCreateCounter({ date: req.body?.date,
+        userId: req.body?.userId ?? actorId, productId: req.body?.productId,
+        departureTime: req.body?.departureTime, notes: req.body?.notes }, actorId);
+      res.status(201).json([payload.counter]);
     } catch (error) {
       const message = (error as { message?: string }).message ?? 'Failed to create counter';
       res.status(500).json([{ message }]);
@@ -641,14 +655,19 @@ export const createOrLoadCounter = async (req: AuthenticatedRequest, res: Respon
     const actorId = requireActorId(req);
     const body = (req.body ?? {}) as {
       date?: string;
+      counterId?: number;
+      departureTime?: string | null;
       userId?: number;
       productId?: number | null;
       notes?: string | null;
     };
 
+    await requireCounterSetupAccess(req, body);
     const payload = await CounterRegistryService.findOrCreateCounter(
       {
         date: body.date ?? '',
+        departureTime: body.departureTime,
+        counterId: body.counterId,
         userId: body.userId ?? actorId,
         productId: body.productId ?? null,
         notes: body.notes ?? null,
@@ -708,7 +727,10 @@ export const getCounterByDate = async (req: AuthenticatedRequest, res: Response)
     }
 
     if (productId != null) await requireProductAccess(req, productId);
-    const payload = await CounterRegistryService.getCounterByDate(date, productId);
+    const time = req.query.departureTime;
+    if (time !== undefined && typeof time !== 'string') throw new HttpError(400, 'departureTime must be a single value.');
+    const payload = await CounterRegistryService.getCounterByDate(date, productId, time);
+    if (payload.counter.productId != null) await requireProductAccess(req, payload.counter.productId);
     res.status(200).json(payload);
   } catch (error) {
     handleError(res, error);
@@ -767,19 +789,17 @@ export const updateCounter = async (req: AuthenticatedRequest, res: Response): P
   if (format !== REGISTRY_FORMAT) {
     try {
       const { id } = req.params;
-      const existing = await Counter.findByPk(id, { attributes: ['id', 'productId'] });
+      const existing = await Counter.findByPk(id);
       if (!existing) throw new HttpError(404, 'Counter not found');
       if (existing.productId != null) await requireProductAccess(req, existing.productId);
       if (req.body?.productId != null) await requireProductAccess(req, Number(req.body.productId));
-      const [updated] = await Counter.update(req.body, { where: { id } });
-
-      if (!updated) {
-        res.status(404).json([{ message: 'Counter not found' }]);
-        return;
+      if (['date', 'productId', 'departureTime', 'departureTimeZone'].some(key =>
+        req.body?.[key] !== undefined && req.body[key] !== existing.get(key))) {
+        throw new HttpError(409, 'A saved counter keeps its date, product and departure.');
       }
-
-      const updatedCounter = await Counter.findByPk(id);
-      res.status(200).json([updatedCounter]);
+      const payload = await CounterRegistryService.updateCounterMetadata(existing.id,
+        { notes: req.body?.notes, userId: req.body?.userId, status: req.body?.status }, requireActorId(req));
+      res.status(200).json([payload.counter]);
     } catch (error) {
       const message = (error as { message?: string }).message ?? 'Failed to update counter';
       res.status(500).json([{ message }]);
@@ -822,7 +842,7 @@ export const deleteCounter = async (req: AuthenticatedRequest, res: Response): P
     }
 
     const counter = await Counter.findByPk(counterId, {
-      attributes: ['id', 'date', 'productId'],
+      attributes: ['id', 'date', 'productId', 'departureTime', 'departureTimeZone'],
     });
     if (!counter) {
       res.status(404).json([{ message: 'Counter not found' }]);
@@ -856,10 +876,7 @@ export const deleteCounter = async (req: AuthenticatedRequest, res: Response): P
           updatedBy: actorId,
         },
         {
-          where: {
-            experienceDate: counter.date,
-            productId: counter.productId ?? null,
-          },
+          where: counterBookingWhere(counter),
           transaction,
         },
       );
@@ -904,6 +921,8 @@ export const upsertCounterSetup = async (req: AuthenticatedRequest, res: Respons
     const actorId = requireActorId(req);
     const body = (req.body ?? {}) as {
       date?: string;
+      counterId?: number;
+      departureTime?: string | null;
       userId?: number;
       productId?: number | null;
       notes?: string | null;
@@ -915,7 +934,7 @@ export const upsertCounterSetup = async (req: AuthenticatedRequest, res: Respons
       throw new HttpError(400, 'date is required');
     }
 
-    if (body.productId != null) await requireProductAccess(req, body.productId);
+    await requireCounterSetupAccess(req, body);
 
     const userId = Number(body.userId ?? actorId);
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -925,6 +944,8 @@ export const upsertCounterSetup = async (req: AuthenticatedRequest, res: Respons
     let payload: CounterRegistryPayload = await CounterRegistryService.findOrCreateCounter(
       {
         date: body.date,
+        departureTime: body.departureTime,
+        counterId: body.counterId,
         userId,
         productId: body.productId ?? null,
         notes: body.notes ?? null,
@@ -1065,16 +1086,19 @@ export const finalizeCounterReservations = async (req: AuthenticatedRequest, res
     const staffFreeChanges = parseStaffFreeChanges(body.staffFreeChanges, req.authContext?.roleSlug);
     body.notes = await validateCounterWalkInNotes(body.notes);
 
+    const departureCounter = await Counter.findByPk(counterId);
+    if (!departureCounter) throw new HttpError(404, 'Counter not found');
     const attendanceUpdates = parseAttendanceUpdates(body.attendanceUpdates);
     const shouldSyncEcwidDelivered = String(body.status ?? '').trim().toLowerCase() === 'final';
     const ecwidOrdersToDeliver = new Set<string>();
     if (attendanceUpdates.length > 0) {
       const bookingIds = Array.from(new Set(attendanceUpdates.map((row) => row.bookingId)));
       const bookings = await Booking.findAll({
-        where: { id: { [Op.in]: bookingIds } },
+        where: counterBookingWhere(departureCounter, { id: { [Op.in]: bookingIds } }),
       });
+      if (bookings.length !== bookingIds.length) throw new HttpError(409, 'One or more bookings do not belong to this counter departure. No check-ins were saved.');
       const bookingById = new Map<number, Booking>();
-      bookings.forEach((booking) => bookingById.set(booking.id, booking));
+      bookings.forEach((booking) => bookingById.set(Number(booking.id), booking));
 
       for (const update of attendanceUpdates) {
         const booking = bookingById.get(update.bookingId);

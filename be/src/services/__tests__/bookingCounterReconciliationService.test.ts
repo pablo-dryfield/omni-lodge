@@ -1,3 +1,4 @@
+jest.mock('../configService.js', () => ({ refreshConfigCacheKeys: jest.fn(), getConfigValue: jest.fn() }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn(), query: jest.fn() } }));
 jest.mock('../counterRegistryService.js', () => ({ __esModule: true, default: { upsertMetrics: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -98,6 +99,38 @@ describe('durable automatic counter updates', () => {
     expect(CounterRegistryService.upsertMetrics).not.toHaveBeenCalled();
     expect(sequelize.query).toHaveBeenLastCalledWith(expect.stringContaining('processed_revision = revision'), expect.anything());
   });
+  it('moves a booking between two departures atomically, projecting each once', async () => {
+    const early = { ...counter, date: '2026-12-31', departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' };
+    const late = { ...early, id: 2, departureTime: '19:30', update: jest.fn() };
+    const old = { id: 77, status: 'confirmed', platform: 'viator', partySizeTotal: 2,
+      productId: 28, experienceDate: early.date, experienceStartAt: '2026-12-31T16:00:00Z' };
+    const now = { ...old, experienceStartAt: '2026-12-31T18:30:00Z' };
+    queue.baseline_bookings = { '77': old };
+    (Counter.findAll as jest.Mock).mockResolvedValue([early, late]);
+    (Booking.findAll as jest.Mock).mockResolvedValue([now]);
+    (CounterChannelMetric.findAll as jest.Mock).mockResolvedValue([metric(2)]);
+    (CounterRegistryService.upsertMetrics as jest.Mock).mockImplementation(async (id, _metrics, _actor, _notes, _tx, options) => ({
+      metrics: options.sources.bookings.length ? [metric(2, { counterId: id })] : [],
+    }));
+    await processCounterSourceChange(early.date, 28);
+    expect(AuditLog.create).toHaveBeenCalledTimes(2);
+    const writes = (CounterRegistryService.upsertMetrics as jest.Mock).mock.calls.filter(c => !c[5].previewOnly);
+    expect(writes.map(c => [c[0], c[5].sources.bookings.map((b: { id: number }) => b.id)])).toEqual([[1, []], [2, [77]]]);
+    expect(sequelize.query).toHaveBeenLastCalledWith(expect.stringContaining('processed_revision = revision'), expect.anything());
+  });
+  it('does not consume the daily queue when manually reconciling just one departure', async () => {
+    const early = { ...counter, departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' };
+    const late = { ...early, id: 2, departureTime: '19:30' };
+    (Counter.findByPk as jest.Mock).mockResolvedValue(early);
+    (Counter.findAll as jest.Mock).mockResolvedValue([early, late]);
+    const Product = (await import('../../models/Product.js')).default;
+    (Product.findByPk as jest.Mock).mockResolvedValue({ productTypeId: 1 });
+    const fingerprint = createHash('sha256').update(JSON.stringify([early.id, early.date, early.productId,
+      early.status, early.notes, early.departureTime, early.departureTimeZone, [[buildMetricKey(metric(2)), 2]], []])).digest('hex');
+    await reconcileCounter(1, fingerprint, 'Reviewed this departure', 8, [1]);
+    expect(AuditLog.create).toHaveBeenCalledTimes(1);
+    expect((sequelize.query as jest.Mock).mock.calls.some(([sql]) => sql.includes('processed_revision = revision'))).toBe(false);
+  });
   it('rejects duplicate counters without changing either', async () => {
     (Counter.findAll as jest.Mock).mockResolvedValue([counter, { ...counter, id: 2 }]);
     await expect(processCounterSourceChange(counter.date, 28)).rejects.toThrow('Duplicate counters');
@@ -118,7 +151,7 @@ describe('durable automatic counter updates', () => {
     (Product.findByPk as jest.Mock).mockResolvedValue({ productTypeId: 1 });
     (CounterChannelMetric.findAll as jest.Mock).mockImplementation(async ({ where }) => [metric(2, { counterId: where.counterId })]);
     return counters.map(c => ({ counterId: c.id, fingerprint: createHash('sha256')
-      .update(JSON.stringify([c.id, c.date, c.productId, c.status, c.notes, [[buildMetricKey(metric(2, { counterId: c.id })), 2]], []])).digest('hex') }));
+      .update(JSON.stringify([c.id, c.date, c.productId, c.status, c.notes, null, null, [[buildMetricKey(metric(2, { counterId: c.id })), 2]], []])).digest('hex') }));
   };
   it('reconciles multiple reviewed counters in one transaction with a shared audit batch identity', async () => {
     const items = await setupBulk();

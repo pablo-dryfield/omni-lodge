@@ -1,3 +1,6 @@
+import { refreshConfigCacheKeys, getConfigValue } from './configService.js';
+import { counterDepartureTimeZone } from './counterDepartureScope.js';
+import { bookingMatchesCounterDeparture, counterScopesOverlap } from './counterDepartureScope.js';
 import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Op, QueryTypes, Transaction } from 'sequelize';
@@ -36,7 +39,7 @@ export function counterReviewWindow(cutoffTime: string, timeZone: string, now = 
 }
 
 const ACTIVE = new Set(['pending', 'confirmed', 'amended', 'completed', 'rebooked', 'no_show']);
-const BOOKING_FIELDS = ['id', 'platform', 'channelId', 'status', 'experienceDate', 'productId', 'sourceReceivedAt',
+const BOOKING_FIELDS = ['id', 'platform', 'channelId', 'status', 'experienceDate', 'experienceStartAt', 'productId', 'sourceReceivedAt',
   'partySizeTotal', 'partySizeAdults', 'partySizeChildren', 'addonsSnapshot', 'attendedTotal',
   'attendedAddonsSnapshot', 'addonRefundActions', 'attendanceStatus', 'guestEmail', 'guestFirstName', 'guestLastName', 'platformBookingId', 'updatedAt'];
 type QueueRow = {
@@ -50,7 +53,7 @@ export type MetricDifference = {
   channelId: number; kind: MetricCell['kind']; addonId: number | null;
 };
 export type ReconciliationRow = {
-  key: string; date: string; productId: number | null; product: string; counterId: number | null;
+  key: string; date: string; departureTime?: string | null; departureTimeZone?: string | null; productId: number | null; product: string; counterId: number | null;
   status: 'matched' | 'difference' | 'missing_counter' | 'review';
   pendingSync?: boolean;
   savedGuests: number; currentGuests: number; difference: number; bookingGuests: number;
@@ -132,7 +135,7 @@ async function projection(counter: Counter, metrics: CounterChannelMetric[], sou
 function fingerprint(counter: Counter, metrics: MetricCell[], projected: MetricCell[]): string {
   const sorted = (m: MetricCell[]) => m.map(x => [buildMetricKey(x), x.qty]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   return createHash('sha256').update(JSON.stringify([counter.id, counter.date, counter.productId, counter.status,
-    counter.notes, sorted(metrics), sorted(projected)])).digest('hex');
+    counter.notes, counter.departureTime ?? null, counter.departureTimeZone ?? null, sorted(metrics), sorted(projected)])).digest('hex');
 }
 
 async function preview(counter: Counter, metrics: CounterChannelMetric[], sources: Sources, transaction: Transaction): Promise<ReconciliationRow> {
@@ -147,7 +150,7 @@ async function preview(counter: Counter, metrics: CounterChannelMetric[], source
   if (counter.date < '2025-10-01') warnings.push('Legacy counter: source coverage must be verified manually.');
   const savedGuests = channelGuestTotal(saved, cocktails(sources)), currentGuests = channelGuestTotal(current, cocktails(sources));
   return { key: `counter-${counter.id}`, date: counter.date, productId: counter.productId,
-    product: '', counterId: counter.id, status: warnings.length ? 'review' : changes.length ? 'difference' : 'matched',
+    departureTime: counter.departureTime ?? null, departureTimeZone: counter.departureTimeZone ?? null, product: '', counterId: counter.id, status: warnings.length ? 'review' : changes.length ? 'difference' : 'matched',
     savedGuests, currentGuests, difference: savedGuests - currentGuests, bookingGuests: party(sources.bookings),
     bookings: changes.length ? sources.bookings.slice(0, 30).map(b => ({ id: Number(b.id), reference: b.platformBookingId, platform: b.platform,
       status: b.status, guests: Number(b.partySizeTotal ?? 0), updatedAt: b.updatedAt ? new Date(b.updatedAt).toISOString() : null })) : [],
@@ -156,6 +159,8 @@ async function preview(counter: Counter, metrics: CounterChannelMetric[], source
 
 export async function reconciliationReport(start: string, end: string, productTypeIds: number[] | null,
   includeUnassignedWarnings = false, reviewWindow?: CounterReviewWindow) {
+  await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
+  const defaultZone = String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw');
   const comparisonEnd = reviewWindow && reviewWindow.latestExperienceDate < end ? reviewWindow.latestExperienceDate : end;
   if (comparisonEnd < start) {
     return { start, end, checkedAt: new Date().toISOString(), rows: [], coverageWarnings: [], reviewWindow,
@@ -181,7 +186,7 @@ export async function reconciliationReport(start: string, end: string, productTy
     const rows: ReconciliationRow[] = [];
     const projectedMetrics: MetricCell[] = [];
     for (const counter of counters) {
-      const scoped = bookings.filter(b => b.productId === counter.productId && b.experienceDate === counter.date);
+      const scoped = bookings.filter(b => bookingMatchesCounterDeparture(counter, b));
       const counterMetrics = metrics.filter(m => m.counterId === counter.id);
       const row = await preview(counter, counterMetrics, { ...sources, bookings: scoped }, transaction);
       projectedMetrics.push(...await projection(counter, counterMetrics, { ...sources, bookings: scoped }, transaction));
@@ -189,24 +194,28 @@ export async function reconciliationReport(start: string, end: string, productTy
       const q = queued.find(q => String(q.scope_date).slice(0, 10) === counter.date && q.product_id === counter.productId);
       row.syncError = q?.last_error ?? null;
       row.pendingSync = Boolean(q && q.revision !== q.processed_revision && !q.last_error);
-      if (counters.filter(c => c.date === counter.date && c.productId === counter.productId).length > 1) {
+      if (counters.some(c => c.id !== counter.id && counterScopesOverlap(c, counter))) {
         row.warnings.push('More than one counter covers this date and product. Review the duplicate counters.'); row.status = 'review';
       }
       rows.push(row);
     }
     const missing = new Map<string, Booking[]>();
     activeBookings(bookings).forEach(b => {
-      if (counters.some(c => c.date === b.experienceDate && c.productId === b.productId)) return;
-      const key = `${b.experienceDate}|${b.productId}`;
+      if (counters.some(c => bookingMatchesCounterDeparture(c, b))) return;
+      const product = products.find(p => p.id === b.productId);
+      const zone = counterDepartureTimeZone(product?.storefrontConfig, defaultZone);
+      const time = b.experienceStartAt ? dayjs(b.experienceStartAt).tz(zone).format('HH:mm') : 'unknown';
+      const key = `${b.experienceDate}|${b.productId}|${zone}|${time}`;
       missing.set(key, [...(missing.get(key) ?? []), b]);
     });
     for (const [key, list] of missing) {
       const b = list[0], guests = party(list);
       rows.push({ key, date: b.experienceDate!, productId: b.productId, product: products.find(p => p.id === b.productId)?.name ?? '',
-        counterId: null, status: 'missing_counter', savedGuests: 0, currentGuests: guests, difference: -guests,
-        bookingGuests: guests, changes: [], warnings: [], fingerprint: null, syncError: null });
+        departureTime: key.split('|').at(-1) === 'unknown' ? null : key.split('|').at(-1), departureTimeZone: key.split('|').at(-2),
+        counterId: null, status: b.experienceStartAt ? 'missing_counter' : 'review', savedGuests: 0, currentGuests: guests, difference: -guests,
+        bookingGuests: guests, changes: [], warnings: b.experienceStartAt ? [] : ['Booking departure time is missing. Confirm its departure before creating a counter.'], fingerprint: null, syncError: null });
     }
-    rows.sort((a, b) => a.date.localeCompare(b.date) || a.product.localeCompare(b.product));
+    rows.sort((a, b) => a.date.localeCompare(b.date) || a.product.localeCompare(b.product) || (a.departureTime ?? '').localeCompare(b.departureTime ?? ''));
     const history = counterIds.length ? await AuditLog.findAll({ where: { entity: 'counter-booking-reconciliation',
       entityId: { [Op.in]: counterIds.map(String) } }, order: [['createdAt', 'DESC']], limit: 30, transaction }) : [];
     const totalByProduct = (list: MetricCell[]) => products.reduce((sum, p) => {
@@ -251,7 +260,7 @@ async function apply(counter: Counter, metrics: CounterChannelMetric[], row: Rec
   if (fingerprint(counter, before, result.metrics) !== row.fingerprint) throw new HttpError(409, 'Bookings changed. Refresh the comparison before reconciling.');
   await counter.update({ updatedAt: new Date(), updatedBy: actorId }, { transaction });
   await AuditLog.create({ actorId, action: actorId == null ? 'automatic' : 'manual', entity: 'counter-booking-reconciliation',
-    entityId: String(counter.id), metaJson: { reason, date: counter.date, productId: counter.productId,
+    entityId: String(counter.id), metaJson: { reason, date: counter.date, productId: counter.productId, departureTime: counter.departureTime ?? null, departureTimeZone: counter.departureTimeZone ?? null,
       savedGuests: row.savedGuests, currentGuests: row.currentGuests, changes: row.changes,
       fingerprint: row.fingerprint, mode: actorId == null ? 'automatic' : 'manual', ...(batchId ? { batchId } : {}) } }, { transaction });
 }
@@ -262,15 +271,18 @@ async function prepareReconciliation(counterId: number, expected: string, allowe
     const product = await Product.findByPk(initial.productId, { transaction });
     if (!product || (allowed !== null && !allowed.includes(product.productTypeId))) throw new HttpError(403, 'Counter is outside your product scope.');
     const { counters, queue } = await lockedScope(initial.date, initial.productId, transaction);
-    if (counters.length !== 1 || counters[0].id !== counterId) throw new HttpError(409, 'Review duplicate or changed counters first.');
-    const counter = counters[0];
+    const counter = counters.find(c => c.id === counterId);
+    if (!counter || counters.some(c => c.id !== counterId && counterScopesOverlap(counter, c))) {
+      throw new HttpError(409, 'Review duplicate or changed counters first.');
+    }
     const [sources, metrics, bookings] = await Promise.all([loadSources(transaction),
       CounterChannelMetric.findAll({ where: { counterId }, transaction }),
       Booking.findAll({ where: excludeMergedBookings({ experienceDate: counter.date, productId: counter.productId }), attributes: BOOKING_FIELDS, transaction })]);
-    const row = await preview(counter, metrics, { ...sources, bookings }, transaction);
+    const scopedBookings = counter.departureTime ? bookings.filter(b => bookingMatchesCounterDeparture(counter, b)) : bookings;
+    const row = await preview(counter, metrics, { ...sources, bookings: scopedBookings }, transaction);
     if (row.fingerprint !== expected) throw new HttpError(409, 'The comparison changed. Refresh and review the new counts.');
     if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));
-    return { counter, metrics, row, queue, sources: { ...sources, bookings } };
+    return { counter, metrics, row, queue, scopeCounterIds: counters.map(c => c.id), sources: { ...sources, bookings: scopedBookings } };
 }
 
 export type CounterReconciliationSelection = { counterId: number; fingerprint: string };
@@ -291,7 +303,7 @@ export async function reconcileCounters(items: CounterReconciliationSelection[],
   const batchId = randomUUID();
   return sequelize.transaction(async transaction => {
     await sequelize.query("SET LOCAL lock_timeout = '3s'; SET LOCAL statement_timeout = '15s'", { transaction });
-    const prepared = [];
+    const prepared: Array<Awaited<ReturnType<typeof prepareReconciliation>>> = [];
     for (const item of [...items].sort((a, b) => a.counterId - b.counterId)) {
       try { prepared.push(await prepareReconciliation(item.counterId, item.fingerprint, allowed, transaction)); }
       catch (error) {
@@ -301,7 +313,8 @@ export async function reconcileCounters(items: CounterReconciliationSelection[],
     }
     for (const item of prepared) {
       if (item.row.changes.length) await apply(item.counter, item.metrics, item.row, actorId, reason.trim(), transaction, item.sources, batchId);
-      await markProcessed(item.queue, transaction);
+      // The queue covers every departure on the day. A partial selection must not swallow a sibling change.
+      if (item.scopeCounterIds.every(id => prepared.some(p => p.counter.id === id))) await markProcessed(item.queue, transaction);
     }
     return { batchId, reconciled: prepared.filter(item => item.row.changes.length).length,
       counters: prepared.map(item => ({ counterId: item.counter.id, changed: item.row.changes.length > 0 })) };
@@ -318,22 +331,32 @@ export async function processCounterSourceChange(date: string, productId: number
     const { counters, queue } = await lockedScope(date, productId, transaction);
     if (!queue || queue.revision === queue.processed_revision) return;
     if (!counters.length) { await markProcessed(queue, transaction); return; }
-    if (counters.length !== 1) throw new HttpError(409, 'Duplicate counters need manual review.');
-    const counter = counters[0];
-    const [sources, metrics, bookings] = await Promise.all([loadSources(transaction),
-      CounterChannelMetric.findAll({ where: { counterId: counter.id }, transaction }),
+    if (counters.some((c, i) => counters.slice(i + 1).some(other => counterScopesOverlap(c, other)))) {
+      throw new HttpError(409, 'Duplicate counters need manual review.');
+    }
+    const [sources, allMetrics, bookings] = await Promise.all([loadSources(transaction),
+      CounterChannelMetric.findAll({ where: { counterId: { [Op.in]: counters.map(c => c.id) } }, transaction }),
       Booking.findAll({ where: excludeMergedBookings({ experienceDate: date, productId }), attributes: BOOKING_FIELDS, transaction })]);
-    const row = await preview(counter, metrics, { ...sources, bookings }, transaction);
-    if (!row.changes.length) { await markProcessed(queue, transaction); return; }
-    if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));
     const touched = new Set(Object.keys(queue.baseline_bookings));
     const before = [...bookings.filter(b => !touched.has(String(b.id))),
       ...Object.values(queue.baseline_bookings).filter(Boolean).map(b => b as unknown as Booking)];
-    const previousProjection = await projection(counter, metrics, { ...sources, bookings: before }, transaction);
-    if (bookedDifferences(metricCells(metrics), previousProjection, sources).length) {
-      throw new HttpError(409, 'Saved counts already differed before this booking change. Preview and reconcile this counter manually.');
+    const prepared = [];
+    for (const counter of counters) {
+      const metrics = allMetrics.filter(m => m.counterId === counter.id);
+      const scoped = (list: Booking[]) => counter.departureTime ? list.filter(b => bookingMatchesCounterDeparture(counter, b)) : list;
+      const currentSources = { ...sources, bookings: scoped(bookings) };
+      const row = await preview(counter, metrics, currentSources, transaction);
+      if (!row.changes.length) continue;
+      if (row.warnings.length) throw new HttpError(409, row.warnings.join(' '));
+      const previousProjection = await projection(counter, metrics, { ...sources, bookings: scoped(before) }, transaction);
+      if (bookedDifferences(metricCells(metrics), previousProjection, sources).length) {
+        throw new HttpError(409, 'Saved counts already differed before this booking change. Preview and reconcile this counter manually.');
+      }
+      prepared.push({ counter, metrics, row, sources: currentSources });
     }
-    await apply(counter, metrics, row, null, 'Booking source changed after the counter was saved.', transaction, { ...sources, bookings });
+    // Validate every departure before changing any metric; failure rolls back the whole daily scope.
+    for (const item of prepared) await apply(item.counter, item.metrics, item.row, null,
+      'Booking source changed after the counter was saved.', transaction, item.sources);
     await markProcessed(queue, transaction);
   });
 }

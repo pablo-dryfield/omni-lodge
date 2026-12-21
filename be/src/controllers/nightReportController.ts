@@ -1,3 +1,4 @@
+import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import type { Request, Response } from 'express';
 import crypto from 'crypto';
 import { Op, Transaction, fn, col, where } from 'sequelize';
@@ -497,13 +498,7 @@ async function loadNightReportRevenueSummary(report: NightReport): Promise<{
   }
 
   const bookings = await Booking.findAll({
-    where: {
-      productId,
-      experienceDate: report.activityDate,
-      status: {
-        [Op.ne]: 'cancelled',
-      },
-    },
+    where: counterBookingWhere(report.counter ?? { date: report.activityDate, productId }, { status: { [Op.ne]: 'cancelled' } }),
     attributes: [
       'id',
       'platform',
@@ -1221,6 +1216,8 @@ async function serializeNightReport(report: NightReport, req: AuthenticatedReque
     ? {
         id: report.counter.id,
         date: report.counter.date,
+        departureTime: report.counter.departureTime ?? null,
+        departureTimeZone: report.counter.departureTimeZone ?? null,
       }
     : null;
   const product = report.counter?.product ?? null;
@@ -1495,6 +1492,8 @@ function buildSummaryRow(report: NightReport, linkedCostCount = 0) {
     id: report.id,
     activityDate: report.activityDate,
     leaderName,
+    departureTime: report.counter?.departureTime ?? null,
+    departureTimeZone: report.counter?.departureTimeZone ?? null,
     status: report.status,
     venuesCount: venues.length,
     totalPeople,
@@ -1894,7 +1893,7 @@ export const listNightReports = async (req: AuthenticatedRequest, res: Response)
         {
           model: Counter,
           as: 'counter',
-          attributes: ['id', 'date', 'productId'],
+          attributes: ['id', 'date', 'productId', 'departureTime', 'departureTimeZone'],
           include: [{
             model: Product,
             as: 'product',
