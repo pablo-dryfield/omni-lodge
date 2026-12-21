@@ -108,6 +108,19 @@ describe('stationary task source and owner synchronization', () => {
     await synchronizeBookingTasksNow(42, transaction as never);
     expect(items.map(t => t.status)).toEqual(['completed', 'waived']);
   });
+  it('waives pending follow-ups for a merged source while preserving already completed staff credit', async () => {
+    rules = rules.slice(0, 2);
+    (Booking.findByPk as jest.Mock).mockResolvedValue({ id: 42, productId: 28, platform: 'airbnb',
+      experienceDate: '2026-12-03', status: 'confirmed', attendanceStatus: 'not_checked_in', attendedTotal: 0, guestPhone: null });
+    await synchronizeBookingTasksNow(42, transaction as never);
+    expect(items.map(t => t.status)).toEqual(['pending', 'pending']);
+    items[0].status = 'completed';
+    const base = (sequelize.query as jest.Mock).getMockImplementation()!;
+    (sequelize.query as jest.Mock).mockImplementation((sql, options) => sql.startsWith('SELECT primary_booking_id FROM booking_merges')
+      ? Promise.resolve([{ primary_booking_id: '43' }]) : base(sql, options));
+    await synchronizeBookingTasksNow(42, transaction as never);
+    expect(items.map(t => t.status)).toEqual(['completed', 'waived']);
+  });
   it('keeps an explicit date and person across source synchronization and schedule swaps', async () => {
     rules = rules.slice(0, 1);
     (Booking.findByPk as jest.Mock).mockResolvedValue({ id: 42, productId: 28, platform: 'airbnb', experienceDate: '2026-12-03', status: 'confirmed', attendanceStatus: 'not_checked_in', attendedTotal: 0, guestPhone: null });

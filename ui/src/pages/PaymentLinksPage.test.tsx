@@ -179,6 +179,74 @@ describe("PaymentLinksPage bank transfer bookings", () => {
     expect(mockGet.mock.calls.map(call => call[0])).toEqual(["/storefront-ongoing-carts"]);
   });
 
+  it("offers manual pricing on prepared links and sends it to preview and creation", async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url === "/storefront/products") return Promise.resolve({ data: { products: [{
+        id: 28, slug: "pub-crawl-28", name: "Pub Crawl", price: { amount: 120, currency: "PLN" },
+        config: { participantMode: "quantity", dateRequired: false, timeMode: "fixed", defaultStartTime: "21:00" }, addons: [],
+      }] } });
+      if (url === "/storefront-saved-carts") return Promise.resolve({ data: { data: [] } });
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    mockPost.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/preview")
+      ? { quote: { currency: "PLN", subtotal: 100, addonTotal: 0, discountTotal: 0, total: 100, items: [] } }
+      : { data: { publicId: "prepared", quote: { items: [] } } } }));
+    renderPage("/bookings/payment-links?tab=prepared");
+    const newLink = (await screen.findAllByRole("button", { name: "New payment link" }))[0];
+    await waitFor(() => expect(newLink).toBeEnabled());
+    fireEvent.click(newLink);
+    const dialog = await screen.findByRole("dialog", { name: "Create payment link" });
+    const productInput = within(dialog).getByLabelText("Product");
+    fireEvent.click(productInput);
+    // Mantine's Modal marks this Select portal aria-hidden in jsdom; browser review covers real visibility.
+    fireEvent.click(await screen.findByRole("option", { name: "Pub Crawl", hidden: true }));
+    expect(productInput).toHaveValue("Pub Crawl");
+    fireEvent.change(within(dialog).getByLabelText(/Manual amount before discounts/), { target: { value: "100" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review total" }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith("/storefront-saved-carts/preview",
+      expect.objectContaining({ amountBeforeDiscountOverride: 100 })));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create and copy link" }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith("/storefront-saved-carts",
+      expect.objectContaining({ amountBeforeDiscountOverride: 100 })));
+  });
+
+  it("keeps earlier payment credit separate from discounts and submits the chosen new principal", async () => {
+    const original = { id: 101, reference: "BR-SYNTHETIC", platform: "viator", product: "NYE Pub Crawl",
+      date: "2030-12-31", startAt: "2030-12-31T20:00:00Z", guests: 2, status: "confirmed", paymentStatus: "paid",
+      currency: "PLN", recordedValue: 213, recordedCommission: 87,
+      customer: { fullName: "Synthetic Guest", email: "synthetic@example.invalid", phone: "", phoneCountry: "PL" } };
+    mockGet.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("upgrade-bookings") ? { data: [original] }
+      : url === "/storefront/products" ? { products: [{ id: 32, slug: "nye-pub-crawl-32", name: "NYE Pub Crawl",
+        price: { amount: 250, currency: "PLN" }, config: { participantMode: "quantity", dateRequired: false,
+          timeMode: "fixed", defaultStartTime: "19:30" }, addons: [] }] } : { data: [] } }));
+    mockPost.mockResolvedValue({ data: { quote: { currency: "PLN", subtotal: 500, addonTotal: 0, discountTotal: 0,
+      totalBeforeCredit: 500, priorPaymentCredit: 300, total: 200, items: [] } } });
+    renderPage("/bookings/payment-links?tab=prepared");
+    const create = (await screen.findAllByRole("button", { name: "New payment link" }))[0];
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    const dialog = await screen.findByRole("dialog", { name: "Create payment link" });
+    fireEvent.click(within(dialog).getByRole("switch", { name: /Merge \/ Upgrade/ }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Find original booking" }), { target: { value: "BR-SYNTHETIC" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Find original booking" }));
+    fireEvent.click(await within(dialog).findByLabelText("Original booking"));
+    fireEvent.click(await screen.findByRole("option", { name: /#101.*Synthetic Guest/, hidden: true }));
+    expect(within(dialog).getByLabelText(/Full name/)).toHaveValue("Synthetic Guest");
+    fireEvent.click(within(dialog).getByLabelText(/New booking.*OmniLodge/));
+    fireEvent.change(within(dialog).getByLabelText(/Customer amount already paid/), { target: { value: "300" } });
+    fireEvent.change(within(dialog).getByLabelText(/Payment evidence and upgrade reason/), { target: { value: "Gross payment verified on the receipt." } });
+    fireEvent.click(within(dialog).getByLabelText("Product"));
+    fireEvent.click(await screen.findByRole("option", { name: "NYE Pub Crawl", hidden: true }));
+    fireEvent.change(within(dialog).getByLabelText("Guests"), { target: { value: "2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review total" }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith("/storefront-saved-carts/preview", expect.objectContaining({
+      bookingUpgrade: { bookingId: 101, principal: "new", priorPaymentAmount: 300, priorCommissionAmount: 87,
+        reason: "Gross payment verified on the receipt." }, cart: expect.objectContaining({ discountCodes: [] }),
+    })));
+    expect(await within(dialog).findByText("Already paid")).toBeInTheDocument();
+    expect(within(dialog).getByText("Customer pays")).toBeInTheDocument();
+  });
+
   it("opens the bank transfer creator from its URL action and consumes the action", async () => {
     renderPage("/bookings/payment-links?tab=bank-transfers&action=create-bank-transfer");
 

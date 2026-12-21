@@ -452,7 +452,8 @@ const paymentHtml = (order: StorefrontOrder): string => `
     ${detailRow('Experiences', money(order.subtotal, order.currency))}
     ${detailRow('Add-ons', money(order.addonTotal, order.currency))}
     ${Number(order.discountTotal) > 0 ? detailRow('Discount', `-${money(order.discountTotal, order.currency)}`) : ''}
-    ${detailRow(order.orderSource === 'partner' && order.paymentStatus !== 'paid' ? 'Amount due' : 'Total paid', money(order.total, order.currency))}
+    ${order.metadata?.bookingUpgradeRequestId ? detailRow('Booking total', money(Number(order.metadata.totalBeforeCredit), order.currency)) + detailRow('Previously paid', money(Number(order.metadata.priorPaymentCredit), order.currency)) : ''}
+    ${detailRow(order.metadata?.bookingUpgradeRequestId ? 'Paid with this upgrade' : order.orderSource === 'partner' && order.paymentStatus !== 'paid' ? 'Amount due' : 'Total paid', money(order.total, order.currency))}
   </table>`;
 
 const customerHtml = (order: StorefrontOrder): string => {
@@ -577,7 +578,8 @@ const coreText = (
     `Experiences: ${money(order.subtotal, order.currency)}`,
     `Add-ons: ${money(order.addonTotal, order.currency)}`,
     ...(Number(order.discountTotal) > 0 ? [`Discount: -${money(order.discountTotal, order.currency)}`] : []),
-    `${order.orderSource === 'partner' && order.paymentStatus !== 'paid' ? 'Amount due' : 'Total paid'}: ${money(order.total, order.currency)}`,
+    ...(order.metadata?.bookingUpgradeRequestId ? [`Booking total: ${money(Number(order.metadata.totalBeforeCredit), order.currency)}`, `Previously paid: ${money(Number(order.metadata.priorPaymentCredit), order.currency)}`] : []),
+    `${order.metadata?.bookingUpgradeRequestId ? 'Paid with this upgrade' : order.orderSource === 'partner' && order.paymentStatus !== 'paid' ? 'Amount due' : 'Total paid'}: ${money(order.total, order.currency)}`,
     '',
     'CUSTOMER DETAILS',
     `Name: ${order.customerFirstName} ${order.customerLastName}`.trim(),
@@ -927,7 +929,7 @@ export const deliverStorefrontOrderEmails = async (publicId: string): Promise<vo
       const booking = bookings.find(
         (candidate) => candidate.platformBookingId === `${order.publicId}-${item.id}`,
       );
-      if (booking) bookingIdsByItemId.set(Number(item.id), Number(booking.id));
+      if (booking) bookingIdsByItemId.set(Number(item.id), Number(order.metadata?.bookingUpgradePrincipalId) || Number(booking.id));
     }
 
     const productDetailsByProductId = await loadOrderProductDetails(order.items ?? [], transaction);
@@ -985,7 +987,7 @@ export const deliverStorefrontBankTransferInstructionsEmail = async (
       const booking = bookings.find(
         (candidate) => candidate.platformBookingId === `${order.publicId}-${item.id}`,
       );
-      if (booking) bookingIdsByItemId.set(Number(item.id), Number(booking.id));
+      if (booking) bookingIdsByItemId.set(Number(item.id), Number(order.metadata?.bookingUpgradePrincipalId) || Number(booking.id));
     }
 
     const productIds = Array.from(new Set((order.items || []).map((item) => Number(item.productId))));
@@ -1045,7 +1047,7 @@ export const deliverStorefrontBankTransferCancellationEmail = async (
       const booking = bookings.find(
         (candidate) => candidate.platformBookingId === `${order.publicId}-${item.id}`,
       );
-      if (booking) bookingIdsByItemId.set(Number(item.id), Number(booking.id));
+      if (booking) bookingIdsByItemId.set(Number(item.id), Number(order.metadata?.bookingUpgradePrincipalId) || Number(booking.id));
     }
 
     const productIds = Array.from(new Set((order.items || []).map((item) => Number(item.productId))));

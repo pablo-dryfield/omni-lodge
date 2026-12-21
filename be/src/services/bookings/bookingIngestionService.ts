@@ -44,6 +44,7 @@ import { canonicalizeProductLabel, sanitizeProductSource } from '../../utils/pro
 import { getConfigValue, refreshConfigCacheKeys } from '../configService.js';
 import { syncEcwidBookingUtmByBookingId } from './ecwidUtmSyncService.js';
 import { syncEcwidBookingProcessingFeeByBookingId } from './ecwidProcessingFeeSyncService.js';
+import { suppressPreparedUpgradeProviderReplay } from './preparedBookingUpgradeService.js';
 import { syncEcwidBookingAddonPricingByBookingId } from './ecwidAddonPricingSyncService.js';
 import { maybeSendTshirtSizeSelectionEmail } from './tshirtSizeEmailAutomationService.js';
 import { normalizeForwardedBackupPayload } from './forwardedEmailNormalizer.js';
@@ -2031,6 +2032,14 @@ export const applyParsedEvent = async (
       // its stale in-memory values after that correction commits.
       booking = await Booking.findOne({ where: { id: booking.id }, transaction, lock: true });
       if (!booking) throw new Error('The booking changed during ingestion. Retry this email.');
+    }
+    if (booking && await suppressPreparedUpgradeProviderReplay(booking, eventOccurredAt, transaction)) {
+      if (!priorEvent) await BookingEvent.create({ bookingId: booking.id, emailId: email.id,
+        emailMessageId: email.messageId, platform: event.platform, eventType: 'replayed',
+        statusAfter: booking.status, occurredAt: eventOccurredAt, processedAt: new Date(),
+        eventPayload: { source: 'email', applied: false, skipReason: 'prepared_upgrade_authoritative', providerEvent: event.rawPayload ?? null },
+      } as unknown as BookingEvent, { transaction });
+      return booking.id;
     }
     if (options.productAccess) {
       await assertReprocessedBookingScope(booking, options.productAccess, transaction);

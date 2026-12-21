@@ -41,6 +41,7 @@ import {
   type StorefrontConfirmationNotificationPreferences,
 } from './storefrontOrderEmailService.js';
 import logger from '../utils/logger.js';
+import { parseAmountBeforeDiscountOverride } from './storefrontManualPricing.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -151,18 +152,6 @@ const parseAllowPastExperienceDates = (value: unknown): boolean => {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'string') return value.trim().toLowerCase() === 'true';
   return false;
-};
-
-const parseAmountBeforeDiscountOverride = (value: unknown): number | null => {
-  if (value === undefined || value === null || value === '') return null;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new HttpError(400, 'Manual amount before discounts must be greater than zero.');
-  }
-  if (parsed > 1_000_000) {
-    throw new HttpError(400, 'Manual amount before discounts is too high.');
-  }
-  return Math.round((parsed + Number.EPSILON) * 100) / 100;
 };
 
 const TRANSFER_ACCOUNT_TYPES = ['bank', 'revolut', 'other'] as const;

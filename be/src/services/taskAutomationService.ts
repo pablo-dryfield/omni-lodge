@@ -99,13 +99,14 @@ async function saveTask(rule: TaskAutomationRule, subject: {
 
 async function syncBooking(id: number, rules: TaskAutomationRule[], transaction: Transaction): Promise<void> {
   const booking = await Booking.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+  const mergedSource = booking ? (await select<{ primary_booking_id: string }>('SELECT primary_booking_id FROM booking_merges WHERE source_booking_id=:id', { id }, transaction)).length > 0 : false;
   const notOperating = booking?.productId && booking.experienceDate
     ? (await select<{ id: number }>("SELECT n.id FROM night_reports n JOIN counters c ON c.id=n.counter_id WHERE n.activity_date=:date AND c.product_id=:product AND lower(trim(COALESCE(n.notes,'')))=lower(:note) LIMIT 1",
       { date: booking.experienceDate, product: booking.productId, note: DID_NOT_OPERATE_NOTE }, transaction)).length > 0 : false;
   const linkedWaivers = await select<{ kind: string; meta: Record<string, unknown> }>("SELECT kind,meta FROM task_automation_items WHERE booking_id=:id AND status='waived' AND meta->>'manualWaiver'='true'",
     { id }, transaction);
   for (const rule of rules.filter(r => r.kind !== 'staff_approval')) {
-    const decision = bookingTaskDecision(rule, booking);
+    const decision = bookingTaskDecision(rule, mergedSource ? null : booking);
     const contactWaiver = rule.kind === 'booking_review'
       ? linkedWaivers.some(t => t.meta.waiverReason === 'customer_opt_out') ? 'customer_opt_out'
         : !decision.hasPhone && linkedWaivers.some(t => t.kind === 'booking_phone' && t.meta.waiverReason === 'contact_unavailable') ? 'contact_unavailable' : null

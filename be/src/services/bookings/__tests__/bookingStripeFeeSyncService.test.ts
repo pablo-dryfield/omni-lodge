@@ -4,6 +4,7 @@ jest.mock('../../../models/StorefrontOrder.js', () => ({ __esModule: true, defau
 jest.mock('../../../models/AuditLog.js', () => ({ __esModule: true, default: { create: jest.fn() } }));
 jest.mock('../../../finance/services/stripeClient.js', () => ({ normalizeDirectStripeMerchant: (v: unknown) => v ?? null }));
 jest.mock('../bookingPaymentService.js', () => ({ getBookingStripeFeeSnapshot: jest.fn(), paymentReadError: () => 'Stripe lookup unavailable.' }));
+jest.mock('../preparedBookingUpgradeService.js', () => ({ recordPreparedUpgradeStripeFee: jest.fn() }));
 
 import { Op } from 'sequelize';
 import sequelize from '../../../config/database';

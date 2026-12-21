@@ -56,6 +56,8 @@ import logger from '../utils/logger.js';
 import { ingestClientJourneyEvents } from '../services/storefrontJourneyService.js';
 import { readPublicProductGroups } from '../services/productGroupsService.js';
 import { saveConfirmationChoice } from '../services/storefrontConfirmationChoice.js';
+import { savedCartManualPricingOptions } from '../services/storefrontManualPricing.js';
+import { linkPreparedUpgradeOrder, quotePreparedBookingUpgrade, settlePreparedBookingUpgrade } from '../services/bookings/preparedBookingUpgradeService.js';
 import { successActivityOffer } from '../services/storefrontConfirmationActivities.js';
 import {
   linkPaidSuccessReferral,
@@ -155,6 +157,12 @@ const serializeOrder = async (order: StorefrontOrder) => {
     addonTotal: Number(order.addonTotal),
     discountTotal: Number(order.discountTotal),
     total: Number(order.total),
+    ...(order.metadata?.bookingUpgradeRequestId ? {
+      priorPaymentCredit: Number(order.metadata.priorPaymentCredit),
+      totalBeforeCredit: Number(order.metadata.totalBeforeCredit),
+      bookingUpgrade: order.metadata.bookingUpgrade,
+      bookingUpgradeNeedsReview: order.metadata.bookingUpgradeNeedsReview === true,
+    } : {}),
     customer: {
       firstName: order.customerFirstName,
       lastName: order.customerLastName,
@@ -163,7 +171,7 @@ const serializeOrder = async (order: StorefrontOrder) => {
       countryCode: order.customerCountryCode,
     },
     items: (order.items || []).map((item) => ({
-      bookingId: bookingIdByPlatformId.get(`${order.publicId}-${item.id}`) ?? null,
+      bookingId: Number(order.metadata?.bookingUpgradePrincipalId) || bookingIdByPlatformId.get(`${order.publicId}-${item.id}`) || null,
       productId: item.productId,
       productName: item.productName,
       productSlug: item.productSlug,
@@ -308,6 +316,7 @@ const persistPaidOrder = async (
       },
       transaction,
     );
+    await settlePreparedBookingUpgrade(order, projection.bookings, transaction);
 
     if (policy.firstSettlement && policy.paymentMethod === 'bank_transfer') {
       await AuditLog.create({
@@ -440,14 +449,17 @@ export const getStorefrontConfig = async (_request: Request, response: Response,
 export const quoteCart = async (request: Request, response: Response, next: NextFunction) => {
   try {
     const sharedCartPublicId = text(request.body?.sharedCartPublicId, 36);
-    const cart = sharedCartPublicId
-      ? (await getUsableSavedCart(sharedCartPublicId)).cart
+    const savedCart = sharedCartPublicId ? await getUsableSavedCart(sharedCartPublicId) : null;
+    const cart = savedCart
+      ? savedCart.cart
       : request.body as StorefrontCartInput;
-    const quote = await quoteStorefrontCart(
+    const fullQuote = await quoteStorefrontCart(
       cart,
       undefined,
-      sharedCartPublicId ? { allowMissingCustomerDetails: true, preserveExperienceLines: true } : {},
+      savedCart ? { allowMissingCustomerDetails: true, preserveExperienceLines: true,
+        ...savedCartManualPricingOptions(savedCart) } : {},
     );
+    const quote = savedCart ? await quotePreparedBookingUpgrade(savedCart, fullQuote) : fullQuote;
     const cartSessionId = text(request.body?.cartSessionId, 36);
     const ongoing = !sharedCartPublicId && cartSessionId
       ? await upsertOngoingCart({
@@ -544,9 +556,11 @@ export const createCheckout = async (request: Request, response: Response, next:
     const cart = savedCart
       ? addCustomerToSavedCart(savedCart.cart, customer)
       : request.body?.cart as StorefrontCartInput;
-    const quote = await quoteStorefrontCart(cart, undefined, {
+    const fullQuote = await quoteStorefrontCart(cart, undefined, {
       preserveExperienceLines: Boolean(savedCart), checkoutEmail: customer.email,
+      ...(savedCart ? savedCartManualPricingOptions(savedCart) : {}),
     });
+    const quote = savedCart ? await quotePreparedBookingUpgrade(savedCart, fullQuote) : fullQuote;
     // Reject a stale device before it can cancel another device's valid payment form.
     if (ongoingCart) {
       assertOngoingCartVersion(ongoingCart, request.body?.cartVersion,
@@ -650,6 +664,12 @@ export const createCheckout = async (request: Request, response: Response, next:
       if (lockedSavedCart && (lockedSavedCart.orderId ?? null) !== (existingOrder?.id ?? null)) {
         throw new HttpError(409, 'Checkout is already being prepared. Please try the link again.');
       }
+      if (lockedSavedCart?.metadata?.bookingUpgradeRequestId) {
+        const checked = await quotePreparedBookingUpgrade(lockedSavedCart, fullQuote, transaction);
+        if (checked.total !== quote.total || checked.priorPaymentCredit !== quote.priorPaymentCredit) {
+          throw new HttpError(409, 'The upgrade price changed. Review the payment link again.');
+        }
+      }
       if (lockedOngoingCart && (lockedOngoingCart.orderId ?? null) !== (existingOrder?.id ?? null)) {
         throw new HttpError(409, 'Checkout is already being prepared. Please try again.');
       }
@@ -687,6 +707,13 @@ export const createCheckout = async (request: Request, response: Response, next:
           discountCodes: quote.discountCodes,
           discounts: quote.discounts,
           ...(lockedSavedCart ? { savedCartPublicId: lockedSavedCart.publicId } : {}),
+          ...(lockedSavedCart?.metadata?.manualPricing ? { manualPricing: lockedSavedCart.metadata.manualPricing } : {}),
+          ...(lockedSavedCart?.metadata?.bookingUpgradeRequestId ? {
+            bookingUpgradeRequestId: lockedSavedCart.metadata.bookingUpgradeRequestId,
+            bookingUpgrade: quote.bookingUpgrade, priorPaymentCredit: quote.priorPaymentCredit,
+            totalBeforeCredit: quote.totalBeforeCredit,
+            stripeMode: publishableKey?.startsWith('pk_live_') ? 'live' : 'test',
+          } : {}),
           ...(lockedOngoingCart ? { ongoingCartPublicId: lockedOngoingCart.publicId } : {}),
           [CONFIRMATION_TOKEN_HASH_KEY]: confirmation.hash,
         },
@@ -730,6 +757,7 @@ export const createCheckout = async (request: Request, response: Response, next:
       );
 
       if (lockedSavedCart) {
+        await linkPreparedUpgradeOrder(lockedSavedCart, Number(pendingOrder.id), transaction);
         await lockedSavedCart.update(
           {
             status: 'checkout_started',

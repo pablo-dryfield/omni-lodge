@@ -6,7 +6,7 @@ import BookingEvent from '../../models/BookingEvent.js';
 import StorefrontOrder from '../../models/StorefrontOrder.js';
 import User from '../../models/User.js';
 import HttpError from '../../errors/HttpError.js';
-import { getDirectStripeClient, getStripeClient, normalizeDirectStripeMerchant, type StripeMode } from '../../finance/services/stripeClient.js';
+import { getDirectStripeClient, getStorefrontStripeClient, getStripeClient, normalizeDirectStripeMerchant, type StripeMode } from '../../finance/services/stripeClient.js';
 import { getEcwidOrder } from '../ecwidService.js';
 import { getConfigValue, refreshConfigCacheKeys } from '../configService.js';
 import { extractDirectStripeMode, extractDirectStripeTransactionId, isStorefrontBooking } from './bookingStripeReference.js';
@@ -73,17 +73,24 @@ function reader(requests: PaymentRequestReference[]): Read {
 }
 
 /** Only a persisted booking reference selects a payment; query parameters never select Stripe objects or merchants. */
-async function resolve(booking: Booking, settings: Policy, read: Read, requests: PaymentRequestReference[]): Promise<Context> {
+async function resolve(booking: Booking, settings: Policy, read: Read, requests: PaymentRequestReference[], originalReceipt = false): Promise<Context> {
   const platform = normalized(booking.platform);
+  const upgradeOrder = !originalReceipt && booking.notes?.includes('[Booking upgrade #')
+    ? await (await import('./preparedBookingUpgradeService.js')).latestPreparedUpgradePayment(booking) : null;
   const balance = platform === 'xperiencepoland' ? (await balanceRows(Number(booking.id))).filter(r => r.payment_intent_id && ['paid','refunded'].includes(r.status)).at(-1) : undefined;
-  if (!['ecwid', 'omnilodge', 'direct'].includes(platform) && !balance) throw new UnlinkedPayment('not_stripe', 'This booking is paid through its booking platform. No OmniLodge Stripe payment is linked.');
+  if (!['ecwid', 'omnilodge', 'direct'].includes(platform) && !balance && !upgradeOrder) throw new UnlinkedPayment('not_stripe', 'This booking is paid through its booking platform. No OmniLodge Stripe payment is linked.');
   if (bankTransfer(booking.paymentMethod)) throw new UnlinkedPayment('not_stripe', 'This booking uses a bank transfer, so there is no Stripe card transaction to display.');
   let reference: string | null;
   let mode = balance?.stripe_mode ?? extractDirectStripeMode(booking);
   let scope: Context['scope'] = 'booking';
   let orderReference: string | null = null;
-  const merchant = balance ? null : normalizeDirectStripeMerchant(booking.stripeMerchant);
-  if (balance) {
+  const merchant = balance || upgradeOrder ? null : normalizeDirectStripeMerchant(booking.stripeMerchant);
+  if (upgradeOrder) {
+    if (Number(upgradeOrder.total) === 0) throw new UnlinkedPayment('not_stripe', 'This upgrade was covered by the earlier payment; no additional card payment was required.');
+    reference = text(upgradeOrder.stripePaymentIntentId); scope = 'order'; orderReference = upgradeOrder.publicId;
+    const storedMode = object(upgradeOrder.metadata).stripeMode;
+    if (storedMode === 'live' || storedMode === 'test') mode = storedMode;
+  } else if (balance) {
     reference = balance.payment_intent_id;
   } else if (platform === 'ecwid') {
     const orderId = String(booking.platformOrderId || booking.platformBookingId || '').trim().replace(/-\d+$/, '');
@@ -109,7 +116,7 @@ async function resolve(booking: Booking, settings: Policy, read: Read, requests:
     const requestStart = requests.length;
     try {
       // Never fall back from the Food Tour merchant to a different merchant's credentials.
-      const client = platform === 'ecwid' ? getStripeClient() : getDirectStripeClient(merchant, candidate);
+      const client = upgradeOrder ? getStorefrontStripeClient() : platform === 'ecwid' ? getStripeClient() : getDirectStripeClient(merchant, candidate);
       let intent: Stripe.PaymentIntent | null = null;
       let charge: Stripe.Charge | null = null;
       if (reference.startsWith('pi_')) {
@@ -123,7 +130,7 @@ async function resolve(booking: Booking, settings: Policy, read: Read, requests:
       }
       const actualMode = (intent?.livemode ?? charge?.livemode) ? 'live' : 'test';
       if (actualMode !== candidate) throw new Error('Stripe mode mismatch.');
-      return { client, mode: candidate, merchant: merchant === 'food-tour' ? 'Food Tour' : platform === 'ecwid' ? 'Ecwid' : 'OmniLodge', scope, orderReference, intent, charge, reference };
+      return { client, mode: candidate, merchant: merchant === 'food-tour' ? 'Food Tour' : platform === 'ecwid' && !upgradeOrder ? 'Ecwid' : 'OmniLodge', scope, orderReference, intent, charge, reference };
     } catch (error) {
       lastError = error;
       if (!mode && (missing(error) || (error instanceof HttpError && error.status === 503))) { requests.splice(requestStart); continue; }
@@ -150,9 +157,10 @@ export type BookingStripeFeeSnapshot = StripeSettlementFee & {
 export async function getBookingStripeFeeSnapshot(
   booking: Booking,
   options: Stripe.RequestOptions,
+  { originalReceipt = false }: { originalReceipt?: boolean } = {},
 ): Promise<BookingStripeFeeSnapshot | null> {
   const requests: PaymentRequestReference[] = [];
-  const context = await resolve(booking, { pageSize: 10, scanPages: 1, options }, reader(requests), requests);
+  const context = await resolve(booking, { pageSize: 10, scanPages: 1, options }, reader(requests), requests, originalReceipt);
   const charge = context.charge;
   if (!charge?.paid || !charge.captured || !charge.balance_transaction) return null;
   const balance = typeof charge.balance_transaction === 'string'

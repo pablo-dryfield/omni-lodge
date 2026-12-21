@@ -1,4 +1,6 @@
 import { CartFollowupButton, CartFollowupHistory } from '../components/storefront/CartFollowupTools';
+import { PreparedBookingUpgradeFields, type BookingUpgradeDraft } from '../components/storefront/PreparedBookingUpgradeFields';
+import { PreparedUpgradeReview } from '../components/storefront/PreparedUpgradeReview';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -121,6 +123,8 @@ type Quote = {
   addonTotal: number;
   calculatedAmountBeforeDiscount?: number;
   amountBeforeDiscountOverride?: number | null;
+  priorPaymentCredit?: number;
+  totalBeforeCredit?: number;
   discountTotal: number;
   total: number;
   items: Array<{ productName: string; total: number }>;
@@ -138,6 +142,7 @@ type SavedCart = {
   paidAt: string | null;
   orderPublicId: string | null;
   createdAt: string;
+  bookingUpgradeNeedsReview?: boolean;
 };
 
 type BankTransferOrderActor = {
@@ -613,6 +618,7 @@ const PaymentLinksPage = () => {
   const [bankTransferAllowPastDates, setBankTransferAllowPastDates] = useState(false);
   const [bankTransferCurrency, setBankTransferCurrency] = useState("PLN");
   const [bankTransferAmountBeforeDiscountOverride, setBankTransferAmountBeforeDiscountOverride] = useState<number | string>("");
+  const [bookingUpgrade, setBookingUpgrade] = useState<BookingUpgradeDraft | null>(null);
   const [bankTransferAccountId, setBankTransferAccountId] = useState<string | null>(null);
   const [receivingOrder, setReceivingOrder] = useState<BankTransferOrder | null>(null);
   const [paymentReference, setPaymentReference] = useState("");
@@ -826,6 +832,7 @@ const PaymentLinksPage = () => {
     setBankTransferAllowPastDates(false);
     setBankTransferCurrency("PLN");
     setBankTransferAmountBeforeDiscountOverride("");
+    setBookingUpgrade(null);
     setBankTransferAccountId(null);
     setQuote(null);
     setFormError("");
@@ -964,6 +971,17 @@ const PaymentLinksPage = () => {
     return Math.round((parsed + Number.EPSILON) * 100) / 100;
   };
 
+  const bookingUpgradePayload = () => {
+    if (creatorMode !== "payment-link" || !bookingUpgrade) return undefined;
+    if (!bookingUpgrade.bookingId) throw new Error("Select the original booking.");
+    if (bookingUpgrade.priorPaymentAmount === "" || bookingUpgrade.priorCommissionAmount === "") {
+      throw new Error("Verify the prior customer payment and original commission.");
+    }
+    if (bookingUpgrade.reason.trim().length < 3) throw new Error("Record the payment evidence and upgrade reason.");
+    const { original: _original, ...payload } = bookingUpgrade;
+    return payload;
+  };
+
   const preview = async (): Promise<Quote | null> => {
     setPreviewing(true);
     setFormError("");
@@ -971,20 +989,19 @@ const PaymentLinksPage = () => {
       if (creatorMode === "bank-transfer" && !bankTransferAccountId) {
         throw new Error("Select the bank account where the customer will transfer the money.");
       }
-      const amountBeforeDiscountOverride = creatorMode === "bank-transfer"
-        ? bankTransferAmountBeforeDiscountOverridePayload()
-        : undefined;
+      const amountBeforeDiscountOverride = bankTransferAmountBeforeDiscountOverridePayload();
       const response = await axiosInstance.post<{ quote: Quote }>(
         creatorMode === "bank-transfer"
           ? "/storefront-bank-transfer-orders/preview"
           : "/storefront-saved-carts/preview",
         {
           cart: cartPayload(),
+          ...(amountBeforeDiscountOverride !== undefined ? { amountBeforeDiscountOverride } : {}),
+          ...(bookingUpgradePayload() ? { bookingUpgrade: bookingUpgradePayload() } : {}),
           ...(creatorMode === "bank-transfer"
             ? {
                 allowPastExperienceDates: bankTransferAllowPastDates,
                 currencyCode: bankTransferCurrency,
-                ...(amountBeforeDiscountOverride !== undefined ? { amountBeforeDiscountOverride } : {}),
                 bankTransferAccountId: bankTransferAccountId ? Number(bankTransferAccountId) : null,
               }
             : {}),
@@ -1057,6 +1074,9 @@ const PaymentLinksPage = () => {
         expiresInDays: Number(expiresInDays),
         customer,
         cart: cartPayload(),
+        ...(bookingUpgradePayload() ? { bookingUpgrade: bookingUpgradePayload() } : {}),
+        ...(bankTransferAmountBeforeDiscountOverridePayload() !== undefined
+          ? { amountBeforeDiscountOverride: bankTransferAmountBeforeDiscountOverridePayload() } : {}),
       });
       setLinks((current) => [response.data.data, ...current]);
       setModalOpen(false);
@@ -1564,6 +1584,7 @@ const PaymentLinksPage = () => {
                       <Table.Td>{dayjs(savedCart.createdAt).format("D MMM YYYY")}</Table.Td>
                       <Table.Td>
                         <Group justify="flex-end" gap="xs" wrap="nowrap">
+                          {savedCart.bookingUpgradeNeedsReview && modulePermissions.canUpdate && <PreparedUpgradeReview publicId={savedCart.publicId} onResolved={() => void load()} />}
                           {usable && <Tooltip label="Copy link"><Button variant="subtle" px="xs" onClick={() => void copyLink(savedCart)} aria-label="Copy payment link"><IconCopy size={18} /></Button></Tooltip>}
                           {usable && <Tooltip label="Open link"><Button component="a" href={url} target="_blank" rel="noreferrer" variant="subtle" px="xs" aria-label="Open payment link"><IconExternalLink size={18} /></Button></Tooltip>}
                           {usable && <Tooltip label="Disable link"><Button color="red" variant="subtle" px="xs" onClick={() => void disable(savedCart)} aria-label="Disable payment link"><IconBan size={18} /></Button></Tooltip>}
@@ -2150,7 +2171,9 @@ const PaymentLinksPage = () => {
             </SimpleGrid>
           )}
 
-          <Divider label="Experiences" labelPosition="center" />
+          {creatorMode === "payment-link" && <PreparedBookingUpgradeFields value={bookingUpgrade}
+            onChange={value => { setBookingUpgrade(value); setQuote(null); }} onCustomer={setCustomer} />}
+          <Divider label={bookingUpgrade ? "Final experience" : "Experiences"} labelPosition="center" />
           {items.map((item, itemIndex) => {
             const product = item.productId ? productById.get(item.productId) : null;
             const participantCount = product?.config.participantMode === "gender_split" ? item.men + item.women : item.quantity;
@@ -2280,10 +2303,11 @@ const PaymentLinksPage = () => {
               onChange={(event) => setCustomer((current) => ({ ...current, phone: event.currentTarget.value }))}
             />
           </SimpleGrid>
-          {creatorMode === "bank-transfer" && (
             <NumberInput
-              label={`Manual amount before discounts (${bankTransferCurrency})`}
-              description="Optional. Replaces the calculated product/add-on amount first; discount codes are applied after this amount."
+              label={`Manual amount before discounts (${creatorMode === "bank-transfer" ? bankTransferCurrency : "PLN"})`}
+              description={bookingUpgrade && creatorMode === "payment-link"
+                ? "Optional full final booking value before discounts. The customer's earlier payment is deducted separately."
+                : "Optional. Replaces the calculated product/add-on amount first; discount codes are applied after this amount."}
               placeholder="Leave empty to use calculated pricing"
               min={0}
               decimalScale={2}
@@ -2293,7 +2317,6 @@ const PaymentLinksPage = () => {
                 setQuote(null);
               }}
             />
-          )}
           <TextInput label="Discount code" value={discountCodes} onChange={(event) => { setDiscountCodes(event.currentTarget.value); setQuote(null); }} />
 
           {quote && (
@@ -2310,6 +2333,10 @@ const PaymentLinksPage = () => {
               <Group justify="space-between"><Text>Experiences</Text><Text fw={600}>{money(quote.subtotal, quote.currency)}</Text></Group>
               <Group justify="space-between"><Text>Add-ons</Text><Text fw={600}>{money(quote.addonTotal, quote.currency)}</Text></Group>
               {quote.discountTotal > 0 && <Group justify="space-between"><Text>Discount</Text><Text fw={600}>-{money(quote.discountTotal, quote.currency)}</Text></Group>}
+              {quote.priorPaymentCredit !== undefined && <>
+                <Group justify="space-between"><Text>New booking total</Text><Text fw={600}>{money(quote.totalBeforeCredit ?? 0, quote.currency)}</Text></Group>
+                <Group justify="space-between"><Text>Already paid</Text><Text fw={600}>-{money(quote.priorPaymentCredit, quote.currency)}</Text></Group>
+              </>}
               <Group justify="space-between" mt="sm"><Text size="lg" fw={700}>Customer pays</Text><Text size="xl" fw={700}>{money(quote.total, quote.currency)}</Text></Group>
               {quote.currency !== "PLN" && quote.currencyExchangeRateToPln ? (
                 <Text size="xs" c="dimmed" ta="right">

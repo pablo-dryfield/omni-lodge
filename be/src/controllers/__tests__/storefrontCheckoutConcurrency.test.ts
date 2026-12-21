@@ -5,6 +5,7 @@ import { getStorefrontStripeClient } from '../../finance/services/stripeClient';
 import { quoteStorefrontCart } from '../../services/storefrontCommerceService';
 import { getUsableOngoingCart, assertOngoingCartVersion } from '../../services/storefrontOngoingCartService';
 import { checkoutSelectionFingerprint } from '../../services/storefrontCheckoutProtectionService';
+import { getUsableSavedCart } from '../../services/storefrontSavedCartService';
 import { createCheckout } from '../storefrontCommerceController';
 
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn() } }));
@@ -20,6 +21,9 @@ jest.mock('../../finance/services/stripeClient.js', () => ({
   isStorefrontStripeConfigured: () => true,
 }));
 jest.mock('../../services/storefrontCommerceService.js', () => ({ quoteStorefrontCart: jest.fn() }));
+jest.mock('../../services/storefrontSavedCartService.js', () => ({
+  ...jest.requireActual('../../services/storefrontSavedCartService'), getUsableSavedCart: jest.fn(),
+}));
 jest.mock('../../services/storefrontOngoingCartService.js', () => ({
   getUsableOngoingCart: jest.fn(), assertOngoingCartVersion: jest.fn(),
   recordOngoingCartEvent: jest.fn(), recordOngoingCartEventByIdentity: jest.fn(),
@@ -47,7 +51,7 @@ const quote = { currency: 'PLN', subtotal: 120, addonTotal: 44, discountTotal: 0
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
 let original: { id: number; publicId: string; status: string; paymentStatus: string; stripePaymentIntentId: string; metadata: Record<string, unknown>; total: number; update: jest.Mock };
 let replacement: { id: number; publicId: string; update: jest.Mock };
-const request = { body: { customer, cart: { items: [] }, ongoingCartPublicId: 'cart-current', cartVersionProtocol: 1, cartVersion: 'a'.repeat(64), attribution: undefined as Record<string, unknown> | undefined } };
+const request = { body: { customer, cart: { items: [] }, sharedCartPublicId: undefined as string | undefined, amountBeforeDiscountOverride: undefined as number | undefined, ongoingCartPublicId: 'cart-current', cartVersionProtocol: 1, cartVersion: 'a'.repeat(64), attribution: undefined as Record<string, unknown> | undefined } };
 const run = async () => {
   const next = jest.fn(), json = jest.fn(), status = jest.fn().mockReturnValue({ json });
   await createCheckout(request as never, { status, json } as never, next);
@@ -56,6 +60,8 @@ const run = async () => {
 beforeEach(() => {
   jest.resetAllMocks();
   request.body.attribution = undefined;
+  request.body.sharedCartPublicId = undefined;
+  request.body.amountBeforeDiscountOverride = undefined;
   original = { id: 9, publicId: 'order-original', status: 'pending_payment', paymentStatus: 'unpaid',
     stripePaymentIntentId: 'pi_original', metadata: { checkoutSelectionFingerprint: 'older-selection' }, total: 120, update: jest.fn() };
   replacement = { id: 10, publicId: 'order-replacement', update: jest.fn() };
@@ -68,6 +74,23 @@ beforeEach(() => {
   retrieve.mockResolvedValue({ id: 'pi_original', status: 'requires_payment_method', amount: 12000, currency: 'pln' });
   cancel.mockResolvedValue({ id: 'pi_original', status: 'canceled' });
   create.mockResolvedValue({ id: 'pi_replacement', client_secret: 'test-only' });
+});
+
+it('charges the saved prepared price and ignores a customer-supplied manual amount', async () => {
+  request.body.sharedCartPublicId = 'prepared-fixture';
+  request.body.amountBeforeDiscountOverride = 0.01;
+  const manualPricing = { amountBeforeDiscount: 500, currency: 'PLN', createdByUserId: 7 };
+  const saved = { publicId: 'prepared-fixture', currency: 'PLN', orderId: 9,
+    cart: { items: [] }, metadata: { manualPricing }, update: jest.fn() };
+  (getUsableSavedCart as jest.Mock).mockResolvedValue(saved);
+  (quoteStorefrontCart as jest.Mock).mockResolvedValue({ ...quote, subtotal: 500, addonTotal: 0, total: 500 });
+  const { next } = await run();
+  expect(next).not.toHaveBeenCalled();
+  expect(quoteStorefrontCart).toHaveBeenCalledWith(expect.anything(), undefined,
+    expect.objectContaining({ amountBeforeDiscountOverride: 500 }));
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: 50000 }), expect.anything());
+  expect(model.create).toHaveBeenCalledWith(expect.objectContaining({ total: 500,
+    metadata: expect.objectContaining({ manualPricing }) }), { transaction });
 });
 
 it('keeps a recovered checkout on its original Ads source and saves email contribution separately', async () => {
