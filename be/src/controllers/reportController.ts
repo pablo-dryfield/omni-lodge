@@ -32,6 +32,9 @@ import StaffPayoutReceipt from "../models/StaffPayoutReceipt.js";
 import StaffPayoutReceiptItem from "../models/StaffPayoutReceiptItem.js";
 import ShiftAssignment from "../models/ShiftAssignment.js";
 import ShiftInstance from "../models/ShiftInstance.js";
+import { buildDatedGuideRateLookup } from "../services/datedGuideCommissionService.js";
+import { filterCompensationEligibilityDates, resolveCompensationEligibilityPolicy,
+} from "../services/compensationEligibilityPolicyService.js";
 import ShiftRole from "../models/ShiftRole.js";
 import SwapRequest from "../models/SwapRequest.js";
 import ReviewCounter from "../models/ReviewCounter.js";
@@ -2453,7 +2456,7 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       calculationMethod: component.calculationMethod,
       isActive: component.isActive,
     }));
-    const guideCommissionRates = buildGuideCommissionRateLookup(typedComponents);
+    const guideCommissionRatesByDate = new Map<string, GuideCommissionRateLookup>();
     const guidingSettlementComponents = typedComponents
       .filter((component) => component.category === "commission")
       .map((component) => ({
@@ -2522,6 +2525,11 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
         return;
       }
 
+      let guideCommissionRates = guideCommissionRatesByDate.get(meta.dateKey);
+      if (!guideCommissionRates) {
+        guideCommissionRates = buildGuideCommissionRateLookup(typedComponents, meta.dateKey);
+        guideCommissionRatesByDate.set(meta.dateKey, guideCommissionRates);
+      }
       const commissionRate = resolveGuideCommissionRate(guideCommissionRates, meta.productId);
       const totalCommissionForCounter = customers * commissionRate;
       const commissionPerStaff = totalCommissionForCounter / staffForCounter.length;
@@ -8454,6 +8462,8 @@ type GuideCommissionProductEntry = {
 type GuideCommissionConfig = {
   defaultRate: number | null;
   entries: GuideCommissionProductEntry[];
+  effectiveStart?: string | null;
+  effectiveEnd?: string | null;
 };
 
 const guideCommissionProductKey = (productId: number | null): string =>
@@ -8494,39 +8504,16 @@ const resolvePubCrawlGuidingReviewTargetMinReviews = (
 
 function buildGuideCommissionRateLookup(
   components: Array<CompensationComponent & { assignments?: CompensationComponentAssignment[] }>,
+  date: string,
 ): GuideCommissionRateLookup {
-  const ratesByProduct = new Map<string, number>();
-  let defaultRate = COMMISSION_RATE_PER_ATTENDEE;
-
-  const applyConfig = (config: GuideCommissionConfig | null) => {
-    if (!config) {
-      return;
-    }
-    if (config.defaultRate !== null && config.defaultRate !== undefined && Number.isFinite(config.defaultRate)) {
-      defaultRate = config.defaultRate;
-    }
-    config.entries.forEach((entry) => {
-      if (!Number.isFinite(entry.rate)) {
-        return;
-      }
-      ratesByProduct.set(guideCommissionProductKey(entry.productId), entry.rate);
-    });
-  };
-
-  components.forEach((component) => {
-    applyConfig(normalizeGuideCommissionConfig(component.config ?? {}));
-    component.assignments?.forEach((assignment) => {
-      if (!assignment.isActive) {
-        return;
-      }
-      applyConfig(normalizeGuideCommissionConfig(assignment.config ?? {}));
-    });
-  });
-
-  return {
-    defaultRate,
-    ratesByProduct,
-  };
+  return buildDatedGuideRateLookup(components.map(component => ({
+    config: normalizeGuideCommissionConfig(component.config ?? {}),
+    assignments: (component.assignments ?? []).map(assignment => ({
+      id: assignment.id, isActive: assignment.isActive,
+      effectiveStart: assignment.effectiveStart, effectiveEnd: assignment.effectiveEnd,
+      config: normalizeGuideCommissionConfig(assignment.config ?? {}),
+    })),
+  })), date, COMMISSION_RATE_PER_ATTENDEE);
 }
 
 function resolveGuideCommissionRate(lookup: GuideCommissionRateLookup, productId: number | null): number {
@@ -8721,6 +8708,8 @@ const normalizeGuideCommissionConfig = (config: unknown): GuideCommissionConfig 
         ? defaultRateCandidate
         : null,
     entries,
+    effectiveStart: candidate.effectiveStart as string | null | undefined,
+    effectiveEnd: candidate.effectiveEnd as string | null | undefined,
   };
 };
 
@@ -11031,13 +11020,21 @@ const resolveAssignmentTargets = async (
       }
 
       const assignmentOverlap = getAssignmentOverlapRange(assignment, rangeStart, rangeEnd);
-      const assignmentTarget = assignmentOverlap
+      let assignmentTarget = assignmentOverlap
         ? buildTarget(restrictCompensationEligibilityDateIndex(
             target.datesByUserId,
             assignmentOverlap.start.format("YYYY-MM-DD"),
             assignmentOverlap.end.format("YYYY-MM-DD"),
           ))
         : { userIds: [], datesByUserId: new Map<number, Set<string>>() };
+
+      const policy = resolveCompensationEligibilityPolicy(component.config, assignment.config);
+      if (assignment.targetScope === "global" && policy.excludedUserIds.length > 0) {
+        throw new HttpError(400, "Compensation exclusions require an explicit role, staff type or user target.");
+      }
+      if (policy.excludedUserIds.length > 0) {
+        assignmentTarget = buildTarget(filterCompensationEligibilityDates(assignmentTarget.datesByUserId, policy));
+      }
 
       if (assignmentTarget.userIds.length > 0) {
         targets.set(assignment.id, assignmentTarget.userIds);
