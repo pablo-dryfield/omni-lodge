@@ -64,7 +64,7 @@ after(async () => {
 
 beforeEach(async () => {
   await db.query('TRUNCATE booking_upgrade_requests,booking_merges,booking_balance_collections,storefront_saved_carts,storefront_orders,booking_addons,booking_events,audit_logs,bookings,booking_counter_sync_queue,task_automation_queue RESTART IDENTITY CASCADE');
-  original = await Booking.create({ platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-1273282763', channelId: 5, productId: 32, productName: 'Synthetic NYE',
+  original = await Booking.create({ platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-0000000000', channelId: 5, productId: 32, productName: 'Synthetic NYE',
     experienceDate: '2030-12-31', experienceStartAt: new Date('2030-12-31T20:00:00Z'), partySizeTotal: 2, partySizeAdults: 2,
     guestFirstName: 'Synthetic', guestLastName: 'Guest', status: 'confirmed', paymentStatus: 'paid', currency: 'PLN',
     priceGross: '213', priceNet: '213', baseAmount: '213', attendedTotal: 0, pickupLocation: 'Synthetic meeting point',
@@ -112,7 +112,7 @@ test('a Viator BR order reference can be revalidated and credited without UUID c
   assert.equal(quote.priorPaymentCredit, 300);
   assert.equal(quote.total, 200);
   await original.reload();
-  assert.equal(original.platformOrderId, 'BR-1273282763');
+  assert.equal(original.platformOrderId, 'BR-0000000000');
   assert.equal((await Booking.findAll()).length, 1);
 });
 
@@ -131,7 +131,7 @@ test('external order references remain valid when recording each receipt fee', a
   await original.reload();
   assert.equal(Number(original.processingFee), 6.2);
   assert.equal(original.processingFeeCurrency, 'PLN');
-  assert.equal(original.platformOrderId, 'BR-1273282763');
+  assert.equal(original.platformOrderId, 'BR-0000000000');
 });
 
 test('existing principal retains Viator, two guests, full500 value,87 commission, and no removed Cocktails', async () => {

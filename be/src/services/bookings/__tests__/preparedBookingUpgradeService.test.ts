@@ -39,7 +39,7 @@ const req = { authContext: { id: 7 } };
 
 beforeEach(() => {
   jest.resetAllMocks();
-  original = record({ id: 10, platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-1273282763', productId: 32, productName: 'NYE Pub Crawl',
+  original = record({ id: 10, platform: 'viator', platformBookingId: 'BR-SYNTHETIC-1', platformOrderId: 'BR-0000000000', productId: 32, productName: 'NYE Pub Crawl',
     experienceDate: '2026-12-31', experienceStartAt: '2026-12-31T20:00:00.000Z', partySizeTotal: 2, partySizeAdults: 2,
     status: 'confirmed', paymentStatus: 'paid', currency: 'PLN', priceGross: '213', priceNet: '213', baseAmount: '213',
     refundedAmount: null, attendedTotal: 0, commissionAmount: null, processingFee: null, notes: '',
