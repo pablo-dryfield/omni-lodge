@@ -47,6 +47,54 @@ describe('storefront journey service', () => {
   });
   beforeEach(() => jest.clearAllMocks());
 
+  it('keeps neighbouring homepage, booking and checkout events unchanged in mixed navigation batches', () => {
+    const now = new Date('2026-12-20T13:00:00Z');
+    const event = (sequence: number, type: string, details: object) => ({
+      eventId: sequence + '19a56f6-57ab-4d40-8cdd-2d9949f30ab2',
+      visitId: 'c3c7d60f-b420-4925-892f-00484ce786cd', sequence, type, details,
+    });
+    const legacy = [
+      event(1, 'homepage_button_clicked', { buttonLabel: 'Home', destination: 'https://other.invalid/?private=1' }),
+      event(4, 'add_to_cart', { productName: 'Pub Crawl' }),
+      event(5, 'checkout_opened', {}),
+    ];
+    const navigation = { action: 'link', environment: 'production', pagePath: '/gallery/',
+      placement: 'Header', buttonLabel: 'Store', destination: '/store2/' };
+    const mixed = normalizeClientJourneyEvents([
+      legacy[0], event(2, 'navigation_clicked', navigation),
+      event(3, 'navigation_clicked', { ...navigation, destination: '/store2/cart/' }), ...legacy.slice(1),
+    ], context, now);
+    expect(mixed.map(item => item.sequence)).toEqual([1, 2, 4, 5]);
+    expect(mixed.filter(item => item.type !== 'navigation_clicked')).toEqual(normalizeClientJourneyEvents(legacy, context, now));
+  });
+
+  it('stores only safe navigation details on a qualifying cart without changing visit or event identity', async () => {
+    visitModel.findOrCreate.mockResolvedValueOnce([{ id: 41, ongoingCartId: 73 }, true]);
+    eventModel.bulkCreate.mockResolvedValueOnce([]);
+    const event = {
+      eventId: '319a56f6-57ab-4d40-8cdd-2d9949f30ab2', visitId: 'c3c7d60f-b420-4925-892f-00484ce786cd',
+      type: 'navigation_clicked', sequence: 10, occurredAt: new Date().toISOString(),
+      details: {
+        environment: 'production', action: 'link', buttonLabel: 'BOOK NOW!', placement: 'Floating booking button',
+        pagePath: '/about-us/how-to-join/?private=hidden', destination: '/store2/pub-crawl-28/?id=private#book',
+        email: 'redacted@example.invalid', referrer: '/untrusted-path/', tracking: { secret: true },
+      },
+    };
+    const rejected = {
+      ...event, eventId: '419a56f6-57ab-4d40-8cdd-2d9949f30ab2',
+      details: { ...event.details, destination: 'https://other.invalid/private/' },
+    };
+    const result = await ingestClientJourneyEvents({ id: 73 } as never, [rejected, event], context);
+    expect(result.acceptedEventIds).toEqual([event.eventId]);
+    expect(eventModel.bulkCreate).toHaveBeenCalledWith([expect.objectContaining({
+      ongoingCartId: 73, visitId: 41, pageId: context.pageId, source: 'client', sequence: 10,
+      publicId: event.eventId, type: 'navigation_clicked', details: {
+        pagePath: '/about-us/how-to-join/', destination: '/store2/pub-crawl-28/#book',
+        buttonLabel: 'BOOK NOW!', placement: 'Floating booking button', environment: 'production', action: 'link',
+      },
+    })], { ignoreDuplicates: true });
+  });
+
   it('accepts native recording references and drops arbitrary URLs and contact data', () => {
     const result = normalizeClientJourneyEvents([{
       eventId: '319a56f6-57ab-4d40-8cdd-2d9949f30ab2', visitId: 'c3c7d60f-b420-4925-892f-00484ce786cd',
@@ -285,6 +333,7 @@ describe('storefront journey service', () => {
 
     const where = eventModel.destroy.mock.calls[0][0].where;
     expect(where.source).toBe('client');
+    expect(where.type[Op.notIn]).not.toContain('navigation_clicked');
     expect(where.type[Op.notIn]).toEqual(expect.arrayContaining([
       'payment_details_completed',
       'payment_attempted',

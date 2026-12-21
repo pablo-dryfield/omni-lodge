@@ -6,6 +6,7 @@ import type { CacheSnapshot } from './storefrontCacheRefreshProtocol.js';
 import { cacheJsonPost, type JsonReply } from './storefrontCacheRefreshHttp.js';
 import { CacheLeaseLostError, sqlCacheRefreshStore, type CacheRefreshStore, type CacheWork } from './storefrontCacheRefreshStore.js';
 import logger from '../utils/logger.js';
+import { refreshNavigationProducts } from './storefrontNavigation.js';
 
 export type CacheRefreshSettings = { environments: CacheRefreshEnvironment[]; secrets: Partial<Record<CacheRefreshEnvironment,string>>; token: string; maxFailures: number; pollSeconds: number };
 export type CacheRefreshDependencies = { store: CacheRefreshStore; snapshot: () => Promise<CacheSnapshot>; post: typeof cacheJsonPost; now: () => number };
@@ -75,6 +76,7 @@ export async function runStorefrontCacheRefresh(force = false): Promise<void> {
     const pollDue = force || Date.now()-lastPoll >= settings.pollSeconds*1000;
     if (pollDue) {
       const snapshot = await defaultDependencies.snapshot();
+      refreshNavigationProducts(snapshot.products);
       for (const environment of settings.environments) await sqlCacheRefreshStore.observe(environment,snapshot);
       lastPoll=Date.now();
     }
