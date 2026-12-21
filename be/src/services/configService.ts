@@ -1,3 +1,4 @@
+import { parseCartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
 import { parseAffiliateShortcuts } from '../config/affiliateLinkShortcuts.js';
 import { parseGygProductMappings } from '../config/getYourGuideApiConfig.js';
 import { parseBookingOriginRules } from '../config/bookingOriginReportConfig.js';
@@ -12,7 +13,8 @@ import { parseWalkInTicketTypes } from '../config/walkInTicketConfig.js';
 import { parseTaskAutomationRules } from '../config/taskAutomationConfig.js';
 import { parseMarketingProductScopes } from '../config/marketingProductConfig.js';
 import { parseRezdyDefaultStartTimes } from '../config/rezdyParserConfig.js';
-import { parseRecoveryOfferRules } from '../config/storefrontRecoveryOfferConfig.js';
+import { parseRecoveryOfferRules, RECOVERY_OFFER_CONFIG_KEY } from '../config/storefrontRecoveryOfferConfig.js';
+import { isPersonalRecoveryPromotion } from './storefrontPromotionRules.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import type {Transaction} from 'sequelize';
 import ConfigKey from '../models/ConfigKey.js';
@@ -248,6 +250,10 @@ const validateValue = (definition: ConfigDefinition, raw: string | null): void =
   if (raw !== null && rules.format === 'competitor-review-tracking') {
     try { parseCompetitorTracking(raw); }
     catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid competitor tracking settings.'); }
+  }
+  if (raw !== null && rules.format === 'storefront-cart-followup') {
+    try { parseCartFollowupConfig(raw); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid cart follow-up settings.'); }
   }
   if (raw !== null && rules.format === 'storefront-recovery-offers') {
     try { parseRecoveryOfferRules(raw); }
@@ -744,6 +750,16 @@ export const updateConfigValue = async (params: {
 
   const rawValue = serializeValue(definition, params.value);
   validateValue(definition, rawValue);
+  if (params.key === RECOVERY_OFFER_CONFIG_KEY && rawValue !== null) {
+    const ids = [...new Set(parseRecoveryOfferRules(rawValue).rules.map(rule => rule.promotionId))];
+    if (ids.length) {
+      const { default: Promotions } = await import('../models/StorefrontPromotion.js');
+      const selected = await Promotions.findAll({ attributes: ['metadata'], where: { id: { [Op.in]: ids } } });
+      if (selected.some(row => isPersonalRecoveryPromotion(row.metadata))) {
+        throw new HttpError(400, 'Choose reusable coupons for the recovery rules.');
+      }
+    }
+  }
 
   const existing = await ConfigValue.findByPk(params.key);
   const previousRaw = existing ? configCache.get(params.key)?.value ?? null : null;

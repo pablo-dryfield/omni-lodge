@@ -1,3 +1,6 @@
+import { DEFAULT_CART_FOLLOWUP, type CartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
+import { tagRecoveryEmailUrl, recoveryCampaignMetadata } from './storefrontRecoveryAttribution.js';
+import { projectProductVideo } from './storefrontVideo.js';
 import dayjs from 'dayjs';
 import { latestCartExperiences } from './storefrontCartExperienceService.js';
 import { quoteStorefrontCart } from './storefrontCommerceService.js';
@@ -71,9 +74,30 @@ export type StorefrontCartRecoveryProduct = {
   summary: string;
   highlights: string[];
   meetingPoint?: StorefrontMeetingPoint | null;
+  highlightVideo?: { url: string; label: string };
 };
 
 type RecoveryProducts = ReadonlyMap<number, StorefrontCartRecoveryProduct>;
+
+const followupSavingLabel = (quote: StorefrontOngoingCart['quoteSnapshot'], offer: RecoveryOffer): string => {
+  // Read the applied coupon, including manual overrides, rather than assuming
+  // the follow-up's default rate or presenting today's saving as a fixed offer.
+  const discount = quote.discounts.find(row => row.code === offer.code && Number(row.promotionId) === offer.promotionId);
+  const value = Number(discount?.value);
+  if (!discount || !Number.isFinite(value) || value <= 0) return 'Your personal discount';
+  if (discount.type === 'percentage') {
+    const rate = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 20 }).format(value);
+    return `${rate}% OFF${discount.discountScope === 'tour' ? ' experience tickets' : ''}`;
+  }
+  if (discount.type !== 'fixed') return 'Your personal discount';
+  const perGuest = discount.applicationBasis === 'person';
+  const guests = discount.participantCount ?? quote.items
+    .filter(item => !discount.productIds?.length || discount.productIds.includes(item.productId))
+    .reduce((sum, item) => sum + item.quantity, 0);
+  const uncappedAmount = value * (perGuest ? guests : 1);
+  const capped = offer.amount + 0.005 < uncappedAmount;
+  return `${capped ? 'Up to ' : ''}${money(value, offer.currency)} OFF ${perGuest ? 'per guest' : discount.discountScope === 'tour' ? 'experience tickets' : 'your booking'}`;
+};
 
 const safePublicUrl = (value: unknown): string | null => {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -123,6 +147,7 @@ export const loadStorefrontCartRecoveryProducts = async (
         .sort((a, b) => a.order - b.order);
       const galleryImage = images.find((image) => safePublicUrl(image.url));
       const imageUrl = safePublicUrl(product.imageUrl) ?? safePublicUrl(galleryImage?.url);
+      const video = projectProductVideo(product.id, product.storefrontConfig ?? {}).highlightVideo;
       return [product.id, {
         imageUrl,
         imageAlt: galleryImage?.url === imageUrl && galleryImage.alt ? galleryImage.alt : product.name,
@@ -132,6 +157,7 @@ export const loadStorefrontCartRecoveryProducts = async (
             .map((value) => value.trim()).slice(0, 3)
           : [],
         meetingPoint: meetingPointDetails(content?.meetingPoint),
+        ...(video ? { highlightVideo: { url: video.sources['720'], label: video.gallery?.label ?? video.booking?.label ?? 'Watch the highlights' } } : {}),
       }];
     }));
   } catch (error) {
@@ -143,7 +169,7 @@ export const loadStorefrontCartRecoveryProducts = async (
 const recoveryButton = (url: string, label: string): string => `
   <table role="presentation" cellpadding="0" cellspacing="0" align="center" class="recovery-button" style="margin:0 auto;width:100%;max-width:340px">
     <tr><td align="center" bgcolor="#ff168f" style="border-radius:6px;mso-padding-alt:18px 22px">
-      <a href="${escapeHtml(url)}" style="display:block;padding:18px 22px;border:1px solid #ff168f;border-radius:6px;font-family:Arial,Helvetica,sans-serif;color:#ffffff;font-size:15px;font-weight:800;letter-spacing:.7px;line-height:20px;text-align:center;text-decoration:none">${label} &nbsp;&#8594;</a>
+      <a href="${escapeHtml(url)}" style="display:block;padding:18px 22px;border:1px solid #ff168f;border-radius:6px;font-family:Arial,Helvetica,sans-serif;color:#ffffff;font-size:15px;font-weight:800;letter-spacing:.7px;line-height:20px;text-align:center;text-decoration:none">${escapeHtml(label)} &nbsp;&#8594;</a>
     </td></tr>
   </table>`;
 
@@ -193,6 +219,7 @@ export const buildStorefrontCartRecoveryEmail = (
   ongoing: Pick<StorefrontOngoingCart, 'publicId' | 'recoveryToken' | 'customer' | 'quoteSnapshot'>,
   products: RecoveryProducts = new Map(),
   offer: RecoveryOffer | null = null,
+  followup?: CartFollowupConfig,
 ) => {
   const quote = ongoing.quoteSnapshot;
   const showExperienceTotal = (item: typeof quote.items[number]): boolean =>
@@ -202,16 +229,38 @@ export const buildStorefrontCartRecoveryEmail = (
   const firstName = ongoing.customer.fullName.trim().split(/\s+/)[0] || 'there';
   const productNames = quote.items.map((item) => item.productName);
   const subjectProduct = productNames.length === 1 ? productNames[0] : 'Krakow experiences';
-  const recoveryUrl = `${storefrontUrl()}/cart?recover=${encodeURIComponent(ongoing.publicId)}`
-    + (ongoing.recoveryToken ? `&rt=${encodeURIComponent(ongoing.recoveryToken)}` : '');
-  const subject = header(`Still thinking about ${subjectProduct}?`);
+  const recoveryUrl = tagRecoveryEmailUrl(`${storefrontUrl()}/cart?recover=${encodeURIComponent(ongoing.publicId)}`
+    + (ongoing.recoveryToken ? `&rt=${encodeURIComponent(ongoing.recoveryToken)}` : ''), followup ? 'followup' : 'first');
+  const personalize = (value: string) => value.replaceAll('{customerFirstName}', firstName).replaceAll('{experience}', subjectProduct);
+  const subject = header(followup ? personalize(followup.email.subject) : `Still thinking about ${subjectProduct}?`);
+  const headline = followup ? personalize(followup.email.headline) : null;
+  const intro = followup ? personalize(followup.email.intro) : null;
+  const finalReminderNote = followup ? personalize(followup.email.finalReminderNote ?? DEFAULT_CART_FOLLOWUP.email.finalReminderNote!) : '';
+  const seenVideos = new Set<string>();
+  const videos = followup && followup.email.showHighlightsVideo !== false ? quote.items.flatMap(item => {
+    const product = products.get(item.productId);
+    const url = safePublicUrl(product?.highlightVideo?.url);
+    if (!url || seenVideos.has(url)) return [];
+    seenVideos.add(url);
+    return [{ url, imageUrl: safePublicUrl(product?.imageUrl), label: product?.highlightVideo?.label || 'Watch the highlights' }];
+  }) : [];
+  const videoIntro = personalize(followup?.email.videoIntro ?? DEFAULT_CART_FOLLOWUP.email.videoIntro!);
+  const videoMarkup = videos.map(video => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;border-collapse:separate"><tr><td style="text-align:center">${video.imageUrl ? `<a href="${escapeHtml(video.url)}" target="_blank" style="text-decoration:none"><img src="${escapeHtml(video.imageUrl)}" width="520" alt="${escapeHtml(video.label)}" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:6px;margin:0 auto"></a>` : ''}<div style="margin-top:12px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#e8dfe3">${videoIntro ? `<span style="display:inline-block;margin-right:8px">${escapeHtml(videoIntro)}</span>` : ''}<a href="${escapeHtml(video.url)}" target="_blank" style="display:inline-block;font-family:Arial,Helvetica,sans-serif;color:#ffd438;font-size:15px;font-weight:700;line-height:1.6;text-decoration:underline">&#9654; ${escapeHtml(video.label)}</a></div></td></tr></table>`).join('');
   const preheader = `${firstName}, your choices are saved. Pick up where you left off and make it a Krakow to remember.`;
+  const savingLabel = offer ? (followup ? followupSavingLabel(quote, offer) : `Save ${money(offer.amount, offer.currency)}`) : '';
+  const offerMarkup = offer ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:5px 0 20px;background:#25131f;border:1px solid #c83d87;border-radius:6px"><tr><td style="padding:23px 18px;text-align:center"><div style="font-family:Arial,Helvetica,sans-serif;color:#ff75be;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase">A little extra for your plans</div><h2 style="margin:10px 0;font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:25px;line-height:1.3">${escapeHtml(savingLabel)}</h2><div style="margin:13px 0;font-family:Courier New,monospace;color:#ffd438;font-size:25px;font-weight:700;letter-spacing:2px;overflow-wrap:anywhere">${escapeHtml(offer.code)}</div><p style="margin:0;font-family:Arial,Helvetica,sans-serif;color:#e8dfe3;font-size:13px;line-height:1.7">${offer.applyAutomatically ? 'Your code is applied when you open your booking from this email.' : 'Enter this code in your cart before paying.'}</p>${videoMarkup}${offer.validTo && !followup ? `<p style="margin:10px 0 0;font-family:Arial,Helvetica,sans-serif;color:#e8dfe3;font-size:12px;line-height:1.6">Valid until ${escapeHtml(new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(offer.validTo)))} (Krakow time).</p>` : ''}${!followup ? '<p style="margin:10px 0 0;font-family:Arial,Helvetica,sans-serif;color:#b6a7af;font-size:11px;line-height:1.6">Coupon eligibility and availability are checked again at checkout.</p>' : ''}</td></tr></table>` : '';
   const textBody = [
-    `Hi ${firstName},`,
+    ...(followup ? [headline!, '', `Hi ${firstName},`, '', intro!] : [`Hi ${firstName},`, '', 'Make it a Krakow to remember.',
+      'Still making plans? Your selections are saved, so you can pick up where you left off. Give yourself something to look forward to.']),
     '',
-    'Make it a Krakow to remember.',
-    'Still making plans? Your selections are saved, so you can pick up where you left off. Give yourself something to look forward to.',
-    '',
+    ...(followup && offer ? [
+      `${savingLabel} with code ${offer.code}.`,
+      offer.applyAutomatically ? 'Your code is applied when you open your booking from this email.' : 'Enter this code in your cart before paying.',
+      ...videos.map(video => `${video.label}: ${video.url}`),
+      ...(offer.validTo && !followup ? [`Coupon expires: ${new Date(offer.validTo).toISOString()}`] : []),
+      ...(!followup ? ['Coupon eligibility and availability are checked again at checkout.'] : []),
+      '',
+    ] : []),
     `Continue my booking: ${recoveryUrl}`,
     'You can review your dates, group and extras before paying.',
     '',
@@ -227,11 +276,12 @@ export const buildStorefrontCartRecoveryEmail = (
       ];
     }),
     '',
-    ...(offer ? [
-      `A little extra for your plans: save ${money(offer.amount, offer.currency)} with code ${offer.code}.`,
+    ...(!followup && offer ? [
+      followup ? `${money(offer.amount, offer.currency)} OFF with code ${offer.code}.` : `A little extra for your plans: save ${money(offer.amount, offer.currency)} with code ${offer.code}.`,
       offer.applyAutomatically ? 'Your code is applied when you open your booking from this email.' : 'Enter this code in your cart before paying.',
-      ...(offer.validTo ? [`Coupon expires: ${new Date(offer.validTo).toISOString()}`] : []),
-      'Coupon eligibility and availability are checked again at checkout.',
+      ...videos.map(video => `${video.label}: ${video.url}`),
+      ...(offer.validTo && !followup ? [`Coupon expires: ${new Date(offer.validTo).toISOString()}`] : []),
+      ...(!followup ? ['Coupon eligibility and availability are checked again at checkout.'] : []),
       '',
     ] : []),
     `${offer ? `Total with code ${offer.code}` : 'Cart total'}: ${money(quote.total, quote.currency)}`,
@@ -260,6 +310,7 @@ export const buildStorefrontCartRecoveryEmail = (
     ] : []),
     `A question before you book? Reply to this email or contact ${SUPPORT_EMAIL}. Our Krakow team is happy to help.`,
     'Already booked? You can ignore this email.',
+    ...(finalReminderNote ? [finalReminderNote] : []),
   ].join('\n');
   const htmlBody = `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${escapeHtml(subject)}</title>
@@ -274,22 +325,26 @@ export const buildStorefrontCartRecoveryEmail = (
           <div style="font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:15px;font-weight:800;letter-spacing:2px;text-transform:uppercase">Krawl Through <span style="color:#ffd438">Krakow</span></div>
         </td></tr>
         <tr><td class="email-content" style="padding:36px 28px 29px;text-align:center">
+
           <div style="font-family:Arial,Helvetica,sans-serif;color:#ff59af;font-size:10px;font-weight:800;letter-spacing:2.2px;text-transform:uppercase">A good plan worth coming back to</div>
-          <h1 class="recovery-title" style="margin:15px 0 19px;font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:46px;font-weight:800;letter-spacing:-1.5px;line-height:1.08">Make it a Krakow<br><span style="color:#ffd438">to remember.</span></h1>
-          <p style="margin:0 0 23px;font-family:Arial,Helvetica,sans-serif;color:#d7cbd1;font-size:16px;line-height:1.75">Hi ${escapeHtml(firstName)}, still making plans?<br>Your selections are saved. Pick up where you left off<br class="desktop-break"> and give yourself something to look forward to.</p>
-          ${recoveryButton(recoveryUrl, 'CONTINUE MY BOOKING')}
+          <h1 class="recovery-title" style="margin:15px 0 19px;font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:46px;font-weight:800;letter-spacing:-1.5px;line-height:1.08">${headline ? escapeHtml(headline) : 'Make it a Krakow<br><span style="color:#ffd438">to remember.</span>'}</h1>
+          ${followup ? `<p style="margin:0 0 23px;font-family:Arial,Helvetica,sans-serif;color:#d7cbd1;font-size:16px;line-height:1.75">${intro ? `Hi ${escapeHtml(firstName)},<br>${escapeHtml(intro)}` : `Hi ${escapeHtml(firstName)}, still making plans?<br>Your selections are saved. Pick up where you left off<br class="desktop-break"> and give yourself something to look forward to.`}</p>` : ''}
+          ${followup ? offerMarkup : ''}
+          ${!followup ? `<p style="margin:0 0 23px;font-family:Arial,Helvetica,sans-serif;color:#d7cbd1;font-size:16px;line-height:1.75">${intro ? `Hi ${escapeHtml(firstName)},<br>${escapeHtml(intro)}` : `Hi ${escapeHtml(firstName)}, still making plans?<br>Your selections are saved. Pick up where you left off<br class="desktop-break"> and give yourself something to look forward to.`}</p>` : ''}
+          ${recoveryButton(recoveryUrl, followup?.email.buttonLabel ?? 'CONTINUE MY BOOKING')}
+
           <p style="margin:12px 0 0;font-family:Arial,Helvetica,sans-serif;color:#b6a7af;font-size:12px;line-height:1.6">Review your dates, group and extras before paying.</p>
         </td></tr>
         <tr><td class="email-content" style="padding:0 28px 28px;text-align:center">
           <div style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;color:#b6a7af;font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase">${quote.items.length === 1 ? 'Your saved experience' : 'Your saved experiences'}</div>
           ${quote.items.map((item) => itemCard(item, quote.currency, showExperienceTotal(item), products.get(item.productId))).join('')}
-          ${offer ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:5px 0 20px;background:#25131f;border:1px solid #c83d87;border-radius:6px"><tr><td style="padding:23px 18px;text-align:center"><div style="font-family:Arial,Helvetica,sans-serif;color:#ff75be;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase">A little extra for your plans</div><h2 style="margin:10px 0;font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:25px;line-height:1.3">Save ${escapeHtml(money(offer.amount, offer.currency))}</h2><div style="margin:13px 0;font-family:Courier New,monospace;color:#ffd438;font-size:25px;font-weight:700;letter-spacing:2px;overflow-wrap:anywhere">${escapeHtml(offer.code)}</div><p style="margin:0;font-family:Arial,Helvetica,sans-serif;color:#e8dfe3;font-size:13px;line-height:1.7">${offer.applyAutomatically ? 'Your code is applied when you open your booking from this email.' : 'Enter this code in your cart before paying.'}</p>${offer.validTo ? `<p style="margin:10px 0 0;font-family:Arial,Helvetica,sans-serif;color:#e8dfe3;font-size:12px;line-height:1.6">Valid until ${escapeHtml(new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(offer.validTo)))} (Krakow time).</p>` : ''}<p style="margin:10px 0 0;font-family:Arial,Helvetica,sans-serif;color:#b6a7af;font-size:11px;line-height:1.6">Coupon eligibility and availability are checked again at checkout.</p></td></tr></table>` : ''}
+          ${!followup ? offerMarkup : ''}
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:5px 0 23px;background:#241c12;border:1px solid #655126;border-radius:6px"><tr><td style="padding:21px 16px;text-align:center">
             <div style="font-family:Arial,Helvetica,sans-serif;color:#dac58d;font-size:10px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase">${offer ? 'Your total with this code' : 'Your saved total'}</div>
             <div style="margin-top:7px;font-family:Arial,Helvetica,sans-serif;color:#ffd438;font-size:34px;font-weight:800;line-height:1.2">${escapeHtml(money(quote.total, quote.currency))}</div>
             ${quote.discountTotal > 0 ? `<div style="margin-top:8px;font-family:Arial,Helvetica,sans-serif;color:#e8d5a4;font-size:12px;line-height:1.5">Includes ${escapeHtml(money(quote.discountTotal, quote.currency))} in ${offer ? 'discounts with this code' : 'saved discounts'}</div>` : ''}
           </td></tr></table>
-          ${recoveryButton(recoveryUrl, 'LET\'S MAKE IT HAPPEN')}
+          ${recoveryButton(recoveryUrl, followup?.email.buttonLabel ?? 'LET\'S MAKE IT HAPPEN')}
           <p style="margin:13px 0 0;font-family:Arial,Helvetica,sans-serif;color:#b6a7af;font-size:11px;line-height:1.65">Your booking is confirmed only after payment.<br>Final price and availability are checked when you return.</p>
         </td></tr>
         ${meetingItems.length ? `<tr><td class="email-content" style="padding:24px 28px;border-top:1px solid #49353f;text-align:center"><h2 style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;color:#fff8f2;font-size:19px;font-weight:700;line-height:1.4">Prefer to meet the group first?</h2><p style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;color:#c9bdc2;font-size:14px;line-height:1.7">Find our team at the meeting point below.<br>You can also pay in cash by speaking to the pub crawl leader at the meeting point.</p>${meetingItems.map((item) => meetingPointCard(products.get(item.productId)?.meetingPoint, item, quote.items.length > 1)).join('')}</td></tr>` : ''}
@@ -299,7 +354,7 @@ export const buildStorefrontCartRecoveryEmail = (
           <p style="margin:12px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6"><a href="mailto:${SUPPORT_EMAIL}" style="color:#ff75be;text-decoration:underline">${SUPPORT_EMAIL}</a></p>
         </td></tr>
       </table>
-      <p style="margin:18px 10px 0;font-family:Arial,Helvetica,sans-serif;color:#aa9aa3;font-size:11px;line-height:1.7;text-align:center">Sent because you saved a cart with Krawl Through Krakow.<br>Already booked? You can ignore this email.</p>
+      <p style="margin:18px 10px 0;font-family:Arial,Helvetica,sans-serif;color:#aa9aa3;font-size:11px;line-height:1.7;text-align:center">Sent because you saved a cart with Krawl Through Krakow.<br>Already booked? You can ignore this email.${finalReminderNote ? `<br>${escapeHtml(finalReminderNote)}` : ''}</p>
     </td></tr>
   </table>
 </body></html>`;
@@ -319,7 +374,7 @@ export const prepareStorefrontCartRecoveryEmail = async (ongoing: StorefrontOngo
 
 export const deliverStorefrontCartRecoveryEmail = async (
   ongoing: StorefrontOngoingCart,
-  prepared?: Awaited<ReturnType<typeof prepareStorefrontCartRecoveryEmail>>,
+  prepared?: { email: ReturnType<typeof buildStorefrontCartRecoveryEmail> },
 ): Promise<{ messageId: string | null }> => {
   const { email } = prepared ?? await prepareStorefrontCartRecoveryEmail(ongoing);
   const result = await sendMessage({
@@ -404,6 +459,7 @@ export const sendAndRecordStorefrontCartRecoveryEmail = async (
       recoveryError: null,
       metadata: {
         ...metadata, recoveryCount: recoveryCount + 1,
+        ...recoveryCampaignMetadata(metadata, prepared.email.recoveryUrl, 'first'),
         recoveryOfferSent: prepared.offer ? { ...prepared.offer, previewVersion: prepared.previewVersion } : null,
         events: [...(Array.isArray(metadata.events) ? metadata.events : []), {
           id: randomUUID(), occurredAt: sentAt.toISOString(), type: 'recovery_email_sent', severity: 'info',

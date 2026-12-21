@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { recoveryAcquisitionAttribution, recoveryOrderAttributionMetadata } from '../services/storefrontRecoveryAttribution.js';
 import type Stripe from 'stripe';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Op } from 'sequelize';
@@ -23,7 +24,10 @@ import {
   type StorefrontCartInput,
   type StorefrontQuote,
 } from '../services/storefrontCommerceService.js';
-import { deliverStorefrontOrderEmails } from '../services/storefrontOrderEmailService.js';
+import {
+  confirmationMeetingPoint, deliverStorefrontOrderEmails, loadOrderProductDetails,
+} from '../services/storefrontOrderEmailService.js';
+import { createBookingBarcodes } from '../services/bookingBarcodeService.js';
 import { findLockedStorefrontOrderWithItems } from '../services/storefrontOrderPersistenceService.js';
 import { projectStorefrontOrderBookings } from '../services/storefrontOrderProjectionService.js';
 import { resolvePaidOrderFulfillmentPolicy } from '../services/storefrontOrderFulfillmentPolicy.js';
@@ -50,6 +54,15 @@ import {
 } from '../services/storefrontOngoingCartService.js';
 import logger from '../utils/logger.js';
 import { ingestClientJourneyEvents } from '../services/storefrontJourneyService.js';
+import { readPublicProductGroups } from '../services/productGroupsService.js';
+import { saveConfirmationChoice } from '../services/storefrontConfirmationChoice.js';
+import { successActivityOffer } from '../services/storefrontConfirmationActivities.js';
+import {
+  linkPaidSuccessReferral,
+  observeSuccessReferral,
+  referralMetadata,
+  withdrawSuccessReferral,
+} from '../services/storefrontSuccessReferralService.js';
 
 type CheckoutCustomer = {
   firstName: string;
@@ -166,6 +179,31 @@ const serializeOrder = async (order: StorefrontOrder) => {
     })),
     paidAt: order.paidAt,
     createdAt: order.createdAt,
+  };
+};
+
+// Only the authenticated checkout confirmation needs check-in materials. A failed
+// optional lookup must never turn a completed payment into a checkout error.
+const serializeConfirmation = async (order: StorefrontOrder) => {
+  const receipt = await serializeOrder(order);
+  if (receipt.status !== 'confirmed' || receipt.paymentStatus !== 'paid') return receipt;
+  const [images, details, offer] = await Promise.allSettled([
+    createBookingBarcodes(receipt.items.map(item => item.bookingId ?? 0), 'preview'),
+    loadOrderProductDetails(receipt.items),
+    successActivityOffer(order, receipt.items),
+  ]);
+  if (images.status === 'rejected') logger.warn('[storefront] Receipt barcodes unavailable.');
+  if (details.status === 'rejected') logger.warn('[storefront] Receipt meeting points unavailable.');
+  return {
+    ...receipt,
+    ...(offer.status === 'fulfilled' && offer.value ? { activityDiscount: offer.value } : {}),
+    items: receipt.items.map(item => ({
+      ...item,
+      bookingBarcode: images.status === 'fulfilled' && item.bookingId
+        ? images.value.imageSources.get(item.bookingId) ?? null : null,
+      meetingPoint: details.status === 'fulfilled'
+        ? confirmationMeetingPoint(details.value.get(Number(item.productId))?.meetingPoint) : null,
+    })),
   };
 };
 
@@ -336,6 +374,15 @@ export const fulfillPaidOrder = async (
     return order;
   }
 
+  if (order.metadata?.successReferralHash) {
+    try {
+      await linkPaidSuccessReferral(sequelize, order);
+    } catch {
+      // Payment is committed. A subsequent confirmation can safely retry attribution.
+      logger.warn('[storefront] Post-purchase attribution unavailable.');
+    }
+  }
+
   try {
     const ongoing = await StorefrontOngoingCart.findOne({ where: { orderId: order.id } });
     if (ongoing) {
@@ -497,7 +544,9 @@ export const createCheckout = async (request: Request, response: Response, next:
     const cart = savedCart
       ? addCustomerToSavedCart(savedCart.cart, customer)
       : request.body?.cart as StorefrontCartInput;
-    const quote = await quoteStorefrontCart(cart, undefined, { preserveExperienceLines: Boolean(savedCart) });
+    const quote = await quoteStorefrontCart(cart, undefined, {
+      preserveExperienceLines: Boolean(savedCart), checkoutEmail: customer.email,
+    });
     // Reject a stale device before it can cancel another device's valid payment form.
     if (ongoingCart) {
       assertOngoingCartVersion(ongoingCart, request.body?.cartVersion,
@@ -609,6 +658,7 @@ export const createCheckout = async (request: Request, response: Response, next:
         assertOngoingCartVersion(lockedOngoingCart, request.body?.cartVersion,
           normalizeSavedCartFromQuote(quote), request.body?.cartVersionProtocol);
       }
+      const orderAttribution = recoveryAcquisitionAttribution(attribution, lockedOngoingCart?.attribution, lockedOngoingCart?.metadata) ?? null;
       const orderValues = {
         status: 'pending_payment',
         paymentStatus: 'unpaid',
@@ -627,8 +677,10 @@ export const createCheckout = async (request: Request, response: Response, next:
         customerPhone: customer.phone,
         customerCountryCode: customer.countryCode,
         discountCode: quote.discountCode,
-        attribution,
+        attribution: orderAttribution,
         metadata: {
+          ...(!lockedSavedCart ? referralMetadata(request.body?.successReferralToken, orderAttribution) : {}),
+          ...recoveryOrderAttributionMetadata(lockedOngoingCart?.metadata),
           checkoutSelectionFingerprint: selectionFingerprint,
           promotionId: quote.promotionId,
           promotionIds: quote.discounts.map((discount) => discount.promotionId),
@@ -774,8 +826,65 @@ export const createCheckout = async (request: Request, response: Response, next:
   }
 };
 
+export const recordConfirmationChoice = async (request: Request, response: Response, next: NextFunction) => {
+  try {
+    response.set('Cache-Control', 'private, no-store');
+    const publicId = request.params.publicId;
+    const input = optionalRecord(request.body);
+    if (typeof publicId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(publicId)
+      || !input || typeof input.confirmationToken !== 'string' || !input.confirmationToken
+      || input.confirmationToken !== text(input.confirmationToken, 255)) {
+      throw new HttpError(400, 'Invalid confirmation choice.');
+    }
+    await sequelize.transaction(async transaction => {
+      const order = await StorefrontOrder.findOne({
+        where: { publicId, orderSource: 'storefront' },
+        attributes: ['id', 'status', 'paymentStatus', 'orderSource', 'paymentMethod', 'stripePaymentIntentId',
+          'total', 'currency', 'metadata', 'customerEmail', 'customerEmailSentAt'],
+        transaction, lock: transaction.LOCK.UPDATE,
+      });
+      if (!order) throw new HttpError(403, 'This order confirmation is not available in this browser.');
+      requireConfirmationToken(order, input.confirmationToken);
+      await saveConfirmationChoice(order, input, transaction);
+    });
+    response.json({ ok: true });
+  } catch (error) {
+    // Keep SQL, order details and request credentials out of error reports.
+    next(error instanceof HttpError && error.status < 500
+      ? error : new HttpError(503, 'Unable to save the optional confirmation choice.'));
+  }
+};
+
+export const recordSuccessReferral = async (request: Request, response: Response, next: NextFunction) => {
+  try {
+    response.set('Cache-Control', 'private, no-store');
+    const input = optionalRecord(request.body);
+    if (input?.action === 'withdraw') {
+      await withdrawSuccessReferral(sequelize, input.token);
+      response.json({ ok: true });
+      return;
+    }
+    const publicId = text(input?.publicId, 36);
+    if (!input || input.measurement !== true || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(publicId)) {
+      throw new HttpError(400, 'Invalid activity recommendation.');
+    }
+    const order = await StorefrontOrder.findOne({
+      where: { publicId, status: 'confirmed', paymentStatus: 'paid', orderSource: 'storefront' },
+      attributes: ['id', 'metadata'],
+      include: [{ model: StorefrontOrderItem, as: 'items', attributes: ['quantity', 'productId'] }],
+    });
+    if (!order) throw new HttpError(403, 'This order confirmation is not available in this browser.');
+    requireConfirmationToken(order, input.confirmationToken);
+    await observeSuccessReferral(sequelize, order, await readPublicProductGroups(), input);
+    response.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const confirmCheckout = async (request: Request, response: Response, next: NextFunction) => {
   try {
+    response.set('Cache-Control', 'private, no-store');
     const publicId = text(request.params.publicId, 100);
     const requestedPaymentIntentId = text(request.body?.paymentIntentId, 255);
     const sessionId = text(request.body?.sessionId, 255);
@@ -811,7 +920,7 @@ export const confirmCheckout = async (request: Request, response: Response, next
         where: { publicId },
         include: [{ model: StorefrontOrderItem, as: 'items' }],
       });
-      response.json({ ...await serializeOrder(hydrated!), journey });
+      response.json({ ...await serializeConfirmation(hydrated!), journey });
       return;
     }
 
@@ -854,7 +963,7 @@ export const confirmCheckout = async (request: Request, response: Response, next
       include: [{ model: StorefrontOrderItem, as: 'items' }],
     });
     response.status(paymentComplete ? 200 : 202).json({
-      ...await serializeOrder(hydrated!),
+      ...await (paymentComplete ? serializeConfirmation(hydrated!) : serializeOrder(hydrated!)),
       journey,
     });
   } catch (error) {

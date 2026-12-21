@@ -52,6 +52,19 @@ it('returns backward-compatible defaults when listing old codes', async () => {
   expect(res.json).toHaveBeenCalledWith({ data: [expect.objectContaining({ applicationBasis: 'booking', discountScope: 'tour_and_addons' })] });
 });
 
+it('keeps personal codes in the admin list without exposing the recipient or cart binding', async () => {
+  const personal = { ...existing(), id: 2, code: 'GUEST-DISCOUNT', maxRedemptions: 1,
+    metadata: { cartFollowup: { recipientHash: 'secret', cartPublicId: 'private-cart' } } };
+  (StorefrontPromotion.findAll as jest.Mock).mockResolvedValue([{ ...existing(), maxRedemptions: 1 }, personal]);
+  const res = response();
+  await listPromotions(request({}), res);
+  expect(res.json).toHaveBeenCalledWith({ data: [
+    expect.objectContaining({ id: 1, isPersonalRecovery: false }),
+    expect.objectContaining({ id: 2, isPersonalRecovery: true }),
+  ] });
+  expect(JSON.stringify((res.json as jest.Mock).mock.calls)).not.toMatch(/secret|private-cart|recipientHash|cartFollowup/);
+});
+
 it('rejects incompatible Ecwid sync before creating or updating the local code', async () => {
   const row = existing();
   (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValue(row);

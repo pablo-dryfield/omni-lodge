@@ -1,3 +1,5 @@
+import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP } from './storefrontCartFollowupConfig.js';
+import { RECOVERY_TRACKING_DEFAULTS } from './storefrontRecoveryTrackingConfig.js';
 import { TSHIRT_SIZE_FOLLOWUP_CONFIG } from './tshirtSizeFollowupConfig.js';
 import { AFFILIATE_LINK_SHORTCUTS, defaultAffiliateShortcuts } from './affiliateLinkShortcuts.js';
 import { GYG_API_CONFIG } from './getYourGuideApiConfig.js';
@@ -42,6 +44,23 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...Object.entries(RECOVERY_TRACKING_DEFAULTS).map(([key, defaultValue]): ConfigDefinition => ({
+    key, label: `Cart recovery: ${key.includes('FIRST_') ? 'first email UTM content' : key.includes('FOLLOWUP_') ? 'follow-up UTM content' : `UTM ${key.split('_').at(-1)?.toLowerCase()}`}`,
+    category: 'Storefront', valueType: 'string', defaultValue, impact: 'low',
+    validation: { required: true, minLength: 1, maxLength: 100, pattern: '^[^\\r\\n\\x00]+$' },
+    description: 'Campaign tag on cart-recovery email booking links. First and follow-up emails share source, medium and campaign; content distinguishes the email. Original acquisition remains separate. Applies to the next preview or send without restart.',
+  })),
+  {
+    key: CART_FOLLOWUP_BATCH_KEY, label: 'Cart recovery: follow-up batch size', category: 'Storefront',
+    valueType: 'number', defaultValue: 25, impact: 'medium', validation: { min: 1, max: 100 },
+    description: 'Maximum carts examined for personal discount follow-ups per five-minute worker run. The cursor advances between runs. Refreshes without restarting. Does not enable email delivery.',
+  },
+  {
+    key: CART_FOLLOWUP_KEY, label: 'Cart recovery: personal discount follow-up', category: 'Storefront',
+    valueType: 'json', defaultValue: JSON.stringify(DEFAULT_CART_FOLLOWUP), impact: 'high',
+    validation: { required: true, format: 'storefront-cart-followup', maxLength: 30000 },
+    description: 'One additional recovery email after the first reminder. Configure delay, audience, personal single-use coupons and email content. Disabled by default. A start date excludes historical reminders; an explicit cart selection can include earlier reminders. Uses the largest group, respects cart overrides and opt-outs, preserves better discounts, and never sends after an experience starts. Changes refresh each run; uncertain sends require review and are never retried automatically.',
+  },
   ...publicReviewReadConfigDefinitions,
   ...TSHIRT_SIZE_FOLLOWUP_CONFIG,
   ...GYG_API_CONFIG,

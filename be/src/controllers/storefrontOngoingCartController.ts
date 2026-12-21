@@ -5,6 +5,7 @@ import StorefrontOrder from '../models/StorefrontOrder.js';
 import StorefrontPromotion from '../models/StorefrontPromotion.js';
 import sequelize from '../config/database.js';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import {
   ONGOING_CART_STATUSES,
@@ -20,7 +21,9 @@ import {
   sendAndRecordStorefrontCartRecoveryEmail,
 } from '../services/storefrontCartRecoveryEmailService.js';
 import HttpError from '../errors/HttpError.js';
+import { verifiedRecoveryEmailTouch } from '../services/storefrontRecoveryAttribution.js';
 import { getRecoveryCouponOptions, parseRecoveryOfferOverride, recoveredCartWithOffer } from '../services/storefrontRecoveryOfferService.js';
+import { isPersonalRecoveryPromotion } from '../services/storefrontPromotionRules.js';
 import { listOngoingCartPage } from '../services/storefrontOngoingCartListService.js';
 import {
   getOngoingCartJourney,
@@ -45,26 +48,58 @@ export const dismissOngoingCartBySession = async (
   }
 };
 
+// Compare the saved selection and the sent offers used by recoveredCartWithOffer.
+// Journey events and attribution can change independently and are merged under lock.
+const recoveryQuoteInputs = (row: StorefrontOngoingCart) => ({
+  cart: row.cart,
+  customer: row.customer,
+  token: row.recoveryToken,
+  firstSent: row.firstRecoverySentAt,
+  offer: row.metadata?.recoveryOfferSent,
+  history: Array.isArray(row.metadata?.events)
+    ? row.metadata.events.filter(event => event?.type === 'recovery_email_sent') : [],
+});
+
 export const recoverOngoingCart = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
   try {
-    const ongoing = await getUsableOngoingCart(request.params.publicId);
-    const baseline = await quoteStorefrontCart(ongoing.cart);
     const recoveryToken = String(request.query.rt ?? '').trim();
-    const recovered = await recoveredCartWithOffer(ongoing, recoveryToken, baseline);
-    const trackedRecoveryOpen = Boolean(
-      recoveryToken
-      && ongoing.recoveryToken
-      && ongoing.firstRecoverySentAt
-      && recoveryToken.split('.')[0] === ongoing.recoveryToken,
-    );
-    await ongoing.update({
-      openedAt: ongoing.openedAt || new Date(),
-      ...(trackedRecoveryOpen && !ongoing.recoveryOpenedAt ? { recoveryOpenedAt: new Date() } : {}),
-    });
-    // Opening a recovery link must not overwrite a concurrent save from another device.
-    // Persist the normalized selection only through the version-checked quote/save path.
-    response.json({ ongoingCart: { ...serializeOngoingCart(ongoing, null, { includeRecoveryOfferAudit: false }), cart: recovered.cart,
-      quote: recovered.quote, currency: recovered.quote.currency, total: recovered.quote.total } });
+    let snapshot = await getUsableOngoingCart(request.params.publicId);
+    // Pricing may consult other tables. Keep it outside the row lock and retry
+    // once if a different device changed the selection while we were quoting.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const inputs = recoveryQuoteInputs(snapshot);
+      const baseline = await quoteStorefrontCart(snapshot.cart);
+      const recovered = await recoveredCartWithOffer(snapshot, recoveryToken, baseline);
+      const observed = await sequelize.transaction(async transaction => {
+        const current = await getUsableOngoingCart(snapshot.publicId, transaction, true);
+        if (!isDeepStrictEqual(inputs, recoveryQuoteInputs(current))) return { changed: true as const, current };
+        const trackedRecoveryOpen = Boolean(
+          recoveryToken && current.recoveryToken && current.firstRecoverySentAt
+          && recoveryToken.split('.')[0] === current.recoveryToken,
+        );
+        const touch = verifiedRecoveryEmailTouch(current.metadata, current.recoveryToken, recoveryToken, request.query);
+        await current.update({
+          openedAt: current.openedAt || new Date(),
+          ...(trackedRecoveryOpen && !current.recoveryOpenedAt ? { recoveryOpenedAt: new Date() } : {}),
+          ...(touch ? { metadata: { ...current.metadata, recoveryEmailTouch: touch,
+            ...(!Object.prototype.hasOwnProperty.call(current.metadata ?? {}, 'recoveryAcquisitionAttribution')
+              ? { recoveryAcquisitionAttribution: current.attribution ?? null } : {}),
+          } } : {}),
+        }, { transaction });
+        return { changed: false as const, current, touch };
+      });
+      if (observed.changed) {
+        snapshot = observed.current;
+        continue;
+      }
+      // The version identifies the stored selection. An automatic coupon remains
+      // a preview until the shopper saves it through the version-checked path.
+      response.json({ ongoingCart: { ...serializeOngoingCart(observed.current, null, { includeRecoveryOfferAudit: false }), cart: recovered.cart,
+        ...(observed.touch ? { recoveryEmailAttribution: observed.touch } : {}),
+        quote: recovered.quote, currency: recovered.quote.currency, total: recovered.quote.total } });
+      return;
+    }
+    throw new HttpError(409, 'This cart changed on another device. Review your selections before continuing.');
   } catch (error) {
     next(error);
   }
@@ -247,6 +282,7 @@ export const updateCartRecoveryOffer = async (request: AuthenticatedRequest, res
     if (override.mode === 'coupon') {
       const promotion = await StorefrontPromotion.findByPk(override.promotionId!);
       if (!promotion || !promotion.isActive) throw new HttpError(400, 'Choose an existing active coupon.');
+      if (isPersonalRecoveryPromotion(promotion.metadata)) throw new HttpError(400, 'Choose a reusable coupon for this offer.');
     }
     const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim().slice(0, 500) : null;
     await sequelize.transaction(async transaction => {

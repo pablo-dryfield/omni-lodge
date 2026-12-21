@@ -47,7 +47,7 @@ const quote = { currency: 'PLN', subtotal: 120, addonTotal: 44, discountTotal: 0
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
 let original: { id: number; publicId: string; status: string; paymentStatus: string; stripePaymentIntentId: string; metadata: Record<string, unknown>; total: number; update: jest.Mock };
 let replacement: { id: number; publicId: string; update: jest.Mock };
-const request = { body: { customer, cart: { items: [] }, ongoingCartPublicId: 'cart-current', cartVersionProtocol: 1, cartVersion: 'a'.repeat(64) } };
+const request = { body: { customer, cart: { items: [] }, ongoingCartPublicId: 'cart-current', cartVersionProtocol: 1, cartVersion: 'a'.repeat(64), attribution: undefined as Record<string, unknown> | undefined } };
 const run = async () => {
   const next = jest.fn(), json = jest.fn(), status = jest.fn().mockReturnValue({ json });
   await createCheckout(request as never, { status, json } as never, next);
@@ -55,6 +55,7 @@ const run = async () => {
 };
 beforeEach(() => {
   jest.resetAllMocks();
+  request.body.attribution = undefined;
   original = { id: 9, publicId: 'order-original', status: 'pending_payment', paymentStatus: 'unpaid',
     stripePaymentIntentId: 'pi_original', metadata: { checkoutSelectionFingerprint: 'older-selection' }, total: 120, update: jest.fn() };
   replacement = { id: 10, publicId: 'order-replacement', update: jest.fn() };
@@ -67,6 +68,18 @@ beforeEach(() => {
   retrieve.mockResolvedValue({ id: 'pi_original', status: 'requires_payment_method', amount: 12000, currency: 'pln' });
   cancel.mockResolvedValue({ id: 'pi_original', status: 'canceled' });
   create.mockResolvedValue({ id: 'pi_replacement', client_secret: 'test-only' });
+});
+
+it('keeps a recovered checkout on its original Ads source and saves email contribution separately', async () => {
+  const acquisition = { utm_source: 'Google Ads', utm_medium: 'cpc', utm_campaign: 'NYE', gclid: 'original-click', utm_term: 'nye pub crawl', ad_id: '123' };
+  const touch = { utm_source: 'omnilodge', utm_medium: 'email', utm_campaign: 'cart_recovery', utm_content: 'first_recovery_email' };
+  request.body.attribution = { ...touch };
+  (getUsableOngoingCart as jest.Mock).mockResolvedValue({ id: 22, publicId: 'cart-current', orderId: 9,
+    attribution: acquisition, metadata: { recoveryEmailTouch: touch, recoveryAcquisitionAttribution: acquisition } });
+  const { next } = await run();
+  expect(next).not.toHaveBeenCalled();
+  expect(model.create).toHaveBeenCalledWith(expect.objectContaining({ attribution: acquisition,
+    metadata: expect.objectContaining({ recoveryEmailAttribution: touch, originalAcquisitionAttribution: acquisition }) }), { transaction });
 });
 
 it('cancels before replacing a selection, retaining the old order items and total for audit', async () => {
@@ -82,6 +95,8 @@ it('cancels before replacing a selection, retaining the old order items and tota
     idempotencyKey: `storefront-checkout-order-replacement-${checkoutSelectionFingerprint(quote, customer)}`,
   });
   expect(json).toHaveBeenCalledWith(expect.objectContaining({ publicId: 'order-replacement' }));
+  expect(quoteStorefrontCart).toHaveBeenCalledWith(request.body.cart, undefined,
+    expect.objectContaining({ checkoutEmail: customer.email }));
 });
 
 it('does not alter an order if confirmation wins the cancellation race', async () => {

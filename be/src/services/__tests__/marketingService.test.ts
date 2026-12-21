@@ -1,6 +1,6 @@
 jest.mock('../../models/Booking.js', () => ({
   __esModule: true,
-  default: { findAll: jest.fn() },
+  default: { findAll: jest.fn(), sequelize: { query: jest.fn().mockResolvedValue([]) } },
 }));
 jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/ProductType.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -155,6 +155,27 @@ describe('Google Ads runtime API version and cost availability', () => {
       googleAdsCost: 12.5, googleCostCurrency: 'PLN', clickTotal: 5, revenueTotal: 100, costError: null,
     });
     expect(overview.googleAds).toMatchObject({ googleAdsCost: 12.5, costCurrency: 'PLN', costError: null });
+  });
+
+  it('shows acquisition ROAS separately without changing direct revenue or counting the same ad cost twice', async () => {
+    (Booking.sequelize?.query as jest.Mock).mockResolvedValueOnce([{
+      source: 'Google Ads', currency: 'PLN', campaign: 'Pub Crawl', keyword: null, adId: null,
+      originalOrders: 1, directRevenue: 100, views: 1, clicks: 1, crossSellOrders: 1, crossSellRevenue: 250,
+    }]);
+    const overview = await getMarketingOverview(date, date);
+    expect(overview.overall.revenueTotal).toBe(100);
+    expect(overview.googleAds.revenueTotal).toBe(100);
+    expect(overview.successSales?.[0]).toMatchObject({
+      directRevenue: 100, combinedRevenue: 350, adCost: 12.5, directRoas: 8, combinedRoas: 28,
+    });
+    expect(httpPost).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves direct reporting if the referral query is unavailable', async () => {
+    (Booking.sequelize?.query as jest.Mock).mockRejectedValueOnce(new Error('Unavailable'));
+    const overview = await getMarketingOverview(date, date);
+    expect(overview.successSales).toBeNull();
+    expect(overview.googleAds.revenueTotal).toBe(100);
   });
 
   it('reuses same-version reports but refreshes immediately after a Control Panel version change', async () => {

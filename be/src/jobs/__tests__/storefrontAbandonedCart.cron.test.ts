@@ -31,3 +31,9 @@ it('continues past one failed legacy cart and retries it in a later cycle', asyn
   await runStorefrontAbandonedCartRecovery();
   expect(reconcileOngoingCart).toHaveBeenNthCalledWith(3, { id: 1 });
 });
+it('does not restart the first automatic reminder after the final follow-up', async () => {
+  (getConfigValue as jest.Mock).mockImplementation(key => key === 'STOREFRONT_CART_RECONCILIATION_BATCH_SIZE' ? 100 : key === 'STOREFRONT_ABANDONED_CART_EMAIL_ENABLED');
+  (StorefrontOngoingCart.findAll as jest.Mock).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 7, metadata: { recoveryAutomationClosedAt: '2026-12-21T12:00:00Z' } }]);
+  expect(await runStorefrontAbandonedCartRecovery()).toBe(0);
+  expect(StorefrontOngoingCart.update).not.toHaveBeenCalled();
+});

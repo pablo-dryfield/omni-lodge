@@ -47,6 +47,8 @@ jest.mock("../hooks/useModuleAccess", () => ({
   ),
 }));
 
+jest.mock("../store/hooks", () => ({ useAppSelector: (selector: (state: unknown) => unknown) => selector({ session: { roleSlug: "admin" } }) }));
+
 const awaitingOrder = {
   publicId: "1a4f62ba-a79a-4af0-a6d4-9623a60cd775",
   status: "awaiting_transfer" as const,

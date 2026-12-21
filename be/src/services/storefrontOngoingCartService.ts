@@ -16,6 +16,7 @@ import { normalizedCartEmail, normalizedCartName, normalizedCartPhone, resolveCa
 import { findCartIdentityCandidates } from './storefrontCartIdentityRepository.js';
 import { dismissCartWithPaidMatch } from './storefrontCartBookingMatchService.js';
 import { assertCartPaymentsEditable } from './storefrontCartPaymentGuardService.js';
+import { recoveryAcquisitionAttribution } from './storefrontRecoveryAttribution.js';
 
 export const ONGOING_CART_STATUSES = [
   'active',
@@ -250,6 +251,7 @@ export const upsertOngoingCart = async (input: OngoingCartInput): Promise<Storef
     if (ongoing) {
       await ongoing.update({
         ...values,
+        attribution: recoveryAcquisitionAttribution(attribution, ongoing.attribution, ongoing.metadata) ?? null,
         status: ongoing.status === 'checkout_started' ? 'checkout_started' : values.status,
         metadata: { ...cartMetadata(ongoing.metadata, fingerprint, sessionId, clientContext), identityReview: null,
           ...(input.cartVersionProtocol === 1 ? { cartVersionProtocol: 1 } : {}), },
@@ -294,7 +296,10 @@ export const mergeOngoingCartHistory = async (
       details: { matchedBy, activeCartPublicId: current.publicId }, occurredAt: now.toISOString(),
     }].slice(-50),
   } }, { transaction });
-  await current.update({ metadata: { ...current.metadata, mergedCartIds, identityReview: null } }, { transaction });
+  await current.update({ metadata: { ...current.metadata, mergedCartIds, identityReview: null,
+    ...(current.metadata?.recoveryAutomationClosedAt || previous.metadata?.recoveryAutomationClosedAt
+      ? { recoveryAutomationClosedAt: current.metadata?.recoveryAutomationClosedAt ?? previous.metadata?.recoveryAutomationClosedAt } : {}),
+  } }, { transaction });
 };
 
 export const reconcileOngoingCart = async (snapshot: StorefrontOngoingCart): Promise<void> => {

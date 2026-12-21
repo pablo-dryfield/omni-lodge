@@ -10,6 +10,7 @@ import { MARKETING_PRODUCT_SCOPE_KEY, parseMarketingProductScopes, selectMarketi
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { DEFAULT_GOOGLE_ADS_API_VERSION, GOOGLE_ADS_API_VERSION_PATTERN } from '../config/googleAdsConfig.js';
 import { isBookingRevenueRecognized } from './bookings/bookingRevenuePolicy.js';
+import { fetchSuccessSales, type SuccessSalesRow } from './marketingSuccessSales.js';
 
 type MarketingSource = 'Google Ads' | 'Meta Ads';
 
@@ -126,6 +127,7 @@ type GoogleAdsStreamChunk = {
 type MarketingOverview = {
   startDate: string;
   endDate: string;
+  successSales: SuccessSalesRow[] | null;
   overall: TabData & {
     googleAdsCost: number | null;
     googleCostCurrency: string | null;
@@ -1027,9 +1029,15 @@ const buildMarketingOverview = async (startDate: string, endDate: string, apiVer
     clickTotal: totalGoogleClicks,
   });
 
+  // Keep the existing direct reports intact even if referral reporting is unavailable.
+  const successSales = await fetchSuccessSales(Booking.sequelize, normalizedStartDate, normalizedEndDate, selectedIds, {
+    cost: totalGoogleCost, currency: googleCostResult.currency,
+  }).catch(() => null);
+
   return {
     startDate: normalizedStartDate,
     endDate: normalizedEndDate,
+    successSales,
     overall: {
       ...overall,
       googleAdsCost: totalGoogleCost,

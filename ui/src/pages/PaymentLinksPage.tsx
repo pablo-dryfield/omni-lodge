@@ -1,3 +1,4 @@
+import { CartFollowupButton, CartFollowupHistory } from '../components/storefront/CartFollowupTools';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -1504,18 +1505,19 @@ const PaymentLinksPage = () => {
         )}
 
         {activeTab === "ongoing" ? (
-          <OngoingCartsPanel
+          <><CartFollowupHistory /><OngoingCartsPanel
             revision={ongoingRevision}
             renderCustomer={cart => <><Text fw={700}>{cart.customer.fullName}</Text><Text size="xs" c="dimmed">{cart.customer.email}</Text><Text size="xs" c="dimmed">{customerPhone(cart.customer)}</Text><Text size="xs" c="dimmed">{customerCountry(cart.customer.phoneCountry)}</Text>{cart.identityReview && <Tooltip label={cart.identityReview}><Badge color="yellow" variant="light" mt="xs">Name match: check contact</Badge></Tooltip>}</>}
             renderExperiences={cart => <Stack gap="sm">{cart.quote.items.map((item, index) => <ExperienceDetails key={`${item.productName}-${index}`} item={item} />)}</Stack>}
             renderActions={cart => <Group justify="center" gap={2} wrap="wrap">
+              <CartFollowupButton publicId={cart.publicId} />
               <Tooltip label="View cart activity"><Button variant="subtle" px="xs" onClick={() => void openCartActivity(cart)} aria-label="View cart activity"><IconListDetails size={18} /></Button></Tooltip>
               <Tooltip label={cart.recoveryCount > 0 ? "Preview another recovery email" : "Preview recovery email"}><Button variant="subtle" px="xs" loading={previewingRecoveryId === cart.publicId} disabled={cart.status === "sending_recovery"} onClick={() => void previewRecoveryEmail(cart)} aria-label="Preview recovery email"><IconMail size={18} /></Button></Tooltip>
               <Tooltip label="Copy recovery link"><Button variant="subtle" px="xs" onClick={() => void copyRecoveryLink(cart)} aria-label="Copy recovery link"><IconCopy size={18} /></Button></Tooltip>
               <Tooltip label="Open recovery link"><Button component="a" href={`${storefrontBaseUrl}/cart?recover=${cart.publicId}`} target="_blank" rel="noreferrer" variant="subtle" px="xs" aria-label="Open recovery link"><IconExternalLink size={18} /></Button></Tooltip>
               <Tooltip label="Dismiss cart"><Button color="red" variant="subtle" px="xs" onClick={() => void dismissOngoing(cart)} aria-label="Dismiss ongoing cart"><IconBan size={18} /></Button></Tooltip>
             </Group>}
-          />
+          /></>
         ) : activeTab !== "bank-transfers" && loading ? (
           <Box mih={260} style={{ display: "grid", placeItems: "center" }}><Loader /></Box>
         ) : activeTab === "prepared" && links.length === 0 ? (
