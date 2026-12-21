@@ -168,6 +168,11 @@ export const projectStorefrontOrderBookings = async (
     ]);
 
     if (current && options.preserveExistingBookingState) {
+      // Earlier paid-order retries must not restore add-ons removed by a later paid upgrade.
+      if (current.notes?.includes('[Booking upgrade #')) {
+        projected.push(current);
+        continue;
+      }
       // A paid webhook or a manual receipt action may be retried long after a
       // booking was amended in Manifest. Repair only projection metadata that
       // is absent; never restore stale order values over a staff amendment.

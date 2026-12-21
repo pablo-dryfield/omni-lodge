@@ -1,10 +1,11 @@
 jest.mock('../bookingBalanceService.js', () => ({ balanceRows: jest.fn().mockResolvedValue([]) }));
+jest.mock('../preparedBookingUpgradeService.js', () => ({ latestPreparedUpgradePayment: jest.fn().mockResolvedValue(null) }));
 jest.mock('../../../__mocks__/sequelizeModelStub', () => jest.requireMock('../../../models/User.js'));
 jest.mock('../../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock('../../../models/BookingEvent.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../../models/StorefrontOrder.js', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock('../../../models/User.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
-jest.mock('../../../finance/services/stripeClient.js', () => ({ getStripeClient: jest.fn(), getDirectStripeClient: jest.fn(), normalizeDirectStripeMerchant: (v: string) => v === 'food-tour' ? 'food-tour' : undefined }));
+jest.mock('../../../finance/services/stripeClient.js', () => ({ getStripeClient: jest.fn(), getStorefrontStripeClient: jest.fn(), getDirectStripeClient: jest.fn(), normalizeDirectStripeMerchant: (v: string) => v === 'food-tour' ? 'food-tour' : undefined }));
 jest.mock('../../ecwidService.js', () => ({ getEcwidOrder: jest.fn() }));
 jest.mock('../../configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
 
@@ -13,7 +14,8 @@ import Booking from '../../../models/Booking';
 import BookingEvent from '../../../models/BookingEvent';
 import StorefrontOrder from '../../../models/StorefrontOrder';
 import User from '../../../models/User';
-import { getDirectStripeClient, getStripeClient } from '../../../finance/services/stripeClient';
+import { getDirectStripeClient, getStorefrontStripeClient, getStripeClient } from '../../../finance/services/stripeClient';
+import { latestPreparedUpgradePayment } from '../preparedBookingUpgradeService';
 import { getEcwidOrder } from '../../ecwidService';
 import { getConfigValue, refreshConfigCacheKeys } from '../../configService';
 import { getBookingPaymentDetails, getBookingPaymentEvents, getBookingStripeFeeSnapshot, paymentReadError } from '../bookingPaymentService';
@@ -35,16 +37,32 @@ const event = (id: string, data: object, type = 'payment_intent.succeeded') => (
 
 beforeEach(() => {
   jest.resetAllMocks(); (balanceRows as jest.Mock).mockResolvedValue([]); jest.useFakeTimers().setSystemTime(now * 1000);
+  (latestPreparedUpgradePayment as jest.Mock).mockResolvedValue(null);
   (Booking.findByPk as jest.Mock).mockResolvedValue(booking());
   (BookingEvent.findAll as jest.Mock).mockResolvedValue([]); (User.findAll as jest.Mock).mockResolvedValue([]);
   (getConfigValue as jest.Mock).mockImplementation(key => ({ BOOKING_PAYMENTS_PAGE_SIZE: 10, BOOKING_PAYMENTS_EVENT_SCAN_PAGES: 2, BOOKING_PAYMENTS_REQUEST_TIMEOUT_MS: 4000 } as Record<string, number>)[key]);
   (getStripeClient as jest.Mock).mockReturnValue(client); (getDirectStripeClient as jest.Mock).mockReturnValue(client);
+  (getStorefrontStripeClient as jest.Mock).mockReturnValue(client);
   client.paymentIntents.retrieve.mockResolvedValue(intent()); client.charges.retrieve.mockResolvedValue(response(charge()));
   client.accounts.retrieve.mockResolvedValue(response({ id: 'acct_Main' })); client.charges.list.mockResolvedValue(list([charge()]));
   client.refunds.list.mockResolvedValue(list([{ id: 're_One', amount: 3000, currency: 'pln', status: 'succeeded', created: now - 10, reason: 'requested_by_customer' }]));
   client.disputes.list.mockResolvedValue(list()); client.events.list.mockResolvedValue(list());
 });
 afterEach(() => jest.useRealTimers());
+
+it('loads only the additional Stripe receipt for a Viator principal with prior payment credit', async () => {
+  (Booking.findByPk as jest.Mock).mockResolvedValue(booking({ platform: 'viator', notes: '[Booking upgrade #17]', priceGross: '500.00' }));
+  (latestPreparedUpgradePayment as jest.Mock).mockResolvedValue({ publicId: 'upgrade-order', total: '200',
+    stripePaymentIntentId: 'pi_One', metadata: { stripeMode: 'live', priorPaymentCredit: 300 } });
+  client.paymentIntents.retrieve.mockResolvedValue(intent({ amount: 20000, amount_received: 20000,
+    latest_charge: charge({ amount: 20000, amount_captured: 20000, amount_refunded: 0 }) }));
+  const result = await getBookingPaymentDetails(42);
+  expect(result).toMatchObject({ state: 'available', scope: 'order', merchant: 'OmniLodge', orderReference: 'upgrade-order',
+    recorded: { amount: '500.00' }, payment: { amount: 20000, amountReceived: 20000, amountRefunded: 0 } });
+  expect(getStorefrontStripeClient).toHaveBeenCalled();
+  expect(getDirectStripeClient).not.toHaveBeenCalled();
+  expect(getStripeClient).not.toHaveBeenCalled();
+});
 
 it('reads a fee without loading unrelated payment history or mutating a booking', async () => {
   const result = await getBookingStripeFeeSnapshot(booking({ stripeMerchant: 'food-tour' }) as never, { timeout: 5000 });
@@ -53,6 +71,14 @@ it('reads a fee without loading unrelated payment history or mutating a booking'
   expect(client.refunds.list).not.toHaveBeenCalled();
   expect(client.accounts.retrieve).not.toHaveBeenCalled();
   expect(JSON.stringify(result)).not.toContain('PRIVATE');
+});
+
+it('keeps fee synchronization on the original receipt so prior and upgrade fees can be summed once', async () => {
+  const original = booking({ notes: 'Stripe payment: pi_One\nStripe livemode: true\n[Booking upgrade #17]' });
+  await getBookingStripeFeeSnapshot(original as never, { timeout: 5000 }, { originalReceipt: true });
+  expect(latestPreparedUpgradePayment).not.toHaveBeenCalled();
+  expect(getStorefrontStripeClient).not.toHaveBeenCalled();
+  expect(client.paymentIntents.retrieve).toHaveBeenCalledWith('pi_One', expect.anything(), { timeout: 5000 });
 });
 
 it.each([null, { id: 'txn_One', fee: 0, currency: 'pln' }])('keeps unavailable fees distinct from a verified zero fee: %j', async balance => {

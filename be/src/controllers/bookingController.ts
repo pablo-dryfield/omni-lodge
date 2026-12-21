@@ -1,6 +1,8 @@
 import { buildConfiguredCartFollowupExample } from '../services/storefrontCartFollowupPreview.js';
 import { validateEmailBody } from '../services/messageCenter/emailTemplates.js';
 import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
+import { mergedBookingMemberIds, mergedBookingSearchIds } from '../services/bookings/bookingMergeAliases.js';
+import { assertPreparedUpgradeRefundSource } from '../services/bookings/bookingUpgradePolicy.js';
 import { changeBookingAddonRefundAction } from '../services/bookingAddonRefundActionService.js';
 import { Request, Response } from 'express';
 import { isAxiosError } from 'axios';
@@ -4088,9 +4090,10 @@ export const getManifest = async (req: AuthenticatedRequest, res: Response): Pro
       acceptedProductKeys.add(canonicalProductKey);
     }
 
+    const aliasIds = hasSearch ? await mergedBookingSearchIds(searchTerm) : [];
     const rows = await Booking.findAll({
       where: excludeMergedBookings(hasSearch
-        ? buildManifestBookingSearchWhere(searchTerm)
+        ? { [Op.or]: [buildManifestBookingSearchWhere(searchTerm), ...(aliasIds.length ? [{ id: { [Op.in]: aliasIds } }] : [])] }
         : {
             experienceDate: targetDate,
             ...(hasNumericProductId ? { productId: numericProductId } : {}),
@@ -4723,9 +4726,10 @@ export const getBookingDetails = async (req: AuthenticatedRequest, res: Response
       return;
     }
 
+    const memberIds = booking.notes?.includes('[Booking upgrade #') ? await mergedBookingMemberIds(Number(booking.id)) : [booking.id];
     const [bookingEvents, storeActivity] = await Promise.all([
       BookingEvent.findAll({
-        where: { bookingId: booking.id },
+        where: memberIds.length > 1 ? { bookingId: { [Op.in]: memberIds } } : { bookingId: booking.id },
         order: [['id', 'DESC']],
       }),
       getBookingStorefrontActivity({
@@ -5363,6 +5367,7 @@ const resolveDirectStripeTransaction = async (booking: Booking): Promise<{
   stripeMerchant: DirectStripeMerchant | null;
 }> => {
   assertStripeRefundEligiblePayment(booking);
+  assertPreparedUpgradeRefundSource(booking);
   if (isStorefrontBooking(booking)) {
     const order = await findStorefrontOrderForBooking(booking);
     assertStripeRefundEligiblePayment(order);
@@ -5922,6 +5927,7 @@ export const counterBookingAddonRefund = async (req: AuthenticatedRequest, res: 
       expectedExtras: body.expectedExtras,
       selectionKey: typeof body.selectionKey === 'string' ? body.selectionKey : undefined,
       resolvePayment: async (booking, transaction): Promise<CounterRefundPayment> => {
+        assertPreparedUpgradeRefundSource(booking);
         const direct = booking.platform === 'omnilodge' ? await resolveDirectStripeTransaction(booking) : null;
         const ecwid = direct ? null : requireStripeRefundPreview(await buildEcwidRefundPreview(booking));
         const stripe = direct?.stripe ?? ecwid!.stripe;

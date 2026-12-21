@@ -5,6 +5,7 @@ import Booking from '../models/Booking.js';
 import BookingAddon from '../models/BookingAddon.js';
 import BookingEvent from '../models/BookingEvent.js';
 import HttpError from '../errors/HttpError.js';
+import { assertPreparedUpgradeRefundSource } from './bookings/bookingUpgradePolicy.js';
 import { normalizeBookingExtrasSnapshot } from '../utils/bookingExtras.js';
 import type { OrderExtras } from '../types/booking.js';
 
@@ -233,6 +234,7 @@ export const runCounterAddonRefund = async ({
   return sequelize.transaction(async (transaction) => {
     const initial = await Booking.findByPk(bookingId, { transaction });
     if (!initial) throw new HttpError(404, 'Booking not found.');
+    assertPreparedUpgradeRefundSource(initial);
     if (!['ecwid', 'omnilodge'].includes(initial.platform)) throw new HttpError(400, 'Stripe add-on verification is available for Ecwid and OmniLodge card bookings only.');
     // Serialize all counter refunds/rectifications for the same order, across tabs and bookings.
     await sequelize.query('SELECT pg_advisory_xact_lock(hashtextextended(:identity, 0))', {
@@ -240,6 +242,7 @@ export const runCounterAddonRefund = async ({
     });
     const booking = await Booking.findByPk(bookingId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!booking || booking.status === 'cancelled') throw new HttpError(409, 'This booking is no longer active.');
+    assertPreparedUpgradeRefundSource(booking);
     const currentExtras = normalizeBookingExtrasSnapshot(booking.addonsSnapshot);
     const expected = object(expectedExtras);
     for (const key of EXTRA_KEYS) {

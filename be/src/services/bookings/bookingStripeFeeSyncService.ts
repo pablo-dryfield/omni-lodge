@@ -8,6 +8,7 @@ import HttpError from '../../errors/HttpError.js';
 import { extractDirectStripeMode, extractDirectStripeTransactionId } from './bookingStripeReference.js';
 import { normalizeDirectStripeMerchant } from '../../finance/services/stripeClient.js';
 import { getBookingStripeFeeSnapshot, paymentReadError, type BookingStripeFeeSnapshot } from './bookingPaymentService.js';
+import { recordPreparedUpgradeStripeFee } from './preparedBookingUpgradeService.js';
 import { allocateBookingStripeFee, normalizeStripeFeeForBooking } from './stripeProcessingFee.js';
 export { allocateBookingStripeFee } from './stripeProcessingFee.js';
 
@@ -52,7 +53,7 @@ export const synchronizeBookingStripeFee = async (
   booking: Booking,
   { dryRun = true, options }: { dryRun?: boolean; options: Stripe.RequestOptions },
 ): Promise<{ bookingIds: number[]; updated: number; wouldUpdate: number; ready: boolean }> => {
-  const snapshot = await getBookingStripeFeeSnapshot(booking, options);
+  const snapshot = await getBookingStripeFeeSnapshot(booking, options, { originalReceipt: true });
   if (!snapshot) return { bookingIds: [Number(booking.id)], updated: 0, wouldUpdate: 0, ready: false };
   const where = relatedWhere(booking, snapshot);
   return sequelize.transaction(async transaction => {
@@ -84,6 +85,7 @@ export const synchronizeBookingStripeFee = async (
       if (dryRun) continue;
       const previous = { amount: peer.processingFee, currency: peer.processingFeeCurrency };
       await peer.update({ processingFee: fee, processingFeeCurrency: reporting.currency }, { transaction });
+      await recordPreparedUpgradeStripeFee(peer, fee, reporting.currency, transaction);
       await AuditLog.create({ actorId: null, action: 'booking.stripe_fee_synced', entity: 'booking', entityId: String(peer.id),
         metaJson: { source: 'stripe_balance_transaction', previous, amount: fee, currency: reporting.currency,
           feeMinor: snapshot.feeMinor, settlementCurrency: snapshot.currency, chargeCurrency: snapshot.chargeCurrency,

@@ -11,6 +11,7 @@ import Channel from '../models/Channel.js';
 import Product from '../models/Product.js';
 import GetYourGuideReservation from '../models/GetYourGuideReservation.js';
 import HttpError from '../errors/HttpError.js';
+import { suppressPreparedUpgradeProviderReplay } from './bookings/preparedBookingUpgradeService.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { evaluateStorefrontAvailability } from './storefrontAvailabilityService.js';
 import { defaultBookingPickup } from './bookings/bookingPickupPolicy.js';
@@ -182,6 +183,7 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
         booking = await Booking.findOne({ where: { id: hold.bookingId, platform: PLATFORM, platformBookingId: gygReference }, transaction, lock: true });
         // Amendments cancel the old version AFTER confirming its replacement.
         if (booking?.platformOrderId === hold.bookingReference) {
+          await suppressPreparedUpgradeProviderReplay(booking, new Date(), transaction);
           await booking.update({ status: 'cancelled', cancelledAt: new Date(), statusChangedAt: new Date(), processedAt: new Date() }, { transaction });
           await BookingEvent.create({ bookingId: booking.id, platform: PLATFORM, eventType: 'cancelled', statusAfter: 'cancelled', occurredAt: new Date(), processedAt: new Date(), eventPayload: { source: 'getyourguide-api', operation, bookingReference: hold.bookingReference } } as never, { transaction });
         }
@@ -255,7 +257,10 @@ export async function ingestGetYourGuidePayload(payload: unknown, options: { ope
       const reassignment = await applyAutomaticBookingReassignmentRules({ platform: PLATFORM, productId: booking?.productId ?? null, productName: booking?.productName ?? null, experienceDate: booking?.experienceDate ?? null, experienceStartAt: booking?.experienceStartAt ?? null }, patch, { transaction, timezoneName: timeZone() });
       const values = { ...reassignment.patch, platformOrderId: bookingReference, status: booking ? 'amended' as const : 'confirmed' as const, paymentStatus: 'paid' as const, cancelledAt: null, statusChangedAt: now, processedAt: now, sourceReceivedAt: now };
       const eventType = booking ? 'amended' : 'created';
-      if (booking) await booking.update(values as Partial<Booking>, { transaction });
+      if (booking) {
+        await suppressPreparedUpgradeProviderReplay(booking, now, transaction);
+        await booking.update(values as Partial<Booking>, { transaction });
+      }
       else booking = await Booking.create({ platform: PLATFORM, platformBookingId: gygReference, attendanceStatus: 'pending', ...values } as never, { transaction });
       await syncGygBookingAddons(booking.id, extras.snapshot.addons, currency, transaction);
       const sizeAddons = (mapping.addons ?? []).filter(a => a.fulfillment === 'size-follow-up').map(a => a.addonId);

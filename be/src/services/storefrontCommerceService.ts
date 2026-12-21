@@ -90,6 +90,14 @@ export type StorefrontQuote = {
   addonTotal: number;
   calculatedAmountBeforeDiscount?: number;
   amountBeforeDiscountOverride?: number | null;
+  /** Verified earlier customer payment, separate from a genuine discount. */
+  priorPaymentCredit?: number;
+  totalBeforeCredit?: number;
+  bookingUpgrade?: {
+    originalBookingId: number; originalReference: string; originalProduct: string;
+    originalDate: unknown; originalStartAt: unknown; originalTime: string; originalGuests: number;
+    principal: 'existing' | 'new'; priorPaymentAmount: number;
+  };
   discountTotal: number;
   total: number;
   discountCode: string | null;

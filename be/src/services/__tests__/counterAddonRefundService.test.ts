@@ -58,6 +58,13 @@ const run = (operation: 'verify' | 'refund' | 'rectify', selectionKey?: string) 
 });
 
 describe('Stripe add-on verification', () => {
+  it.each(['verify', 'refund', 'rectify'] as const)('requires individual receipt reconciliation for a merged upgrade during %s', async operation => {
+    booking.notes = '[Booking upgrade #17]';
+    await expect(run(operation)).rejects.toMatchObject({ status: 409 });
+    expect(resolvePayment).not.toHaveBeenCalled();
+    expect(client.refunds.create).not.toHaveBeenCalled();
+    expect(addon.save).not.toHaveBeenCalled();
+  });
   it('reads Stripe without issuing money or changing attendance/bookings', async () => {
     const result = await run('verify');
     expect(result.verification.status).toBe('clear');

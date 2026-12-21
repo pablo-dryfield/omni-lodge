@@ -78,12 +78,22 @@ export async function requireBookingProductScope(req: AuthenticatedRequest, res:
   try {
     const bookingId = Number(req.params.bookingId);
     if (!Number.isInteger(bookingId) || bookingId <= 0) throw new HttpError(400, 'Invalid booking id');
-    const booking = await Booking.findByPk(bookingId, { attributes: ['id', 'productId'] });
+    let booking = await Booking.findByPk(bookingId, { attributes: ['id', 'productId', 'notes'] });
     if (!booking) throw new HttpError(404, 'Booking not found');
+    const aliases = booking.notes?.includes('[Booking upgrade #')
+      ? await (await import('./bookings/bookingMergeAliases.js')).mergedBookingSearchIds(String(bookingId)) : [];
+    if (aliases.length) {
+      booking = await Booking.findByPk(aliases[0], { attributes: ['id', 'productId', 'notes'] });
+      if (!booking) throw new HttpError(404, 'Principal booking not found');
+    }
     const allowed = await getAllowedProductTypeIds(req);
     if (allowed !== null) {
       if (booking.productId == null) throw new HttpError(403, 'This booking has no product scope assignment');
       await requireProductAccess(req, booking.productId);
+    }
+    if (aliases.length) {
+      if (req.method !== 'GET') throw new HttpError(409, `This booking was merged. Open principal booking #${booking.id} before making changes.`);
+      req.params.bookingId = String(booking.id);
     }
     next();
   } catch (error) {
