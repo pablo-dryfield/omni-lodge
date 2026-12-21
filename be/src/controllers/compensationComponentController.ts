@@ -10,6 +10,15 @@ import FinanceAccount from '../finance/models/FinanceAccount.js';
 import FinanceCategory from '../finance/models/FinanceCategory.js';
 import { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { validateGuidingSettlementPolicy } from '../services/guideCommissionSettlementService.js';
+import { validateGuideRateDates } from '../services/datedGuideCommissionService.js';
+import { resolveCompensationEligibilityPolicy, validateCompensationEligibilityPolicy } from '../services/compensationEligibilityPolicyService.js';
+
+const validateCompensationConfig = (config: Record<string, unknown> | undefined): string | null => {
+  const candidate = config?.guideCommission;
+  return validateGuidingSettlementPolicy(config) ?? validateCompensationEligibilityPolicy(config)
+    ?? validateGuideRateDates(candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+      ? candidate as Record<string, unknown> : null);
+};
 
 const CATEGORY_VALUES = new Set(['base', 'commission', 'incentive', 'bonus', 'review', 'deduction', 'adjustment']);
 const CALCULATION_METHOD_VALUES = new Set([
@@ -353,7 +362,7 @@ export const createCompensationComponent = async (req: AuthenticatedRequest, res
   try {
     const actorId = getActorId(req);
     const payload = sanitizeComponentPayload(req.body ?? {});
-    const policyError = validateGuidingSettlementPolicy(payload.config);
+    const policyError = validateCompensationConfig(payload.config);
     if (policyError) { res.status(400).json([{ message: policyError }]); return; }
     if (!payload.name || !payload.slug) {
       res.status(400).json([{ message: 'Name (and slug) are required' }]);
@@ -394,7 +403,7 @@ export const updateCompensationComponent = async (req: AuthenticatedRequest, res
     }
     const actorId = getActorId(req);
     const payload = sanitizeComponentPayload(req.body ?? {});
-    const policyError = validateGuidingSettlementPolicy(payload.config);
+    const policyError = validateCompensationConfig(payload.config);
     if (policyError) { res.status(400).json([{ message: policyError }]); return; }
     payload.updatedBy = actorId;
 
@@ -480,6 +489,11 @@ const validateAssignmentTargets = async (
   if (!TARGET_SCOPE_VALUES.has(scope)) {
     throw new Error('INVALID_TARGET_SCOPE');
   }
+  const component = await CompensationComponent.findByPk(componentId);
+  const policy = resolveCompensationEligibilityPolicy(component?.config, payload.config);
+  if (scope === 'global' && policy.excludedUserIds.length > 0) {
+    throw new Error('INVALID_POLICY_SCOPE');
+  }
   if (scope === 'shift_role') {
     if (!payload.shiftRoleId) {
       throw new Error('SHIFT_ROLE_REQUIRED');
@@ -541,6 +555,8 @@ export const createCompensationComponentAssignment = async (req: AuthenticatedRe
     await ensureComponentExists(componentId);
     const actorId = getActorId(req);
     const payload = sanitizeAssignmentPayload(req.body ?? {});
+    const configError = validateCompensationConfig(payload.config);
+    if (configError) { res.status(400).json([{ message: configError }]); return; }
     payload.targetScope = (payload.targetScope ?? 'global') as CompensationTargetScope;
     payload.componentId = componentId;
     payload.createdBy = actorId;
@@ -598,6 +614,7 @@ export const createCompensationComponentAssignment = async (req: AuthenticatedRe
       USER_NOT_FOUND: 'User not found',
       USER_TYPE_NOT_FOUND: 'User type not found',
       INVALID_DATE_RANGE: 'effectiveEnd must be on or after effectiveStart',
+      INVALID_POLICY_SCOPE: 'Eligibility filters require an explicit role, staff type or user target.',
     };
     const code = (error as Error).message;
     if (code in messageMap) {
@@ -621,6 +638,8 @@ export const updateCompensationComponentAssignment = async (req: AuthenticatedRe
     const existing = await ensureAssignmentExists(componentId, assignmentId);
     const actorId = getActorId(req);
     const payload = sanitizeAssignmentPayload({ ...existing.get(), ...req.body });
+    const configError = validateCompensationConfig(payload.config);
+    if (configError) { res.status(400).json([{ message: configError }]); return; }
     payload.updatedBy = actorId;
     payload.currencyCode = payload.currencyCode ? normalizeCurrency(payload.currencyCode) : existing.currencyCode;
 
@@ -683,6 +702,7 @@ export const updateCompensationComponentAssignment = async (req: AuthenticatedRe
       USER_NOT_FOUND: 'User not found',
       USER_TYPE_NOT_FOUND: 'User type not found',
       INVALID_DATE_RANGE: 'effectiveEnd must be on or after effectiveStart',
+      INVALID_POLICY_SCOPE: 'Eligibility filters require an explicit role, staff type or user target.',
     };
     if (code in messageMap) {
       res.status(400).json([{ message: messageMap[code] }]);
