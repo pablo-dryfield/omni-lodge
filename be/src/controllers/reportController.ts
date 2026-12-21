@@ -153,6 +153,13 @@ import {
   partitionGuideCommission,
 } from "../services/guideCommissionSettlementService.js";
 import {
+  calculateCounterStaffFlatEarnings,
+  counterStaffFlatPolicy,
+  replacesCounterGuideCommission,
+  type CounterStaffFlatCounter,
+  type CounterStaffFlatEarnings,
+} from "../services/counterStaffFlatCompensationService.js";
+import {
   getShiftRoleMembersForRange,
   getStaffProfileTypePeriodsForRange,
   getStaffTypeMembersForRange,
@@ -2469,6 +2476,7 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
     });
 
     const dailyAggregates = new Map<number, DailyAggregate>();
+    const flatPaymentCounters: CounterStaffFlatCounter[] = [];
 
     const getOrCreateDailyAggregate = (counterId: number, meta: CounterMeta): DailyAggregate => {
       let aggregate = dailyAggregates.get(counterId);
@@ -2517,12 +2525,16 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
 
       const aggregate = getOrCreateDailyAggregate(counter.id, meta);
       aggregate.totalCustomers += customers;
+      flatPaymentCounters.push({ id: counter.id, date: meta.dateKey, productId: meta.productId,
+        productName: meta.productName ?? "Product payout", status: meta.status ?? "draft", customers,
+        staff: staffForCounter.map(staff => ({ userId: Number(staff.userId), role: staff.role })) });
 
       if (staffForCounter.length === 0 || customers === 0) {
         return;
       }
 
-      const commissionRate = resolveGuideCommissionRate(guideCommissionRates, meta.productId);
+      const commissionRate = replacesCounterGuideCommission(typedComponents, meta.productId, meta.dateKey)
+        ? 0 : resolveGuideCommissionRate(guideCommissionRates, meta.productId);
       const totalCommissionForCounter = customers * commissionRate;
       const commissionPerStaff = totalCommissionForCounter / staffForCounter.length;
 
@@ -2665,6 +2677,9 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
     const nightReportStats: NightReportStatsMap = requiresNightReportMetrics
       ? await fetchLeaderNightReportStats(start, end)
       : new Map();
+    const counterStaffFlatEarnings = calculateCounterStaffFlatEarnings(
+      typedComponents, flatPaymentCounters, assignmentEligibilityDates,
+    );
 
     applyCompensationComponents(
       commissionDataByUser,
@@ -2676,6 +2691,7 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       taskScoreContext,
       nightReportStats,
       productBucketsByUser,
+      counterStaffFlatEarnings,
     );
     await applyAssistantManagerSalaryTakeoverSplits(commissionDataByUser);
 
@@ -7550,6 +7566,7 @@ const computeAssignmentAmount = (
   rangeEnd: dayjs.Dayjs,
   eligibleDates: ReadonlySet<string> | null,
   assignmentEligibilityDatesByUser: ReadonlyMap<number, ReadonlySet<string>> | null,
+  counterStaffFlatEarnings: CounterStaffFlatEarnings,
 ): ComponentComputationResult => {
   const reviewRequirement = resolveReviewTargetRequirement(component, assignment);
   const performanceTierSettings = resolvePerformanceTierSettings(component, assignment);
@@ -7641,6 +7658,13 @@ const computeAssignmentAmount = (
       earningBreakdown: resolvedEarningBreakdown,
     };
   };
+
+  if (counterStaffFlatPolicy(component)) {
+    const earnings = (counterStaffFlatEarnings.get(assignment.id)?.get(summary.userId) ?? [])
+      .filter(entry => eligibleDates?.has(entry.date));
+    return applyCompensationGates(earnings.reduce((sum, entry) => sum + entry.amount, 0),
+      undefined, undefined, undefined, earnings.map(({ date, amount }) => ({ date, amount })));
+  }
 
   if (component.calculationMethod === "task_score") {
     const taskScorePayout = computeTaskScorePayout(
@@ -7864,6 +7888,7 @@ const applyCompensationComponents = (
   taskScoreContext: TaskScoreContext,
   nightReportStats: NightReportStatsMap,
   productBucketsByUser: ProductBucketLookup,
+  counterStaffFlatEarnings: CounterStaffFlatEarnings,
 ) => {
   const nightReportBestCache = new Map<string, NightReportBestCacheEntry>();
   summaries.forEach((summary) => {
@@ -7914,6 +7939,7 @@ const applyCompensationComponents = (
             rangeEnd,
             eligibleDates,
             eligibilityDatesByUser,
+            counterStaffFlatEarnings,
           );
           acc.amount += computation.amount;
           if (computation.baseDaysCount !== undefined) {
@@ -7981,7 +8007,21 @@ const applyCompensationComponents = (
           summary.totalPayout += aggregate.amount;
         }
 
-        if (aggregate.amount > 0 && component.category === "commission" && summary.totalCommission > 0) {
+        if (aggregate.amount > 0 && counterStaffFlatPolicy(component)) {
+          const earnings = assignments.flatMap(assignment =>
+            counterStaffFlatEarnings.get(assignment.id)?.get(summary.userId) ?? []);
+          const rawTotal = earnings.reduce((sum, entry) => sum + entry.amount, 0);
+          let allocated = 0;
+          earnings.forEach((entry, index) => {
+            const amount = index === earnings.length - 1 ? roundCurrencyValue(aggregate.amount - allocated)
+              : roundCurrencyValue(aggregate.amount * entry.amount / rawTotal);
+            allocated = roundCurrencyValue(allocated + amount);
+            allocateComponentToProduct(productBucketsByUser, summary.userId, entry.productId,
+              entry.productName, component.id, amount);
+            recordCounterIncentiveMarker(summary, entry.counterId, component.name, amount);
+            recordCounterIncentiveTotal(summary, entry.counterId, amount);
+          });
+        } else if (aggregate.amount > 0 && component.category === "commission" && summary.totalCommission > 0) {
           const userBuckets = productBucketsByUser.get(summary.userId);
           if (userBuckets) {
             const positiveBuckets = Array.from(userBuckets.values()).filter(

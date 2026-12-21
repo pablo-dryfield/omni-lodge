@@ -10,6 +10,7 @@ import FinanceAccount from '../finance/models/FinanceAccount.js';
 import FinanceCategory from '../finance/models/FinanceCategory.js';
 import { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { validateGuidingSettlementPolicy } from '../services/guideCommissionSettlementService.js';
+import { validateCounterStaffFlatConfig } from '../services/counterStaffFlatCompensationService.js';
 
 const CATEGORY_VALUES = new Set(['base', 'commission', 'incentive', 'bonus', 'review', 'deduction', 'adjustment']);
 const CALCULATION_METHOD_VALUES = new Set([
@@ -353,7 +354,9 @@ export const createCompensationComponent = async (req: AuthenticatedRequest, res
   try {
     const actorId = getActorId(req);
     const payload = sanitizeComponentPayload(req.body ?? {});
-    const policyError = validateGuidingSettlementPolicy(payload.config);
+    const policyError = validateGuidingSettlementPolicy(payload.config) ?? validateCounterStaffFlatConfig(payload.config)
+      ?? (payload.config?.counterStaffFlat !== undefined && payload.calculationMethod !== 'flat'
+        ? 'counterStaffFlat requires the flat calculation method.' : null);
     if (policyError) { res.status(400).json([{ message: policyError }]); return; }
     if (!payload.name || !payload.slug) {
       res.status(400).json([{ message: 'Name (and slug) are required' }]);
@@ -394,7 +397,12 @@ export const updateCompensationComponent = async (req: AuthenticatedRequest, res
     }
     const actorId = getActorId(req);
     const payload = sanitizeComponentPayload(req.body ?? {});
-    const policyError = validateGuidingSettlementPolicy(payload.config);
+    const existing = await CompensationComponent.findByPk(id);
+    if (!existing) { res.status(404).json([{ message: 'Compensation component not found' }]); return; }
+    const nextConfig = payload.config ?? existing.config;
+    const policyError = validateGuidingSettlementPolicy(nextConfig) ?? validateCounterStaffFlatConfig(nextConfig)
+      ?? (nextConfig?.counterStaffFlat !== undefined && (payload.calculationMethod ?? existing.calculationMethod) !== 'flat'
+        ? 'counterStaffFlat requires the flat calculation method.' : null);
     if (policyError) { res.status(400).json([{ message: policyError }]); return; }
     payload.updatedBy = actorId;
 
@@ -479,6 +487,12 @@ const validateAssignmentTargets = async (
   const scope = (payload.targetScope ?? 'global') as CompensationTargetScope;
   if (!TARGET_SCOPE_VALUES.has(scope)) {
     throw new Error('INVALID_TARGET_SCOPE');
+  }
+  const component = await CompensationComponent.findByPk(componentId);
+  if (component?.config?.counterStaffFlat !== undefined && (scope !== 'global'
+    || !payload.effectiveStart || !payload.effectiveEnd || Number(payload.baseAmount ?? 0) < 0
+    || Number(payload.unitAmount ?? 0) !== 0)) {
+    throw new Error('INVALID_COUNTER_STAFF_FLAT_ASSIGNMENT');
   }
   if (scope === 'shift_role') {
     if (!payload.shiftRoleId) {
@@ -598,6 +612,7 @@ export const createCompensationComponentAssignment = async (req: AuthenticatedRe
       USER_NOT_FOUND: 'User not found',
       USER_TYPE_NOT_FOUND: 'User type not found',
       INVALID_DATE_RANGE: 'effectiveEnd must be on or after effectiveStart',
+      INVALID_COUNTER_STAFF_FLAT_ASSIGNMENT: 'Counter staff flat payments require a global assignment with both effective dates, a non-negative base amount and zero unit amount.',
     };
     const code = (error as Error).message;
     if (code in messageMap) {
@@ -683,6 +698,7 @@ export const updateCompensationComponentAssignment = async (req: AuthenticatedRe
       USER_NOT_FOUND: 'User not found',
       USER_TYPE_NOT_FOUND: 'User type not found',
       INVALID_DATE_RANGE: 'effectiveEnd must be on or after effectiveStart',
+      INVALID_COUNTER_STAFF_FLAT_ASSIGNMENT: 'Counter staff flat payments require a global assignment with both effective dates, a non-negative base amount and zero unit amount.',
     };
     if (code in messageMap) {
       res.status(400).json([{ message: messageMap[code] }]);
