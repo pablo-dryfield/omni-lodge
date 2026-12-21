@@ -477,6 +477,7 @@ describe('CounterRegistryService departure creation', () => {
   const methods = CounterRegistryService as unknown as { buildContext: (...args: unknown[]) => unknown; buildPayload: (...args: unknown[]) => unknown };
   beforeEach(() => {
     jest.clearAllMocks();
+    mockBookingFindAll.mockResolvedValue([]);
     Object.assign(Counter, { findOne: jest.fn().mockResolvedValue(null),
       findOrCreate: jest.fn().mockResolvedValue([counter, true]) });
     Object.assign(Product, { findByPk: jest.fn().mockResolvedValue({ id: 32, storefrontConfig: { startTimes: ['17:00', '19:30'] } }) });
@@ -495,6 +496,11 @@ describe('CounterRegistryService departure creation', () => {
     await CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32 }, 1);
     expect(Counter.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ departureTime: '17:00' }),
       defaults: expect.objectContaining({ departureTime: '17:00', departureTimeZone: 'Europe/Warsaw' }) }));
+  });
+  it('accepts a legacy time still present in bookings for the selected date', async () => {
+    mockBookingFindAll.mockResolvedValue([{ experienceStartAt: '2026-12-31T20:00:00Z' }]);
+    await CounterRegistryService.findOrCreateCounter({ date: counter.date, userId: 2, productId: 32, departureTime: '21:00' }, 1);
+    expect(Counter.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ departureTime: '21:00' }) }));
   });
   it('does not silently replace the existing departure manager', async () => {
     (Counter.findOrCreate as jest.Mock).mockResolvedValue([{ ...counter, userId: 3 }, false]);
