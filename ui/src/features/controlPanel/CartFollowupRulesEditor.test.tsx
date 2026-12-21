@@ -21,15 +21,16 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = jest.fn();
   Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true,
     value: jest.fn(() => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() })) });
-  (axiosInstance.get as jest.Mock).mockResolvedValue({ data: { products: [{ id: 32, name: 'NYE Pub Crawl' }] } });
+  Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID: () => '00000000-0000-4000-8000-000000000001' } });
+  (axiosInstance.get as jest.Mock).mockImplementation(async url => ({ data: url === '/storefront/products' ? { products: [{ id: 32, name: 'NYE Pub Crawl' }] } : { data: [{ id: 55, code: 'GROUP-DISCOUNT-25', name: 'Pub Crawl groups', isActive: true, type: 'fixed', value: 25, currency: 'PLN', applicationBasis: 'person', minGuests: 8, productIds: [28] }] } }));
 });
 
 it('keeps sending disabled by default and requires an explicit start date when enabling', async () => {
   render(<Editor />);
-  expect(screen.getByLabelText('Enable personal discount follow-up')).not.toBeChecked();
+  expect(screen.getByLabelText('Enable this follow-up rule')).not.toBeChecked();
   expect(screen.getByLabelText('Apply the code automatically from the recovery link')).toBeChecked();
   expect(screen.getByRole('switch', { name: /Show experience highlight video/ })).toBeChecked();
-  fireEvent.click(screen.getByLabelText('Enable personal discount follow-up'));
+  fireEvent.click(screen.getByLabelText('Enable this follow-up rule'));
   expect(await screen.findByText('Choose a start date before enabling.')).toBeInTheDocument();
   expect(axiosInstance.post).not.toHaveBeenCalled();
 });
@@ -49,4 +50,22 @@ it('preserves selected product IDs when the catalogue is unavailable', async () 
   render(<Editor />);
   expect(await screen.findByText('Product names could not be loaded. Existing selections are preserved.')).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Product #32', hidden: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('adds an independent paused rule and lets staff select a reusable coupon without changing the original rule', async () => {
+  render(<Editor />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Rule' }));
+  expect(screen.getByLabelText('Rule name')).toHaveValue('New follow-up rule');
+  expect(screen.getByLabelText('Enable this follow-up rule')).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText('Discount code source', { selector: 'input' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Use an existing discount code' }));
+  fireEvent.click(screen.getByLabelText('Discount code', { selector: 'input' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'GROUP-DISCOUNT-25 · Pub Crawl groups' }));
+  expect(await screen.findByText(/PLN 25 off.*Per guest.*Minimum 8 guests/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Personal code pattern')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Follow-up rule', { selector: 'input' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Original follow-up rule' }));
+  expect(screen.getByLabelText('Personal code pattern')).toHaveValue('{customerFirstName}-DISCOUNT');
+  expect(screen.getByLabelText('Subject')).toHaveValue(config.email.subject);
+  expect(axiosInstance.post).not.toHaveBeenCalled();
 });

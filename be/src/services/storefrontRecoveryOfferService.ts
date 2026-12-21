@@ -113,6 +113,7 @@ export const recoveredCartWithOffer = async (
   const raw = latest?.previewVersion === version ? latest : historical?.details?.offer;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return original;
   const sent = raw as Partial<RecoveryOffer>;
+  if (sent.validTo && Date.parse(sent.validTo) <= Date.now()) return original;
   if (!baseToken || baseToken !== ongoing.recoveryToken || !ongoing.firstRecoverySentAt || sent.applyAutomatically !== true
     || sent.cartFingerprint !== ongoingCartFingerprint(ongoing.cart) || typeof sent.code !== 'string') return original;
   try {

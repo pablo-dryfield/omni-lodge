@@ -354,6 +354,15 @@ describe('storefront discount rules', () => {
     const quote = await quoteStorefrontCart({ items, discountCodes: ['save', ' SAVE '], discountCode: 'SAVE' });
     expect(quote).toMatchObject({ subtotal: 240, addonTotal: 60, discountTotal: 10, total: 290, discountCodes: ['SAVE'] });
   });
+  it('enforces a shared coupon minimum at checkout and recalculates the fixed discount per eligible guest', async () => {
+    promotionFindAll.mockResolvedValue([promotion({ code: 'GROUP-DISCOUNT-25', value: 25,
+      metadata: { productIds: [28], minGuests: 8, applicationBasis: 'person', discountScope: 'tour' } })]);
+    const makeCart = (quantity: number) => ({ items: [{ productId: 28, quantity }], discountCode: 'GROUP-DISCOUNT-25' });
+    expect(await quoteStorefrontCart(makeCart(8))).toMatchObject({ subtotal: 960, discountTotal: 200, total: 760 });
+    expect(await quoteStorefrontCart(makeCart(9))).toMatchObject({ discountTotal: 225, total: 855 });
+    await expect(quoteStorefrontCart(makeCart(7))).rejects.toThrow('at least 8 guests');
+    await expect(quoteStorefrontCart({ items: [{ productId: 28, quantity: 4 }, { productId: 28, quantity: 4 }], discountCode: 'GROUP-DISCOUNT-25' })).rejects.toThrow('at least 8 guests');
+  });
   it('retains and recalculates a personal recovery percentage when the guest count changes', async () => {
     productFindAll.mockResolvedValue([{ id: 32, name: 'NYE Pub Crawl', price: 250,
       storefrontConfig: { timeMode: 'select', startTimes: ['17:00', '19:30'] }, productAddons: [] }]);

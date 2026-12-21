@@ -52,6 +52,7 @@ type Promotion = {
   value: number;
   currency: string | null;
   minSubtotal: number;
+  minGuests?: number;
   maxRedemptions: number | null;
   redemptionCount: number;
   validFrom: string | null;
@@ -72,6 +73,7 @@ type FormState = {
   value: number | string;
   currency: string;
   minSubtotal: number | string;
+  minGuests: number | string;
   maxRedemptions: number | string;
   validFrom: string;
   validTo: string;
@@ -89,6 +91,7 @@ const emptyForm: FormState = {
   value: 10,
   currency: "PLN",
   minSubtotal: 0,
+  minGuests: 1,
   maxRedemptions: "",
   validFrom: "",
   validTo: "",
@@ -97,7 +100,8 @@ const emptyForm: FormState = {
   syncToEcwid: false,
 };
 
-const canSyncEcwid = (promotion: Pick<Promotion, "applicationBasis" | "discountScope">) =>
+const canSyncEcwid = (promotion: Pick<Promotion, "applicationBasis" | "discountScope"> & { minGuests?: number | string }) =>
+  Number(promotion.minGuests ?? 1) === 1 &&
   (promotion.applicationBasis ?? "booking") === "booking" &&
   (promotion.discountScope ?? "tour_and_addons") === "tour_and_addons";
 
@@ -178,6 +182,7 @@ const PromotionsContent = () => {
       value: promotion.value,
       currency: promotion.currency ?? "PLN",
       minSubtotal: promotion.minSubtotal,
+      minGuests: promotion.minGuests ?? 1,
       maxRedemptions: promotion.maxRedemptions ?? "",
       validFrom: toLocalDateTime(promotion.validFrom),
       validTo: toLocalDateTime(promotion.validTo),
@@ -206,6 +211,7 @@ const PromotionsContent = () => {
       name: form.name.trim(),
       value: Number(form.value),
       minSubtotal: Number(form.minSubtotal || 0),
+      minGuests: Number(form.minGuests || 1),
       maxRedemptions: form.maxRedemptions === "" ? null : Number(form.maxRedemptions),
       validFrom: form.validFrom || null,
       validTo: form.validTo || null,
@@ -335,6 +341,7 @@ const PromotionsContent = () => {
             <Select comboboxProps={{ withinPortal: false }} label="Apply discount" data={[{ value: "booking", label: "Per booking" }, { value: "person", label: "Per person" }]} value={form.applicationBasis} allowDeselect={false} onChange={(value) => setForm({ ...form, applicationBasis: value as FormState["applicationBasis"], syncToEcwid: false })} />
             <Select comboboxProps={{ withinPortal: false }} label="Discount applies to" data={[{ value: "tour", label: "Tour price only" }, { value: "tour_and_addons", label: "Tour price and add-ons" }]} value={form.discountScope} allowDeselect={false} onChange={(value) => setForm({ ...form, discountScope: value as FormState["discountScope"], syncToEcwid: false })} />
             <NumberInput label="Minimum subtotal" min={0} value={form.minSubtotal} onChange={(value) => setForm({ ...form, minSubtotal: value })} />
+            <NumberInput label="Minimum guests on one eligible experience" min={1} max={10000} allowDecimal={false} value={form.minGuests} onChange={(value) => setForm({ ...form, minGuests: value, syncToEcwid: false })} />
             <NumberInput label="Maximum redemptions" description="Leave blank for unlimited." min={1} allowDecimal={false} value={form.maxRedemptions} onChange={(value) => setForm({ ...form, maxRedemptions: value })} />
             <TextInput type="datetime-local" label="Valid from" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.currentTarget.value })} />
             <TextInput type="datetime-local" label="Valid until" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.currentTarget.value })} />

@@ -2,6 +2,9 @@ export const CART_FOLLOWUP_KEY = 'STOREFRONT_CART_FOLLOWUP_RULES';
 export const CART_FOLLOWUP_BATCH_KEY = 'STOREFRONT_CART_FOLLOWUP_BATCH_SIZE';
 
 export type CartFollowupConfig = {
+  id?: string;
+  name?: string;
+  additionalRules?: CartFollowupConfig[];
   enabled: boolean;
   startsAt: string | null;
   productIds: number[];
@@ -10,6 +13,8 @@ export type CartFollowupConfig = {
   minGuests: number;
   timeZone: string;
   discount: {
+    source?: 'generated' | 'existing'; promotionId?: number | null;
+    applicationBasis?: 'booking' | 'person'; discountScope?: 'tour' | 'tour_and_addons';
     type: 'percentage' | 'fixed'; value: number; codePattern: string;
     applyAutomatically: boolean;
     expiry: 'experience_start' | 'hours_after_send' | 'fixed';
@@ -36,11 +41,15 @@ export const DEFAULT_CART_FOLLOWUP: CartFollowupConfig = {
   },
 };
 
-export const parseCartFollowupConfig = (raw: unknown): CartFollowupConfig => {
+export const parseCartFollowupConfig = (raw: unknown, nested = false): CartFollowupConfig => {
   const c = (typeof raw === 'string' ? JSON.parse(raw) : raw) as CartFollowupConfig;
   const fail = (message: string): never => { throw new Error(message); };
   const instant = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
   if (!c || typeof c !== 'object' || Array.isArray(c)) fail('Provide cart follow-up settings.');
+  if ((nested || c.id !== undefined) && (typeof c.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(c.id))) fail('Each additional rule needs a unique ID.');
+  if ((nested || c.name !== undefined) && (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 120)) fail('Each additional rule needs a name of up to 120 characters.');
+  if (nested && c.additionalRules !== undefined) fail('Additional rules cannot contain nested rules.');
+  if (c.additionalRules !== undefined && (!Array.isArray(c.additionalRules) || c.additionalRules.length > 24)) fail('Configure up to 25 follow-up rules.');
   if (typeof c.enabled !== 'boolean') fail('Choose whether the follow-up is enabled.');
   if (c.startsAt !== null && !instant(c.startsAt)) fail('Start sending from must include a date, time and time zone.');
   if (c.enabled && !c.startsAt) fail('Set a start date before enabling the follow-up.');
@@ -51,6 +60,10 @@ export const parseCartFollowupConfig = (raw: unknown): CartFollowupConfig => {
   try { new Intl.DateTimeFormat('en', { timeZone: c.timeZone }).format(); } catch { fail('Choose a valid experience time zone.'); }
   if (typeof c.timeZone !== 'string' || !c.timeZone) fail('Choose an experience time zone.');
   const d = c.discount;
+  if (d?.source !== undefined && !['generated', 'existing'].includes(d.source)) fail('Choose an existing coupon or a generated personal code.');
+  if (d?.source === 'existing' && (!Number.isSafeInteger(d.promotionId) || Number(d.promotionId) < 1)) fail('Select a discount code.');
+  if (d?.applicationBasis !== undefined && !['booking', 'person'].includes(d.applicationBasis)) fail('Choose per booking or per guest.');
+  if (d?.discountScope !== undefined && !['tour', 'tour_and_addons'].includes(d.discountScope)) fail('Choose the experience or experience and extras.');
   if (!d || !['percentage', 'fixed'].includes(d.type) || !Number.isFinite(d.value) || d.value <= 0 || d.value > (d.type === 'percentage' ? 100 : 100000)) fail('Enter a valid discount amount.');
   if (typeof d.codePattern !== 'string' || !/^(?:[A-Za-z0-9_-]|\{customerFirstName\}){1,64}$/.test(d.codePattern)) fail('Code pattern supports letters, digits, hyphens, underscores and {customerFirstName}.');
   if (typeof d.applyAutomatically !== 'boolean') fail('Choose whether the recovery link applies the code.');
@@ -67,5 +80,13 @@ export const parseCartFollowupConfig = (raw: unknown): CartFollowupConfig => {
     if ((!['videoIntro', 'finalReminderNote'].includes(key) && !value.trim()) || value.length > max || /[\r\n\0]/.test(value)) fail(`Email ${key} is required and must be at most ${max} characters on one line.`);
     if ((value.match(/\{[^}]*\}/g) ?? []).some(token => !['{customerFirstName}', '{experience}'].includes(token))) fail('Email variables support {customerFirstName} and {experience}.');
   }
-  return { ...c, productIds: [...new Set(c.productIds)], cartPublicIds: [...new Set(c.cartPublicIds)], discount: { ...d }, email: { ...e, showHighlightsVideo: e.showHighlightsVideo ?? true } };
+  const additionalRules = c.additionalRules?.map(rule => parseCartFollowupConfig(rule, true));
+  const ids = [c.id ?? 'primary', ...(additionalRules ?? []).map(rule => rule.id!)];
+  if (new Set(ids).size !== ids.length) fail('Follow-up rule IDs must be unique.');
+  return { ...c, ...(additionalRules ? { additionalRules } : {}), productIds: [...new Set(c.productIds)], cartPublicIds: [...new Set(c.cartPublicIds)], discount: { ...d }, email: { ...e, showHighlightsVideo: e.showHighlightsVideo ?? true } };
+};
+
+export const cartFollowupRules = (config: CartFollowupConfig): CartFollowupConfig[] => {
+  const { additionalRules = [], ...primary } = config;
+  return [primary, ...additionalRules];
 };

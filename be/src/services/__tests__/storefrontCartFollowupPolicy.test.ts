@@ -1,7 +1,7 @@
 import type StorefrontOngoingCart from '../../models/StorefrontOngoingCart';
 import type { StorefrontQuoteItem } from '../storefrontCommerceService';
 import { DEFAULT_CART_FOLLOWUP, parseCartFollowupConfig } from '../../config/storefrontCartFollowupConfig';
-import { assertGeneratedRecoveryCoupon, experienceKey, firstCartStart, followupCode, followupEligibility, followupHash } from '../storefrontCartFollowupPolicy';
+import { assertGeneratedRecoveryCoupon, experienceKey, firstCartStart, followupCode, followupEligibility, followupHash, selectCartFollowupRule } from '../storefrontCartFollowupPolicy';
 import { promotionDiscountAmount, supportsEcwidPromotion } from '../storefrontPromotionRules';
 
 const config = () => ({ ...structuredClone(DEFAULT_CART_FOLLOWUP), startsAt: '2026-12-20T00:00:00Z' });
@@ -75,4 +75,24 @@ it('uses safe defaults and validates activation, code patterns, amount and suppo
   expect(() => parseCartFollowupConfig({ ...config(), discount: { ...config().discount, codePattern: '{email}' } })).toThrow('Code pattern');
   expect(() => parseCartFollowupConfig({ ...config(), email: { ...config().email, subject: '{unknown}' } })).toThrow('variables');
   expect(() => parseCartFollowupConfig({ ...config(), email: { ...config().email, subject: 'hello\r\nBcc: other' } })).toThrow('one line');
+});
+
+it('keeps NYE and regular group rules separate, with deterministic matching and a largest-group threshold', () => {
+  const c = { ...config(), enabled: true, productIds: [32], additionalRules: [{ ...config(), id: 'group', name: 'Group offer', enabled: true, productIds: [28], minGuests: 8 }] };
+  expect(selectCartFollowupRule(cart(), c, now).productIds).toEqual([32]);
+  const group = cart([{ ...item('21:00', 28), quantity: 8 }]);
+  expect(selectCartFollowupRule(group, c, now).id).toBe('group');
+  expect(() => selectCartFollowupRule(cart([{ ...item('21:00', 28), quantity: 7 }]), c, now)).toThrow('No follow-up rule');
+  expect(() => selectCartFollowupRule(cart([item('21:00', 28), item('21:00', 28)]), c, now)).toThrow('No follow-up rule');
+  c.enabled = false;
+  expect(selectCartFollowupRule(group, c, now).id).toBe('group');
+});
+
+it('validates reusable selections, generated per-guest options and duplicate or nested rules', () => {
+  const group = { ...config(), id: 'group', name: 'Group offer', minGuests: 8,
+    discount: { ...config().discount, source: 'existing' as const, promotionId: 10 } };
+  expect(parseCartFollowupConfig({ ...config(), additionalRules: [group] }).additionalRules?.[0].discount.promotionId).toBe(10);
+  expect(() => parseCartFollowupConfig({ ...group, discount: { ...group.discount, promotionId: null } })).toThrow('Select a discount');
+  expect(() => parseCartFollowupConfig({ ...config(), additionalRules: [group, group] })).toThrow('unique');
+  expect(() => parseCartFollowupConfig({ ...config(), additionalRules: [{ ...group, additionalRules: [] }] })).toThrow('nested');
 });
