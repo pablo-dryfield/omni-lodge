@@ -1,4 +1,5 @@
-import { counterBookingWhere, configuredCounterDepartures, normalizeCounterDepartureTime, counterDepartureTimeZone, counterDepartureWindow } from './counterDepartureScope.js';
+import { getCounterDepartureOptions } from './counterDepartureOptionsService.js';
+import { counterBookingWhere, normalizeCounterDepartureTime, counterDepartureTimeZone, counterDepartureWindow } from './counterDepartureScope.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import dayjs from 'dayjs';
@@ -668,7 +669,8 @@ export default class CounterRegistryService {
       return this.updateCounterMetadata(existing.id, { userId: params.userId, productId: resolvedProductId, notes: params.notes }, actorUserId);
     }
     const product = resolvedProductId == null ? null : await Product.findByPk(resolvedProductId);
-    const times = configuredCounterDepartures(product?.storefrontConfig);
+    const options = resolvedProductId == null ? null : await getCounterDepartureOptions(normalizedDate, resolvedProductId);
+    const times = options?.times ?? [];
     let departureTime = normalizeCounterDepartureTime(params.departureTime);
     const legacy = await Counter.findOne({ where: { date: normalizedDate, productId: resolvedProductId ?? null, departureTime: null } });
     if (!departureTime && legacy) {
@@ -676,13 +678,13 @@ export default class CounterRegistryService {
     } else {
       if (!departureTime && times.length === 1) departureTime = times[0];
       if (!departureTime) throw new HttpError(400, 'Select a configured departure time.');
-      if (departureTime && times.length && !times.includes(departureTime)) throw new HttpError(400, 'Select a departure configured for this product.');
+      if (departureTime && times.length && !times.includes(departureTime)) throw new HttpError(400, 'Select a configured departure or a time with active bookings for this date and product.');
       if (departureTime && legacy) throw new HttpError(409, 'An existing daily counter covers all departures for this product and date. It cannot overlap departure counters.');
     }
     if (departureTime && resolvedProductId == null) throw new HttpError(400, 'Select a product for this departure.');
     await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
     const departureTimeZone = departureTime
-      ? counterDepartureTimeZone(product?.storefrontConfig, String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw')) : null;
+      ? options?.timeZone ?? counterDepartureTimeZone(product?.storefrontConfig, String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw')) : null;
     counterDepartureWindow({ date: normalizedDate, departureTime, departureTimeZone });
     const where: WhereOptions<Counter> = { date: normalizedDate, productId: resolvedProductId ?? null, departureTime };
     let counter: Counter;

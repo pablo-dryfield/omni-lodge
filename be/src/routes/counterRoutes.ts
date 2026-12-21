@@ -4,6 +4,7 @@ import {
   createOrLoadCounter,
   upsertCounterSetup,
   getCounterByDate,
+  getCounterDepartures,
   getCounterById,
   updateCounter,
   deleteCounter,
@@ -27,6 +28,7 @@ router.post('/:id/staff-free-entries/:entryId/cancel', authMiddleware, requireCo
 router.post('/', authMiddleware, createOrLoadCounter);
 router.post('/setup', authMiddleware, upsertCounterSetup);
 router.get('/', authMiddleware, getCounterByDate);
+router.get('/departure-options', authMiddleware, getCounterDepartures);
 router.get('/:id', authMiddleware, requireCounterProductScope, getCounterById);
 router.put('/:id', authMiddleware, requireCounterProductScope, updateCounter);
 router.patch('/:id', authMiddleware, requireCounterProductScope, updateCounter);

@@ -1,3 +1,4 @@
+import { getCounterDepartureOptions } from '../services/counterDepartureOptionsService.js';
 import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import { saveStaffPaidTickets } from '../services/staffPaidTicketService.js';
 import { Response } from 'express';
@@ -679,6 +680,19 @@ export const createOrLoadCounter = async (req: AuthenticatedRequest, res: Respon
   } catch (error) {
     handleError(res, error);
   }
+};
+
+export const getCounterDepartures = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    if (typeof req.query.date !== 'string' || typeof req.query.productId !== 'string' || !/^[1-9]\d*$/.test(req.query.productId)) {
+      throw new HttpError(400, 'A counter date and product are required.');
+    }
+    const productId = Number(req.query.productId);
+    if (!Number.isSafeInteger(productId)) throw new HttpError(400, 'Invalid product ID.');
+    await requireProductAccess(req, productId);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).json(await getCounterDepartureOptions(req.query.date, productId));
+  } catch (error) { handleError(res, error); }
 };
 
 export const getCounterByDate = async (req: AuthenticatedRequest, res: Response): Promise<void> => {

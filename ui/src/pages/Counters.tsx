@@ -1,3 +1,4 @@
+import { useCounterDepartureOptions } from '../hooks/useCounterDepartureOptions';
 import { partnerCashOnArrival, reservationChannelId, walkInReservationBaseline } from '../utils/reservationChannel';
 import BookingBalancePayment from '../components/counters/BookingBalancePayment';
 import type {BalanceState} from '../api/bookingBalance';
@@ -2607,14 +2608,17 @@ const Counters = (props: GenericPageProps) => {
   const currentProductId = pendingProductId ?? counterProductId ?? null;
   const selectedDateString = selectedDate.format(COUNTER_DATE_FORMAT);
   const departureProduct = catalog.products.find(product => product.id === currentProductId);
-  const availableDepartureTimes = departureProduct?.departureTimes ?? [];
-  const departureTimeZone = registry.counter?.counter.departureTimeZone ?? departureProduct?.departureTimeZone;
+  const departureOptions = useCounterDepartureOptions(isModalOpen && counterId == null, selectedDateString, currentProductId);
+  const availableDepartureTimes = departureOptions.times;
+  const departureOptionsLoading = departureOptions.loading;
+  const departureOptionsError = departureOptions.error;
+  const departureTimeZone = registry.counter?.counter.departureTimeZone ?? departureOptions.timeZone ?? departureProduct?.departureTimeZone;
   const departureOptionsKey = availableDepartureTimes.join('|');
   useEffect(() => {
     if (counterId != null) return;
     const times = departureOptionsKey ? departureOptionsKey.split('|') : [];
     setSelectedDepartureTime(current => current && times.includes(current) ? current : times.length === 1 ? times[0] : null);
-  }, [counterId, currentProductId, departureOptionsKey]);
+  }, [counterId, currentProductId, selectedDateString, departureOptionsKey]);
 
   const isFinal = counterStatus === 'final';
   const allCatalogUsers = useMemo(() => {
@@ -7254,6 +7258,9 @@ useEffect(() => {
 
     setCounterListError(null);
 
+    if (!registry.counter && (departureOptionsLoading || departureOptionsError)) {
+      setCounterListError(departureOptionsError ?? 'Departure times are still loading.'); return;
+    }
     if (!registry.counter && !selectedDepartureTime) {
       setCounterListError('Select a departure time before continuing.');
       return;
@@ -7325,6 +7332,8 @@ useEffect(() => {
     dispatch,
     currentProductId,
     selectedDepartureTime,
+    departureOptionsLoading,
+    departureOptionsError,
     pendingStaffDirty,
     pendingStaffIds,
     registry.counter,
@@ -7664,20 +7673,21 @@ useEffect(() => {
           />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
-          {counterId != null && !registry.counter?.counter.departureTime ? (
-            <TextField label="Departure Time" value="All Departures (Legacy)" disabled fullWidth />
-          ) : availableDepartureTimes.length > 0 ? (
+          {counterId != null ? (
+            <TextField label="Departure Time" value={registry.counter?.counter.departureTime ?? "All Departures (Legacy)"} helperText={departureTimeZone} disabled fullWidth />
+          ) : availableDepartureTimes.length > 0 || departureOptionsLoading ? (
             <Autocomplete
               options={availableDepartureTimes}
+              loading={departureOptionsLoading}
               value={selectedDepartureTime}
               onChange={(_event, value) => setSelectedDepartureTime(value)}
               disabled={counterId != null}
-              renderInput={params => <TextField {...params} label="Departure Time" required helperText={departureTimeZone} />}
+              renderInput={params => <TextField {...params} label="Departure Time" required error={Boolean(departureOptionsError)} helperText={departureOptionsError ?? departureTimeZone} />}
             />
           ) : (
             <TextField label="Departure Time" type="time" value={selectedDepartureTime ?? ''}
               onChange={event => setSelectedDepartureTime(event.target.value || null)}
-              disabled={counterId != null} fullWidth InputLabelProps={{ shrink: true }} helperText={departureTimeZone} />
+              disabled={counterId != null} fullWidth InputLabelProps={{ shrink: true }} error={Boolean(departureOptionsError)} helperText={departureOptionsError ?? departureTimeZone} />
           )}
         </Grid>
         <Grid size={{ xs: 12 }}>
@@ -7708,7 +7718,7 @@ useEffect(() => {
             ensuringCounter ||
             managerValue == null ||
             productValue == null ||
-            effectiveStaffIds.length === 0
+            effectiveStaffIds.length === 0 || (!counterId && (departureOptionsLoading || Boolean(departureOptionsError)))
           }
         >
           Proceed to Reservation Check
