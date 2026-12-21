@@ -4,19 +4,19 @@ import sequelize from '../config/database.js';
 import StorefrontOngoingCart from '../models/StorefrontOngoingCart.js';
 import StorefrontPromotion from '../models/StorefrontPromotion.js';
 import HttpError from '../errors/HttpError.js';
-import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP, parseCartFollowupConfig, type CartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
+import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP, cartFollowupRules, parseCartFollowupConfig, type CartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
 import { assertOutboundEmailAllowed, isOutboundEmailDisabled } from '../config/outboundEmailPolicy.js';
 import { getConfigValue, getConfigValueActor, refreshConfigCacheKeys } from './configService.js';
 import { contactKey, normalizeAddress, seal, unseal } from './messageCenter/policy.js';
 import { assertMessageAccess, requestForActor } from './messageCenter/access.js';
-import { firstCartStart, followupEligibility, followupCode, followupHash, experienceKey } from './storefrontCartFollowupPolicy.js';
+import { firstCartStart, followupEligibility, followupCode, followupHash, experienceKey, selectCartFollowupRule } from './storefrontCartFollowupPolicy.js';
 import { findPaidCartMatch } from './storefrontCartBookingMatchService.js';
 import { assertCartPaymentsEditable } from './storefrontCartPaymentGuardService.js';
 import { quoteStorefrontCart, type StorefrontQuote } from './storefrontCommerceService.js';
 import { ongoingCartFingerprint, parseStorefrontUuid } from './storefrontOngoingCartService.js';
 import { evaluateRecoveryOffer, type RecoveryOffer } from './storefrontRecoveryOfferService.js';
 import { buildStorefrontCartRecoveryEmail, deliverStorefrontCartRecoveryEmail, loadStorefrontCartRecoveryProducts, type StorefrontCartRecoveryProduct } from './storefrontCartRecoveryEmailService.js';
-import { promotionDiscountAmount } from './storefrontPromotionRules.js';
+import { isPersonalRecoveryPromotion, promotionDiscountAmount, promotionRules } from './storefrontPromotionRules.js';
 import logger from '../utils/logger.js';
 import { RECOVERY_TRACKING_KEYS } from '../config/storefrontRecoveryTrackingConfig.js';
 import { recoveryEmailTracking, recoveryCampaignMetadata } from './storefrontRecoveryAttribution.js';
@@ -24,7 +24,7 @@ import { recoveryEmailTracking, recoveryCampaignMetadata } from './storefrontRec
 const query = <T extends object = Record<string, unknown>>(sql: string, replacements: Record<string, unknown> = {}, transaction?: Transaction) =>
   sequelize.query<T>(`/* cart_followup */ ${sql}`, { type: QueryTypes.SELECT, replacements, transaction });
 type Delivery = { id: string; cart_id: string; status: string; preview_version: string | null; promotion_id: number | null };
-type Prepared = { quote: StorefrontQuote; offer: RecoveryOffer; email: ReturnType<typeof buildStorefrontCartRecoveryEmail>; previewVersion: string; dueAt: string; due: boolean; productDetails: Array<[number, StorefrontCartRecoveryProduct]>; tracking: ReturnType<typeof recoveryEmailTracking> };
+type Prepared = { quote: StorefrontQuote; offer: RecoveryOffer; email: ReturnType<typeof buildStorefrontCartRecoveryEmail>; previewVersion: string; dueAt: string; due: boolean; productDetails: Array<[number, StorefrontCartRecoveryProduct]>; tracking: ReturnType<typeof recoveryEmailTracking>; generated: boolean };
 
 export const loadCartFollowupConfig = async () => {
   await refreshConfigCacheKeys([CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, 'STOREFRONT_ABANDONED_CART_EMAIL_ENABLED', 'STOREFRONT_RECOVERY_EMAIL_SHOW_MEETING_POINT', ...RECOVERY_TRACKING_KEYS]);
@@ -66,23 +66,37 @@ const prepare = async (cart: StorefrontOngoingCart, config: CartFollowupConfig, 
   let offer: RecoveryOffer;
   let quote: StorefrontQuote;
   const override = cart.metadata?.recoveryOfferOverride as { mode?: string } | undefined;
+  const generated = override?.mode !== 'coupon' && config.discount.source !== 'existing';
   if (override?.mode === 'coupon') {
     const evaluation = await evaluateRecoveryOffer(cart);
     if (evaluation.error || !evaluation.offer) throw new HttpError(409, evaluation.error ?? 'The manual coupon does not improve the cart total.');
     offer = { ...evaluation.offer, applyAutomatically: config.discount.applyAutomatically }; quote = evaluation.quote;
+  } else if (config.discount.source === 'existing') {
+    const promotion = await StorefrontPromotion.findByPk(config.discount.promotionId!, { transaction });
+    if (!promotion || !promotion.isActive || isPersonalRecoveryPromotion(promotion.metadata)) throw new HttpError(409, 'Choose an active reusable discount code.');
+    const discounted = await quoteStorefrontCart({ ...cart.cart, discountCode: promotion.code, discountCodes: [promotion.code] }, transaction, { currencyCode: cart.currency });
+    const discount = discounted.discounts.find(row => Number(row.promotionId) === Number(promotion.id));
+    if (!discount || discounted.total >= baseline.total) throw new HttpError(409, 'The cart already has an equal or better discount.');
+    quote = discounted;
+    const expiry = Math.min(timing.expiresAt.getTime(), promotion.validTo ? new Date(promotion.validTo).getTime() : Infinity);
+    offer = { promotionId: Number(promotion.id), code: promotion.code, name: promotion.name, amount: Number(discount.amount),
+      originalTotal: discounted.total + Number(discount.amount), total: discounted.total, currency: discounted.currency,
+      source: 'rule', ruleId: config.id ?? 'primary', ruleName: config.name ?? 'Recovery follow-up',
+      applyAutomatically: config.discount.applyAutomatically, validTo: new Date(expiry).toISOString(), cartFingerprint: ongoingCartFingerprint(cart.cart) };
   } else {
-    const amount = promotionDiscountAmount(config.discount.type, config.discount.value, baseline.items, { applicationBasis: 'booking', discountScope: 'tour_and_addons' });
+    const calculation = promotionRules(config.discount as unknown as Record<string, unknown>);
+    const amount = promotionDiscountAmount(config.discount.type, config.discount.value, baseline.items, calculation);
     const originalTotal = Math.round((baseline.subtotal + baseline.addonTotal) * 100) / 100;
     const total = Math.round((originalTotal - amount) * 100) / 100;
     if (amount <= 0 || total >= baseline.total) throw new HttpError(409, 'The cart already has an equal or better discount.');
     const personalCode = code ?? await candidateCode(config.discount.codePattern, cart.customer.fullName, transaction);
     offer = {
       promotionId: 0, code: personalCode, name: 'Your personal recovery offer', amount, originalTotal, total,
-      currency: baseline.currency, source: 'rule', ruleId: 'personal-followup', ruleName: 'Personal recovery follow-up',
+      currency: baseline.currency, source: 'rule', ruleId: config.id ?? 'personal-followup', ruleName: config.name ?? 'Personal recovery follow-up',
       applyAutomatically: config.discount.applyAutomatically, validTo: timing.expiresAt.toISOString(), cartFingerprint: ongoingCartFingerprint(cart.cart),
     };
     quote = { ...baseline, discountTotal: amount, total, discountCode: personalCode, discountCodes: [personalCode], promotionId: null,
-      discounts: [{ promotionId: 0, code: personalCode, name: offer.name, amount, productIds: [...new Set(baseline.items.map(item => item.productId))], applicationBasis: 'booking', discountScope: 'tour_and_addons', type: config.discount.type, value: config.discount.value }] };
+      discounts: [{ promotionId: 0, code: personalCode, name: offer.name, amount, productIds: [...new Set(baseline.items.map(item => item.productId))], ...calculation, type: config.discount.type, value: config.discount.value }] };
   }
   const products = await loadStorefrontCartRecoveryProducts(cart);
   const productDetails = [...products.entries()].sort(([a], [b]) => a - b);
@@ -94,15 +108,16 @@ const prepare = async (cart: StorefrontOngoingCart, config: CartFollowupConfig, 
   const email = buildStorefrontCartRecoveryEmail({ ...cart, publicId: cart.publicId,
     recoveryToken: `${cart.recoveryToken ?? 'preview'}.${previewVersion}`, customer: cart.customer, quoteSnapshot: quote,
   }, products, offer, config);
-  return { quote, offer, email, previewVersion, dueAt: timing.dueAt.toISOString(), due: timing.due, productDetails, tracking };
+  return { quote, offer, email, previewVersion, dueAt: timing.dueAt.toISOString(), due: timing.due, productDetails, tracking, generated };
 };
 
 export const previewCartFollowup = async (publicId: string, draft?: unknown) => {
   const saved = await loadCartFollowupConfig();
-  const config = draft === undefined ? saved : parseCartFollowupConfig(draft);
+  const settings = draft === undefined ? saved : parseCartFollowupConfig(draft);
   const cart = await StorefrontOngoingCart.findOne({ where: { publicId: parseStorefrontUuid(publicId, 'Cart ID') } });
   if (!cart) throw new HttpError(404, 'Cart not found.');
   await assertNoPriorDelivery(cart);
+  const config = draft === undefined ? selectCartFollowupRule(cart, settings, new Date(), true) : settings;
   await assertNotOptedOut(cart.customer.email);
   if (await findPaidCartMatch(cart)) throw new HttpError(409, 'This customer already has a matching paid booking.');
   const prepared = await prepare(cart, config, new Date());
@@ -122,28 +137,30 @@ const assertSendingEnabled = async (config: CartFollowupConfig) => {
 };
 
 export const sendCartFollowup = async (publicId: string, reviewed?: { version: string; code: string }) => {
-  const config = await loadCartFollowupConfig();
-  await assertSendingEnabled(config);
+  const settings = await loadCartFollowupConfig();
+  assertOutboundEmailAllowed();
   const now = new Date();
-  let claimed: { cart: StorefrontOngoingCart; deliveryId: string; prepared: Prepared; generated: boolean; previousStatus: string; customerHash: string };
+  let claimed: { cart: StorefrontOngoingCart; config: CartFollowupConfig; deliveryId: string; prepared: Prepared; generated: boolean; previousStatus: string; customerHash: string };
   // Cart lock + unique delivery row guard every worker, manual send and retry.
   // No provider call takes place in this transaction.
   claimed = await sequelize.transaction(async transaction => {
     const cart = await StorefrontOngoingCart.findOne({ where: { publicId: parseStorefrontUuid(publicId, 'Cart ID') }, transaction, lock: transaction.LOCK.UPDATE });
     if (!cart) throw new HttpError(404, 'Cart not found.');
     await assertNoPriorDelivery(cart, transaction);
+    const config = selectCartFollowupRule(cart, settings, now);
+    await assertSendingEnabled(config);
     await assertNotOptedOut(cart.customer.email, transaction);
     if (await findPaidCartMatch(cart, transaction)) throw new HttpError(409, 'This customer already has a matching paid booking.');
     await assertCartPaymentsEditable([cart], transaction);
     const prepared = await prepare(cart, config, now, transaction, reviewed?.code);
     if (!prepared.due) throw new HttpError(409, 'This follow-up is not due yet.');
     if (reviewed && reviewed.version !== prepared.previewVersion) throw new HttpError(409, 'The cart, price or configuration changed. Review a new preview.');
-    const generated = (cart.metadata?.recoveryOfferOverride as { mode?: string } | undefined)?.mode !== 'coupon';
+    const generated = prepared.generated;
     const deliveryId = randomUUID();
     const old = await query<Delivery>('SELECT id,cart_id,status,promotion_id FROM storefront_cart_followup_deliveries WHERE cart_id=:cartId', { cartId: cart.id }, transaction);
     if (old[0]?.promotion_id) await StorefrontPromotion.update({ isActive: false }, { where: { id: old[0].promotion_id, 'metadata.cartFollowup.cartPublicId': cart.publicId }, transaction });
     if (generated) {
-      const metadata = { applicationBasis: 'booking', discountScope: 'tour_and_addons', productIds: [...new Set(prepared.quote.items.map(item => item.productId))],
+      const metadata = { ...promotionRules(config.discount as unknown as Record<string, unknown>), minGuests: config.minGuests, productIds: [...new Set(prepared.quote.items.map(item => item.productId))],
         cartFollowup: { cartPublicId: cart.publicId, deliveryId, recipientHash: followupHash(cart.customer.email.trim().toLowerCase()),
           experiences: prepared.quote.items.map(experienceKey), expiresAt: prepared.offer.validTo } };
       const inserted = await query<{ id: number }>(`INSERT INTO storefront_promotions
@@ -172,20 +189,24 @@ export const sendCartFollowup = async (publicId: string, reviewed?: { version: s
         promotion: prepared.offer.promotionId, payload: seal({ to: cart.customer.email, config, ...prepared }) }, transaction);
     const previousStatus = cart.status;
     await cart.update({ status: 'sending_recovery' }, { transaction });
-    return { cart, deliveryId, prepared, generated, previousStatus, customerHash: followupHash(cart.customer) };
+    return { cart, config, deliveryId, prepared, generated, previousStatus, customerHash: followupHash(cart.customer) };
   });
-  const { cart, deliveryId, prepared, generated, previousStatus } = claimed;
+  const { cart, config, deliveryId, prepared, generated, previousStatus } = claimed;
   let providerStarted = false;
   try {
     const latestConfig = await loadCartFollowupConfig();
-    await assertSendingEnabled(latestConfig);
-    if (followupHash(latestConfig) !== followupHash(config)
+    await assertSendingEnabled(config);
+    if (followupHash(latestConfig) !== followupHash(settings)
       || followupHash(recoveryEmailTracking('followup')) !== followupHash(prepared.tracking)) throw new HttpError(409, 'Follow-up settings changed before delivery.');
     await cart.reload();
     if (cart.status !== 'sending_recovery' || ongoingCartFingerprint(cart.cart) !== prepared.offer.cartFingerprint
       || followupHash(cart.customer) !== claimed.customerHash) throw new HttpError(409, 'This cart or its customer changed before delivery.');
     if (firstCartStart(cart.quoteSnapshot.items, config.timeZone).getTime() <= Date.now()) throw new HttpError(409, 'The experience has already started.');
     if (prepared.offer.validTo && Date.parse(prepared.offer.validTo) <= Date.now()) throw new HttpError(409, 'The offer has expired.');
+    if (!generated) {
+      const currentQuote = await quoteStorefrontCart({ ...cart.cart, discountCode: prepared.offer.code, discountCodes: [prepared.offer.code] }, undefined, { currencyCode: cart.currency });
+      if (currentQuote.total !== prepared.quote.total || !currentQuote.discounts.some(discount => Number(discount.promotionId) === prepared.offer.promotionId)) throw new HttpError(409, 'The selected coupon or discounted price changed before delivery.');
+    }
     await assertNotOptedOut(cart.customer.email);
     if (await findPaidCartMatch(cart)) throw new HttpError(409, 'A matching booking has been paid.');
     // Publish the link binding before calling Gmail: even an accepted message
@@ -234,17 +255,18 @@ export const runCartFollowups = async (): Promise<number> => {
       WHERE status='sending' AND updated_at < now() - interval '30 minutes' RETURNING id,cart_id`, {}, transaction);
     if (stale.length) await StorefrontOngoingCart.update({ status: 'recovery_sent' }, { where: { id: { [Op.in]: stale.map(row => row.cart_id) }, status: 'sending_recovery' }, transaction });
   });
-  if (!config.enabled || !config.startsAt || getConfigValue('STOREFRONT_ABANDONED_CART_EMAIL_ENABLED') !== true) return 0;
-  await assertSendingEnabled(config);
+  const rules = cartFollowupRules(config).filter(rule => rule.enabled && rule.startsAt);
+  if (!rules.length || getConfigValue('STOREFRONT_ABANDONED_CART_EMAIL_ENABLED') !== true) return 0;
+  await assertSendingEnabled(rules[0]);
   const limit = Math.max(1, Math.min(100, Math.floor(Number(getConfigValue(CART_FOLLOWUP_BATCH_KEY)) || 25)));
   const carts = await StorefrontOngoingCart.findAll({ where: {
     id: { [Op.gt]: cursor }, status: { [Op.in]: ['active', 'checkout_started', 'recovery_sent'] },
-    ...(config.cartPublicIds.length ? { publicId: { [Op.in]: config.cartPublicIds } } : { firstRecoverySentAt: { [Op.gte]: new Date(config.startsAt) } }),
+    [Op.or]: rules.map(rule => rule.cartPublicIds.length ? { publicId: { [Op.in]: rule.cartPublicIds } } : { firstRecoverySentAt: { [Op.gte]: new Date(rule.startsAt!) } }),
   }, order: [['id', 'ASC']], limit });
   let sent = 0;
   for (const cart of carts) {
     cursor = Number(cart.id);
-    try { if (!followupEligibility(cart, config, new Date()).due) continue; await sendCartFollowup(cart.publicId); sent++; }
+    try { const rule = selectCartFollowupRule(cart, config, new Date()); if (!followupEligibility(cart, rule, new Date()).due) continue; await sendCartFollowup(cart.publicId); sent++; }
     catch (error) { if (!(error instanceof HttpError && [400, 409].includes(error.status))) logger.error(`[cart-followup] Cart ${cart.publicId}: ${error instanceof Error ? error.message.slice(0, 1000) : 'Unexpected failure'}`); }
   }
   if (carts.length < limit) cursor = 0;

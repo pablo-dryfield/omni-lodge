@@ -13,7 +13,7 @@ import ProductAddon from '../models/ProductAddon.js';
 import { evaluateAddonAvailability } from './storefrontAddonAvailabilityService.js';
 import ProductPrice from '../models/ProductPrice.js';
 import StorefrontPromotion from '../models/StorefrontPromotion.js';
-import { promotionRules } from './storefrontPromotionRules.js';
+import { promotionMinGuests, promotionRules } from './storefrontPromotionRules.js';
 import type {
   StorefrontAddonConfig,
   StorefrontProductConfig,
@@ -621,6 +621,9 @@ const resolvePromotions = async (
     );
     if (eligibleRemaining <= 0) {
       throw new HttpError(400, `Discount code ${code} does not apply to the products in this cart.`);
+    }
+    if (Math.max(0, ...eligibleItems.map(item => item.quantity)) < promotionMinGuests(promotion.metadata)) {
+      throw new HttpError(400, `Discount code ${code} requires at least ${promotionMinGuests(promotion.metadata)} guests on one eligible experience.`);
     }
     const amount = promotionDiscountAmount(promotion.type, Number(promotion.value), eligibleItems, rules);
     if (amount <= 0) throw new HttpError(400, `Discount code ${code} has no applicable value.`);

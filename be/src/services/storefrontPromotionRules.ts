@@ -23,13 +23,16 @@ export const promotionRules = (metadata?: Record<string, unknown> | null) => ({
   discountScope: metadata?.discountScope === 'tour' ? 'tour' as const : 'tour_and_addons' as const,
 });
 
+export const promotionMinGuests = (metadata?: Record<string, unknown> | null): number =>
+  Number.isSafeInteger(metadata?.minGuests) && Number(metadata?.minGuests) > 0 ? Number(metadata!.minGuests) : 1;
+
 export const supportsEcwidPromotion = (metadata?: Record<string, unknown> | null): boolean => {
   const rules = promotionRules(metadata);
-  return !isPersonalRecoveryPromotion(metadata) && rules.applicationBasis === 'booking' && rules.discountScope === 'tour_and_addons';
+  return !isPersonalRecoveryPromotion(metadata) && promotionMinGuests(metadata) === 1 && rules.applicationBasis === 'booking' && rules.discountScope === 'tour_and_addons';
 };
 
 export const requireEcwidPromotionSupport = (metadata?: Record<string, unknown> | null): void => {
   if (!supportsEcwidPromotion(metadata)) {
-    throw new Error('Per-person and tour-only discounts cannot be synchronized to Ecwid. Save this code in OmniLodge only.');
+    throw new Error('Per-person, group-size and tour-only discounts cannot be synchronized to Ecwid. Save this code in OmniLodge only.');
   }
 };

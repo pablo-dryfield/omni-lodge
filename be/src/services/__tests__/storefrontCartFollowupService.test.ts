@@ -7,10 +7,11 @@ import { getConfigValue } from '../configService';
 import { deliverStorefrontCartRecoveryEmail } from '../storefrontCartRecoveryEmailService';
 import { findPaidCartMatch } from '../storefrontCartBookingMatchService';
 import { assertCartPaymentsEditable } from '../storefrontCartPaymentGuardService';
+import { quoteStorefrontCart } from '../storefrontCommerceService';
 
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn(), query: jest.fn() } }));
 jest.mock('../../models/StorefrontOngoingCart.js', () => ({ __esModule: true, default: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn(), update: jest.fn() } }));
-jest.mock('../../models/StorefrontPromotion.js', () => ({ __esModule: true, default: { findOne: jest.fn(), update: jest.fn() } }));
+jest.mock('../../models/StorefrontPromotion.js', () => ({ __esModule: true, default: { findOne: jest.fn(), findByPk: jest.fn(), update: jest.fn() } }));
 jest.mock('../configService.js', () => ({ getConfigValue: jest.fn(), getConfigValueActor: () => 1, refreshConfigCacheKeys: jest.fn() }));
 jest.mock('../messageCenter/policy.js', () => ({ normalizeAddress: (_: string, value: string) => value, contactKey: (_: string, value: string) => value, seal: JSON.stringify }));
 jest.mock('../messageCenter/access.js', () => ({ assertMessageAccess: jest.fn(), requestForActor: jest.fn() }));
@@ -159,5 +160,34 @@ it('still releases stale claims while the follow-up is paused, without scanning 
   expect(await runCartFollowups()).toBe(0);
   expect(sequelize.query).toHaveBeenCalledWith(expect.stringContaining("SET status='unknown'"), expect.anything());
   expect(StorefrontOngoingCart.findAll).not.toHaveBeenCalled();
+  expect(deliverStorefrontCartRecoveryEmail).not.toHaveBeenCalled();
+});
+
+it('uses a reusable group coupon for eight guests without allocating or disabling a personal coupon', async () => {
+  config.productIds = [32];
+  const groupRule = { ...structuredClone(DEFAULT_CART_FOLLOWUP), id: 'pub-group', name: 'Pub Crawl groups', enabled: true,
+    startsAt: config.startsAt, productIds: [28], minGuests: 8,
+    discount: { ...DEFAULT_CART_FOLLOWUP.discount, source: 'existing', promotionId: 55 } };
+  config.additionalRules = [groupRule];
+  cart.cart.items = [{ ...cart.cart.items[0], productId: 28, quantity: 8, total: 960, baseTotal: 960 }];
+  cart.quoteSnapshot.items = cart.cart.items;
+  (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValue({ id: 55, code: 'GROUP-DISCOUNT-25', name: 'Group offer', isActive: true, metadata: { productIds: [28], minGuests: 8 } });
+  (quoteStorefrontCart as jest.Mock).mockImplementation(async input => ({ currency: 'PLN', subtotal: 960, addonTotal: 0,
+    total: input.discountCode ? 760 : 960, discountTotal: input.discountCode ? 200 : 0, items: cart.cart.items,
+    discounts: input.discountCode ? [{ promotionId: 55, amount: 200, type: 'fixed', value: 25, applicationBasis: 'person' }] : [] }));
+  const preview = await previewCartFollowup(cart.publicId);
+  expect(preview).toMatchObject({ code: 'GROUP-DISCOUNT-25', discount: 200, total: 760 });
+  await expect(sendCartFollowup(cart.publicId, { version: preview.previewVersion, code: preview.code })).resolves.toMatchObject({ status: 'sent' });
+  expect(cart.metadata.recoveryOfferSent).toMatchObject({ promotionId: 55, code: 'GROUP-DISCOUNT-25', ruleId: 'pub-group' });
+  expect((sequelize.query as jest.Mock).mock.calls.some(([sql]) => sql.includes('INSERT INTO storefront_promotions'))).toBe(false);
+  expect(StorefrontPromotion.update).not.toHaveBeenCalled();
+  await expect(sendCartFollowup(cart.publicId)).rejects.toThrow('already sent');
+});
+
+it('never falls through from an invalid selected reusable coupon to a generated code', async () => {
+  config.discount = { ...config.discount, source: 'existing', promotionId: 55 };
+  (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValue(null);
+  await expect(sendCartFollowup(cart.publicId)).rejects.toThrow('active reusable');
+  expect(occupied.size).toBe(0);
   expect(deliverStorefrontCartRecoveryEmail).not.toHaveBeenCalled();
 });

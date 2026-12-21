@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
-import type { CartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
+import { cartFollowupRules, type CartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
 import type StorefrontOngoingCart from '../models/StorefrontOngoingCart.js';
 import type { StorefrontQuoteItem } from './storefrontCommerceService.js';
 import HttpError from '../errors/HttpError.js';
@@ -51,6 +51,18 @@ export const followupEligibility = (cart: StorefrontOngoingCart, config: CartFol
   const expiresAt = new Date(Math.min(start.getTime(), expiry));
   if (expiresAt.getTime() <= now.getTime()) throw new HttpError(409, 'The configured offer has already expired.');
   return { start, dueAt, expiresAt, due: dueAt.getTime() <= now.getTime() };
+};
+
+// First matching rule wins. One final delivery per cart still applies across all
+// rules, even if a customer changes products or an administrator reorders rules.
+export const selectCartFollowupRule = (cart: StorefrontOngoingCart, config: CartFollowupConfig, now: Date, allowDisabled = false) => {
+  const all = cartFollowupRules(config);
+  const rules = [...all.filter(rule => rule.enabled), ...(allowDisabled ? all.filter(rule => !rule.enabled) : [])];
+  for (const rule of rules) {
+    try { followupEligibility(cart, rule, now); return rule; }
+    catch (error) { if (!(error instanceof HttpError && error.status === 409)) throw error; }
+  }
+  throw new HttpError(409, 'No follow-up rule matches this cart, its group size and experience dates.');
 };
 
 // Rechecked by the existing quote/checkout engine. Generated codes cannot be

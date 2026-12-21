@@ -31,6 +31,16 @@ it('creates and serializes per-person tour-only rules in existing metadata', asy
   expect(res.json).toHaveBeenCalledWith({ data: expect.objectContaining({ applicationBasis: 'person', discountScope: 'tour', productIds: [28] }) });
 });
 
+it('saves and serializes the group-size restriction, rejecting invalid thresholds', async () => {
+  const res = response();
+  await createPromotion(request({ code: 'GROUP-DISCOUNT-25', name: 'Group offer', type: 'fixed', value: 25, minGuests: 8, applicationBasis: 'person', productIds: [28] }), res);
+  expect(res.json).toHaveBeenCalledWith({ data: expect.objectContaining({ minGuests: 8 }) });
+  expect(StorefrontPromotion.create).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ minGuests: 8, productIds: [28] }) }));
+  (StorefrontPromotion.create as jest.Mock).mockClear();
+  await createPromotion(request({ code: 'INVALID', name: 'Invalid', type: 'fixed', value: 25, minGuests: 1.5 }), response());
+  expect(StorefrontPromotion.create).not.toHaveBeenCalled();
+});
+
 it('preserves legacy defaults and unrelated metadata when editing', async () => {
   const row = existing();
   (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValue(row);

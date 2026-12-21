@@ -56,10 +56,10 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     description: 'Maximum carts examined for personal discount follow-ups per five-minute worker run. The cursor advances between runs. Refreshes without restarting. Does not enable email delivery.',
   },
   {
-    key: CART_FOLLOWUP_KEY, label: 'Cart recovery: personal discount follow-up', category: 'Storefront',
+    key: CART_FOLLOWUP_KEY, label: 'Cart recovery: discount follow-up rules', category: 'Storefront',
     valueType: 'json', defaultValue: JSON.stringify(DEFAULT_CART_FOLLOWUP), impact: 'high',
-    validation: { required: true, format: 'storefront-cart-followup', maxLength: 30000 },
-    description: 'One additional recovery email after the first reminder. Configure delay, audience, personal single-use coupons and email content. Disabled by default. A start date excludes historical reminders; an explicit cart selection can include earlier reminders. Uses the largest group, respects cart overrides and opt-outs, preserves better discounts, and never sends after an experience starts. Changes refresh each run; uncertain sends require review and are never retried automatically.',
+    validation: { required: true, format: 'storefront-cart-followup', maxLength: 150000 },
+    description: 'Configure up to 25 product and group-size rules, each with its own timing, email and existing coupon or generated personal code. First matching enabled rule wins; a cart receives at most one final follow-up across all rules. Start dates exclude historical reminders unless carts are explicitly selected. Uses the largest group, respects overrides and opt-outs, preserves better discounts and never sends after an experience starts. Refreshes each run; uncertain sends require review and are never retried automatically.',
   },
   ...publicReviewReadConfigDefinitions,
   ...TSHIRT_SIZE_FOLLOWUP_CONFIG,

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { UniqueConstraintError, ValidationError } from 'sequelize';
 import StorefrontPromotion from '../models/StorefrontPromotion.js';
-import { isPersonalRecoveryPromotion, promotionRules, requireEcwidPromotionSupport, supportsEcwidPromotion } from '../services/storefrontPromotionRules.js';
+import { isPersonalRecoveryPromotion, promotionMinGuests, promotionRules, requireEcwidPromotionSupport, supportsEcwidPromotion } from '../services/storefrontPromotionRules.js';
 import {
   createEcwidDiscountCoupon,
   fetchAllEcwidDiscountCoupons,
@@ -18,6 +18,7 @@ type PromotionPayload = {
   value?: number;
   currency?: string | null;
   minSubtotal?: number;
+  minGuests?: number;
   maxRedemptions?: number | null;
   validFrom?: string | null;
   validTo?: string | null;
@@ -35,6 +36,7 @@ const serialize = (promotion: StorefrontPromotion) => ({
   value: Number(promotion.value),
   currency: promotion.currency,
   minSubtotal: Number(promotion.minSubtotal),
+  minGuests: promotionMinGuests(promotion.metadata),
   maxRedemptions: promotion.maxRedemptions,
   redemptionCount: promotion.redemptionCount,
   validFrom: promotion.validFrom,
@@ -65,6 +67,8 @@ const normalizePayload = (body: PromotionPayload, existing?: StorefrontPromotion
     Array.isArray(existing?.metadata?.productIds) ? existing.metadata.productIds as number[] : []
   );
   const existingRules = promotionRules(existing?.metadata);
+  const minGuests = body.minGuests ?? promotionMinGuests(existing?.metadata);
+  if (!Number.isSafeInteger(minGuests) || minGuests < 1 || minGuests > 10000) throw new Error('Minimum guests must be a whole number between 1 and 10,000.');
   const applicationBasis = body.applicationBasis ?? existingRules.applicationBasis;
   const discountScope = body.discountScope ?? existingRules.discountScope;
   if (!['booking', 'person'].includes(applicationBasis)) throw new Error('Invalid discount application basis.');
@@ -98,7 +102,7 @@ const normalizePayload = (body: PromotionPayload, existing?: StorefrontPromotion
     validFrom,
     validTo,
     isActive: body.isActive ?? existing?.isActive ?? true,
-    metadata: { ...(existing?.metadata ?? {}), productIds, applicationBasis, discountScope },
+    metadata: { ...(existing?.metadata ?? {}), productIds, applicationBasis, discountScope, ...(minGuests > 1 || existing?.metadata?.minGuests !== undefined ? { minGuests } : {}) },
   };
 };
 
