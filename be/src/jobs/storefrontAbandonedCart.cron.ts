@@ -1,11 +1,12 @@
 import cron, { type ScheduledTask } from 'node-cron';
-import { Op } from 'sequelize';
+import { Op, literal } from 'sequelize';
 import StorefrontOngoingCart from '../models/StorefrontOngoingCart.js';
 import { sendAndRecordStorefrontCartRecoveryEmail } from '../services/storefrontCartRecoveryEmailService.js';
 import { getConfigValue, refreshConfigCacheKeys } from '../services/configService.js';
 import { reconcileOngoingCart } from '../services/storefrontOngoingCartService.js';
 import { purgeExpiredStorefrontJourneyDetails } from '../services/storefrontJourneyService.js';
 import logger from '../utils/logger.js';
+import { isOutboundEmailDisabled } from '../config/outboundEmailPolicy.js';
 
 let task: ScheduledTask | null = null;
 let lastJourneyCleanupAt = 0;
@@ -43,6 +44,7 @@ const runJourneyRetentionIfDue = async (): Promise<void> => {
 };
 
 export const runStorefrontAbandonedCartRecovery = async (): Promise<number> => {
+  if (isOutboundEmailDisabled() || process.env.DISABLE_BACKGROUND_JOBS === 'true') return 0;
   await runJourneyRetentionIfDue();
   await reconcileOngoingCartBatch();
   if (getConfigValue('STOREFRONT_ABANDONED_CART_EMAIL_ENABLED') !== true) return 0;
@@ -52,6 +54,7 @@ export const runStorefrontAbandonedCartRecovery = async (): Promise<number> => {
       status: { [Op.in]: ['active', 'checkout_started'] },
       recoveryDueAt: { [Op.lte]: new Date() },
       recoverySentAt: null,
+      [Op.and]: [literal(`(metadata ->> 'recoveryAutomationClosedAt') IS NULL`)],
     },
     order: [['recoveryDueAt', 'ASC']],
     limit: 50,
@@ -59,6 +62,7 @@ export const runStorefrontAbandonedCartRecovery = async (): Promise<number> => {
   let sent = 0;
 
   for (const ongoing of rows) {
+    if (ongoing.metadata?.recoveryAutomationClosedAt) continue;
     const [claimed] = await StorefrontOngoingCart.update(
       { status: 'sending_recovery' },
       {
@@ -67,6 +71,7 @@ export const runStorefrontAbandonedCartRecovery = async (): Promise<number> => {
           status: { [Op.in]: ['active', 'checkout_started'] },
           recoveryDueAt: { [Op.lte]: new Date() },
           recoverySentAt: null,
+          [Op.and]: [literal(`(metadata ->> 'recoveryAutomationClosedAt') IS NULL`)],
         },
       },
     );
@@ -97,7 +102,11 @@ export const startStorefrontAbandonedCartJob = (): void => {
   task = cron.schedule('*/5 * * * *', () => {
     if (running) return;
     running = true;
-    void runStorefrontAbandonedCartRecovery().catch((error) => {
+    void runStorefrontAbandonedCartRecovery().then(async () => {
+      if (isOutboundEmailDisabled() || process.env.DISABLE_BACKGROUND_JOBS === 'true') return;
+      const { runCartFollowups } = await import('../services/storefrontCartFollowupService.js');
+      await runCartFollowups();
+    }).catch((error) => {
       logger.error('[storefront-abandoned-cart] Recovery job failed', error);
     }).finally(() => { running = false; });
   }, { timezone: 'Europe/Warsaw' });

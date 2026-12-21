@@ -1,4 +1,7 @@
+import { MantineProvider } from "@mantine/core";
+import { render, screen } from "@testing-library/react";
 import {
+  StorefrontActivityTimeline,
   type StorefrontJourneyEvent,
   storefrontJourneyEventDescription,
   storefrontJourneyEventSummary,
@@ -18,6 +21,90 @@ const event = (
   details,
 });
 
+describe("storefront journey navigation", () => {
+  const originalMatchMedia = window.matchMedia;
+  beforeAll(() => {
+    window.matchMedia = query => ({
+      matches: false, media: query, onchange: null,
+      addListener: () => {}, removeListener: () => {},
+      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    });
+  });
+  afterAll(() => { window.matchMedia = originalMatchMedia; });
+
+  const link = {
+    action: "link", environment: "production", placement: "Header",
+    buttonLabel: "Book now", pagePath: "/about-us/how-to-join/", destination: "/store2/pub-crawl-28/#book",
+  };
+
+  it.each(["Header", "Mobile menu", "Footer", "Page content", "Floating booking button", "Storefront", "Breadcrumbs"])(
+    "shows the source and intended target for a click in %s", placement => {
+      const clicked = event("navigation_clicked", { ...link, placement });
+      expect(storefrontJourneyEventDescription(clicked)).toBe("Clicked Book now");
+      expect(storefrontJourneyEventSummary(clicked)).toBe(
+        `${placement} | From /about-us/how-to-join/ | Link target /store2/pub-crawl-28/#book`,
+      );
+    },
+  );
+
+  it.each([
+    ["open_menu", "Open menu", "Clicked Open menu"],
+    ["close_menu", "Close menu", "Clicked Close menu"],
+    ["toggle_submenu", "About Us", "Clicked submenu toggle for About Us"],
+  ])("labels %s without inventing a destination", (action, buttonLabel, description) => {
+    const clicked = event("navigation_clicked", {
+      ...link, action, buttonLabel, environment: "staging", pagePath: "/staging/store/", placement: "Mobile menu",
+    });
+    expect(storefrontJourneyEventDescription(clicked)).toBe(description);
+    expect(storefrontJourneyEventSummary(clicked)).toBe("Mobile menu · Staging | From /staging/store/");
+  });
+
+  it("strips tracking, contact details and arbitrary fragments from site paths", () => {
+    const clicked = event("navigation_clicked", {
+      ...link,
+      pagePath: "/store/?email=private@example.org#untrusted",
+      destination: "/store2/pub-crawl-28/?utm_source=private#book",
+    });
+    expect(storefrontJourneyEventSummary(clicked)).toBe("Header | From /store/ | Link target /store2/pub-crawl-28/#book");
+    const old = event("homepage_button_clicked", {
+      environment: "staging", destination: "https://krawlthroughkrakow.com/staging/store/#untrusted",
+    });
+    expect(storefrontJourneyEventSummary(old)).toBe("Staging | From /staging/ | Link target /staging/store/");
+    expect(storefrontJourneyEventSummary(event("homepage_button_clicked", { destination: "contact:email" })))
+      .toBe("From / | Link target Email contact");
+    expect(storefrontJourneyEventSummary(event("navigation_clicked", {
+      ...link, destination: "/store2/private-pub-crawl-31/",
+    }))).toContain("Link target /store2/private-pub-crawl-31/");
+  });
+
+  it.each(["//unsafe.example.com/path", "https://user:password@other.example.com/", "javascript:alert(1)",
+    "/cart/private/", "/checkout/", "/wp-login/", "/reset-password/abc/", "/private-token/", "/%2fprofile/",
+    "/a/../secret/", "/store2/123456789/", "/store/01234567-abcd-efab-1234/"])(
+    "omits unsafe navigation values %s", value => {
+      const clicked = event("navigation_clicked", { ...link, buttonLabel: "private@example.org",
+        placement: "https://unsafe.example.com/", pagePath: value, destination: value });
+      expect(storefrontJourneyEventDescription(clicked)).toBe("Clicked a link");
+      expect(storefrontJourneyEventSummary(clicked)).toBe("");
+    },
+  );
+
+  it("renders non-clickable source and destination fields separately from a subsequent verified view", () => {
+    const clicked = event("navigation_clicked", link);
+    const viewed = { ...event("product_viewed", { productName: "Pub Crawl" }), id: "event-2", sequence: 2 };
+    render(<MantineProvider><StorefrontActivityTimeline visits={[{
+      id: "visit", browserInstanceId: null, startedAt: clicked.occurredAt, lastActivityAt: viewed.occurredAt,
+      qualifiedAt: viewed.occurredAt, claritySampled: false, claritySessionId: null, events: [clicked, viewed],
+    }]} /></MantineProvider>);
+    expect(screen.getByText("Clicked Book now")).toBeInTheDocument();
+    expect(screen.getByText("Viewed Pub Crawl")).toBeInTheDocument();
+    expect(screen.getByText("From")).toBeInTheDocument();
+    expect(screen.getByText(link.pagePath)).toBeInTheDocument();
+    expect(screen.getByText("Link target")).toBeInTheDocument();
+    expect(screen.getByText(link.destination)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
 describe("storefront journey cart item formatting", () => {
   it("distinguishes watching from seeking and identifies the launch location", () => {
     const row = event("video_exit", { videoId: "ktk-highlights-v1", placement: "nye_booking",
@@ -34,7 +121,7 @@ describe("storefront journey cart item formatting", () => {
       placement: "Hero: Halloweekend", destination: "/store2/halloween-pub-crawl-51/#book",
     });
     expect(storefrontJourneyEventDescription(clicked)).toBe("Clicked Book Halloween");
-    expect(storefrontJourneyEventSummary(clicked)).toBe("Hero: Halloweekend | /store2/halloween-pub-crawl-51/#book");
+    expect(storefrontJourneyEventSummary(clicked)).toBe("Hero: Halloweekend | From / | Link target /store2/halloween-pub-crawl-51/#book");
     expect(storefrontJourneyEventDescription(event("homepage_button_clicked", {}))).toBe("Clicked a homepage button");
   });
 

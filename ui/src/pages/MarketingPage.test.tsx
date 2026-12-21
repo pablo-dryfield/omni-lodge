@@ -67,6 +67,38 @@ beforeEach(() => {
   })) });
 });
 
+it("reports linked follow-up orders separately from original revenue and preserves the acquisition drilldown", async () => {
+  const sales = {
+    originalOrders: 2, directRevenue: 120, views: 2, clicks: 1, crossSellOrders: 1, crossSellRevenue: 270,
+    combinedRevenue: 390, conversionRate: 0.5,
+  };
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue({
+    ...makeOverview(null),
+    successSales: [{
+      ...sales, source: "Google Ads", currency: "PLN", adCost: 30, directRoas: 4, combinedRoas: 13,
+      details: [{ ...sales, campaign: "Pub Crawl", keyword: "krakow pub crawl", adId: "12345678901234567890" }],
+    }],
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("tab", { name: "Cross-sales" }));
+  expect(screen.getByText("13×")).toBeVisible();
+  expect(screen.getByText("50%")).toBeVisible();
+  expect(screen.getByText(/30 PLN spent · Original ROAS 4×/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Original campaign/ }));
+  const table = await screen.findByRole("table");
+  for (const value of ["Pub Crawl", "krakow pub crawl", "12345678901234567890", "120 PLN", "270 PLN", "390 PLN"]) {
+    expect(within(table).getByText(value)).toBeInTheDocument();
+  }
+});
+
+it("keeps unavailable referral reporting distinct from an empty result", async () => {
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(makeOverview(null));
+  renderPage();
+  fireEvent.click(await screen.findByRole("tab", { name: "Cross-sales" }));
+  expect(screen.getByText(/Cross-sale data is unavailable/)).toBeVisible();
+  expect(screen.queryByText(/No paid storefront orders/)).not.toBeInTheDocument();
+});
+
 it("waits for the catalogue and selects Main Product by its returned ID before loading the first report", async () => {
   let resolveCatalog!: (value: MarketingCatalog) => void;
   (fetchMarketingCatalog as jest.Mock).mockReturnValue(new Promise<MarketingCatalog>(resolve => { resolveCatalog = resolve; }));

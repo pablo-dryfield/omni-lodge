@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { quoteStorefrontCart } from '../storefrontCommerceService';
+import { followupHash } from '../storefrontCartFollowupPolicy';
 
 jest.mock('../../models/Addon.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/Channel.js', () => ({ __esModule: true, default: {} }));
@@ -352,6 +353,19 @@ describe('storefront discount rules', () => {
   it('deduplicates repeated codes and preserves legacy booking-wide fixed discounts', async () => {
     const quote = await quoteStorefrontCart({ items, discountCodes: ['save', ' SAVE '], discountCode: 'SAVE' });
     expect(quote).toMatchObject({ subtotal: 240, addonTotal: 60, discountTotal: 10, total: 290, discountCodes: ['SAVE'] });
+  });
+  it('retains and recalculates a personal recovery percentage when the guest count changes', async () => {
+    productFindAll.mockResolvedValue([{ id: 32, name: 'NYE Pub Crawl', price: 250,
+      storefrontConfig: { timeMode: 'select', startTimes: ['17:00', '19:30'] }, productAddons: [] }]);
+    promotionFindAll.mockResolvedValue([promotion({ code: 'PABLO-DISCOUNT', type: 'percentage', value: 10, maxRedemptions: 1,
+      metadata: { productIds: [32], applicationBasis: 'booking', discountScope: 'tour_and_addons', cartFollowup: {
+        recipientHash: followupHash('pablo@example.test'), experiences: ['32|2030-12-31|19:30'], expiresAt: '2030-12-31T18:30:00Z',
+      } } })]);
+    for (const [quantity, discountTotal, total] of [[4, 100, 900], [6, 150, 1350], [2, 50, 450]]) {
+      const quote = await quoteStorefrontCart({ discountCode: 'PABLO-DISCOUNT', items: [{ productId: 32, quantity,
+        experienceDate: '2030-12-31', experienceTime: '19:30', options: { fullName: 'Pablo Example', email: 'pablo@example.test' } }] });
+      expect(quote).toMatchObject({ discountCode: 'PABLO-DISCOUNT', discountTotal, total });
+    }
   });
 
   it.each(['tour', 'tour_and_addons'])('applies fixed 10 PLN per participant, not per cocktail (%s)', async (discountScope) => {

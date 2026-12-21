@@ -3,8 +3,9 @@ import StorefrontPromotion from '../../models/StorefrontPromotion';
 import { getConfigValue, refreshConfigCacheKeys } from '../configService';
 import { quoteStorefrontCart } from '../storefrontCommerceService';
 import HttpError from '../../errors/HttpError';
-import { evaluateRecoveryOffer, recoveredCartWithOffer } from '../storefrontRecoveryOfferService';
+import { evaluateRecoveryOffer, getRecoveryCouponOptions, recoveredCartWithOffer } from '../storefrontRecoveryOfferService';
 import { parseRecoveryOfferRules } from '../../config/storefrontRecoveryOfferConfig';
+import { RECOVERY_TRACKING_KEYS } from '../../config/storefrontRecoveryTrackingConfig';
 
 jest.mock('../../models/StorefrontPromotion.js', () => ({ __esModule: true, default: { findByPk: jest.fn(), findAll: jest.fn() } }));
 jest.mock('../configService.js', () => ({ getConfigValue: jest.fn(), refreshConfigCacheKeys: jest.fn() }));
@@ -39,7 +40,7 @@ it('offers the coupon for 9 guests, not 8, and refreshes live configuration', as
   (quoteStorefrontCart as jest.Mock).mockResolvedValueOnce(baseline(big)).mockResolvedValueOnce(discounted(big));
   const result = await evaluateRecoveryOffer(big);
   expect(result.offer).toMatchObject({ code: 'GROUP1', amount: 90, source: 'rule', total: 810 });
-  expect(refreshConfigCacheKeys).toHaveBeenCalledWith(['STOREFRONT_RECOVERY_OFFER_RULES', 'STOREFRONT_RECOVERY_EMAIL_SHOW_MEETING_POINT']);
+  expect(refreshConfigCacheKeys).toHaveBeenCalledWith(['STOREFRONT_RECOVERY_OFFER_RULES', 'STOREFRONT_RECOVERY_EMAIL_SHOW_MEETING_POINT', ...RECOVERY_TRACKING_KEYS]);
 });
 
 it('does not count the same five-person group twice unless total-guests mode is selected', async () => {
@@ -56,6 +57,43 @@ it('manual selection bypasses group size while no-offer overrides automatic rule
   expect((await evaluateRecoveryOffer(manual)).offer).toMatchObject({ promotionId: 2, source: 'manual' });
   expect((await evaluateRecoveryOffer(cart([20], { recoveryOfferOverride: { mode: 'none' } }))).offer).toBeNull();
   expect(quoteStorefrontCart).toHaveBeenCalledTimes(2);
+});
+
+const personal = { id: 1, code: 'PRIVATE', isActive: true, metadata: { cartFollowup: { recipientHash: 'private' } } };
+
+it('excludes personal codes from shared options without hiding ordinary single-use coupons', async () => {
+  (StorefrontPromotion.findAll as jest.Mock).mockResolvedValue([
+    personal, { ...personal, metadata: { cartFollowup: null } },
+    { id: 2, code: 'PUBLIC', name: 'Group', type: 'percentage', value: 10, isActive: true,
+      metadata: {}, maxRedemptions: 1, redemptionCount: 0 },
+  ]);
+  await expect(getRecoveryCouponOptions()).resolves.toEqual([
+    expect.objectContaining({ value: '2', code: 'PUBLIC', disabled: false }),
+  ]);
+});
+
+it('rejects a stale manual private override without quoting or disclosing the code', async () => {
+  const input = cart([1], { recoveryOfferOverride: { mode: 'coupon', promotionId: 1 } });
+  (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValueOnce(personal);
+  (quoteStorefrontCart as jest.Mock).mockResolvedValueOnce(baseline(input));
+  const result = await evaluateRecoveryOffer(input);
+  expect(result.offer).toBeNull();
+  expect(result.error).toContain('reusable');
+  expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  expect(quoteStorefrontCart).toHaveBeenCalledTimes(1);
+});
+
+it('skips a private first-reminder rule and checks the next ordinary rule', async () => {
+  const input = cart();
+  (getConfigValue as jest.Mock).mockReturnValue({ ...rules, rules: [
+    ...rules.rules, { ...rules.rules[0], id: 'alternate', promotionId: 2 },
+  ] });
+  (StorefrontPromotion.findByPk as jest.Mock).mockResolvedValueOnce(personal);
+  (quoteStorefrontCart as jest.Mock).mockResolvedValueOnce(baseline(input)).mockResolvedValueOnce(discounted(input, 2));
+  const result = await evaluateRecoveryOffer(input);
+  expect(result.offer?.promotionId).toBe(2);
+  expect(result.warnings[0]).toContain('reusable');
+  expect(JSON.stringify((quoteStorefrontCart as jest.Mock).mock.calls)).not.toContain('PRIVATE');
 });
 
 it('skips an expired automatic coupon and tries the next matching rule', async () => {

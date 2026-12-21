@@ -61,9 +61,30 @@ export type GoogleCostRow = {
   clicks: number;
 };
 
+type SuccessSalesTotals = {
+  originalOrders: number;
+  directRevenue: number;
+  views: number;
+  clicks: number;
+  crossSellOrders: number;
+  crossSellRevenue: number;
+  combinedRevenue: number;
+  conversionRate: number | null;
+};
+
+export type SuccessSalesRow = SuccessSalesTotals & {
+  source: string;
+  currency: string;
+  adCost: number | null;
+  directRoas: number | null;
+  combinedRoas: number | null;
+  details?: Array<SuccessSalesTotals & { campaign: string | null; keyword: string | null; adId: string | null }>;
+};
+
 export type MarketingOverviewResponse = {
   startDate: string;
   endDate: string;
+  successSales?: SuccessSalesRow[] | null;
   overall: MarketingTabData & {
     googleAdsCost: number | null;
     googleCostCurrency: string | null;

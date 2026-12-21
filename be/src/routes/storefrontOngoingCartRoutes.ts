@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
+import { followupCompanyAccess, historyFollowups, previewFollowup, previewSentFollowup, sendFollowups } from '../controllers/storefrontCartFollowupController.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
 import {
   dismissOngoingCart,
@@ -17,6 +18,11 @@ const router = Router();
 router.use(authMiddleware);
 router.get('/', listOngoingCarts);
 router.get('/recovered', listRecoveredCarts);
+router.get('/followups', requireRoles(['admin', 'owner']), followupCompanyAccess, historyFollowups);
+router.get('/followups/:id/preview', requireRoles(['admin', 'owner']), followupCompanyAccess, previewSentFollowup);
+router.post('/followups/send', requireRoles(['admin', 'owner']), followupCompanyAccess, sendFollowups);
+router.get('/:publicId/followup-preview', requireRoles(['admin', 'owner']), followupCompanyAccess, previewFollowup);
+router.post('/:publicId/followup-preview', requireRoles(['admin', 'owner']), followupCompanyAccess, previewFollowup);
 router.get('/recovery-coupons', requireRoles(['admin', 'owner', 'manager']), listRecoveryCoupons);
 router.put('/:publicId/recovery-offer', requireRoles(['admin', 'owner', 'manager']), updateCartRecoveryOffer);
 router.get('/:publicId/activity', getOngoingCartActivity);

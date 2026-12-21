@@ -4,6 +4,9 @@ import type StorefrontOngoingCart from '../models/StorefrontOngoingCart.js';
 import HttpError from '../errors/HttpError.js';
 import { DEFAULT_RECOVERY_OFFER_RULES, RECOVERY_OFFER_CONFIG_KEY, RECOVERY_MEETING_POINT_CONFIG_KEY, parseRecoveryOfferRules } from '../config/storefrontRecoveryOfferConfig.js';
 import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
+import { RECOVERY_TRACKING_KEYS } from '../config/storefrontRecoveryTrackingConfig.js';
+import { recoveryEmailTracking } from './storefrontRecoveryAttribution.js';
+import { isPersonalRecoveryPromotion } from './storefrontPromotionRules.js';
 import { quoteStorefrontCart, type StorefrontCartInput, type StorefrontQuote } from './storefrontCommerceService.js';
 import { ongoingCartFingerprint } from './storefrontOngoingCartService.js';
 
@@ -32,7 +35,7 @@ const cartWithCoupon = (cart: StorefrontCartInput, code: string): StorefrontCart
 });
 
 export const evaluateRecoveryOffer = async (ongoing: StorefrontOngoingCart): Promise<RecoveryOfferEvaluation> => {
-  await refreshConfigCacheKeys([RECOVERY_OFFER_CONFIG_KEY, RECOVERY_MEETING_POINT_CONFIG_KEY]);
+  await refreshConfigCacheKeys([RECOVERY_OFFER_CONFIG_KEY, RECOVERY_MEETING_POINT_CONFIG_KEY, ...RECOVERY_TRACKING_KEYS]);
   const raw = getConfigValue(RECOVERY_OFFER_CONFIG_KEY);
   const rules = raw == null ? DEFAULT_RECOVERY_OFFER_RULES : parseRecoveryOfferRules(raw);
   const override = parseRecoveryOfferOverride(ongoing.metadata?.recoveryOfferOverride);
@@ -52,6 +55,7 @@ export const evaluateRecoveryOffer = async (ongoing: StorefrontOngoingCart): Pro
       try {
         const promotion = await StorefrontPromotion.findByPk(candidate.promotionId);
         if (!promotion || !promotion.isActive) throw new HttpError(400, 'The selected coupon is missing or inactive.');
+        if (isPersonalRecoveryPromotion(promotion.metadata)) throw new HttpError(400, 'Choose a reusable coupon for this offer.');
         // The commerce quote enforces validity dates, currency, products, minimum
         // spend and remaining redemptions, without reserving or redeeming a code.
         const discounted = await quoteStorefrontCart(cartWithCoupon(ongoing.cart, promotion.code));
@@ -78,6 +82,7 @@ export const evaluateRecoveryOffer = async (ongoing: StorefrontOngoingCart): Pro
   const previewVersion = createHash('sha256').update(JSON.stringify({
     cart: ongoingCartFingerprint(ongoing.cart), override, rules, offer, quote, errorMessage,
     showMeetingPoint: getConfigValue(RECOVERY_MEETING_POINT_CONFIG_KEY) === true,
+    recoveryTracking: recoveryEmailTracking('first'),
   })).digest('hex');
   return { override, groupSize, guestCountMode: rules.guestCountMode, offer, quote, warnings, error: errorMessage, previewVersion };
 };
@@ -85,7 +90,7 @@ export const evaluateRecoveryOffer = async (ongoing: StorefrontOngoingCart): Pro
 export const getRecoveryCouponOptions = async () => {
   const rows = await StorefrontPromotion.findAll({ order: [['code', 'ASC']] });
   const now = Date.now();
-  return rows.map(row => ({
+  return rows.filter(row => !isPersonalRecoveryPromotion(row.metadata)).map(row => ({
     value: String(row.id), code: row.code,
     label: `${row.code} · ${row.name} · ${row.type === 'percentage' ? `${Number(row.value)}%` : `${row.currency} ${Number(row.value)}`}`,
     disabled: !row.isActive || Boolean(row.validFrom && new Date(row.validFrom).getTime() > now)

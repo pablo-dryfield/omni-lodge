@@ -14,6 +14,7 @@ import Booking from '../../models/Booking';
 import Product from '../../models/Product';
 import { findLockedStorefrontOrderWithItems } from '../storefrontOrderPersistenceService';
 import { sendMessage } from '../bookings/gmailClient';
+import { customerConfirmationActivities } from '../storefrontConfirmationActivities';
 
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -21,8 +22,10 @@ jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findA
 jest.mock('../../models/StorefrontOrder.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/StorefrontOrderItem.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../bookings/gmailClient.js', () => ({ sendMessage: jest.fn() }));
+jest.mock('../storefrontConfirmationActivities.js', () => ({ customerConfirmationActivities: jest.fn(async () => []) }));
 jest.mock('../configService.js', () => ({ getConfigValue: jest.fn() }));
 jest.mock('../storefrontOrderPersistenceService.js', () => ({ findLockedStorefrontOrderWithItems: jest.fn() }));
+jest.mock('../../utils/logger.js', () => ({ __esModule: true, default: { info: jest.fn() } }));
 
 const mockedGetConfigValue = getConfigValue as jest.MockedFunction<typeof getConfigValue>;
 
@@ -70,6 +73,18 @@ const order = {
 } as unknown as StorefrontOrder;
 
 const bookingIds = new Map([[501, 41001]]);
+const pick = {
+  name: 'Arts & Crafts <tour>', price: 180, minimum: 8,
+  imageUrl: 'https://media.example.com/pick.jpg?size=400&format=jpg',
+  href: 'https://example.com/store2/arts-5/?utm_source=email_confirmation&utm_medium=email&utm_campaign=post_booking&utm_content=arts-5',
+};
+const discount = {
+  code: 'NEXT&20', headline: '20 zł off per person', storewide: false, productIds: [5], validTo: '2030-07-12T22:30:00.000Z',
+  conditions: 'Minimum cart subtotal 180.50 zł. Add-ons excluded. Valid until 13 Jul 2030, 00:30 Krakow time.',
+};
+const otherPick = {
+  ...pick, name: 'Evening walk', minimum: 1, price: 99, href: pick.href.replace(/arts-5/g, 'evening-walk-7'),
+};
 const productDetails = new Map([
   [
     28,
@@ -122,6 +137,118 @@ describe('storefront paid-order emails', () => {
       })],
     }));
     expect(storedOrder.update).toHaveBeenCalledWith({ customerEmailSentAt: expect.any(Date) }, { transaction });
+  });
+
+  it('adds recommendations only to the customer delivery and preserves its barcode', async () => {
+    mockedGetConfigValue.mockImplementation(key => key === 'STOREFRONT_NOTIFICATION_EMAIL' ? 'team@example.com' : null);
+    const transaction = {};
+    (sequelize.transaction as jest.Mock).mockImplementation(callback => callback(transaction));
+    const storedOrder = { ...order, status: 'confirmed', orderSource: 'storefront', update: jest.fn() } as unknown as StorefrontOrder;
+    jest.mocked(findLockedStorefrontOrderWithItems).mockResolvedValue(storedOrder);
+    jest.mocked(Booking.findAll).mockResolvedValue([{ id: 41001, platformBookingId: `${order.publicId}-501` } as Booking]);
+    jest.mocked(Product.findAll).mockResolvedValue([]);
+    jest.mocked(customerConfirmationActivities).mockResolvedValueOnce([{ ...pick, discount }]);
+    await deliverStorefrontOrderEmails(order.publicId);
+    expect(customerConfirmationActivities).toHaveBeenCalledWith(storedOrder, transaction);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    const [[customer], [internal]] = jest.mocked(sendMessage).mock.calls;
+    expect(customer.to).toBe(order.customerEmail);
+    expect(customer.htmlBody).toContain('cid:booking-41001@omnilodge');
+    expect(customer.htmlBody).toContain('Arts &amp; Crafts &lt;tour&gt;');
+    expect(customer.htmlBody).toContain(pick.href.replace(/&/g, '&amp;'));
+    expect(customer.htmlBody).toContain('size=400&amp;format=jpg');
+    expect(customer.textBody).toContain(pick.href);
+    expect(customer.textBody).toContain('From PLN 180.00 · 8+ guests');
+    expect(customer.htmlBody).toContain('NEXT&amp;20');
+    expect(customer.textBody).toContain('NEXT&20');
+    expect(customer.htmlBody + customer.textBody).not.toMatch(/explore more activities|view all activities|success_page/i);
+    expect(internal.to).toBe('team@example.com');
+    expect(internal.htmlBody + internal.textBody).not.toMatch(/email_confirmation|OUR LOCAL PICKS|cid:booking-|NEXT|CODE APPLIES/);
+  });
+
+  it('marks only eligible cards and preserves the original paid total in HTML and text', async () => {
+    const email = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [
+      otherPick, { ...pick, discount },
+    ]);
+    expect(email.htmlBody).toContain('NEXT&amp;20');
+    expect(email.htmlBody).not.toContain('NEXT&20');
+    expect(email.textBody).toContain('NEXT&20');
+    for (const body of [email.htmlBody, email.textBody]) {
+      expect(body).toContain('Enter this code in your cart for the marked activities.');
+      expect(body).toContain(discount.headline);
+      expect(body).toContain(discount.conditions);
+      expect(body).toContain('Total paid');
+      expect(body).toContain('PLN\u00a0210.00');
+      expect(body.indexOf('Total paid')).toBeLessThan(body.indexOf(discount.headline));
+      expect(body.match(/CODE APPLIES/g)).toHaveLength(1);
+      expect(body.indexOf('CODE APPLIES')).toBeGreaterThan(body.indexOf('Evening walk'));
+      expect(body).not.toContain('activities below.');
+    }
+    expect(email.textBody).toContain('From PLN 180.00 · 8+ guests · CODE APPLIES');
+    expect(email.textBody).not.toContain('From PLN 99.00 · CODE APPLIES');
+    expect(email.htmlBody.indexOf('CODE APPLIES')).toBeGreaterThan(email.htmlBody.indexOf('arts-5/'));
+    expect(email.subject).not.toContain('NEXT');
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows a single code before all eligible products without redundant per-card markers', async () => {
+    const all = { ...discount, code: 'PICKS15', headline: '15% off', conditions: '', productIds: [5, 7], validTo: null };
+    const email = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [
+      { ...pick, discount: all }, { ...otherPick, discount: all },
+    ]);
+    for (const body of [email.htmlBody, email.textBody]) {
+      expect(body.match(/PICKS15/g)).toHaveLength(1);
+      expect(body.match(/15% off/g)).toHaveLength(1);
+      expect(body).toContain('Enter this code in your cart for the activities below.');
+      expect(body).not.toMatch(/CODE APPLIES|marked activities|Minimum cart subtotal|Add-ons excluded/);
+      expect(body.indexOf('PICKS15')).toBeLessThan(body.indexOf('arts-5/'));
+      expect(body.match(/utm_source=email_confirmation/g)).toHaveLength(2);
+    }
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('identifies an unrestricted offer in both versions without limiting it to the recommendations', async () => {
+    const offer = { ...discount, storewide: true, headline: '10% off all activities in our store' };
+    const email = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [{ ...pick, discount: offer }]);
+    for (const body of [email.htmlBody, email.textBody]) {
+      expect(body).toContain(offer.headline);
+      expect(body).toContain('Enter this code in your cart.');
+      expect(body).not.toMatch(/marked activities|activities below|CODE APPLIES/);
+    }
+  });
+
+  it('does not advertise a code if the only applicable activity is truncated', async () => {
+    const expected = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [otherPick]);
+    const actual = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [
+      otherPick, { ...pick, imageUrl: pick.imageUrl + 'a'.repeat(90000), discount },
+    ]);
+    expect(actual.htmlBody).toBe(expected.htmlBody);
+    expect(actual.textBody).toBe(expected.textBody);
+    expect(actual.htmlBody + actual.textBody).not.toMatch(/NEXT&|CODE APPLIES|ktk-offer|Enter this code/);
+    expect(actual.attachments).toEqual(expected.attachments);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('omits oversized recommendations without trimming essentials or adding an empty heading', async () => {
+    const original = await buildCustomerStorefrontEmail(order, bookingIds, productDetails);
+    const actual = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [
+      { ...pick, imageUrl: pick.imageUrl + 'a'.repeat(90000), discount },
+    ]);
+    expect(actual.htmlBody).toBe(original.htmlBody);
+    expect(actual.textBody).toBe(original.textBody);
+    expect(actual.attachments).toEqual(original.attachments);
+    expect(actual.htmlBody).not.toContain('confirmation-activities');
+  });
+
+  it('keeps meeting directions and the policy ahead of the optional cards in both parts', async () => {
+    const email = await buildCustomerStorefrontEmail(order, bookingIds, productDetails, 'cid', [pick]);
+    for (const body of [email.htmlBody, email.textBody]) {
+      expect(body).toContain('Custom cancellation terms.');
+      expect(body).toContain('Adam Mickiewicz Monument');
+      expect(body.indexOf('OUR LOCAL PICKS')).toBeGreaterThan(body.indexOf('Adam Mickiewicz Monument'));
+      expect(body.indexOf('OUR LOCAL PICKS')).toBeGreaterThan(body.indexOf('Custom cancellation terms.'));
+      expect(body.match(/utm_source=email_confirmation/g)).toHaveLength(1);
+    }
   });
 
   it('builds a useful customer confirmation in HTML and plain text', async () => {

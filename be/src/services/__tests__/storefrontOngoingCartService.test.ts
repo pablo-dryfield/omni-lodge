@@ -12,6 +12,7 @@ import {
   recordOngoingCartEvent,
   recordOngoingCartEventByIdentity,
   upsertOngoingCart,
+  mergeOngoingCartHistory,
 } from '../storefrontOngoingCartService';
 
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn(), query: jest.fn() } }));
@@ -123,6 +124,29 @@ describe('storefront ongoing cart service', () => {
     }), { transaction });
     const values = update.mock.calls[0][0];
     expect(values.recoveryDueAt.getTime()).toBeGreaterThanOrEqual(before + 30 * 60_000);
+  });
+  it('preserves the final-reminder marker when the customer edits or reopens the cart', async () => {
+    const closedAt = '2026-12-21T12:00:00.000Z';
+    const update = jest.fn().mockResolvedValue(undefined);
+    model.findOne.mockResolvedValue({ status: 'recovery_sent', metadata: { recoveryAutomationClosedAt: closedAt }, update });
+    await upsertOngoingCart({ sessionId: '25ae7a5a-1dc8-4ef0-a404-5b0e1bf6af8d', cart: { items: [] }, customer: {}, quote });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: 'active', recoverySentAt: null,
+      metadata: expect.objectContaining({ recoveryAutomationClosedAt: closedAt }) }), { transaction });
+  });
+  it('does not replace acquisition with an email campaign while saving a recovered cart', async () => {
+    const acquisition = { utm_source: 'affiliate', utm_medium: 'referral', utm_campaign: 'partner-link' };
+    const touch = { utm_source: 'omnilodge', utm_medium: 'email', utm_campaign: 'cart_recovery', utm_content: 'first_recovery_email' };
+    const update = jest.fn().mockResolvedValue(undefined);
+    model.findOne.mockResolvedValue({ status: 'active', attribution: acquisition, metadata: { recoveryEmailTouch: touch }, update });
+    await upsertOngoingCart({ sessionId: '25ae7a5a-1dc8-4ef0-a404-5b0e1bf6af8d', cart: { items: [] }, customer: {}, quote, attribution: touch });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ attribution: acquisition,
+      metadata: expect.objectContaining({ recoveryEmailTouch: touch }) }), { transaction });
+  });
+  it('carries final-reminder suppression to a matching cart from another browser', async () => {
+    const current = { id: 2, publicId: 'new-cart', metadata: {}, update: jest.fn().mockResolvedValue(undefined) };
+    const previous = { id: 1, metadata: { recoveryAutomationClosedAt: '2026-12-21T12:00:00.000Z' }, update: jest.fn().mockResolvedValue(undefined) };
+    await mergeOngoingCartHistory(current as unknown as StorefrontOngoingCart, previous as unknown as StorefrontOngoingCart, 'email', new Date(), transaction as any);
+    expect(current.update).toHaveBeenCalledWith({ metadata: expect.objectContaining({ mergedCartIds: [1], recoveryAutomationClosedAt: '2026-12-21T12:00:00.000Z' }) }, { transaction });
   });
 
   it('reuses the ongoing cart public ID when the browser session ID changes', async () => {

@@ -4,6 +4,7 @@ import { Op } from 'sequelize';
 import StorefrontJourneyEvent from '../models/StorefrontJourneyEvent.js';
 import StorefrontJourneyVisit from '../models/StorefrontJourneyVisit.js';
 import StorefrontOngoingCart from '../models/StorefrontOngoingCart.js';
+import { sanitizeNavigationDetails } from './storefrontNavigation.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_CLIENT_EVENTS = 200;
@@ -34,6 +35,7 @@ const CLIENT_EVENT_TYPES = new Set([
   'clarity_recording_linked',
   'homepage_viewed',
   'homepage_button_clicked',
+  'navigation_clicked',
   'product_viewed',
   'booking_builder_reached',
   'participant_changed',
@@ -260,6 +262,8 @@ export const normalizeClientJourneyEvents = (
     const visitId = uuid(input.visitId);
     const type = text(input.type, 64);
     if (!eventId || !visitId || !CLIENT_EVENT_TYPES.has(type)) return [];
+    const navigation = type === 'navigation_clicked' ? sanitizeNavigationDetails(input.details) : null;
+    if (type === 'navigation_clicked' && !navigation) return [];
     const video = type.startsWith('video_') ? sanitizeVideoDetails(type, input.details) : null;
     if (type.startsWith('video_') && !video) return [];
     const recording = type === 'clarity_recording_linked' ? sanitizeRecordingDetails(input.details) : null;
@@ -272,7 +276,7 @@ export const normalizeClientJourneyEvents = (
       type,
       occurredAt: eventDate(input.occurredAt, now),
       sequence: Number.isInteger(sequenceValue) && sequenceValue >= 0 ? sequenceValue : null,
-      details: video ?? recording ?? (type.startsWith('homepage_') ? sanitizeHomepageDetails(input.details) : sanitizeDetails(input.details)),
+      details: navigation ?? video ?? recording ?? (type.startsWith('homepage_') ? sanitizeHomepageDetails(input.details) : sanitizeDetails(input.details)),
     }];
   });
 };

@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min';
-import { Op } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import sequelize from '../config/database.js';
 import Booking from '../models/Booking.js';
 import Product from '../models/Product.js';
@@ -10,6 +10,7 @@ import StorefrontOrder from '../models/StorefrontOrder.js';
 import StorefrontOrderItem from '../models/StorefrontOrderItem.js';
 import { sendMessage } from './bookings/gmailClient.js';
 import { createBookingBarcodes, type BookingBarcodeImageMode } from './bookingBarcodeService.js';
+import { customerConfirmationActivities, type EmailActivity } from './storefrontConfirmationActivities.js';
 import { getConfigValue } from './configService.js';
 import { findLockedStorefrontOrderWithItems } from './storefrontOrderPersistenceService.js';
 import { getStorefrontCancellationPolicy } from './storefrontPublicConfigService.js';
@@ -153,6 +154,23 @@ export const normalizeProductDetails = (content: StorefrontProductContent | unde
   };
 };
 
+/** Read the same current product content for the paid receipt and confirmation email. */
+export const loadOrderProductDetails = async (
+  items: ReadonlyArray<Pick<StorefrontOrderItem, 'productId'>>,
+  transaction?: Transaction,
+): Promise<ProductDetailsByProductId> => {
+  const productIds = Array.from(new Set(items.map(item => Number(item.productId))));
+  if (!productIds.length) return new Map();
+  const products = await Product.findAll({
+    where: { id: { [Op.in]: productIds } },
+    attributes: ['id', 'storefrontConfig'],
+    transaction,
+  });
+  return new Map(products.map(product => [
+    Number(product.id), normalizeProductDetails(product.storefrontConfig?.content),
+  ]));
+};
+
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 const countryLabel = (countryCode: string | null): string => {
@@ -219,6 +237,17 @@ const safeHttpUrl = (value: string | undefined): string | null => {
   } catch {
     return null;
   }
+};
+
+export const confirmationMeetingPoint = (point: StorefrontMeetingPoint | null | undefined) => {
+  if (!point) return null;
+  const mapUrl = safeHttpUrl(point.mapUrl) ?? '';
+  const photoUrl = safeHttpUrl(point.photoUrl) ?? '';
+  if (!point.name && !point.address && !point.instructions && !mapUrl && !photoUrl) return null;
+  return {
+    name: point.name ?? '', address: point.address ?? '', instructions: point.instructions ?? '',
+    mapUrl, photoUrl, photoAlt: point.photoAlt ?? '',
+  };
 };
 
 const bulletListHtml = (title: string, items: string[], color: string): string => {
@@ -313,23 +342,37 @@ const itemCard = (
     </table>`;
 };
 
-const shell = (preheader: string, content: string): string => `
+const shell = (preheader: string, content: string, confirmation?: 'receipt' | 'recommendations'): string => `
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="x-apple-disable-message-reformatting">
-    <title>${escapeHtml(preheader)}</title>
+    <title>${escapeHtml(preheader)}</title>${confirmation ? `
+    <style>
+      @media only screen and (max-width:380px) {
+        .ktk-receipt-outer {padding:16px 6px!important}
+        .ktk-receipt-inner {padding:26px 12px!important;overflow-wrap:anywhere}
+      }${confirmation === 'recommendations' ? `
+      @supports (background:linear-gradient(transparent,black)) and (position:relative) {
+        .ktk-pick .ktk-caption {position:relative;margin-top:-72px;padding-top:62px!important;background:linear-gradient(transparent,#0b0a0bf2 47%,#0b0a0b 82%)}
+      }
+      @media only screen and (max-width:540px) {
+        .ktk-pick {display:block!important;width:100%!important;padding:0 0 16px!important}
+        .ktk-pick img {width:100%!important;height:auto!important;max-height:260px!important}
+        .ktk-pick-title {font-size:25px!important}
+      }` : ''}
+    </style>` : ''}
   </head>
   <body style="margin:0;padding:0;background:#080708">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(preheader)}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background:#080708">
       <tr>
-        <td align="center" style="padding:24px 12px">
+        <td align="center"${confirmation ? ' class="ktk-receipt-outer"' : ''} style="padding:24px 12px">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#110d0f;border:1px solid #49353f">
             <tr><td style="height:7px;background:#ff168f"></td></tr>
-            <tr><td style="padding:36px 26px 30px">${content}</td></tr>
+            <tr><td${confirmation ? ' class="ktk-receipt-inner"' : ''} style="padding:36px 26px 30px">${content}</td></tr>
           </table>
         </td>
       </tr>
@@ -666,11 +709,84 @@ export const buildCustomerBankTransferCancellationEmail = (
   };
 };
 
+const activityPrice = (activity: EmailActivity) => `From PLN ${activity.price.toFixed(2)}`;
+
+function offerPanel(offer: NonNullable<EmailActivity['discount']>, partial: boolean) {
+  const { headline, code, conditions } = offer;
+  const instruction = offer.storewide ? 'Enter this code in your cart.'
+    : partial ? 'Enter this code in your cart for the marked activities.'
+    : 'Enter this code in your cart for the activities below.';
+  return {
+    html: `<div class="ktk-offer" style="border:1px solid #ff168f;background:#260e1b;margin-bottom:16px;padding:17px 18px;font:15px/1.45 Arial,sans-serif;color:#fff8f2;text-align:left">
+      <strong style="display:block;color:#ffd438;font:900 25px/1.2 Arial,sans-serif">${escapeHtml(headline)}</strong>
+      <div style="margin:5px 0 10px">${instruction}</div>
+      <strong style="display:inline-block;max-width:100%;box-sizing:border-box;padding:8px 14px;border:1px dashed #ff82c2;color:#fff8f2;font:800 18px/1.3 Arial,sans-serif;letter-spacing:1px;word-break:break-all">${escapeHtml(code)}</strong>
+      ${conditions ? `<div style="margin-top:9px;color:#e5d7de;font-size:13px">${escapeHtml(conditions)}</div>` : ''}
+    </div>`,
+    lines: [headline, instruction, code, ...(conditions ? [conditions] : []), ''],
+  };
+}
+
+// The photo and caption form one link. Live text keeps prices and destinations
+// usable when remote pictures are blocked by a mail client.
+function activityCard(activity: EmailActivity, right: boolean, mark: boolean) {
+  const { name, imageUrl, href, minimum } = activity;
+  return `<td class="ktk-pick" width="50%" valign="top" style="padding:0 ${right ? '0 16px 8px' : '8px 16px 0'}">
+    <a href="${escapeHtml(href)}" style="display:block;text-decoration:none;background:#0b0a0b;border:1px solid #49353f;color:#fff8f2;text-align:left">
+      <img src="${escapeHtml(imageUrl)}" alt="" width="282" height="180" style="display:block;width:100%;height:180px;object-fit:cover;border:0">
+      <span class="ktk-caption" style="display:block;padding:15px 14px 17px;font-family:Arial,Helvetica,sans-serif">
+        ${mark ? '<span style="display:inline-block;background:#ffd438;color:#080708;padding:5px 9px;margin-bottom:9px;font:800 12px/1.25 Arial,sans-serif">CODE APPLIES</span>' : ''}
+        <span class="ktk-pick-title" style="display:block;color:#fff8f2;font:700 23px/1.14 Impact,'Arial Black',Arial,sans-serif;font-synthesis:none;letter-spacing:0.2px;text-transform:uppercase;overflow-wrap:anywhere">${escapeHtml(name)}</span>
+        <span style="display:block;margin-top:8px;font-size:14px;line-height:34px;color:#fff8f2">
+          <span aria-hidden="true" style="float:right;display:inline-block;width:34px;height:34px;line-height:34px;border-radius:50%;background:#ff168f;color:#080708;text-align:center;font-size:22px;font-weight:bold">&#8594;</span>
+          From <strong style="color:#ffd438;font-weight:900">PLN ${activity.price.toFixed(2)}</strong>${minimum > 1 ? ` <span style="color:#d8cfd2;font-size:12px;font-weight:bold;white-space:nowrap"> · ${minimum}+ guests</span>` : ''}
+        </span>
+      </span>
+    </a>
+  </td>`;
+}
+
+function activitySection(activities: EmailActivity[], budget: number) {
+  const cards: string[] = [];
+  const lines: string[] = [];
+  const partial = activities.some(activity => !activity.discount);
+  let panel: ReturnType<typeof offerPanel> | undefined;
+  for (const activity of activities) {
+    const mark = partial && !!activity.discount;
+    const card = activityCard(activity, cards.length % 2 === 1, mark);
+    // Include the code and its first applicable card together or neither.
+    if (!panel && activity.discount) {
+      const candidate = offerPanel(activity.discount, partial);
+      budget -= Buffer.byteLength(candidate.html, 'utf8');
+      if (budget < Buffer.byteLength(card, 'utf8') + 50) break;
+      panel = candidate;
+    }
+    budget -= Buffer.byteLength(card, 'utf8') + 50;
+    if (budget < 0) break;
+    cards.push(card);
+    lines.push(`${activity.name} — ${activityPrice(activity)}${activity.minimum > 1 ? ' · ' + activity.minimum + '+ guests' : ''}${mark ? ' · CODE APPLIES' : ''}`, activity.href, '');
+  }
+  if (!cards.length) return { html: '', lines: [] };
+  const rows: string[] = [];
+  for (let i = 0; i < cards.length; i += 2) {
+    rows.push(`<tr>${cards[i]}${cards[i + 1] ?? '<td width="50%"></td>'}</tr>`);
+  }
+  return {
+    html: `<div id="confirmation-activities" style="margin-top:32px;padding-top:26px;border-top:1px solid #49353f;text-align:left">
+      <div style="font:900 12px/1.5 Arial,sans-serif;letter-spacing:2px;color:#ff168f"><span style="display:inline-block;width:32px;border-top:3px solid #ff168f;vertical-align:middle"></span>&nbsp; OUR LOCAL PICKS</div>
+      <h2 style="margin:10px 0 18px;font:700 34px/1.04 Impact,'Arial Black',Arial,sans-serif;font-synthesis:none;letter-spacing:0.3px;color:#fff8f2;text-align:left">WHAT’S NEXT IN <span style="color:#ff168f">KRAKOW?</span></h2>
+      ${panel?.html ?? ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;width:100%">${rows.join('')}</table>
+    </div>`,
+    lines: ['OUR LOCAL PICKS', 'WHAT’S NEXT IN KRAKOW?', '', ...(panel?.lines ?? []), ...lines],
+  };
+}
+
 export const buildCustomerStorefrontEmail = async (
   order: StorefrontOrder,
   bookingIdsByItemId: BookingIdByItemId = new Map(),
   productDetailsByProductId: ProductDetailsByProductId = new Map(),
   imageMode: BookingBarcodeImageMode = 'cid',
+  activities: EmailActivity[] = [],
 ) => {
   const firstName = order.customerFirstName || 'there';
   const items = order.items || [];
@@ -695,7 +811,10 @@ export const buildCustomerStorefrontEmail = async (
       </td></tr>
     </table>
     ${cancellationPolicy ? policyHtml(cancellationPolicy) : ''}
-    ${contactHtml}
+    ${contactHtml}`;
+  // Keep the receipt and terms first, with room for the shell and footer.
+  const picks = activitySection(activities, 88000 - Buffer.byteLength(content, 'utf8'));
+  const footer = `
     <p style="margin:24px 0 0;text-align:center;color:#8f8288;font-family:Arial,sans-serif;font-size:13px;line-height:1.6">Krawl Through Krakow<br><span style="color:#ff168f;font-weight:800">SEE YOU IN KRAKOW</span></p>`;
 
   const text = [
@@ -715,6 +834,7 @@ export const buildCustomerStorefrontEmail = async (
       : []),
     `To cancel or ask about a cancellation, call ${SUPPORT_PHONE} or email ${SUPPORT_EMAIL}.`,
     '',
+    ...picks.lines,
     'Krawl Through Krakow',
   ].join('\n');
 
@@ -722,7 +842,7 @@ export const buildCustomerStorefrontEmail = async (
   const subjectDate = firstItem?.experienceDate ? ` - ${dateLabel(firstItem.experienceDate)}` : '';
   return {
     subject: `Booking confirmed - ${subjectExperience}${subjectDate}`,
-    htmlBody: shell(preheader, content),
+    htmlBody: shell(preheader, content + picks.html + footer, picks.html ? 'recommendations' : 'receipt'),
     textBody: text,
     attachments: barcodes.attachments,
   };
@@ -810,24 +930,12 @@ export const deliverStorefrontOrderEmails = async (publicId: string): Promise<vo
       if (booking) bookingIdsByItemId.set(Number(item.id), Number(booking.id));
     }
 
-    const productIds = Array.from(new Set((order.items || []).map((item) => Number(item.productId))));
-    const products = productIds.length > 0
-      ? await Product.findAll({
-          where: { id: { [Op.in]: productIds } },
-          attributes: ['id', 'storefrontConfig'],
-          transaction,
-        })
-      : [];
-    const productDetailsByProductId = new Map<number, StorefrontEmailProductDetails>(
-      products.map((product) => [
-        Number(product.id),
-        normalizeProductDetails(product.storefrontConfig?.content),
-      ]),
-    );
+    const productDetailsByProductId = await loadOrderProductDetails(order.items ?? [], transaction);
 
     const from = fromAddress();
     if (notificationPreferences.customerConfirmation && !order.customerEmailSentAt) {
-      const email = await buildCustomerStorefrontEmail(order, bookingIdsByItemId, productDetailsByProductId);
+      const activities = await customerConfirmationActivities(order, transaction);
+      const email = await buildCustomerStorefrontEmail(order, bookingIdsByItemId, productDetailsByProductId, 'cid', activities);
       await sendMessage({ to: order.customerEmail, from, ...email });
       await order.update({ customerEmailSentAt: new Date() }, { transaction });
     }

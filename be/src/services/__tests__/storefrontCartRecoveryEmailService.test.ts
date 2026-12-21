@@ -5,6 +5,8 @@ import { sendMessage } from '../bookings/gmailClient';
 import { getConfigValue } from '../configService';
 import { dismissCartWithPaidMatch } from '../storefrontCartBookingMatchService';
 import { evaluateRecoveryOffer } from '../storefrontRecoveryOfferService';
+import { buildCartFollowupExample } from '../storefrontCartFollowupPreview';
+import { DEFAULT_CART_FOLLOWUP } from '../../config/storefrontCartFollowupConfig';
 import {
   buildStorefrontCartRecoveryEmail,
   prepareStorefrontCartRecoveryEmail,
@@ -78,6 +80,73 @@ const ongoing = {
 } as unknown as StorefrontOngoingCart;
 
 describe('storefront abandoned cart recovery email', () => {
+  it('renders the personal discount, automatic application and expiry without clipboard actions', () => {
+    const email = buildCartFollowupExample(ongoing, new Map());
+    expect(email.subject).toContain('Alex');
+    expect(email.htmlBody).toContain('ALEX-DISCOUNT');
+    expect(email.htmlBody).toContain('331.20');
+    expect(email.htmlBody).toContain('10% OFF');
+    expect(email.textBody).toContain('10% OFF with code ALEX-DISCOUNT.');
+    expect(email.htmlBody).not.toContain('36.80 OFF');
+    expect(email.htmlBody).toContain('Your code is applied when you open your booking from this email.');
+    expect(email.htmlBody).toContain('21:00');
+    expect(email.htmlBody).not.toContain('Valid until');
+    expect(email.htmlBody).not.toContain('Coupon eligibility and availability');
+    expect(email.textBody).not.toContain('Coupon expires:');
+    expect(email.textBody).toContain("We won't send you any more automated reminders about this cart.");
+    expect(email.htmlBody.indexOf('ALEX-DISCOUNT')).toBeLessThan(email.htmlBody.indexOf('Your saved experience'));
+    expect(email.htmlBody.indexOf('ALEX-DISCOUNT')).toBeLessThan(email.htmlBody.indexOf('CLAIM MY OFFER'));
+    expect(email.textBody.indexOf('ALEX-DISCOUNT')).toBeLessThan(email.textBody.indexOf('Continue my booking:'));
+    expect(email.htmlBody).not.toMatch(/clipboard|onclick|<script/i);
+    expect(email.textBody).toContain('ALEX-DISCOUNT');
+    expect(new URL(email.recoveryUrl).searchParams.get('utm_content')).toBe('personal_discount_followup');
+  });
+  it.each([
+    { type: 'fixed' as const, value: 10, basis: 'person' as const, amount: 20, label: 'PLN 10.00 OFF per guest' },
+    { type: 'fixed' as const, value: 100, basis: 'booking' as const, amount: 100, label: 'PLN 100.00 OFF your booking' },
+    { type: 'fixed' as const, value: 500, basis: 'booking' as const, amount: 368, label: 'Up to PLN 500.00 OFF your booking' },
+    { type: 'fixed' as const, value: 200, basis: 'person' as const, amount: 368, label: 'Up to PLN 200.00 OFF per guest' },
+    { type: 'percentage' as const, value: 12.5, basis: 'booking' as const, amount: 46, label: '12.5% OFF' },
+  ])('describes the actual coupon instead of the default rule: $label', ({ type, value, basis, amount, label }) => {
+    const offer = { promotionId: 77, code: 'MANUAL', name: 'Manual offer', amount, originalTotal: 368,
+      total: 368 - amount, currency: 'PLN', source: 'manual' as const, ruleId: null, ruleName: null,
+      applyAutomatically: true, validTo: null, cartFingerprint: 'preview' };
+    const quoteSnapshot = { ...ongoing.quoteSnapshot, discountTotal: amount, total: offer.total,
+      discounts: [{ promotionId: 77, code: 'MANUAL', name: 'Manual offer', amount, productIds: [28],
+        applicationBasis: basis, discountScope: 'tour_and_addons' as const, type, value, participantCount: 2 }] };
+    const email = buildStorefrontCartRecoveryEmail({ ...ongoing, quoteSnapshot }, new Map(), offer, DEFAULT_CART_FOLLOWUP);
+    expect(email.htmlBody.replace(/\u00a0/g, ' ')).toContain(`>${label}</h2>`);
+    expect(email.textBody.replace(/\u00a0/g, ' ')).toContain(`${label} with code MANUAL.`);
+    expect(email.htmlBody).not.toContain('10% OFF');
+  });
+  it('escapes configurable email content and button labels', () => {
+    const email = buildCartFollowupExample(ongoing, new Map(), { ...DEFAULT_CART_FOLLOWUP, email: { ...DEFAULT_CART_FOLLOWUP.email,
+      headline: '<img src=x onerror=alert(1)>', intro: '<script>bad()</script>', buttonLabel: '<script>bad()</script>' } });
+    expect(email.htmlBody).not.toContain('<script>');
+    expect(email.htmlBody).toContain('&lt;script&gt;bad()&lt;/script&gt;');
+    expect(email.htmlBody).not.toContain('<img src=x');
+  });
+  it('links the configured product highlight video after the automatic-code instructions without embedding it', () => {
+    const videoUrl = 'https://media.krawlthroughkrakow.com/videos/ktk-highlights-v1/720.mp4';
+    const products = new Map([[28, { imageUrl: 'https://images.example.com/preview.jpg', imageAlt: 'NYE highlights', summary: '', highlights: [],
+      highlightVideo: { url: videoUrl, label: 'Watch the highlights' } }]]);
+    const email = buildCartFollowupExample(ongoing, products);
+    expect(email.htmlBody).toContain(`href="${videoUrl}"`);
+    expect(email.htmlBody).toContain('missing out on:');
+    expect(email.htmlBody.indexOf('Your code is applied when')).toBeLessThan(email.htmlBody.indexOf(`href="${videoUrl}"`));
+    expect(email.htmlBody.indexOf(`href="${videoUrl}"`)).toBeLessThan(email.htmlBody.indexOf('CLAIM MY OFFER'));
+    expect(email.htmlBody).not.toMatch(/<video|<iframe|base64,/i);
+    expect(email.textBody).toContain(`Watch the highlights: ${videoUrl}`);
+    const hidden = buildCartFollowupExample(ongoing, products, { ...DEFAULT_CART_FOLLOWUP, email: { ...DEFAULT_CART_FOLLOWUP.email, showHighlightsVideo: false } });
+    expect(hidden.htmlBody).not.toContain(videoUrl);
+  });
+  it('omits unsafe video links and duplicate highlight videos across cart experiences', () => {
+    const videoUrl = 'https://media.example.test/highlights.mp4';
+    const product = { imageUrl: null, imageAlt: '', summary: '', highlights: [], highlightVideo: { url: videoUrl, label: 'Watch highlights' } };
+    const cart = { ...ongoing, quoteSnapshot: { ...ongoing.quoteSnapshot, items: [ongoing.quoteSnapshot.items[0], { ...ongoing.quoteSnapshot.items[0], productId: 32 }] } };
+    expect(buildCartFollowupExample(cart, new Map([[28, product], [32, product]])).htmlBody.split(`href="${videoUrl}"`)).toHaveLength(2);
+    expect(buildCartFollowupExample(ongoing, new Map([[28, { ...product, highlightVideo: { url: 'javascript:alert(1)', label: 'Bad' } }]])).htmlBody).not.toContain('javascript:');
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     (Product.findAll as jest.Mock).mockResolvedValue([]);
@@ -194,9 +263,9 @@ describe('storefront abandoned cart recovery email', () => {
     expect(email.htmlBody).toContain('T-Shirts: S x 1, M x 1');
     expect(email.textBody).toContain('PLN');
     expect(email.recoveryUrl).toBe(
-      'https://example.com/store2/cart?recover=25ae7a5a-1dc8-4ef0-a404-5b0e1bf6af8d&rt=f2ce385d-b2d7-40d4-8156-ec9681753af1',
+      'https://example.com/store2/cart?recover=25ae7a5a-1dc8-4ef0-a404-5b0e1bf6af8d&rt=f2ce385d-b2d7-40d4-8156-ec9681753af1&utm_source=omnilodge&utm_medium=email&utm_campaign=cart_recovery&utm_content=first_recovery_email',
     );
-    expect(email.htmlBody).toContain(email.recoveryUrl.replace('&', '&amp;'));
+    expect(email.htmlBody).toContain(email.recoveryUrl.replaceAll('&', '&amp;'));
   });
 
   it('uses configured product content without inventing availability or social proof', async () => {

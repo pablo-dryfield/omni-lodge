@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { UniqueConstraintError, ValidationError } from 'sequelize';
 import StorefrontPromotion from '../models/StorefrontPromotion.js';
-import { promotionRules, requireEcwidPromotionSupport, supportsEcwidPromotion } from '../services/storefrontPromotionRules.js';
+import { isPersonalRecoveryPromotion, promotionRules, requireEcwidPromotionSupport, supportsEcwidPromotion } from '../services/storefrontPromotionRules.js';
 import {
   createEcwidDiscountCoupon,
   fetchAllEcwidDiscountCoupons,
@@ -40,6 +40,7 @@ const serialize = (promotion: StorefrontPromotion) => ({
   validFrom: promotion.validFrom,
   validTo: promotion.validTo,
   isActive: promotion.isActive,
+  isPersonalRecovery: isPersonalRecoveryPromotion(promotion.metadata),
   productIds: Array.isArray(promotion.metadata?.productIds) ? promotion.metadata.productIds : [],
   ...promotionRules(promotion.metadata),
   ecwidCouponId: Number(promotion.metadata?.ecwidCouponId) || null,

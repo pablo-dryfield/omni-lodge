@@ -1,3 +1,4 @@
+import { CartFollowupRulesEditor } from '../../features/controlPanel/CartFollowupRulesEditor';
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -520,6 +521,10 @@ const SettingsControlPanel = () => {
       );
     }
 
+    if (activeEntry.key === "STOREFRONT_CART_FOLLOWUP_RULES") {
+      return <CartFollowupRulesEditor key={activeEntry.key} value={typeof editValue === "string" ? editValue : ""}
+        onChange={value => { setEditValue(value); setClearRequested(false); }} onError={setJsonError} />;
+    }
     if (activeEntry.key === "STOREFRONT_RECOVERY_OFFER_RULES") {
       return <RecoveryOfferRulesEditor key={activeEntry.key} value={typeof editValue === "string" ? editValue : ""}
         onChange={value => { setEditValue(value); setClearRequested(false); }} onError={setJsonError} />;

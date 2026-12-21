@@ -1,3 +1,4 @@
+import { buildConfiguredCartFollowupExample } from '../services/storefrontCartFollowupPreview.js';
 import { validateEmailBody } from '../services/messageCenter/emailTemplates.js';
 import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
 import { changeBookingAddonRefundAction } from '../services/bookingAddonRefundActionService.js';
@@ -131,6 +132,7 @@ import {
   normalizeProductDetails as normalizeStorefrontEmailProductDetails,
   type StorefrontEmailProductDetails,
 } from '../services/storefrontOrderEmailService.js';
+import { previewConfirmationActivities } from '../services/storefrontConfirmationActivities.js';
 import {
   buildStorefrontCartRecoveryEmail,
   loadStorefrontCartRecoveryProducts,
@@ -3348,6 +3350,7 @@ export const getBookingEmailTemplateGallery = async (
           storefrontBookingIdsByItemId,
           storefrontProductDetailsByProductId,
           'preview',
+          await previewConfirmationActivities(storefrontOrder.items ?? []),
         ),
       ),
       toEmailGalleryPreview(
@@ -3364,6 +3367,15 @@ export const getBookingEmailTemplateGallery = async (
           storefrontOngoingCart,
           await loadStorefrontCartRecoveryProducts(storefrontOngoingCart),
         ),
+      ),
+      toEmailGalleryPreview(
+        {
+          id: 'system-omni-storefront-cart-followup',
+          name: 'Storefront personal discount follow-up',
+          description: 'Second cart recovery email with a personal coupon. Preview only; no coupon is created or email sent.',
+          category: 'OmniLodge storefront', audience: 'Customer', source: 'system', isActive: true,
+        },
+        await buildConfiguredCartFollowupExample(storefrontOngoingCart, await loadStorefrontCartRecoveryProducts(storefrontOngoingCart)),
       ),
       toEmailGalleryPreview(
         {

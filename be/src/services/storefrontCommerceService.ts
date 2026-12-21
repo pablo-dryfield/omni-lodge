@@ -1,3 +1,5 @@
+import { assertGeneratedRecoveryCoupon } from './storefrontCartFollowupPolicy.js';
+import { promotionDiscountAmount } from './storefrontPromotionRules.js';
 import dayjs from 'dayjs';
 import { latestCartExperiences } from './storefrontCartExperienceService.js';
 import { Op, type Includeable, type Transaction } from 'sequelize';
@@ -114,6 +116,8 @@ export type StorefrontQuoteOptions = {
   inventoryReservationOrderId?: number;
   /** Staff-prepared links retain their explicitly authored line items. */
   preserveExperienceLines?: boolean;
+  /** Checkout recipient is authoritative even when item-level form details differ. */
+  checkoutEmail?: string;
   allowPastExperienceDates?: boolean;
   currencyCode?: unknown;
   amountBeforeDiscountOverride?: number | null;
@@ -481,7 +485,7 @@ const productIncludes: Includeable[] = [
   },
 ];
 
-const resolveProductPrices = async (
+export const resolveProductPrices = async (
   products: Product[],
   currencyCode: string,
   exchangeRateToPln: number,
@@ -558,6 +562,7 @@ const resolvePromotions = async (
   quoteItems: StorefrontQuoteItem[],
   currencyCode: string,
   transaction?: Transaction,
+  checkoutEmail?: string,
 ): Promise<StorefrontQuote['discounts']> => {
   if (codes.length === 0) return [];
   const now = new Date();
@@ -606,6 +611,7 @@ const resolvePromotions = async (
       throw new HttpError(400, `Discount code ${code} requires a minimum subtotal of ${promotion.minSubtotal}.`);
     }
 
+    assertGeneratedRecoveryCoupon(promotion.metadata, quoteItems, now, checkoutEmail);
     const scopedProductIds = promotionProductIds(promotion);
     const rules = promotionRules(promotion.metadata);
     const eligibleItems = quoteItems.filter((item) => !scopedProductIds || scopedProductIds.includes(item.productId));
@@ -616,14 +622,7 @@ const resolvePromotions = async (
     if (eligibleRemaining <= 0) {
       throw new HttpError(400, `Discount code ${code} does not apply to the products in this cart.`);
     }
-    const rawDiscount =
-      promotion.type === 'percentage'
-        ? eligibleRemaining * (Number(promotion.value) / 100)
-        : rules.applicationBasis === 'person'
-          // Cap each line so cheap/free tickets cannot transfer excess discounts to another product.
-          ? eligibleItems.reduce((sum, item) => sum + Math.min(eligibleAmount(item), Number(promotion.value) * item.quantity), 0)
-          : Number(promotion.value);
-    const amount = roundMoney(Math.min(eligibleRemaining, Math.max(0, rawDiscount)));
+    const amount = promotionDiscountAmount(promotion.type, Number(promotion.value), eligibleItems, rules);
     if (amount <= 0) throw new HttpError(400, `Discount code ${code} has no applicable value.`);
 
     discounts.push({
@@ -876,7 +875,7 @@ export const quoteStorefrontCart = async (
   const pricedSubtotal = roundMoney(pricedQuoteItems.reduce((sum, item) => sum + item.baseTotal, 0));
   const pricedAddonTotal = roundMoney(pricedQuoteItems.reduce((sum, item) => sum + item.addonTotal, 0));
   const merchandiseSubtotal = roundMoney(pricedSubtotal + pricedAddonTotal);
-  const discounts = await resolvePromotions(requestedCodes, merchandiseSubtotal, pricedQuoteItems, currencyCode, transaction);
+  const discounts = await resolvePromotions(requestedCodes, merchandiseSubtotal, pricedQuoteItems, currencyCode, transaction, options.checkoutEmail);
   const discountTotal = roundMoney(discounts.reduce((sum, discount) => sum + discount.amount, 0));
 
   return {

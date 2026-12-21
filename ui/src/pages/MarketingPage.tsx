@@ -1,4 +1,5 @@
 import AttributionReconciliationPanel from '../components/marketing/AttributionReconciliationPanel';
+import SuccessSalesPanel from "../components/marketing/SuccessSalesPanel";
 import { Suspense, lazy, type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Accordion,
@@ -1108,7 +1109,9 @@ const MarketingPage = ({ title }: GenericPageProps) => {
 
         {data ? (
           <Tabs defaultValue="google" keepMounted={false} variant="pills" radius="xl" color="dark">
-            <Tabs.List grow style={{ gap: isMobile ? 6 : 12 }}>
+            <Tabs.List grow style={isMobile
+              ? { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }
+              : { gap: 12 }}>
               <Tabs.Tab
                 value="overall"
                 leftSection={isMobile ? undefined : <IconChartBar size={16} />}
@@ -1129,6 +1132,13 @@ const MarketingPage = ({ title }: GenericPageProps) => {
                 style={{ minWidth: 0, paddingInline: isMobile ? 8 : 16, minHeight: isMobile ? 38 : 42, fontSize: isMobile ? "0.85rem" : undefined }}
               >
                 Meta Ads
+              </Tabs.Tab>
+              <Tabs.Tab
+                value="cross-sales"
+                leftSection={isMobile ? undefined : <IconReceipt2 size={16} />}
+                style={{ minWidth: 0, paddingInline: isMobile ? 8 : 16, minHeight: isMobile ? 38 : 42, fontSize: isMobile ? "0.85rem" : undefined }}
+              >
+                Cross-sales
               </Tabs.Tab>
             </Tabs.List>
 
@@ -1160,6 +1170,9 @@ const MarketingPage = ({ title }: GenericPageProps) => {
 
             <Tabs.Panel value="meta" pt="lg">
               <TabContent data={data.metaAds} isMobile={Boolean(isMobile)} accent="pink" />
+            </Tabs.Panel>
+            <Tabs.Panel value="cross-sales" pt="lg">
+              <SuccessSalesPanel rows={data.successSales ?? null} />
             </Tabs.Panel>
           </Tabs>
         ) : null}
