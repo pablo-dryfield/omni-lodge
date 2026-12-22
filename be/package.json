@@ -121,7 +121,7 @@
         "react-dom": "^18.3.1",
         "reflect-metadata": "^0.2.1",
         "rimraf": "^5.0.5",
-        "sanitize-html": "2.18.2",
+        "sanitize-html": "2.19.0",
         "sequelize": "^6.32.1",
         "sequelize-typescript": "^2.1.6",
         "sharp": "^0.35.4",
@@ -135,7 +135,7 @@
     "devDependencies": {
         "@babel/core": "^7.22.11",
         "@babel/plugin-proposal-decorators": "^7.24.1",
-        "@babel/plugin-transform-typescript": "7.29.9",
+        "@babel/plugin-transform-typescript": "7.29.20",
         "@babel/preset-env": "^7.22.10",
         "@babel/preset-typescript": "^7.23.3",
         "@types/jest": "^29.5.12",
