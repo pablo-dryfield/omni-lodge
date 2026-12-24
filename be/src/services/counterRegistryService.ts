@@ -32,7 +32,8 @@ import UserShiftRole from '../models/UserShiftRole.js';
 import HttpError from '../errors/HttpError.js';
 import NightReport from '../models/NightReport.js';
 import Booking from '../models/Booking.js';
-import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
+import { DID_NOT_OPERATE_NOTE, isDidNotOperateNote } from '../constants/nightReports.js';
+import { synchronizeNightReportTasks } from './nightReportTaskService.js';
 import { type BookingAttendanceStatus, type BookingStatus } from '../constants/bookings.js';
 import {
   normalizeCurrencyCode,
@@ -1770,6 +1771,8 @@ export default class CounterRegistryService {
       ? { id: counter.product.id, name: counter.product.name }
       : null;
 
+    await CounterRegistryService.ensureNightReportForCounter(counter, summary);
+
     const staffFreeEntries = await staffFreeCounterEntries(counter.id);
     const payload: CounterRegistryPayload = {
       staffFreeEntries,
@@ -1797,8 +1800,6 @@ export default class CounterRegistryService {
       addons,
       channels,
     };
-
-    await CounterRegistryService.ensureNightReportForCounter(counter, summary);
 
     return payload;
   }
@@ -2154,46 +2155,54 @@ export default class CounterRegistryService {
       Math.max(0, totals.bookedBefore ?? 0) === 0 &&
       Math.max(0, totals.bookedAfter ?? 0) === 0;
 
-    let normalizedNotes = (counter.notes ?? '').trim().toLowerCase();
-    let didNotOperate = normalizedNotes === DID_NOT_OPERATE_NOTE.toLowerCase();
-
-    if (!didNotOperate && zeroAttendance && !(await StaffFreeEntry.count({ where: { counterId: counter.id, cancelledAt: null } }))) {
-      await Counter.update(
-        {
-          notes: DID_NOT_OPERATE_NOTE,
-          updatedBy: counter.updatedBy ?? counter.createdBy ?? counter.userId,
-        },
-        { where: { id: counter.id } },
-      );
-      counter.notes = DID_NOT_OPERATE_NOTE;
-      normalizedNotes = DID_NOT_OPERATE_NOTE.toLowerCase();
-      didNotOperate = true;
-    }
-
-    if (!didNotOperate) {
+    if (!zeroAttendance && !isDidNotOperateNote(counter.notes)) {
       return;
     }
 
-    const existing = await NightReport.findOne({ where: { counterId: counter.id } });
-    if (existing) {
-      if (existing.status !== 'submitted') {
-        existing.notes = DID_NOT_OPERATE_NOTE;
-        existing.status = 'submitted';
-        existing.submittedAt = new Date();
-        await existing.save();
+    await sequelize.transaction(async (transaction) => {
+      // Serialize concurrent finalizations even when no report exists yet.
+      const current = await this.loadCounterById(counter.id, transaction);
+      if (!current || current.status !== 'final') return;
+      if (!isDidNotOperateNote(current.notes)) {
+        if (!zeroAttendance || await StaffFreeEntry.count({ where: { counterId: current.id, cancelledAt: null }, transaction })) {
+          return;
+        }
+        await Counter.update(
+          {
+            notes: DID_NOT_OPERATE_NOTE,
+            updatedBy: current.updatedBy ?? current.createdBy ?? current.userId,
+          },
+          { where: { id: current.id }, transaction },
+        );
+        counter.notes = DID_NOT_OPERATE_NOTE;
       }
-      return;
-    }
 
-    await NightReport.create({
-      counterId: counter.id,
-      leaderId: counter.userId,
-      activityDate: counter.date,
-      status: 'submitted',
-      notes: DID_NOT_OPERATE_NOTE,
-      createdBy: counter.createdBy ?? counter.userId,
-      updatedBy: counter.updatedBy ?? counter.userId,
-      submittedAt: new Date(),
+      let report = await NightReport.findOne({
+        where: { counterId: current.id }, transaction, lock: transaction.LOCK.UPDATE,
+      });
+      // Building a counter payload also runs on reads. Only sync on submission.
+      if (report?.status === 'submitted') return;
+      if (report) {
+        report.notes = DID_NOT_OPERATE_NOTE;
+        report.status = 'submitted';
+        report.submittedAt = new Date();
+        await report.save({ transaction });
+      } else {
+        report = await NightReport.create({
+          counterId: current.id,
+          leaderId: current.userId,
+          activityDate: current.date,
+          status: 'submitted',
+          notes: DID_NOT_OPERATE_NOTE,
+          createdBy: current.createdBy ?? current.userId,
+          updatedBy: current.updatedBy ?? current.userId,
+          submittedAt: new Date(),
+        }, { transaction });
+      }
+
+      // The locked counter includes the product used by name-based waiver rules.
+      report.counter = current;
+      await synchronizeNightReportTasks(report, transaction, 'submit');
     });
   }
 }
