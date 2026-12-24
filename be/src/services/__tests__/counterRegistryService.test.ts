@@ -10,7 +10,7 @@ jest.mock('../../models/StaffFreeEntry.js', () => ({ __esModule: true, default: 
 jest.mock('../walkInPaymentService.js', () => ({ validateCounterWalkInNotes: jest.fn(async (notes: unknown) => notes) }));
 jest.mock('../../models/Counter.js', () => ({
   __esModule: true,
-  default: { findByPk: jest.fn() },
+  default: { findByPk: jest.fn(), update: jest.fn() },
 }));
 jest.mock('../../models/CounterChannelMetric.js', () => ({
   __esModule: true,
@@ -18,13 +18,13 @@ jest.mock('../../models/CounterChannelMetric.js', () => ({
 }));
 jest.mock('../../models/CounterUser.js', () => ({
   __esModule: true,
-  default: { count: jest.fn() },
+  default: { count: jest.fn(), findAll: jest.fn() },
 }));
 jest.mock('../../models/Channel.js', () => ({
   __esModule: true,
   default: { findAll: jest.fn() },
 }));
-jest.mock('../../models/PaymentMethod.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/PaymentMethod.js', () => ({ __esModule: true, default: { findAll: jest.fn().mockResolvedValue([]) } }));
 jest.mock('../../models/Addon.js', () => ({
   __esModule: true,
   default: { findAll: jest.fn() },
@@ -39,7 +39,14 @@ jest.mock('../../models/ShiftInstance.js', () => ({ __esModule: true, default: {
 jest.mock('../../models/ShiftAssignment.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/ShiftRole.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/UserShiftRole.js', () => ({ __esModule: true, default: {} }));
-jest.mock('../../models/NightReport.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../models/NightReport.js', () => ({ __esModule: true, default: { findOne: jest.fn(), create: jest.fn() } }));
+jest.mock('../../models/AssistantManagerTaskLog.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
+jest.mock('../../models/AssistantManagerTaskTemplate.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
+jest.mock('../taskAutomationService.js', () => ({ synchronizeTasksForActivity: jest.fn() }));
+jest.mock('../volunteerAttendanceCheckService.js', () => ({ assertAttendanceEvidencePreserved: jest.fn() }));
+jest.mock('../cleaningSubmissionService.js', () => ({
+  assertCleaningEvidencePreserved: jest.fn(), assertCleaningTaskLogMutable: jest.fn(), isCleaningTaskCompletionManaged: jest.fn(),
+}));
 jest.mock('../../models/Booking.js', () => ({
   __esModule: true,
   default: { findAll: jest.fn() },
@@ -53,14 +60,20 @@ jest.mock('../storefrontOrderResourceReservationService.js', () => ({
 }));
 
 import sequelize from '../../config/database';
+import { DID_NOT_OPERATE_NOTE } from '../../constants/nightReports';
 import Addon from '../../models/Addon';
+import AssistantManagerTaskLog from '../../models/AssistantManagerTaskLog';
+import AssistantManagerTaskTemplate from '../../models/AssistantManagerTaskTemplate';
 import Booking from '../../models/Booking';
 import Channel from '../../models/Channel';
 import Counter from '../../models/Counter';
+import NightReport from '../../models/NightReport';
+import StaffFreeEntry from '../../models/StaffFreeEntry';
 import Product from '../../models/Product';
 import CounterChannelMetric from '../../models/CounterChannelMetric';
 import CounterUser from '../../models/CounterUser';
 import CounterRegistryService from '../counterRegistryService';
+import { synchronizeTasksForActivity } from '../taskAutomationService';
 import { reconcileCounterInventory } from '../inventoryService';
 import {
   lockStorefrontInventoryReservationsForCounter,
@@ -318,6 +331,95 @@ describe('CounterRegistryService.upsertMetrics', () => {
       attended: 0,
       nonShow: 17,
     }));
+  });
+});
+
+describe('Night reports submitted by a finalized counter', () => {
+  const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+  const counter = {
+    id: 920, date: '2026-09-06', status: 'final', userId: 191, notes: null,
+    productId: 28, product: { id: 28, name: 'Pub Crawl' },
+  };
+  const buildPayload = (notes: string | null = null) => {
+    const current = { ...counter, notes };
+    jest.spyOn(CounterRegistryService, 'loadCounterById').mockResolvedValue(current as never);
+    return CounterRegistryService.buildPayload({
+      counter: current, product: counter.product, channels: [], addons: [],
+    } as never);
+  };
+  const log = { id: 71, status: 'pending', meta: { points: 2 }, update: jest.fn() };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockTransaction.mockImplementation(async run => run(transaction));
+    mockMetricFindAll.mockResolvedValue([]);
+    (CounterUser.findAll as jest.Mock).mockResolvedValue([]);
+    (NightReport.findOne as jest.Mock).mockResolvedValue(null);
+    (NightReport.create as jest.Mock).mockImplementation(async values => ({ id: 44, ...values }));
+    (AssistantManagerTaskTemplate.findAll as jest.Mock).mockResolvedValue([
+      { id: 11, scheduleConfig: { nightReportRules: [{ productNames: ['Pub Crawl'], taskDateOffsetDays: 1 }] } },
+      { id: 12, scheduleConfig: { nightReportRules: [{ productIds: [29] }] } },
+    ]);
+    (AssistantManagerTaskLog.findAll as jest.Mock).mockResolvedValue([log]);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('waives existing Monday tasks when the empty Sunday counter creates a submitted report', async () => {
+    await buildPayload();
+
+    expect(NightReport.create).toHaveBeenCalledWith(expect.objectContaining({
+      counterId: 920, activityDate: '2026-09-06', status: 'submitted', notes: DID_NOT_OPERATE_NOTE,
+    }), { transaction });
+    expect(AssistantManagerTaskLog.findAll).toHaveBeenCalledTimes(1);
+    expect(AssistantManagerTaskLog.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ templateId: 11, taskDate: '2026-09-07' }), lock: 'UPDATE', transaction,
+    }));
+    expect(log.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'waived', meta: expect.objectContaining({
+        points: 2, waiverPreviousStatus: 'pending',
+        waiverSource: expect.objectContaining({ reportId: 44, productId: 28, productName: 'Pub Crawl', taskDate: '2026-09-07' }),
+      }),
+    }), { transaction });
+    expect(synchronizeTasksForActivity).toHaveBeenCalledWith('2026-09-06', 28, transaction);
+  });
+
+  it('applies the same rules in the transaction that submits an existing draft', async () => {
+    const draft = { id: 45, counterId: 920, activityDate: counter.date, status: 'draft', notes: null, save: jest.fn() };
+    (NightReport.findOne as jest.Mock).mockResolvedValue(draft);
+    await buildPayload(DID_NOT_OPERATE_NOTE);
+    expect(Counter.update).not.toHaveBeenCalled();
+    expect(NightReport.create).not.toHaveBeenCalled();
+    expect(draft).toMatchObject({ status: 'submitted', notes: DID_NOT_OPERATE_NOTE });
+    expect(draft.save).toHaveBeenCalledWith({ transaction });
+    expect(log.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'waived' }), { transaction });
+    expect(synchronizeTasksForActivity).toHaveBeenCalledWith(counter.date, 28, transaction);
+  });
+
+  it('propagates waiver failures to the transaction that creates the report', async () => {
+    log.update.mockRejectedValueOnce(new Error('Task update failed'));
+    await expect(buildPayload()).rejects.toThrow('Task update failed');
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(Counter.update).toHaveBeenCalledWith(expect.objectContaining({ notes: DID_NOT_OPERATE_NOTE }),
+      expect.objectContaining({ transaction }));
+    expect(synchronizeTasksForActivity).not.toHaveBeenCalled();
+  });
+
+  it('does not resubmit or change tasks when reading a previously submitted report', async () => {
+    const submitted = { status: 'submitted', notes: 'Activity ran', save: jest.fn() };
+    (NightReport.findOne as jest.Mock).mockResolvedValue(submitted);
+    await buildPayload(DID_NOT_OPERATE_NOTE);
+    expect(submitted.save).not.toHaveBeenCalled();
+    expect(log.update).not.toHaveBeenCalled();
+    expect(synchronizeTasksForActivity).not.toHaveBeenCalled();
+  });
+
+  it('does not infer non-operation when staff attended for free', async () => {
+    (StaffFreeEntry.count as jest.Mock).mockResolvedValueOnce(1);
+    await buildPayload();
+    expect(NightReport.create).not.toHaveBeenCalled();
+    expect(log.update).not.toHaveBeenCalled();
+    expect(synchronizeTasksForActivity).not.toHaveBeenCalled();
   });
 });
 

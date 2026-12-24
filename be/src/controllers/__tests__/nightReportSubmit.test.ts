@@ -1,9 +1,11 @@
 import type { Response } from 'express';
+import { DID_NOT_OPERATE_NOTE } from '../../constants/nightReports';
 import Booking from '../../models/Booking';
 import NightReport from '../../models/NightReport';
 import NightReportPhoto from '../../models/NightReportPhoto';
 import FinanceTransaction from '../../finance/models/FinanceTransaction';
 import { reconcileNightReportTaskWaiversForReport } from '../../services/assistantManagerTaskWaiverService';
+import { synchronizeTasksForActivity } from '../../services/taskAutomationService';
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest';
 import { submitNightReport } from '../nightReportController';
 
@@ -78,6 +80,7 @@ jest.mock('../../services/nightReportMetricsService.js', () => ({
 jest.mock('../../services/assistantManagerTaskWaiverService.js', () => ({
   reconcileNightReportTaskWaiversForReport: jest.fn(),
 }));
+jest.mock('../../services/taskAutomationService.js', () => ({ synchronizeTasksForActivity: jest.fn() }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn() }));
 jest.mock('../reportController.js', () => ({ getCommissionByDateRange: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({
@@ -92,7 +95,7 @@ const mockPhotoCount = NightReportPhoto.count as jest.Mock;
 const mockFinanceFindAll = FinanceTransaction.findAll as jest.Mock;
 const mockBookingFindAll = Booking.findAll as jest.Mock;
 const mockReconcileTaskWaivers = reconcileNightReportTaskWaiversForReport as jest.Mock;
-const activeTransaction = { id: 'night-report-submit-transaction' };
+const activeTransaction = { id: 'night-report-submit-transaction', LOCK: { UPDATE: 'UPDATE' } };
 
 const createResponse = () => {
   const response = {
@@ -152,6 +155,29 @@ describe('submitNightReport', () => {
     });
   });
 
+  it.each(['draft', 'submitted'])('applies both waiver checks when submitting a %s non-operating report', async status => {
+    const report = {
+      ...submittedReport, counterId: 920, activityDate: '2026-09-06',
+      counter: { id: 920, productId: 28, product: { name: 'Pub Crawl' } },
+      notes: `  ${DID_NOT_OPERATE_NOTE.toUpperCase()}  `,
+    };
+    mockFindByPk.mockResolvedValueOnce({ ...report, status }).mockResolvedValue(report);
+    mockUpdate.mockResolvedValue([1]);
+    mockPhotoCount.mockResolvedValue(0);
+    const req = {
+      params: { id: '434' },
+      authContext: { id: 17, userTypeId: 5, roleSlug: 'staff' },
+    } as unknown as AuthenticatedRequest;
+    const res = createResponse();
+
+    await submitNightReport(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockReconcileTaskWaivers).toHaveBeenCalledWith(report, { mode: 'sync', transaction: activeTransaction });
+    expect(synchronizeTasksForActivity).toHaveBeenCalledTimes(1);
+    expect(synchronizeTasksForActivity).toHaveBeenCalledWith(report.activityDate, 28, activeTransaction);
+  });
+
   it('returns the current report when an authorized caller repeats a completed submission', async () => {
     mockFindByPk.mockResolvedValue(submittedReport);
     const req = {
@@ -173,11 +199,32 @@ describe('submitNightReport', () => {
     ]);
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPhotoCount).not.toHaveBeenCalled();
+    expect(synchronizeTasksForActivity).not.toHaveBeenCalled();
     expect(mockReconcileTaskWaivers).toHaveBeenCalledTimes(1);
     expect(mockReconcileTaskWaivers).toHaveBeenCalledWith(submittedReport, {
       mode: 'sync',
       transaction: activeTransaction,
     });
+  });
+
+  it('uses the locked correction if a retry races an edit to a non-operating report', async () => {
+    mockFindByPk
+      .mockResolvedValueOnce({ ...submittedReport, notes: DID_NOT_OPERATE_NOTE })
+      .mockResolvedValueOnce(submittedReport);
+    const req = {
+      params: { id: '434' },
+      authContext: { id: 17, userTypeId: 5, roleSlug: 'staff' },
+    } as unknown as AuthenticatedRequest;
+    const res = createResponse();
+
+    await submitNightReport(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockFindByPk).toHaveBeenLastCalledWith(434, expect.objectContaining({
+      transaction: activeTransaction, lock: { level: 'UPDATE', of: NightReport },
+    }));
+    expect(mockReconcileTaskWaivers).toHaveBeenCalledWith(submittedReport, { mode: 'sync', transaction: activeTransaction });
+    expect(synchronizeTasksForActivity).not.toHaveBeenCalled();
   });
 
   it('still rejects a repeated submission when the caller cannot manage the report', async () => {

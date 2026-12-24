@@ -97,11 +97,13 @@ PostgreSQL CI check in `integration-tests/task-automation-runtime-sql.test.mjs`
 executes the actual synchronization, completion and manual-update statements,
 including task status transitions, bound JSON and safe replay.
 
-Saving a draft or submitted Venue Numbers report with the explicit
-activity-did-not-operate note also reconciles existing next-day recurring task
-waivers. A corrected report restores only its own automatic waivers, preserving
-manual decisions, completed work and evidence. Later task generation retains
-the existing no-activity behavior.
+Saving or submitting a Venue Numbers report marked **Didn't operate** immediately
+waives matching recurring tasks and booking follow-ups. This also applies when
+finalizing a counter automatically submits the report. For example, a Sunday
+report waives eligible Monday tasks whether they were generated before or after
+submission. Recurring tasks use each template's product and day offset rules.
+A corrected report restores only its own automatic waivers, preserving manual
+decisions, completed work and evidence.
 
 The migration preserves task history: rollback refuses to remove tables once
 work items exist. No customer or staff messages are sent by the migration or

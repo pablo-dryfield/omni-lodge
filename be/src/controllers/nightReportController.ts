@@ -31,8 +31,8 @@ import HttpError from '../errors/HttpError.js';
 import { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { getAllowedProductTypeIds, requireProductAccess } from '../services/productScopeService.js';
 import logger from '../utils/logger.js';
-import { DID_NOT_OPERATE_NOTE } from '../constants/nightReports.js';
-import { synchronizeTasksForActivity } from '../services/taskAutomationService.js';
+import { isDidNotOperateNote } from '../constants/nightReports.js';
+import { synchronizeNightReportTasks } from '../services/nightReportTaskService.js';
 import {
   ensureNightReportStorage,
   storeNightReportPhoto,
@@ -776,8 +776,7 @@ async function listNightReportCostCounts(reportIds: number[]): Promise<Map<numbe
 }
 
 function getNightReportAttendanceFlags(report: NightReport): { didNotOperate: boolean; noVenueAttendance: boolean } {
-  const normalizedNotes = (report.notes ?? '').trim().toLowerCase();
-  const didNotOperate = normalizedNotes === DID_NOT_OPERATE_NOTE.toLowerCase();
+  const didNotOperate = isDidNotOperateNote(report.notes);
   const venues = report.venues ?? [];
   const noVenueAttendance =
     venues.length === 0 ||
@@ -1850,7 +1849,9 @@ async function getNightReportById(reportId: number, transaction?: Transaction): 
       [{ model: NightReportVenue, as: 'venues' }, 'orderIndex', 'ASC'],
       [{ model: NightReportPhoto, as: 'photos' }, 'createdAt', 'ASC'],
     ],
-    ...(transaction ? { transaction } : {}),
+    // Report writes and retries must reconcile the current row. Lock only the
+    // report, since its optional associations are loaded with outer joins.
+    ...(transaction ? { transaction, lock: { level: transaction.LOCK.UPDATE, of: NightReport } } : {}),
   });
 }
 
@@ -2006,8 +2007,7 @@ export const createNightReport = async (req: AuthenticatedRequest, res: Response
 
       const savedReport = await getNightReportById(report.id, transaction);
       if (!savedReport) throw new HttpError(500, 'Failed to load created report');
-      await reconcileNightReportTaskWaiversForReport(savedReport, { transaction });
-      await synchronizeTasksForActivity(savedReport.activityDate, savedReport.counter?.productId ?? null, transaction);
+      await synchronizeNightReportTasks(savedReport, transaction, 'save');
       return report;
     });
 
@@ -2173,11 +2173,9 @@ export const updateNightReport = async (req: AuthenticatedRequest, res: Response
       const savedReport = await getNightReportById(reportId, transaction);
       if (!savedReport) throw new HttpError(500, 'Failed to reload report');
       if (savedReport.activityDate !== previousReport.activityDate) {
-        await reconcileNightReportTaskWaiversForReport(previousReport, { mode: 'restore', transaction });
-        await synchronizeTasksForActivity(previousReport.activityDate, previousReport.counter?.productId ?? null, transaction);
+        await synchronizeNightReportTasks(previousReport, transaction, 'restore');
       }
-      await reconcileNightReportTaskWaiversForReport(savedReport, { mode: 'sync', transaction });
-      await synchronizeTasksForActivity(savedReport.activityDate, savedReport.counter?.productId ?? null, transaction);
+      await synchronizeNightReportTasks(savedReport, transaction, 'save');
       return savedReport;
     });
 
@@ -2216,21 +2214,27 @@ export const submitNightReport = async (req: AuthenticatedRequest, res: Response
       throw new HttpError(403, 'You do not have permission to submit this report');
     }
 
+    const reconcileSubmission = async (transaction: Transaction) => {
+      const current = await getNightReportById(reportId, transaction);
+      if (!current) throw new HttpError(404, 'Night report not found');
+      if (!canManageReport(current, actorId, req.authContext?.roleSlug)) {
+        throw new HttpError(403, 'You do not have permission to submit this report');
+      }
+      if (current.status !== 'submitted') {
+        throw new HttpError(409, 'Report submission state changed. Reload and try again');
+      }
+      await synchronizeNightReportTasks(current, transaction, 'submit');
+      return current;
+    };
+
     if (report.status === 'submitted') {
-      await sequelize.transaction(async (transaction) => {
-        await reconcileNightReportTaskWaiversForReport(report, { mode: 'sync', transaction });
-      });
-      res.status(200).json([await serializeNightReport(report, req)]);
+      const fresh = await sequelize.transaction(reconcileSubmission);
+      res.status(200).json([await serializeNightReport(fresh, req)]);
       return;
     }
 
-    const normalizedNotes = (report.notes ?? '').trim().toLowerCase();
-    const didNotOperate = normalizedNotes === DID_NOT_OPERATE_NOTE.toLowerCase();
-
+    const { didNotOperate, noVenueAttendance } = getNightReportAttendanceFlags(report);
     const venues = report.venues ?? [];
-    const noVenueAttendance =
-      venues.length === 0 ||
-      venues.every((venue) => Math.max(0, Number(venue.totalPeople ?? 0)) === 0);
     const hasRecordedVenues = !didNotOperate && venues.length > 0;
     if (hasRecordedVenues) {
       const openBarVenues = venues.filter((venue) => venue.isOpenBar);
@@ -2276,7 +2280,7 @@ export const submitNightReport = async (req: AuthenticatedRequest, res: Response
     }
 
     const fresh = await sequelize.transaction(async (transaction) => {
-      const [submittedCount] = await NightReport.update(
+      await NightReport.update(
         {
           status: 'submitted',
           submittedAt: new Date(),
@@ -2284,21 +2288,7 @@ export const submitNightReport = async (req: AuthenticatedRequest, res: Response
         },
         { where: { id: reportId, status: 'draft' }, transaction },
       );
-
-      const current = await getNightReportById(reportId, transaction);
-      if (!current) {
-        throw new HttpError(500, 'Failed to reload report');
-      }
-
-      if (submittedCount === 0 && !canManageReport(current, actorId, req.authContext?.roleSlug)) {
-        throw new HttpError(403, 'You do not have permission to submit this report');
-      }
-      if (current.status !== 'submitted') {
-        throw new HttpError(409, 'Report submission state changed. Reload and try again');
-      }
-
-      await reconcileNightReportTaskWaiversForReport(current, { mode: 'sync', transaction });
-      return current;
+      return reconcileSubmission(transaction);
     });
 
     res.status(200).json([await serializeNightReport(fresh, req)]);
