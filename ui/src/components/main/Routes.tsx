@@ -32,7 +32,7 @@ const VenueNumbers = lazyRoute(() => import("../../pages/VenueNumbers"), loadVen
 const ChannelNumbers = lazyRoute(() => import("../../pages/ChannelNumbers"), loadChannelNumbersReducers);
 const MarketingPage = lazy(() => import("../../pages/MarketingPage"));
 const Competitors = lazy(() => import("../../pages/Competitors"));
-const SocialMediaContentBoard = lazy(() => import("../../pages/SocialMediaContentBoard"));
+const SocialMediaPage = lazy(() => import("../../pages/SocialMediaPage"));
 const SearchConsolePage = lazy(() => import("../../pages/SearchConsolePage"));
 const AffiliatesPage = lazy(() => import("../../pages/AffiliatesPage"));
 const PartnersPage = lazy(() => import("../../pages/PartnersPage"));
@@ -151,7 +151,7 @@ const Routes = () => {
         <Route path="/venueNumbers" element={<VenueNumbers title="Venue Numbers" />} />
         <Route path="/channelNumbers" element={<ChannelNumbers title="Channel Numbers" />} />
         <Route path="/marketing" element={<MarketingPage title="Marketing" />} />
-        <Route path="/social-media" element={<SocialMediaContentBoard />} />
+        <Route path="/social-media" element={<SocialMediaPage />} />
         <Route path="/search-console" element={<SearchConsolePage title="Search Console" />} />
         <Route path="/affiliates" element={<AffiliateLanding />} />
         <Route path="/partners" element={<PartnersPage title="Partners" />} />

@@ -13,6 +13,7 @@ import { parseWalkInTicketTypes } from '../config/walkInTicketConfig.js';
 import { parseTaskAutomationRules } from '../config/taskAutomationConfig.js';
 import { parseMarketingProductScopes } from '../config/marketingProductConfig.js';
 import { parseRezdyDefaultStartTimes } from '../config/rezdyParserConfig.js';
+import {parseMetaAssets,parseMetaScopes} from '../config/metaApiConfig.js';
 import { parseRecoveryOfferRules, RECOVERY_OFFER_CONFIG_KEY } from '../config/storefrontRecoveryOfferConfig.js';
 import { isPersonalRecoveryPromotion } from './storefrontPromotionRules.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -218,6 +219,12 @@ const validateWhatsAppQueueKeyEntries = (
 };
 
 const validateValue = (definition: ConfigDefinition, raw: string | null): void => {
+  if(raw!==null&&definition.validation?.format==='meta-api-assets'){
+    try{parseMetaAssets(raw);}catch{throw new HttpError(400,'Enter a JSON list of valid Meta asset IDs.');}
+  }
+  if(raw!==null&&definition.validation?.format==='meta-api-scopes'){
+    try{parseMetaScopes(raw);}catch{throw new HttpError(400,'Enter a JSON list of valid Meta permission names.');}
+  }
   const rules = definition.validation ?? {};
   if (raw !== null && rules.format === 'getyourguide-product-mappings') {
     try { parseGygProductMappings(raw); }
@@ -856,6 +863,7 @@ export const revealConfigSecret = async (key: string): Promise<{ value: string |
 
 export const updateSystemConfigValues = async (params: {
   values: Record<string, unknown>;
+  expectedValues?: Record<string, unknown>;
   actorId: number | null;
   reason: string;
 }): Promise<void> => {
@@ -888,6 +896,12 @@ export const updateSystemConfigValues = async (params: {
         lock: transaction.LOCK.UPDATE,
       });
       const previousRaw = existing?.value ?? null;
+      if(params.expectedValues&&Object.prototype.hasOwnProperty.call(params.expectedValues,entry.key)){
+        const expectedRaw=serializeValue(entry.definition,params.expectedValues[entry.key]);
+        if(entry.definition.isSecret)throw new HttpError(400,'Secret configuration cannot use a client-supplied comparison value.');
+        const effective=existing?existing.value:serializeValue(entry.definition,entry.definition.defaultValue);
+        if(effective!==expectedRaw)throw new HttpError(409,'Configuration changed. Refresh before saving.');
+      }
       const storedValue = entry.rawValue === null
         ? {
             value: null,
