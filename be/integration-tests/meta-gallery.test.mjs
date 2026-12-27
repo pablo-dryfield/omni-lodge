@@ -132,6 +132,13 @@ test('resource provenance and credential rotation are rechecked before execution
 test('MCP target fields cannot bypass asset scope by including the allowed ID elsewhere',async()=>{
   await assert.rejects(operations.prepareMetaOperation({feature:'ads-mcp',credential:'user',method:'POST',path:'tools',assetId:'789',query:{},body:{name:'create_campaign',arguments:{ad_account_id:'999999',context:'789'}},reason:'Synthetic scope test'},1),/every target/);
 });
+test('only the credential actually used by the gallery can revoke its public connection',async()=>{
+  await setConfig({META_API_PAGE_ACCESS_TOKEN:null,META_API_SYSTEM_ACCESS_TOKEN:'synthetic-system-credential-1234567890'});
+  const invalid=async()=>new Response(JSON.stringify({data:{is_valid:false,app_id:'456',scopes:[]}}),{status:200});
+  await connections.checkMetaCredential('system',1,{fetchImpl:invalid});assert.equal((await models.SocialGallerySource.findByPk('123')).state.error,null);
+  await connections.checkMetaCredential('user',1,{fetchImpl:invalid});assert.equal((await models.SocialGallerySource.findByPk('123')).state.error.code,'authentication');
+  await setConfig({META_API_PAGE_ACCESS_TOKEN:token,META_API_SYSTEM_ACCESS_TOKEN:null});await worker.runGallerySync({force:true,config:galleryConfig,client:provider([media('101'),media('102')])});
+});
 test('OAuth state is single-use, actor-bound and never returns exchanged credentials',async()=>{
   await setConfig({META_API_OAUTH_REDIRECT_URI:'https://omni.example.test/api/meta-api/oauth/callback'});
   const started=await connections.startMetaOAuth('facebook',1);const state=new URL(started.url).searchParams.get('state');

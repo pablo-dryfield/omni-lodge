@@ -49,9 +49,12 @@ export async function checkMetaCredential(kind:MetaTokenKind,actorId:number,opti
   state={...state,checkedAt:new Date().toISOString(),fingerprint:fingerprint(token)};
   await MetaApiState.upsert({id:`credential:${kind}`,data:state});await metaAudit(actorId,'connection-checked',kind,{valid:state.valid,errorCode:state.errorCode??null});
   // A revoked shared credential immediately blocks the public gallery, without waiting for the next scan.
-  if((kind==='page'||kind==='system'&&!c.tokens.page||kind==='user'&&!c.tokens.page&&!c.tokens.system)&&state.valid===false){
-    const {SocialGallerySource}=await import('../models/SocialGallery.js');const source=c.instagramId?await SocialGallerySource.findByPk(c.instagramId):null;
-    if(source)await source.update({state:{...source.state,error:{code:'authentication',at:new Date().toISOString()}}});
+  if(kind===(c.tokens.page?'page':'user')&&state.valid===false&&c.instagramId){
+    const {SocialGallerySource}=await import('../models/SocialGallery.js');
+    await sequelize.transaction(async transaction=>{
+      const source=await SocialGallerySource.findByPk(c.instagramId,{transaction,lock:transaction.LOCK.UPDATE});
+      if(source)await source.update({state:{...source.state,error:{code:'authentication',at:new Date().toISOString()}}},{transaction});
+    });
   }
   const {fingerprint:_,...visible}=state;return visible;
 }
