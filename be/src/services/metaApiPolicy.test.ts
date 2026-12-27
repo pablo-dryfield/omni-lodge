@@ -13,7 +13,7 @@ describe('Meta API boundary',()=>{
     expect(parseMetaRequest(request({body:{matrix:[[1,2],['a',null]]}})).body).toEqual({matrix:[[1,2],['a',null]]});
   });
   test('a repeated effect has the same digest despite changed labels, key order or credential selection',()=>{
-    const a=parseMetaRequest(request({query:{b:'2',a:'1'}})),b=parseMetaRequest(request({feature:'ads',credential:'user',reason:'Another reason',query:{a:'1',b:'2'}}));
+    const a=parseMetaRequest(request({query:{b:'2',a:'1'}})),b=parseMetaRequest(request({feature:'ads',credential:'user',assetId:'999',reason:'Another reason',query:{a:'1',b:'2'}}));
     expect(metaRequestDigest(a)).toBe(metaRequestDigest(b));expect(metaRequestDigest({...b,body:{message:'Different'}})).not.toBe(metaRequestDigest(a));
   });
   test('only official presentation reads are accepted by the embed use case',()=>{

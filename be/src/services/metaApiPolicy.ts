@@ -65,5 +65,5 @@ function canonical(value:unknown):unknown{
 /** Hash the external effect, not editable UI labels, reasons or credential names. */
 export function metaRequestDigest(request:MetaApiRequest):string{
   const host=META_API_FEATURES.find(f=>f.id===request.feature)?.host;
-  return createHash('sha256').update(JSON.stringify(canonical({host,method:request.method,path:request.path,assetId:request.assetId,query:request.query,body:request.body}))).digest('hex');
+  return createHash('sha256').update(JSON.stringify(canonical({host,method:request.method,path:request.path,query:request.query,body:request.body}))).digest('hex');
 }
