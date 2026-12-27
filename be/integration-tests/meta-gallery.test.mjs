@@ -80,6 +80,7 @@ test('only one worker can claim an account and a complete refresh preserves mode
 let feed;
 test('curated feeds, bulk actions, filters, stable pagination and public DTOs use the real schema',async()=>{
   feed=await gallery.saveGalleryFeed(null,{name:'Synthetic Gallery',slug:'test-gallery',settings:{pageSize:1},enabled:false},1);
+  feed=await gallery.changeGallerySelection(feed.slug,{ids:['101','102'],action:'unpin',expectedUpdatedAt:feed.updatedAt},1);assert.equal(await models.SocialGalleryFeedItem.count({where:{feedId:feed.id}}),0);
   feed=await gallery.changeGallerySelection(feed.slug,{ids:['101','102'],action:'include',expectedUpdatedAt:feed.updatedAt},1);
   await gallery.changeGalleryMedia({items:[{id:'101',curationVersion:3}],changes:{hidden:false}},1);feed=(await gallery.listGalleryFeeds())[0];
   feed=await gallery.editGalleryItem(feed.slug,'101',{state:'include',pinned:true,position:0,captionOverride:'Curated caption',altText:'Accessible alternative',expectedUpdatedAt:feed.updatedAt},1);

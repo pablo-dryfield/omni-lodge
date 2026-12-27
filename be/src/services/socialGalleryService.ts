@@ -97,7 +97,8 @@ export async function changeGallerySelection(slug:string,body:Record<string,unkn
     const existing=await SocialGalleryFeedItem.findAll({where:{feedId:feed.id,mediaId:{[Op.in]:ids}},transaction});const byId=new Map(existing.map(v=>[v.mediaId,v]));
     if(body.action==='reset')await SocialGalleryFeedItem.destroy({where:{feedId:feed.id,mediaId:{[Op.in]:ids}},transaction});
     else for(const [index,id] of ids.entries()){
-      const old=byId.get(id);const patch={state:body.action==='include'||body.action==='pin'?'include':body.action==='exclude'?'exclude':old?.state??'include',
+      const old=byId.get(id);if(body.action==='unpin'&&!old)continue;
+      const patch={state:body.action==='include'||body.action==='pin'?'include':body.action==='exclude'?'exclude':old?.state??'include',
         pinned:body.action==='pin'?true:body.action==='unpin'||body.action==='exclude'?false:old?.pinned??false,position:old?.position??index};
       if(old)await old.update(patch,{transaction});else await SocialGalleryFeedItem.create({feedId:feed.id,mediaId:id,...patch},{transaction});
     }
