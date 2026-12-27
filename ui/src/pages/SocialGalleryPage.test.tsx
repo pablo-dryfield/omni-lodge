@@ -20,4 +20,3 @@ test('publishing sends only the feed fields with its current comparison revision
   show();await screen.findByText('Synthetic caption');fireEvent.click(screen.getByRole('textbox',{name:'Gallery'}));fireEvent.click(await screen.findByRole('option',{name:/Website.*Draft/}));
   fireEvent.click(await screen.findByRole('button',{name:'Publish'}));await waitFor(()=>expect(patch).toHaveBeenCalledWith('/feeds/website',{name:'Website',slug:'website',settings:defaultGallerySettings,enabled:true,expectedUpdatedAt:feed.updatedAt}));
 });
-
