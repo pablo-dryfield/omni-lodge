@@ -24,6 +24,15 @@ it('projects recorded attribution onto paid bookings without changing price', as
   await projectStorefrontOrderBookings(order as never, options, tx as never);
   expect(Booking.create).toHaveBeenCalledWith(expect.objectContaining({ utmTerm: 'pub crawl krakow', utmContent: '9876543210123456789', baseAmount: 100 }), expect.anything());
 });
+it('persists Meta platform, campaign, ad set and ad without creating a Google ad ID', async () => {
+  const attribution = { utm_source: 'ig', utm_medium: 'paid_social', utm_campaign: 'ktk_nye_2026',
+    utm_term: '52551622854851', utm_content: '9876543210123456789' };
+  await projectStorefrontOrderBookings({ ...order, attribution } as never, options, tx as never);
+  expect(Booking.create).toHaveBeenCalledWith(expect.objectContaining({
+    utmSource: 'ig', utmMedium: 'paid_social', utmCampaign: 'ktk_nye_2026', utmTerm: '52551622854851',
+    utmContent: '9876543210123456789', googleAdsAdId: null, baseAmount: 100,
+  }), expect.anything());
+});
 it('repairs missing attribution during paid retries while preserving staff amendments', async () => {
   const update = jest.fn();
   jest.mocked(Booking.findAll).mockResolvedValue([{ platformBookingId: 'order-test-1', guestId: 2, utmTerm: 'saved keyword', utmContent: null,

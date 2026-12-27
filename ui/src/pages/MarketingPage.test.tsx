@@ -5,7 +5,8 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import { fetchMarketingOverview, fetchMarketingCatalog, type MarketingCatalog, type MarketingOverviewResponse, type MarketingTabData } from "../api/marketing";
 import { useAppDispatch } from "../store/hooks";
-import MarketingPage from "./MarketingPage";
+import MarketingPage, { BookingSection } from "./MarketingPage";
+import SuccessSalesPanel from "../components/marketing/SuccessSalesPanel";
 
 jest.mock("../components/access/PageAccessGuard", () => ({
   PageAccessGuard: ({ children }: { children: ReactNode }) => children,
@@ -89,6 +90,53 @@ it("reports linked follow-up orders separately from original revenue and preserv
   for (const value of ["Pub Crawl", "krakow pub crawl", "12345678901234567890", "120 PLN", "270 PLN", "390 PLN"]) {
     expect(within(table).getByText(value)).toBeInTheDocument();
   }
+});
+
+it.each([true, false])("distinguishes paid Meta ad sets and IDs from Google keywords on mobile=%s", isMobile => {
+  const booking = {
+    id: 21, platformBookingId: "NYE-TEST", platform: "omnilodge", productName: "NYE", guestName: "Sample",
+    experienceDate: null, experienceStartAt: null, sourceReceivedAt: null, baseAmount: 250, currency: "PLN",
+    utmSource: "ig", utmMedium: "paid_social", utmCampaign: "ktk_nye_2026", utmTerm: "52551622854851",
+    utmContent: "9876543210123456789", marketingSource: "Meta Ads" as const,
+  };
+  render(<MantineProvider><BookingSection bookings={[booking]} isMobile={isMobile} /></MantineProvider>);
+  for (const label of ["Ad set / term", "Content / Meta ad ID"]) {
+    expect(screen.getByText(label, { selector: isMobile ? "p" : "th" })).toBeVisible();
+  }
+  for (const value of [booking.utmTerm, booking.utmContent, booking.utmCampaign]) {
+    expect(screen.getByText(value)).toBeInTheDocument();
+  }
+  expect(screen.queryByText("Google Ads ad ID")).not.toBeInTheDocument();
+});
+
+it("keeps the Google return separate from mixed revenue", async () => {
+  const data = makeOverview(null);
+  data.overall.googleAdsCost = 25;
+  data.overall.sourceBreakdown = [{ label: "Meta Ads", bookingCount: 1, revenue: 50, cost: null, clicks: null }];
+  data.googleAds.googleAdsCost = 25;
+  (fetchMarketingOverview as jest.Mock).mockResolvedValue(data);
+  renderPage();
+  fireEvent.click(await screen.findByRole("tab", { name: "Overall" }));
+  expect(within(screen.getByRole("tabpanel")).getByText(/Overall ROAS requires Meta spend/)).toBeVisible();
+  expect(within(screen.getByRole("tabpanel")).queryByText("4.00x")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Google Ads" }));
+  expect(within(screen.getByRole("tabpanel")).getByText("4.00x")).toBeVisible();
+});
+
+it("shows Meta ad set and ad IDs in the original acquisition drilldown", async () => {
+  const sales = { originalOrders: 1, directRevenue: 50, views: 1, clicks: 0, crossSellOrders: 0,
+    crossSellRevenue: 0, combinedRevenue: 50, conversionRate: 0 };
+  render(<MantineProvider><SuccessSalesPanel rows={[{
+    ...sales, source: "Meta Ads", currency: "PLN", adCost: null, directRoas: null, combinedRoas: null,
+    details: [{ ...sales, campaign: "ktk_nye_2026", keyword: "52551622854851", adId: "9876543210123456789" }],
+  }]} /></MantineProvider>);
+  const toggle = screen.getByRole("button", { name: /Original campaign, ad set and ad/ });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByText("Ad set / term")).toBeInTheDocument();
+  expect(table.getByText("52551622854851")).toBeInTheDocument();
+  expect(table.getByText("9876543210123456789")).toBeInTheDocument();
 });
 
 it("keeps unavailable referral reporting distinct from an empty result", async () => {
