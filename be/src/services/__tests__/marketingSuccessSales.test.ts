@@ -40,6 +40,30 @@ it('preserves zero spend and unavailable costs without reporting a fictitious RO
   }
 });
 
+it('retains the original paid Meta acquisition across placements without absorbing Instagram bio sales', () => {
+  const ad = { ...sale, source: 'fb', medium: 'paid_social', campaign: 'ktk_nye_2026',
+    keyword: '52551622854851', content: '9876543210123456789', adId: null };
+  const rows = summarizeSuccessSales([
+    ad,
+    { ...ad, source: ' IG ', medium: ' PAID_SOCIAL ', views: 3, crossSellOrders: 0, crossSellRevenue: 0 },
+    { ...ad, source: 'Instagram', content: '12345678901234567890' },
+    { ...ad, source: 'Instagram', medium: 'Bio', content: 'link_in_bio' },
+    { ...ad, source: 'fb', content: '{{ad.id}}' },
+    { ...sale, medium: 'one', content: '123' }, { ...sale, medium: 'two', content: '456' },
+  ], google);
+  const meta = rows.find(row => row.source === 'Meta Ads');
+  expect(meta).toMatchObject({ originalOrders: 4, directRevenue: 480, crossSellRevenue: 810, adCost: null, combinedRoas: null });
+  expect(meta?.details).toHaveLength(3);
+  expect(meta?.details[0]).toMatchObject({
+    campaign: ad.campaign, keyword: ad.keyword, adId: ad.content, originalOrders: 2, views: 4, conversionRate: 0.25,
+  });
+  expect(meta?.details.some(row => row.adId === null)).toBe(true);
+  expect(rows.find(row => row.source === 'Instagram')?.originalOrders).toBe(1);
+  expect(rows.find(row => row.source === 'Google Ads')).toMatchObject({
+    adCost: 30, details: [{ adId: sale.adId, originalOrders: 2 }],
+  });
+});
+
 it('binds original product and inclusive UTC date filters and never treats an empty selection as all orders', async () => {
   const query = jest.fn().mockResolvedValue([sale]);
   const database = { query } as unknown as Sequelize;
@@ -50,4 +74,6 @@ it('binds original product and inclusive UTC date filters and never treats an em
   }));
   expect(await fetchSuccessSales(database, '2026-12-01', '2026-12-31', [], google)).toEqual([]);
   expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0][0]).toContain("o.attribution->>'utm_medium'");
+  expect(query.mock.calls[0][0]).toContain("o.attribution->>'utm_content'");
 });

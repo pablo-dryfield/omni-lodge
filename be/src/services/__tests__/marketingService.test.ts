@@ -82,6 +82,43 @@ describe('getMarketingOverview booking revenue recognition', () => {
     ]);
     expect(bookingFindAll.mock.calls[0][0].attributes).toContain('paymentStatus');
   });
+
+  it('classifies paid Meta platform UTMs in both reports and retains the original placement and IDs', async () => {
+    const paid = {
+      platform: 'omnilodge', sourceReceivedAt: new Date('2026-12-27T09:00:00Z'), currency: 'PLN',
+      baseAmount: '250', paymentStatus: 'paid', status: 'confirmed', utmCampaign: 'ktk_nye_2026',
+      utmTerm: '52551622854851', utmContent: '9876543210123456789', utmMedium: 'paid_social',
+    };
+    const sources = ['fb', 'ig', 'facebook', 'Instagram', 'an', 'msg'];
+    bookingFindAll.mockResolvedValue([
+      ...sources.map((utmSource, id) => ({ ...paid, id, utmSource })),
+      { ...paid, utmSource: 'Google Ads', utmMedium: 'CPC' },
+      { ...paid, utmSource: 'Instagram', utmMedium: 'Bio' },
+      { ...paid, utmSource: 'ig', utmMedium: 'social' },
+      { ...paid, utmSource: 'fb', utmMedium: 'NYE - Already in Krakow - Poland' },
+      { ...paid, utmSource: 'ig', utmMedium: null },
+      { ...paid, utmSource: 'unknown' },
+      { ...paid, utmSource: 'partner-123' },
+      { ...paid, utmSource: '{{site_source_name}}' },
+      { ...paid, utmSource: 'success_page', utmMedium: 'internal' },
+      { ...paid, utmSource: 'email_confirmation', utmMedium: 'email' },
+    ]);
+    const { metaAds, googleAds, overall } = await getMarketingOverview('2026-12-27', '2026-12-27');
+    expect(metaAds).toMatchObject({
+      bookingCount: 6, revenueTotal: 1500, clickTotal: null,
+      sourceBreakdown: [{ label: 'Meta Ads', revenue: 1500, cost: null }],
+      campaignBreakdown: [{ label: paid.utmCampaign, bookingCount: 6 }],
+      mediumBreakdown: [{ label: 'paid_social', bookingCount: 6 }],
+    });
+    expect(metaAds.bookings.map(b => b.utmSource)).toEqual(sources);
+    for (const booking of metaAds.bookings) {
+      expect(booking).toMatchObject({
+        marketingSource: 'Meta Ads', utmTerm: paid.utmTerm, utmContent: paid.utmContent, googleAdsAdId: null,
+      });
+    }
+    expect(googleAds).toMatchObject({ bookingCount: 1, revenueTotal: 250 });
+    expect(overall).toMatchObject({ bookingCount: 7, revenueTotal: 1750 });
+  });
 });
 
 describe('Google Ads runtime API version and cost availability', () => {
@@ -155,6 +192,19 @@ describe('Google Ads runtime API version and cost availability', () => {
       googleAdsCost: 12.5, googleCostCurrency: 'PLN', clickTotal: 5, revenueTotal: 100, costError: null,
     });
     expect(overview.googleAds).toMatchObject({ googleAdsCost: 12.5, costCurrency: 'PLN', costError: null });
+  });
+
+  it('keeps Google costs and return separate when a day also has paid social revenue', async () => {
+    const booking = { platform: 'omnilodge', sourceReceivedAt: new Date(`${date}T10:00:00Z`),
+      paymentStatus: 'paid', status: 'confirmed', currency: 'PLN' };
+    bookingFindAll.mockResolvedValue([
+      { ...booking, id: 1, utmSource: 'Google Ads', utmMedium: 'CPC', baseAmount: '100' },
+      { ...booking, id: 2, utmSource: 'ig', utmMedium: 'paid_social', baseAmount: '250' },
+    ]);
+    const { overall, googleAds, metaAds } = await getMarketingOverview(date, date);
+    expect(overall.dailySeries[0]).toMatchObject({ revenue: 350, cost: 12.5, roas: null });
+    expect(googleAds.dailySeries[0]).toMatchObject({ revenue: 100, cost: 12.5, roas: 8 });
+    expect(metaAds.dailySeries[0]).toMatchObject({ revenue: 250, cost: null, roas: null });
   });
 
   it('shows acquisition ROAS separately without changing direct revenue or counting the same ad cost twice', async () => {

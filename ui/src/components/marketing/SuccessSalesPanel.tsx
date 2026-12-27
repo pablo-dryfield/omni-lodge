@@ -30,6 +30,7 @@ export default function SuccessSalesPanel({ rows }: { rows: SuccessSalesRow[] | 
   }
 
   const row = rows.find(item => key(item) === selected) ?? rows.find(item => item.source === "Google Ads") ?? rows[0];
+  const isMeta = row.source === "Meta Ads";
   const money = (value: number) => `${decimal.format(value)} ${row.currency}`;
   const pages = Math.ceil((row.details?.length ?? 0) / pageSize);
   const currentPage = Math.min(page, pages);
@@ -79,13 +80,13 @@ export default function SuccessSalesPanel({ rows }: { rows: SuccessSalesRow[] | 
         {row.details?.length ? (
           <Accordion variant="separated" radius="md">
             <Accordion.Item value="campaigns">
-              <Accordion.Control>Original campaign, keyword and ad</Accordion.Control>
+              <Accordion.Control>Original campaign, {isMeta ? "ad set" : "keyword"} and ad</Accordion.Control>
               <Accordion.Panel>
                 <Table.ScrollContainer minWidth={790} type="native">
                   <Table verticalSpacing="sm" highlightOnHover>
                     <Table.Thead>
                       <Table.Tr>
-                        {["Campaign", "Keyword", "Ad ID", "Original orders", "Original revenue", "Cross-sales", "Cross-sale revenue", "Combined revenue"].map(label =>
+                        {["Campaign", isMeta ? "Ad set / term" : "Keyword", "Ad ID", "Original orders", "Original revenue", "Cross-sales", "Cross-sale revenue", "Combined revenue"].map(label =>
                           <Table.Th key={label}>{label}</Table.Th>)}
                       </Table.Tr>
                     </Table.Thead>

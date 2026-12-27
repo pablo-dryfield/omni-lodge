@@ -11,8 +11,7 @@ import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { DEFAULT_GOOGLE_ADS_API_VERSION, GOOGLE_ADS_API_VERSION_PATTERN } from '../config/googleAdsConfig.js';
 import { isBookingRevenueRecognized } from './bookings/bookingRevenuePolicy.js';
 import { fetchSuccessSales, type SuccessSalesRow } from './marketingSuccessSales.js';
-
-type MarketingSource = 'Google Ads' | 'Meta Ads';
+import { GOOGLE_ADS_SOURCE_LABEL, META_ADS_SOURCE_LABEL, normalizeMarketingSource, type MarketingSource } from './marketingSource.js';
 
 type BookingRow = {
   id: number;
@@ -142,8 +141,6 @@ type MarketingOverview = {
   metaAds: TabData;
 };
 
-const GOOGLE_ADS_SOURCE_LABEL = 'Google Ads';
-const META_ADS_SOURCE_LABEL = 'Meta Ads';
 const GOOGLE_ADS_BOOKING_DATA_CUTOFF_DATE = '2026-02-28';
 const GOOGLE_ADS_NON_REVENUE_CAMPAIGN_PREFIXES = ['smart campaign'];
 const GOOGLE_ADS_MEDIUM_LEFTOVER_IGNORE_THRESHOLD = 0.01;
@@ -177,20 +174,6 @@ const normalizeText = (value: unknown): string | null => {
 const buildGuestName = (firstName: string | null, lastName: string | null): string => {
   const parts = [normalizeText(firstName), normalizeText(lastName)].filter(Boolean);
   return parts.join(' ');
-};
-
-const normalizeMarketingSource = (value: string | null): MarketingSource | null => {
-  const normalized = value?.trim().toLowerCase() ?? '';
-  if (!normalized) {
-    return null;
-  }
-  if (normalized === 'google ads') {
-    return GOOGLE_ADS_SOURCE_LABEL;
-  }
-  if (normalized === 'meta ads') {
-    return META_ADS_SOURCE_LABEL;
-  }
-  return null;
 };
 
 const shouldIgnoreGoogleAdsConversionValue = (campaign: string | null): boolean => {
@@ -277,21 +260,22 @@ const buildDailySeries = (
   costByDate?: Map<string, number>,
   clickByDate?: Map<string, number>,
 ): DailySeriesPoint[] => {
-  const revenueByDate = new Map<string, { bookingCount: number; revenue: number }>();
+  const revenueByDate = new Map<string, { bookingCount: number; revenue: number; hasMeta: boolean }>();
 
   metricRows.forEach((metricRow) => {
     const date = normalizeText(metricRow.date);
     if (!date) {
       return;
     }
-    const entry = revenueByDate.get(date) ?? { bookingCount: 0, revenue: 0 };
+    const entry = revenueByDate.get(date) ?? { bookingCount: 0, revenue: 0, hasMeta: false };
+    if (metricRow.marketingSource === META_ADS_SOURCE_LABEL) entry.hasMeta = true;
     entry.bookingCount += metricRow.bookingCount;
     entry.revenue += metricRow.revenue;
     revenueByDate.set(date, entry);
   });
 
   return buildDateList(startDate, endDate).map((date) => {
-    const revenueEntry = revenueByDate.get(date) ?? { bookingCount: 0, revenue: 0 };
+    const revenueEntry = revenueByDate.get(date) ?? { bookingCount: 0, revenue: 0, hasMeta: false };
     const rawCost = costByDate?.get(date);
     const cost = typeof rawCost === 'number' ? roundMoney(rawCost) : null;
     const rawClicks = clickByDate?.get(date);
@@ -304,7 +288,8 @@ const buildDailySeries = (
       revenue,
       cost,
       clicks,
-      roas: typeof cost === 'number' && cost > 0 ? roundMoney(revenue / cost) : null,
+      // Only Google spend is available. Mixed revenue cannot establish a blended return.
+      roas: !revenueEntry.hasMeta && typeof cost === 'number' && cost > 0 ? roundMoney(revenue / cost) : null,
     };
   });
 };
@@ -873,7 +858,7 @@ const fetchMarketingBookings = async (startDate: string, endDate: string, produc
       status: row.status ?? null,
       productId: row.productId ?? null,
       productTypeId: row.product?.productTypeId ?? null,
-      marketingSource: normalizeMarketingSource(normalizeText(row.utmSource)),
+      marketingSource: normalizeMarketingSource(row.utmSource, row.utmMedium),
     }))
     .filter((row) => row.marketingSource !== null)
     .map((row) => ({

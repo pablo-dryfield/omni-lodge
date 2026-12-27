@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { canonicalBookingSql } from './bookings/canonicalBookingScope.js';
+import { META_ADS_SOURCE_LABEL, normalizeMarketingSource } from './marketingSource.js';
 
 type Results = {
   originalOrders: number;
@@ -23,7 +24,8 @@ export type SuccessSalesRow = Channel & Results & {
 };
 
 type Totals = Pick<Results, 'originalOrders' | 'directRevenue' | 'views' | 'clicks' | 'crossSellOrders' | 'crossSellRevenue'>;
-type SalesRecord = Channel & Acquisition & { [K in keyof Totals]: string | number };
+type SalesRecord = Channel & Acquisition & { medium?: string | null; content?: string | null }
+  & { [K in keyof Totals]: string | number };
 type GoogleCost = { cost: number | null; currency: string | null };
 
 // First aggregate booking lines to one order. A receipt can contain several
@@ -37,6 +39,9 @@ const successSalesSQL = `
   WITH roots AS (
     SELECT o.id, o.currency,
       COALESCE(NULLIF(TRIM(o.attribution->>'utm_source'), ''), MAX(NULLIF(TRIM(b.utm_source), '')), 'Unattributed') AS source,
+      CASE WHEN NULLIF(TRIM(o.attribution->>'utm_source'), '') IS NOT NULL
+        THEN NULLIF(TRIM(o.attribution->>'utm_medium'), '') ELSE MAX(NULLIF(TRIM(b.utm_medium), '')) END AS medium,
+      COALESCE(NULLIF(TRIM(o.attribution->>'utm_content'), ''), MAX(NULLIF(TRIM(b.utm_content), ''))) AS content,
       COALESCE(NULLIF(TRIM(o.attribution->>'utm_campaign'), ''), MAX(NULLIF(TRIM(b.utm_campaign), ''))) AS campaign,
       COALESCE(MAX(NULLIF(TRIM(b.utm_term), '')), CASE WHEN o.attribution->>'utm_term' !~ '[{}]'
         THEN NULLIF(TRIM(o.attribution->>'utm_term'), '') END) AS keyword,
@@ -77,24 +82,15 @@ const successSalesSQL = `
     FROM receipts r LEFT JOIN sales s ON s.child_order_id = r.child_order_id
     GROUP BY r.root_order_id
   )
-  SELECT roots.source, roots.currency, roots.campaign, roots.keyword, roots.ad_id AS "adId",
+  SELECT roots.source, roots.medium, roots.content, roots.currency, roots.campaign, roots.keyword, roots.ad_id AS "adId",
     COUNT(*) AS "originalOrders", SUM(roots.direct_revenue) AS "directRevenue",
     COALESCE(SUM(f.views), 0) AS views, COALESCE(SUM(f.clicks), 0) AS clicks,
     COALESCE(SUM(f.orders), 0) AS "crossSellOrders", COALESCE(SUM(f.revenue), 0) AS "crossSellRevenue"
   FROM roots LEFT JOIN followups f ON f.root_order_id = roots.id
-  GROUP BY roots.source, roots.currency, roots.campaign, roots.keyword, roots.ad_id
+  GROUP BY roots.source, roots.medium, roots.content, roots.currency, roots.campaign, roots.keyword, roots.ad_id
 `;
 
 const amount = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const sourceLabel = (label: string) => {
-  switch (label.toLowerCase()) {
-    case 'google ads': return 'Google Ads';
-    case 'meta ads': return 'Meta Ads';
-    case 'success_page': return 'Unlinked success page';
-    default: return label;
-  }
-};
-
 const summarize = (records: Array<Totals | SalesRecord>): Results => {
   const total = (key: keyof Totals) => amount(records.reduce((sum, item) => sum + Number(item[key]), 0));
   const views = total('views');
@@ -111,17 +107,30 @@ const summarize = (records: Array<Totals | SalesRecord>): Results => {
 export function summarizeSuccessSales(records: SalesRecord[], google: GoogleCost): SuccessSalesRow[] {
   const channels = new Map<string, SalesRecord[]>();
   for (const record of records) {
-    const key = JSON.stringify([sourceLabel(record.source), record.currency]);
+    const source = normalizeMarketingSource(record.source, record.medium)
+      ?? (record.source.toLowerCase() === 'success_page' ? 'Unlinked success page' : record.source);
+    // Meta ad IDs use utm_content. Never project them into google_ads_ad_id.
+    const adId = source === META_ADS_SOURCE_LABEL && record.content && /^\d{1,20}$/.test(record.content)
+      ? record.content : record.adId;
+    const key = JSON.stringify([source, record.currency]);
     if (!channels.has(key)) channels.set(key, []);
-    channels.get(key)!.push(record);
+    channels.get(key)!.push({ ...record, source, adId });
   }
   return [...channels.values()].map(group => {
-    const source = sourceLabel(group[0].source);
+    const source = group[0].source;
     const currency = group[0].currency;
     const totals = summarize(group);
     const adCost = source === 'Google Ads' && currency === google.currency ? google.cost : null;
-    const details = group.map(row => ({
-      campaign: row.campaign, keyword: row.keyword, adId: row.adId, ...summarize([row]),
+    // Multiple platforms can serve the same ad. Recombine SQL splits before
+    // calculating the acquisition's conversion rate, including non-Meta rows.
+    const acquisitions = new Map<string, SalesRecord[]>();
+    for (const row of group) {
+      const key = JSON.stringify([row.campaign, row.keyword, row.adId]);
+      if (!acquisitions.has(key)) acquisitions.set(key, []);
+      acquisitions.get(key)!.push(row);
+    }
+    const details = [...acquisitions.values()].map(rows => ({
+      campaign: rows[0].campaign, keyword: rows[0].keyword, adId: rows[0].adId, ...summarize(rows),
     })).sort((a, b) => b.combinedRevenue - a.combinedRevenue
       || (a.campaign ?? '').localeCompare(b.campaign ?? '')
       || (a.keyword ?? '').localeCompare(b.keyword ?? '')

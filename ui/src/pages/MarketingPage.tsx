@@ -434,6 +434,10 @@ const BreakdownSection = ({
 };
 
 export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBooking[]; isMobile: boolean }) => {
+  const hasMeta = bookings.some(row => row.marketingSource === "Meta Ads");
+  const hasGoogle = bookings.some(row => row.marketingSource === "Google Ads");
+  const termLabel = hasMeta ? (hasGoogle ? "Keyword / Meta ad set" : "Ad set / term") : "Matched keyword";
+  const contentLabel = hasMeta ? "Content / Meta ad ID" : "Ad content";
   const columns: MarketingColumn<MarketingBooking>[] = [
     { key: "date", label: "Received date", value: row => row.sourceReceivedAt },
     { key: "reference", label: "Booking", value: row => row.platformBookingId },
@@ -444,10 +448,10 @@ export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBook
     { key: "source", label: "Source", value: row => row.utmSource },
     { key: "medium", label: "Medium", value: row => row.utmMedium },
     { key: "campaign", label: "Campaign", value: row => row.utmCampaign },
-    { key: "keyword", label: "Matched keyword", value: row => row.utmTerm },
-    { key: "content", label: "Ad content", value: row => row.utmContent },
-    { key: "creative", label: "Google Ads ad ID", value: row => row.googleAdsAdId },
+    { key: "keyword", label: termLabel, value: row => row.utmTerm },
+    { key: "content", label: contentLabel, value: row => row.utmContent },
   ];
+  if (hasGoogle) columns.push({ key: "creative", label: "Google Ads ad ID", value: row => row.googleAdsAdId });
   const view = useMarketingRows(bookings, columns, "Bookings", true);
   return (
   <SectionCard title="Bookings" badge={bookings.length} icon={<IconReceipt2 size={18} />}>
@@ -484,9 +488,9 @@ export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBook
                 <InfoPair label="Revenue" value={formatMoney(booking.baseAmount, booking.currency)} accent="blue" />
                 <InfoPair label="Source" value={booking.utmSource ?? "-"} />
                 <InfoPair label="Medium" value={booking.utmMedium ?? "-"} />
-                <InfoPair label="Matched keyword" value={booking.utmTerm || "Not recorded"} />
-                <InfoPair label="Ad content" value={booking.utmContent || "Not recorded"} />
-                <InfoPair label="Google Ads ad ID" value={booking.googleAdsAdId || "Not recorded"} />
+                <InfoPair label={booking.marketingSource === "Meta Ads" ? "Ad set / term" : "Matched keyword"} value={booking.utmTerm || "Not recorded"} />
+                <InfoPair label={booking.marketingSource === "Meta Ads" ? contentLabel : "Ad content"} value={booking.utmContent || "Not recorded"} />
+                {booking.marketingSource === "Google Ads" && <InfoPair label="Google Ads ad ID" value={booking.googleAdsAdId || "Not recorded"} />}
               </SimpleGrid>
               <Stack gap={2}>
                 <Text size="10px" c="dimmed" tt="uppercase" fw={700} style={{ letterSpacing: "0.06em" }}>
@@ -512,9 +516,9 @@ export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBook
               <Table.Th>Source</Table.Th>
               <Table.Th>Medium</Table.Th>
               <Table.Th>Campaign</Table.Th>
-              <Table.Th>Matched keyword</Table.Th>
-              <Table.Th>Ad content</Table.Th>
-              <Table.Th>Google Ads ad ID</Table.Th>
+              <Table.Th>{termLabel}</Table.Th>
+              <Table.Th>{contentLabel}</Table.Th>
+              {hasGoogle && <Table.Th>Google Ads ad ID</Table.Th>}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -531,7 +535,7 @@ export const BookingSection = ({ bookings, isMobile }: { bookings: MarketingBook
                 <Table.Td>{booking.utmCampaign ?? "-"}</Table.Td>
                 <Table.Td>{booking.utmTerm || "Not recorded"}</Table.Td>
                 <Table.Td>{booking.utmContent || "Not recorded"}</Table.Td>
-                <Table.Td>{booking.googleAdsAdId || "Not recorded"}</Table.Td>
+                {hasGoogle && <Table.Td>{booking.googleAdsAdId || "Not recorded"}</Table.Td>}
               </Table.Tr>
             ))}
           </Table.Tbody>
@@ -634,7 +638,8 @@ const TabContent = ({
   accent: string;
 }) => {
   const hasCost = !costError && typeof costValue === "number";
-  const roas = hasCost && costValue > 0 ? (data.revenueTotal > 0 ? data.revenueTotal / costValue : 0) : null;
+  const partialCost = hasCost && data.sourceBreakdown.some(row => row.label === "Meta Ads" && row.bookingCount > 0);
+  const roas = hasCost && !partialCost && costValue > 0 ? (data.revenueTotal > 0 ? data.revenueTotal / costValue : 0) : null;
 
   const breakdowns = (
     <SimpleGrid cols={{ base: 1, xl: 3 }} spacing="lg" verticalSpacing="lg">
@@ -667,6 +672,10 @@ const TabContent = ({
       {costError ? (
         <Alert color="yellow" radius="lg" title="Google Ads cost unavailable">
           {costError}
+        </Alert>
+      ) : partialCost ? (
+        <Alert color="blue" radius="lg">
+          Revenue includes Meta bookings. Clicks and costs cover Google Ads only. Overall ROAS requires Meta spend.
         </Alert>
       ) : null}
 
@@ -708,7 +717,7 @@ const TabContent = ({
       <Suspense fallback={<Group justify="center" py="xl"><Loader /></Group>}>
         <MarketingChartSection
           data={data}
-          costValue={costError ? null : costValue}
+          costValue={costError || partialCost ? null : costValue}
           costCurrency={costCurrency}
           formatCompactNumber={formatCompactNumber}
           formatCount={formatCount}
