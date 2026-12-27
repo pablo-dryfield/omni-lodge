@@ -33,6 +33,7 @@ import {
   IconInfoCircle,
   IconLock,
   IconMessageStar,
+  IconVideo,
   IconRefresh,
   IconSparkles,
   IconStar,
@@ -77,6 +78,7 @@ import {
 
 const MILESTONE_ICONS: Record<VolunteerMilestone["key"], typeof IconStar> = {
   reviews: IconMessageStar,
+  social_media_delivery: IconVideo,
   attendance: IconClockCheck,
   monthly_shifts: IconCalendarCheck,
   cleaning: IconSparkles,
@@ -233,7 +235,7 @@ const MilestoneCard = ({
           <Text size="sm" mt="xs" c={milestone.earned ? "teal.8" : "dark.6"} fw={600}>
             {milestone.remainingText}
           </Text>
-          {milestone.expectedToDate !== undefined && ["reviews", "monthly_shifts", "cleaning"].includes(milestone.key) ? (
+          {milestone.expectedToDate !== undefined && ["reviews", "social_media_delivery", "monthly_shifts", "cleaning"].includes(milestone.key) ? (
             <Text size="xs" c="dimmed" mt={4}>
               Expected to date: {formatVolunteerProgressNumber(milestone.expectedToDate)}{milestone.unit === "%" ? "%" : ` ${milestone.unit}`}
             </Text>
@@ -1115,7 +1117,7 @@ const VolunteerProgress = () => (
           <SimpleGrid cols={{ base: 1, md: 2, xl: 5 }} spacing="md">
             {orderVolunteerMilestones(detail.milestones).map((milestone, index) => (
               <MilestoneCard key={`${detail.stay?.id}-${milestone.key}`} milestone={milestone} index={index} periodTimezone={detail.timezone}
-                onEditTargets={canEdit && ["reviews", "attendance", "monthly_shifts"].includes(milestone.key)
+                onEditTargets={canEdit && ["reviews", "social_media_delivery", "attendance", "monthly_shifts"].includes(milestone.key)
                   ? () => onEditTargets(milestone.key as VolunteerTargetSection) : undefined} />
             ))}
           </SimpleGrid>

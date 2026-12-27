@@ -69,3 +69,20 @@ it('does not queue future arrivals or send when development message suppression 
   staff.arrival_date='2026-12-20';await processStaffInvitations();expect(queued).toHaveLength(0);
   process.env.DISABLE_OUTBOUND_MESSAGES='true';jest.setSystemTime(Date.now()+61000);await processStaffInvitations();expect(queued).toHaveLength(0);
 });
+
+it('normalizes international trunk-zero formatting and checks both original and canonical consent identities', async () => {
+  staff.phone = '+8860912345678';
+  await processStaffInvitations();
+  expect(unseal(queued[0].address)).toBe('+886912345678');
+  const preferences = jest.mocked(rows).mock.calls.find(([sql]) => sql.includes('message_center_contact_preferences'))!;
+  expect((preferences[1] as any).keys).toEqual(expect.arrayContaining([contactKey('whatsapp', '+8860912345678'), contactKey('whatsapp', '+886912345678')]));
+});
+it('does not bypass an opt-out on either spelling of a normalized phone number', async () => {
+  staff.phone = '+8860912345678';
+  const previous = jest.mocked(rows).getMockImplementation()!;
+  jest.mocked(rows).mockImplementation(async (sql, params, tx) => sql.includes('message_center_contact_preferences')
+    ? [{ opted_in_at: '2026-12-01', opted_out_at: null }, { opted_in_at: null, opted_out_at: '2026-12-14' }]
+    : previous(sql, params, tx));
+  await processStaffInvitations(); expect(queued).toHaveLength(0);
+  expect(items[0]).toMatchObject({ status: 'blocked', last_error: expect.stringContaining('opted out') });
+});

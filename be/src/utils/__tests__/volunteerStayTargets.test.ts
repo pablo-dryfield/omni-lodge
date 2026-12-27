@@ -76,7 +76,7 @@ describe('volunteer stay targets', () => {
 
   it('uses role-specific shifts and keeps common targets', () => {
     expect(calculate({ position: 'social_media' }).targets).toEqual({
-      reviews: 23, guidingShifts: 0, promotionShifts: 0, socialMediaShifts: 24,
+      reviews: 0, guidingShifts: 0, promotionShifts: 0, socialMediaShifts: 24, socialMediaVideos: 27,
       cleaningTasks: 8, attendancePercent: 90,
     });
   });
@@ -137,3 +137,11 @@ describe('volunteer stay targets', () => {
     expect(() => calculate({ monthlyTargets: { reviews: Number.MAX_SAFE_INTEGER } })).toThrow(RangeError);
   });
 });
+
+ it('uses 16 video deliveries per 28 local calendar days, with no review requirement', () => {
+   const exact = calculate({ position: 'social_media', startDate: '2026-03-15', endDate: '2026-04-12', asOfDate: '2026-03-29' });
+   expect(exact.targets).toMatchObject({ reviews: 0, socialMediaVideos: 16 });
+   expect(exact.expectedToDate.socialMediaVideos).toBe(8);
+   expect(calculate({ position: 'social_media', targetOverrides: { reviews: 10, socialMediaVideos: 20 } }).targets).toMatchObject({ reviews: 0, socialMediaVideos: 20 });
+   expect(calculate({ position: 'guide', targetOverrides: { socialMediaVideos: 20 } }).targets.socialMediaVideos).toBeUndefined();
+ });

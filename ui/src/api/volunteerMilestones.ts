@@ -4,6 +4,7 @@ import axiosInstance from "../utils/axiosInstance";
 
 export type VolunteerMilestoneKey =
   | "reviews"
+  | "social_media_delivery"
   | "attendance"
   | "monthly_shifts"
   | "cleaning"
@@ -72,10 +73,11 @@ export type VolunteerStayTargets = {
   guidingShifts: number;
   promotionShifts: number;
   socialMediaShifts: number;
+  socialMediaVideos?: number;
   cleaningTasks: number;
   attendancePercent: number;
 };
-export type VolunteerStayTargetOverrides = Partial<Pick<VolunteerStayTargets, "reviews" | "guidingShifts" | "promotionShifts" | "socialMediaShifts">>;
+export type VolunteerStayTargetOverrides = Partial<Pick<VolunteerStayTargets, "reviews" | "guidingShifts" | "promotionShifts" | "socialMediaShifts" | "socialMediaVideos">>;
 export type VolunteerStayShiftTypes = {
   guiding: number[];
   promotion: number[];
@@ -186,6 +188,8 @@ export type VolunteerStayProgress = {
   managementFeedback: VolunteerManagementFeedback | null;
   assessment?: VolunteerStayAssessment | null;
   cleaningWaiver?: StayAssessmentWaiver | null;
+  socialMediaDeliveries?: Array<{ id: number; title: string; status: string; deliveredAt: string; late: boolean; credited: boolean }>;
+  videoDeadline?: (StayAssessmentWaiver & { deadline: string }) | null;
   warnings: string[];
   shiftTypes: Array<{ id: number; key: string; name: string }>;
 };
@@ -315,6 +319,7 @@ export type StayAssessmentInput = { userId: number; stayId: number; expectedRevi
   | { action: "review" | "fallback"; vote: "up" | "down"; feedback: string }
   | { action: "waive-reviewer"; reviewerId: number; waived: boolean; reason: string }
   | { action: "waive-cleaning"; waived: boolean; reason: string }
+  | { action: "extend-video-deadline"; waived: boolean; deadline?: string; reason: string }
 );
 export const updateVolunteerStayAssessment = async ({ userId, stayId, ...payload }: StayAssessmentInput): Promise<VolunteerStayProgress> => {
   const response = await axiosInstance.patch<VolunteerStayProgress>(`/volunteerMilestones/${userId}/stays/${stayId}/assessment`, payload);

@@ -67,4 +67,15 @@ describe("Inline volunteer target editing", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ monthlyTargets: { ...monthlyTargets, attendancePercent: 85 } })));
     expect(save.mock.calls[0][0]).not.toHaveProperty("targetOverrides");
   });
+
+it("edits video targets for Social Media without showing a customer review target", async () => {
+  const report = data(); report.stay!.position = 'social_media'; report.targetSummary!.targets.socialMediaVideos = 27;
+  save.mockResolvedValue(report); (useSaveVolunteerStay as jest.Mock).mockReturnValue({ mutateAsync: save, isPending: false });
+  view('social_media_delivery', report);
+  expect(screen.queryByLabelText(/Reviews/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Videos for entire stay/), { target: { value: '24' } }); reason();
+  fireEvent.click(screen.getByRole('button', { name: 'Save stay' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ targetOverrides: { guidingShifts: 7, socialMediaVideos: 24 } })));
+});
+
 });

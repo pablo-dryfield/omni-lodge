@@ -9,6 +9,7 @@ export type StayAssessment = {
   reviews?: Record<string, StayReview>;
   reviewerWaivers?: Record<string, StayWaiver>;
   cleaningWaiver?: StayWaiver | null;
+  videoDeadline?: (StayWaiver & { deadline: string }) | null;
   fallback?: StayReview | null;
 };
 

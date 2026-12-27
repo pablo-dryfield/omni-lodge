@@ -43,6 +43,7 @@ import {
   getVolunteerProfilePhotoUrl,
   orderVolunteerMilestones,
 } from "../../utils/volunteerMilestones";
+import VolunteerVideoDeadline from "./VolunteerVideoDeadline";
 import VolunteerStayEditor, { type VolunteerTargetSection } from "./VolunteerStayEditor";
 
 type StayStatus = "setup" | "current" | "upcoming" | "past";
@@ -359,6 +360,7 @@ const VolunteerStayProgress = ({
           </Paper>
           {report.warnings.map((warning, index) => <Alert key={`${index}-${warning}`} color="yellow">{warning}</Alert>)}
           {renderProgress(report, canEdit, (section) => { setTargetSection(section); setEditorMode("edit"); })}
+          {report.stay?.position === "social_media" && <VolunteerVideoDeadline report={report} canEdit={canEdit} />}
           <Text size="sm" c="dimmed">
             Cleaning counts approved work against published cleaning assignments within the saved stay. New assignments can return the star to in progress. Photo-managed shifts require every required photo to be approved; other cleaning shifts require confirmed attendance.
           </Text>

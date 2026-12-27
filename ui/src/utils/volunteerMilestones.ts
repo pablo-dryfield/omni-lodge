@@ -89,6 +89,7 @@ export const formatVolunteerProgressMonth = (period: string): string => {
 
 const milestoneOrder = new Map<VolunteerMilestone["key"], number>([
   ["reviews", 0],
+  ["social_media_delivery", 0],
   ["attendance", 1],
   ["monthly_shifts", 2],
   ["cleaning", 3],

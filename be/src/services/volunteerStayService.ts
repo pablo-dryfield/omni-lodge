@@ -20,6 +20,9 @@ import ShiftInstance from '../models/ShiftInstance.js';
 import ShiftRole from '../models/ShiftRole.js';
 import ShiftTemplate from '../models/ShiftTemplate.js';
 import ShiftType from '../models/ShiftType.js';
+import SocialMediaContent from '../models/SocialMediaContent.js';
+import SocialMediaContentAsset from '../models/SocialMediaContentAsset.js';
+import { isSocialMediaWork, socialMediaDeliveries } from './volunteerSocialMediaPolicy.js';
 import StaffProfile from '../models/StaffProfile.js';
 import StaffProfileTypePeriod from '../models/StaffProfileTypePeriod.js';
 import User from '../models/User.js';
@@ -52,6 +55,7 @@ type ShiftMappings = { guiding: number[]; promotion: number[]; socialMedia: numb
 type UserRecord = User & { role?: { slug: string } | null; volunteerProfileActive?: boolean };
 type ShiftRecord = ShiftAssignment & {
   shiftInstance?: ShiftInstance & { shiftType?: ShiftType; template?: ShiftTemplate };
+  shiftRole?: ShiftRole;
   volunteerAttendance?: VolunteerShiftAttendance & { recordedByUser?: User };
 };
 type TaskRecord = AssistantManagerTaskLog & { template?: AssistantManagerTaskTemplate };
@@ -261,17 +265,19 @@ const loadDatedReviewCredits = async (
 
 const loadEvidence = async (stays: VolunteerStay[], today: string, transaction?: Transaction) => {
   const emptyReviews = { credits: [] as ReviewCredit[], legacyCredits: [] as LegacyReviewCredit[], legacyBackfills: [] as LegacyReviewBackfill[] };
-  if (!stays.length) return { ...emptyReviews, assignments: [] as ShiftRecord[], tasks: [] as TaskRecord[], cleaningTasks: [] as TaskRecord[], cleaningSubmissions: [] as CleaningSubmission[], managers: [] as ManagerAssignment[] };
+  if (!stays.length) return { videos: [] as SocialMediaContent[], ...emptyReviews, assignments: [] as ShiftRecord[], tasks: [] as TaskRecord[], cleaningTasks: [] as TaskRecord[], cleaningSubmissions: [] as CleaningSubmission[], managers: [] as ManagerAssignment[] };
   const userIds = [...new Set(stays.map((stay) => stay.userId))];
   const startDate = stays.map((stay) => stay.startDate).sort()[0];
   const endDate = stays.map((stay) => stay.endDate).sort().at(-1)!;
   const cutoff = dayjs(today).add(1, 'day').format('YYYY-MM-DD');
   const evidenceEnd = endDate < cutoff ? endDate : cutoff;
-  const [reviews, assignments, tasks, cleaningTasks] = await Promise.all([
-    startDate < evidenceEnd ? loadDatedReviewCredits(userIds, startDate, evidenceEnd, transaction) : Promise.resolve(emptyReviews),
+  const guideIds = [...new Set(stays.filter((stay) => stay.position === 'guide').map((stay) => stay.userId))];
+  const socialIds = [...new Set(stays.filter((stay) => stay.position === 'social_media').map((stay) => stay.userId))];
+  const [reviews, assignments, tasks, cleaningTasks, videos] = await Promise.all([
+    startDate < evidenceEnd && guideIds.length ? loadDatedReviewCredits(guideIds, startDate, evidenceEnd, transaction) : Promise.resolve(emptyReviews),
     ShiftAssignment.findAll({
       where: { userId: { [Op.in]: userIds } }, attributes: ['id', 'userId', 'shiftInstanceId', 'roleInShift'],
-      include: [{ model: ShiftInstance, as: 'shiftInstance', required: true,
+      include: [{ model: ShiftRole, as: 'shiftRole', required: false, attributes: ['slug', 'name'] }, { model: ShiftInstance, as: 'shiftInstance', required: true,
         attributes: ['id', 'date', 'timeStart', 'timeEnd', 'shiftTypeId'],
         where: { date: { [Op.gte]: startDate, [Op.lt]: endDate } },
         include: [
@@ -299,6 +305,12 @@ const loadEvidence = async (stays: VolunteerStay[], today: string, transaction?:
       include: [{ model: AssistantManagerTaskTemplate, as: 'template', required: true,
         attributes: ['id', 'name', 'scheduleConfig'], where: { 'scheduleConfig.cleaningPhotoApprovalEnabled': true } }], transaction,
     }) as Promise<TaskRecord[]> : Promise.resolve([] as TaskRecord[]),
+    socialIds.length ? SocialMediaContent.findAll({
+      where: { producedBy: { [Op.in]: socialIds }, status: { [Op.in]: ['ready', 'published'] }, archivedAt: null },
+      attributes: ['id', 'title', 'producedBy', 'status', 'archivedAt', 'productionStartedAt', 'readyAt', 'publishedAt'],
+      include: [{ model: SocialMediaContentAsset, as: 'assets', required: true,
+        where: { kind: 'final_video' }, attributes: ['kind', 'mimeType', 'sizeBytes'] }], transaction,
+    }) : Promise.resolve([] as SocialMediaContent[]),
   ]);
   const cleaningSubmissions = assignments.length ? await CleaningSubmission.findAll({
     where: { shiftAssignmentId: { [Op.in]: assignments.map((assignment) => assignment.id) } },
@@ -312,7 +324,7 @@ const loadEvidence = async (stays: VolunteerStay[], today: string, transaction?:
       { model: User, as: 'assignee', attributes: ['id', 'firstName', 'lastName', 'profilePhotoUrl', 'profilePhotoPath', 'updatedAt'], required: true }],
     transaction,
   }) as ManagerAssignment[] : [];
-  return { ...reviews, assignments, tasks, cleaningTasks, cleaningSubmissions, managers };
+  return { ...reviews, videos, assignments, tasks, cleaningTasks, cleaningSubmissions, managers };
 };
 
 const assignmentPayload = (assignment: ShiftRecord, now: Date): VolunteerAttendanceAssignment => {
@@ -358,7 +370,7 @@ const buildProgress = (
   };
   if (!stay) return { ...common, targetSummary: null, starsEarned: 0, milestones: [] as VolunteerStayMilestone[],
     attendanceAssignments: [] as VolunteerAttendanceAssignment[], managementFeedback: null,
-    assessment: null, cleaningWaiver: null,
+    assessment: null, cleaningWaiver: null, socialMediaDeliveries: [], videoDeadline: null,
     warnings: ['A manager must confirm this volunteer’s stay and targets before progress can be calculated.'] };
 
   const targetSummary = calculateVolunteerStayTargets({
@@ -390,7 +402,12 @@ const buildProgress = (
   const mappings = stay.shiftTypeIds as ShiftMappings;
   const guiding = forTypes(mappings.guiding ?? []);
   const promotion = forTypes(mappings.promotion ?? []);
-  const socialMedia = forTypes(mappings.socialMedia ?? []);
+  const socialShiftIds = new Set(rawAssignments.filter((assignment) => isSocialMediaWork(assignment, mappings.socialMedia ?? []))
+    .map((assignment) => assignment.shiftInstanceId));
+  const socialMedia = confirmed.filter((assignment) => socialShiftIds.has(assignment.shiftInstanceId));
+  const deliveries = stay.position === 'social_media' ? socialMediaDeliveries(evidence.videos, stay, now, allStays) : [];
+  const deliveredVideos = deliveries.filter((delivery) => delivery.credited);
+  const videoDeadline = inAssessmentScope(stay.assessment?.videoDeadline, stay) ? stay.assessment!.videoDeadline! : null;
   const subtargets: MilestoneSubtarget[] = stay.position === 'guide' ? [
     { key: 'guidingShifts', title: 'Guiding shifts', current: guiding.length, target: targets.guidingShifts, expectedToDate: expectedToDate.guidingShifts, unit: 'shifts' },
     { key: 'promotionShifts', title: 'Promotion shifts', current: promotion.length, target: targets.promotionShifts, expectedToDate: expectedToDate.promotionShifts, unit: 'shifts' },
@@ -469,7 +486,12 @@ const buildProgress = (
     updatedByName: feedback.updatedBy != null ? names.get(feedback.updatedBy) ?? null : null,
   } : null;
   const measurable: VolunteerStayMilestone[] = [
-    buildMilestone('reviews', 'Review target', reviewCredits.reduce((sum, credit) => sum + credit.amount, 0), targets.reviews, expectedToDate.reviews,
+    stay.position === 'social_media'
+      ? buildMilestone('social_media_delivery', 'Videos delivered', deliveredVideos.length, targets.socialMediaVideos ?? 0, expectedToDate.socialMediaVideos ?? 0, 'videos',
+        deliveredVideos.map((delivery) => ({ id: delivery.id, label: delivery.title, occurredAt: delivery.deliveredAt,
+          status: delivery.status, detail: delivery.late ? `Late delivery approved through ${delivery.approval!.deadline}: ${delivery.approval!.reason}` : 'Ready to publish or published' })),
+        { reason: 'One credit per produced video, ready to publish or published. Archived ideas and photos-only posts are excluded. Target: 16 videos per four weeks by default, prorated for this stay.' })
+      : buildMilestone('reviews', 'Review target', reviewCredits.reduce((sum, credit) => sum + credit.amount, 0), targets.reviews, expectedToDate.reviews,
       'reviews', reviewCredits.map((credit) => credit.evidence)),
     buildMilestone('attendance', 'Attendance & punctuality', Math.min(attendanceRate, punctualityRate), targets.attendancePercent, expectedToDate.attendancePercent, '%', shiftEvidence(past), {
       // Stay agreements use their saved percentages; the legacy calendar keeps its separate absence policy.
@@ -491,7 +513,7 @@ const buildProgress = (
       shiftEvidence(stay.position === 'guide' ? [...guiding, ...promotion] : socialMedia), {
         earned: subtargets.every((target) => target.current >= target.target), subtargets,
         reason: stay.position === 'guide' ? 'Both guiding and promotion targets must be met; extra shifts in one do not replace the other.'
-          : 'Counts confirmed shifts from the Social Media shift types saved for this stay.',
+          : 'Counts confirmed Social Media roles within activity shifts, plus any selected standalone Social Media shift types. Cleaning is separate.',
       }),
     buildMilestone('cleaning', 'Cleaning & house care', completedCleaning.length, targets.cleaningTasks, expectedToDate.cleaningTasks, 'assigned cleanings', cleaningEvidence, {
       earned: requiredCleaning.length > 0 ? completedCleaning.length === requiredCleaning.length : Boolean(cleaningWaiver),
@@ -525,7 +547,7 @@ const buildProgress = (
       : assessment.earned ? 'Management star earned' : 'Management assessment not positive';
   const milestones = [...measurable, management];
   return { ...common, targetSummary, starsEarned: milestones.filter((milestone) => milestone.earned).length,
-    milestones, attendanceAssignments, managementFeedback, assessment, cleaningWaiver,
+    milestones, attendanceAssignments, managementFeedback, assessment, cleaningWaiver, socialMediaDeliveries: deliveries, videoDeadline,
     warnings: excludedLegacy ? ['Monthly-only legacy review totals from partial or ongoing calendar months are excluded because individual review dates are unavailable. Complete calendar months contained within this stay are included.'] : [],
   };
 };
@@ -619,7 +641,7 @@ const parseStayValues = (body: unknown, previous?: VolunteerStay) => {
   const monthlyInput = record(input.monthlyTargets ?? previous?.monthlyTargets ?? DEFAULT_VOLUNTEER_MONTHLY_TARGETS);
   const monthlyTargets = {} as VolunteerMonthlyTargets;
   for (const key of Object.keys(DEFAULT_VOLUNTEER_MONTHLY_TARGETS) as Array<keyof VolunteerMonthlyTargets>) {
-    const value = monthlyInput[key];
+    const value = key === 'socialMediaVideos' ? monthlyInput[key] ?? DEFAULT_VOLUNTEER_MONTHLY_TARGETS.socialMediaVideos : monthlyInput[key];
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > (key === 'attendancePercent' ? 100 : 10000)) {
       throw new HttpError(400, `${key} must be a non-negative number${key === 'attendancePercent' ? ' up to 100' : ''}.`);
     }
@@ -646,8 +668,7 @@ const parseStayValues = (body: unknown, previous?: VolunteerStay) => {
   }
   if (Object.keys(rawMappings).some((key) => !(key in shiftTypeIds))) throw new HttpError(400, 'Unknown shift type mapping.');
   if ((position === 'guide' && (monthlyTargets.guidingShifts > 0 || (targetOverrides?.guidingShifts ?? 0) > 0) && !shiftTypeIds.guiding.length)
-    || (position === 'guide' && (monthlyTargets.promotionShifts > 0 || (targetOverrides?.promotionShifts ?? 0) > 0) && !shiftTypeIds.promotion.length)
-    || (position === 'social_media' && (monthlyTargets.socialMediaShifts > 0 || (targetOverrides?.socialMediaShifts ?? 0) > 0) && !shiftTypeIds.socialMedia.length)) {
+    || (position === 'guide' && (monthlyTargets.promotionShifts > 0 || (targetOverrides?.promotionShifts ?? 0) > 0) && !shiftTypeIds.promotion.length)) {
     throw new HttpError(400, 'Choose the shift types for every non-zero commitment before saving the stay.');
   }
   if (input.changeReason != null && typeof input.changeReason !== 'string') throw new HttpError(400, 'changeReason must be text.');
@@ -756,7 +777,7 @@ export const ensureDefaultVolunteerStay = async (params: {
     const shiftTypeIds = suggestVolunteerShiftMappings(shiftTypes);
     const hasRequiredMappings = position === 'guide'
       ? shiftTypeIds.guiding.length > 0 && shiftTypeIds.promotion.length > 0
-      : shiftTypeIds.socialMedia.length > 0;
+      : true; // Social Media roles within activity shifts also count.
     if (!hasRequiredMappings) return { status: 'skipped', stayId: null, reason: 'missing_shift_mapping' };
 
     const actorId = params.actorId ?? null;
@@ -823,7 +844,7 @@ export const saveVolunteerStay = async (params: { userId: number; stayId?: numbe
         startDate: stay.startDate, endDate: stay.endDate, position: stay.position,
         targetOverrides: Object.entries(stay.targetOverrides ?? {}).sort(([a], [b]) => a.localeCompare(b)),
         monthlyTargets: (Object.keys(DEFAULT_VOLUNTEER_MONTHLY_TARGETS) as Array<keyof VolunteerMonthlyTargets>)
-          .map((key) => [key, stay.monthlyTargets[key]]),
+          .map((key) => [key, stay.monthlyTargets[key] ?? DEFAULT_VOLUNTEER_MONTHLY_TARGETS[key]]),
         shiftTypeIds: (['guiding', 'promotion', 'socialMedia'] as const)
           .map((key) => [key, [...stay.shiftTypeIds[key]].sort((left, right) => left - right)]),
       });
@@ -880,6 +901,7 @@ export const saveVolunteerStayAssessment = async (params: {
   const fields: Record<string, string[]> = {
     review: ['vote', 'feedback'], fallback: ['vote', 'feedback'],
     'waive-reviewer': ['reviewerId', 'reason', 'waived'], 'waive-cleaning': ['reason', 'waived'],
+    'extend-video-deadline': ['deadline', 'reason', 'waived'],
   };
   if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(fields, action)
     || Object.keys(body).some((key) => !['action', 'expectedRevision', ...fields[action]].includes(key))) {
@@ -925,6 +947,11 @@ export const saveVolunteerStayAssessment = async (params: {
     } else if (action === 'fallback') {
       if (assessment.reviewers.some((row) => !row.waiver)) throw new HttpError(409, 'Required shift-manager votes cannot be replaced by a fallback assessment.');
       saved.fallback = { ...scope, vote: body.vote as 'up' | 'down', feedback };
+    } else if (action === 'extend-video-deadline') {
+      if (stay.position !== 'social_media') throw new HttpError(400, 'Only Social Media stays have a video delivery deadline.');
+      const deadline = dateOnly(body.deadline);
+      if (body.waived && (!deadline || deadline < stay.endDate)) throw new HttpError(400, 'Choose an extended deadline on or after the departure date.');
+      saved.videoDeadline = body.waived ? { ...scope, deadline: deadline!, reason } : null;
     } else {
       if (progress.milestones.find((row) => row.key === 'cleaning')?.target !== 0) throw new HttpError(409, 'Assigned cleaning shifts must be completed or individually excused; the whole requirement cannot be waived.');
       saved.cleaningWaiver = body.waived ? { ...scope, reason } : null;

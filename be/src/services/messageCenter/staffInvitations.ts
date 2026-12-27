@@ -1,3 +1,4 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { randomUUID } from 'node:crypto';
 import sequelize from '../../config/database.js';
 import HttpError from '../../errors/HttpError.js';
@@ -48,17 +49,21 @@ async function templatePreview(settings: StaffInviteSettings, requireApproved = 
   return { template, preview };
 }
 async function recipientPayload(settings: StaffInviteSettings, s: StaffSource, id: string) {
-  const address = normalizeAddress('whatsapp', s.phone);
-  if (!address) throw new HttpError(409, 'Save a valid staff phone number starting with + and its country code.');
-  const key = contactKey('whatsapp', address), account = whatsappAccount();
-  const [preference] = await rows<{ opted_in_at: string | null; opted_out_at: string | null }>(
-    "SELECT opted_in_at,opted_out_at FROM message_center_contact_preferences WHERE channel='whatsapp' AND contact_key=:key", { key });
-  const [conversation] = await rows<{ opted_in_at: string | null; opted_out_at: string | null }>(
-    "SELECT opted_in_at,opted_out_at FROM message_center_conversations WHERE channel='whatsapp' AND account_key=:account AND contact_key=:key", { account, key });
-  const opted = (value: typeof preference) => !!value?.opted_in_at && (!value.opted_out_at || Date.parse(value.opted_in_at) > Date.parse(value.opted_out_at));
-  if (preference?.opted_out_at && !opted(preference) || conversation?.opted_out_at && !opted(conversation))
+  const supplied = normalizeAddress('whatsapp', s.phone);
+  if (!supplied) throw new HttpError(409, 'Save a valid staff phone number starting with + and its country code.');
+  // Canonical country-code formatting may remove a national trunk zero (for example +886 09...).
+  // Check consent on both forms so normalization can never bypass an existing opt-out.
+  const address = parsePhoneNumberFromString(supplied)?.number ?? supplied;
+  const keys = [...new Set([supplied, address].map((value) => contactKey('whatsapp', value)))], account = whatsappAccount();
+  const preferences = await rows<{ opted_in_at: string | null; opted_out_at: string | null }>(
+    "SELECT opted_in_at,opted_out_at FROM message_center_contact_preferences WHERE channel='whatsapp' AND contact_key IN (:keys)", { keys });
+  const conversations = await rows<{ opted_in_at: string | null; opted_out_at: string | null }>(
+    "SELECT opted_in_at,opted_out_at FROM message_center_conversations WHERE channel='whatsapp' AND account_key=:account AND contact_key IN (:keys)", { account, keys });
+  const opted = (value: { opted_in_at: string | null; opted_out_at: string | null } | undefined) => !!value?.opted_in_at && (!value.opted_out_at || Date.parse(value.opted_in_at) > Date.parse(value.opted_out_at));
+  const consent = [...preferences, ...conversations];
+  if (consent.some((value) => value.opted_out_at && !opted(value)))
     throw new HttpError(409, 'This staff member opted out of WhatsApp messages.');
-  if (!opted(preference) && !opted(conversation) && !settings.staffConsent) throw new HttpError(409, 'WhatsApp opt-in has not been recorded for this staff member.');
+  if (!consent.some(opted) && !settings.staffConsent) throw new HttpError(409, 'WhatsApp opt-in has not been recorded for this staff member.');
   await templatePreview(settings);
   return { address, account, payload: { text: staffInviteBody(settings), subject: '', mode: 'new',
     templateId: settings.templateId!, consentConfirmed: true, bookingConsentOnly: true, staffInviteDeliveryId: id } as DispatchPayload };
