@@ -69,6 +69,15 @@ test('asset scope can be configured after a deliberate clear while preserving co
   const result=await connections.setMetaAssetScope(['act_987'],1);assert.ok(result.allowedAssets.includes('act_987'));assert.ok(result.allowedAssets.includes('123'));
   await setConfig({META_API_ALLOWED_ASSETS:'[]'});
 });
+test('invalid provider cursors restart the scan without removing cached posts or claiming a new success',async()=>{
+  const prior=(await models.SocialGallerySource.findByPk('123')).state.lastSuccessAt;
+  await worker.runGallerySync({force:true,config:galleryConfig,client:provider([media('101')],'expired-cursor')});
+  const invalid={...provider([]),mediaPage:async()=>{throw new (await import('../src/services/socialGalleryMetaClient.ts')).GalleryProviderError('invalid_response');}};
+  assert.equal((await worker.runGallerySync({force:true,config:galleryConfig,client:invalid})).status,'invalid_response');
+  const source=await models.SocialGallerySource.findByPk('123');assert.equal(source.state.runId,null);assert.equal(source.state.cursor,null);assert.equal(source.state.lastSuccessAt,prior);assert.equal(await models.SocialGalleryMedia.count({where:{available:true}}),2);
+  let observed='not-called';const fresh={...provider([]),mediaPage:async cursor=>{observed=cursor;return {media:[media('101'),media('102')],after:null};}};
+  assert.equal((await worker.runGallerySync({force:true,config:galleryConfig,client:fresh})).status,'complete');assert.equal(observed,null);
+});
 test('only one worker can claim an account and a complete refresh preserves moderation and overrides',async()=>{
   let release,entered;const started=new Promise(resolve=>entered=resolve);const blocked=new Promise(resolve=>release=resolve);
   const client={...provider([media('101','Updated source caption'),media('102')]),mediaPage:async()=>{entered();await blocked;return {media:[media('101','Updated source caption'),media('102')],after:null};}};

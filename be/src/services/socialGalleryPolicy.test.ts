@@ -22,6 +22,14 @@ describe('Instagram gallery provider contract',()=>{
     const fetchImpl=jest.fn().mockResolvedValue(response({data:[],paging:{next:'https://evil.test/?token=hidden'}}));
     await expect(new SocialGalleryMetaClient(config,fetchImpl).mediaPage()).rejects.toMatchObject({code:'invalid_response'});expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+  test('malformed provider IDs use the recoverable provider-contract category',async()=>{
+    const fetchImpl=jest.fn().mockResolvedValue(response({data:[{id:'not-a-native-id',media_type:'IMAGE',permalink:'https://www.instagram.com/p/Abc/',timestamp:'2026-12-27T18:00:00Z'}]}));
+    await expect(new SocialGalleryMetaClient(config,fetchImpl).mediaPage()).rejects.toMatchObject({code:'invalid_response'});
+  });
+  test('an omitted media count cannot be interpreted as a verified empty account',async()=>{
+    const fetchImpl=jest.fn().mockResolvedValue(response({id:'123',username:'synthetic'}));
+    await expect(new SocialGalleryMetaClient(config,fetchImpl).profile()).rejects.toMatchObject({code:'invalid_response'});
+  });
   test('rate limits use bounded cooldowns and no transport retries',async()=>{
     const fetchImpl=jest.fn().mockResolvedValue(response({error:{code:4,message:config.token}},429,{'retry-after':'9999999'}));
     await expect(new SocialGalleryMetaClient(config,fetchImpl).profile()).rejects.toMatchObject({code:'rate_limit',retryAfterMs:3600000});expect(fetchImpl).toHaveBeenCalledTimes(1);

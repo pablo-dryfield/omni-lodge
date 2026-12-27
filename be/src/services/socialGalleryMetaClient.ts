@@ -13,6 +13,7 @@ export class GalleryProviderError extends Error{
 const object=(v:unknown):Json=>v&&typeof v==='object'&&!Array.isArray(v)?v as Json:{};
 const number=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?v:0;
 const text=(v:unknown,max=12000)=>typeof v==='string'?v.slice(0,max):'';
+const providerMediaId=(value:unknown):string=>{try{return galleryId(value);}catch{throw new GalleryProviderError('invalid_response');}};
 const MEDIA_FIELDS='id,media_type,media_product_type,caption,permalink,timestamp,media_url,thumbnail_url,alt_text,children.limit(100){id,media_type,media_url,thumbnail_url,alt_text}';
 export class SocialGalleryMetaClient{
   constructor(private config:SocialGalleryConfig,private fetchImpl:typeof fetch=fetch,private deadline=Date.now()+45000){}
@@ -44,6 +45,7 @@ export class SocialGalleryMetaClient{
   async profile(){
     const p=await this.request(galleryId(this.config.accountId),{fields:'id,username,media_count,followers_count,follows_count'});
     if(p.id!==this.config.accountId||!text(p.username)||!/^[A-Za-z0-9._]{1,60}$/.test(text(p.username)))throw new GalleryProviderError('invalid_response');
+    if(typeof p.media_count!=='number'||!Number.isSafeInteger(p.media_count)||p.media_count<0)throw new GalleryProviderError('invalid_response');
     return {id:this.config.accountId,username:text(p.username,60),mediaCount:number(p.media_count),followersCount:number(p.followers_count),followsCount:number(p.follows_count)};
   }
   async tokenHealth(){
@@ -65,15 +67,15 @@ export class SocialGalleryMetaClient{
       while(childPaging.next){
         const cursor=text(object(childPaging.cursors).after,4001);
         if(!cursor||cursor.length>4000||++pages>3)throw new GalleryProviderError('invalid_response');
-        const next=await this.request(galleryId(p.id)+'/children',{fields:'id,media_type,media_url,thumbnail_url,alt_text',limit:'100',after:cursor});
+        const next=await this.request(providerMediaId(p.id)+'/children',{fields:'id,media_type,media_url,thumbnail_url,alt_text',limit:'100',after:cursor});
         if(!Array.isArray(next.data)||list.length+next.data.length>100)throw new GalleryProviderError('invalid_response');
         list.push(...next.data);childPaging=object(next.paging);
       }
-      children=list.map(value=>{const c=object(value);return {id:galleryId(c.id),kind:c.media_type==='IMAGE'?'photo':'video',url:galleryMediaUrl(c.media_url),thumbnailUrl:galleryMediaUrl(c.thumbnail_url),altText:text(c.alt_text,2000)||null} satisfies GalleryChild;});
+      children=list.map(value=>{const c=object(value);return {id:providerMediaId(c.id),kind:c.media_type==='IMAGE'?'photo':'video',url:galleryMediaUrl(c.media_url),thumbnailUrl:galleryMediaUrl(c.thumbnail_url),altText:text(c.alt_text,2000)||null} satisfies GalleryChild;});
       const permalink=instagramPermalink(p.permalink),publishedAt=new Date(text(p.timestamp));
       if(!permalink||!Number.isFinite(publishedAt.getTime())||!['IMAGE','VIDEO','CAROUSEL_ALBUM'].includes(text(p.media_type)))throw new GalleryProviderError('invalid_response');
       const kind:GalleryMediaKind=p.media_type==='CAROUSEL_ALBUM'?'carousel':p.media_type==='IMAGE'?'photo':p.media_product_type==='REELS'?'reel':'video';
-      media.push({id:galleryId(p.id),accountId:this.config.accountId,kind,caption:text(p.caption,10000),permalink,publishedAt,
+      media.push({id:providerMediaId(p.id),accountId:this.config.accountId,kind,caption:text(p.caption,10000),permalink,publishedAt,
         mediaUrl:galleryMediaUrl(p.media_url),thumbnailUrl:galleryMediaUrl(p.thumbnail_url),metaAltText:text(p.alt_text,2000)||null,children:children as GalleryChild[]});
     }
     const paging=object(data.paging),afterValue=text(object(paging.cursors).after,4001);

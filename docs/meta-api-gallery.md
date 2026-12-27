@@ -66,6 +66,8 @@ Application diagnostics omit URL query values. Configure upstream proxy/access l
 
 Transient failures retain the last successful data up to the configured stale limit. Only a **completed** scan marks unseen posts unavailable and clears their source media URLs/content. Incomplete/failed scans do not infer deletion. Meta's newest-10,000-parent-post window is treated conservatively; truncated scans do not imply older posts were deleted. Licensed-audio Reels may omit `media_url`; their post link/official embed remains the fallback. No missing audio or restricted media is reconstructed.
 
+An invalid cursor or malformed page contract clears the incomplete scan cursor/run after recording the failure. The next eligible tick starts a fresh scan. Cached posts, curation and the last successful timestamp remain intact until a later full scan completes, so a poisoned cursor cannot keep retrying forever or incorrectly remove unseen posts.
+
 ## Public website contract (for the later website task)
 
 Public routes are separate from private controls:

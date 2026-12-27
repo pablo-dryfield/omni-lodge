@@ -106,7 +106,11 @@ export async function runGallerySync(options:{force?:boolean;actorId?:number|nul
     await sequelize.transaction(async transaction=>{
       const locked=await SocialGallerySource.findByPk(c.accountId,{transaction,lock:transaction.LOCK.UPDATE});
       if(locked?.leaseOwner===owner){
-        const at=new Date();await locked.update({state:{...locked.state,error:{code,at:at.toISOString()},
+        // Expired/invalid provider cursors and malformed page contracts must
+        // not poison a durable scan forever. Restart without inferring any
+        // removal; only a later complete scan may mark unseen media missing.
+        const restart=code==='invalid_response';
+        const at=new Date();await locked.update({state:{...locked.state,...(restart?{runId:null,cursor:null,scanStartedAt:null,scannedCount:0}:{}),error:{code,at:at.toISOString()},
           nextAttemptAt:new Date(at.getTime()+(error instanceof GalleryProviderError?error.retryAfterMs:60000)).toISOString()}},{transaction});
         await galleryAudit(options.actorId??null,'sync-failed',c.accountId,{code},transaction);
       }
