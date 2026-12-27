@@ -127,7 +127,9 @@ test('timeouts remain uncertain and block duplicate effects until a documented o
 test('resource provenance and credential rotation are rechecked before execution',async()=>{
   await assert.rejects(operations.prepareMetaOperation(request({path:'999999/comments'}),1),/Discover/);
   const read=await operations.prepareMetaOperation(request({method:'GET',path:'789_1000',body:{},reason:''}),1);await setConfig({META_API_PAGE_ACCESS_TOKEN:'synthetic-replaced-page-token-1234567890'});
-  await assert.rejects(operations.executeMetaOperation(read.id,read.digest,1,{fetchImpl:ok}),/connection or request changed/);await setConfig({META_API_PAGE_ACCESS_TOKEN:token});
+  await assert.rejects(operations.executeMetaOperation(read.id,read.digest,1,{fetchImpl:ok}),/connection, API configuration or request changed/);await setConfig({META_API_PAGE_ACCESS_TOKEN:token});
+  const versionBound=await operations.prepareMetaOperation(request({method:'GET',path:'789_1000',body:{},reason:''}),1);await setConfig({META_API_GRAPH_VERSION:'v24.0'});
+  await assert.rejects(operations.executeMetaOperation(versionBound.id,versionBound.digest,1,{fetchImpl:ok}),/API configuration or request changed/);await setConfig({META_API_GRAPH_VERSION:'v25.0'});
 });
 test('MCP target fields cannot bypass asset scope by including the allowed ID elsewhere',async()=>{
   await assert.rejects(operations.prepareMetaOperation({feature:'ads-mcp',credential:'user',method:'POST',path:'tools',assetId:'789',query:{},body:{name:'create_campaign',arguments:{ad_account_id:'999999',context:'789'}},reason:'Synthetic scope test'},1),/every target/);

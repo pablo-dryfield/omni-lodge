@@ -35,7 +35,7 @@ Use the existing **Settings → Control Panel**, categories **Meta API** and **S
 4. Threads and direct Instagram Login use their own app ID/secret and login. Their supported renewal buttons use Meta's renewal endpoints; Facebook user renewal uses its exchange endpoint. Page/system credentials have their separate renewal/reconnection process. No credential is described as permanent: even no-fixed-expiry tokens remain revocable and data-access expiry may apply.
 5. Grant missing permissions only through Meta's authorization/review process. This release does not change WhatsApp credentials, subscription or API version. Tokens from different Meta apps cannot silently pass gallery connection checks.
 
-Shared graph versions, allowed assets, scopes, history retention and write switch are live Control Panel settings. Credentials/settings refresh before relevant requests. A changed credential invalidates a prepared request. Account connection checks are explicit read-only actions; gallery synchronization independently rechecks its credential at the start of a scan. Health is dated and becomes expired when its recorded expiry passes.
+Shared graph versions, allowed assets, scopes, history retention and write switch are live Control Panel settings. Credentials/settings refresh before relevant requests. A changed credential or API execution configuration invalidates a prepared request. Account connection checks are explicit read-only actions; gallery synchronization independently rechecks its credential at the start of a scan. Health is dated and becomes expired when its recorded expiry passes.
 
 ## API execution safety
 

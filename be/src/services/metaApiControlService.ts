@@ -14,6 +14,11 @@ export async function metaAudit(actorId:number|null,action:string,entityId:strin
 }
 export function metaAllowedAssets(c:MetaApiConfig):Set<string>{return new Set([...c.allowedAssets,c.pageId,c.instagramId,c.appId,c.threadsAppId,c.instagramAppId].filter(Boolean));}
 const credentialFingerprint=(c:MetaApiConfig,credential:MetaCredential)=>createHash('sha256').update(metaCredential(c,credential)).digest('hex');
+const executionFingerprint=(c:MetaApiConfig,r:MetaApiRequest)=>{
+  const host=META_API_FEATURES.find(f=>f.id===r.feature)!.host;
+  return createHash('sha256').update(JSON.stringify({credential:credentialFingerprint(c,r.credential),host,version:host==='threads'?c.threadsVersion:c.version,
+    endpoint:host==='mcp'?c.mcpEndpoint:null,app:host==='facebook'&&r.credential!=='instagram'?[c.appId,c.appSecret]:null})).digest('hex');
+};
 export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<void>{
   metaCredential(c,r.credential);const feature=META_API_FEATURES.find(f=>f.id===r.feature)!;
   if(r.method!=='GET'&&!c.writesEnabled)throw new MetaApiError(409,'Enable confirmed Meta API writes in Control Panel before preparing this action.','writes_disabled');
@@ -60,7 +65,7 @@ export async function prepareMetaOperation(input:unknown,actorId:number){
   if(request.method!=='GET'&&await MetaApiOperation.findOne({where:{digest,status:{[Op.in]:['running','uncertain']},reviewedAt:null}}))throw new MetaApiError(409,'A matching action is running or has an uncertain outcome. Resolve it in operation history before preparing another.','unresolved_operation');
   const row=await sequelize.transaction(async transaction=>{
     const operation=await MetaApiOperation.create({id:randomUUID(),actorId,feature:request.feature,credential:request.credential,method:request.method,path:request.path,assetId:request.assetId,digest,status:'prepared',
-      requestCipher:encryptSecret(JSON.stringify({request,credentialFingerprint:credentialFingerprint(c,request.credential)})),expiresAt:new Date(Date.now()+10*60000)},{transaction});
+      requestCipher:encryptSecret(JSON.stringify({request,credentialFingerprint:credentialFingerprint(c,request.credential),executionFingerprint:executionFingerprint(c,request)})),expiresAt:new Date(Date.now()+10*60000)},{transaction});
     await metaAudit(actorId,'prepared',operation.id,{feature:request.feature,method:request.method,path:request.path,assetId:request.assetId,digest,reason:request.reason},transaction);return operation;
   });
   return {...operationSummary(row),request:sanitizeMetaValue(request,metaSecrets(c)),requiresConfirmation:request.method!=='GET'};
@@ -88,7 +93,7 @@ export async function executeMetaOperation(id:string,digest:string,actorId:numbe
       if(newer)throw new MetaApiError(409,'This effect was already submitted after this preview was created. Inspect history before preparing a new request.','duplicate_submission');
     }
     const payload=JSON.parse(decryptSecret(row.requestCipher));request=parseMetaRequest(payload.request);
-    if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection or request changed. Prepare it again.');
+    if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||payload.executionFingerprint!==executionFingerprint(c,request)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection, API configuration or request changed. Prepare it again.');
     await assertMetaScope(c,request);
     await row.update({status:'running',executedAt:new Date()},{transaction});await metaAudit(actorId,'submitted',id,{digest,method:request.method,path:request.path},transaction);return row;
   });
