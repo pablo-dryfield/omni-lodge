@@ -55,6 +55,8 @@ Configure the dedicated webhook URL `https://YOUR-OMNILODGE-HOST/api/meta-api/we
 
 Challenge verification is constant-time. POST payloads are byte-exact, size-bounded and require a valid SHA-256 signature with a configured app secret. Only enabled assets are stored. Events are deduplicated and encrypted before acknowledgment. Events for the linked Instagram account request a later bounded gallery sync; webhook receipt never blocks on a provider request. The private Webhook Inbox shows decrypted, sanitized event details to administrators. It does not automatically reply to customers or publish content.
 
+Application diagnostics omit URL query values. Configure upstream proxy/access logs to record the path without query parameters for the OAuth callback and webhook verification routes as well, so short-lived authorization codes and verification tokens are not retained there.
+
 ## Gallery setup and operation
 
 1. Configure/authorize the linked Instagram professional account and enable `SOCIAL_GALLERY_ENABLED`. It is disabled by default, independently of Meta write actions.

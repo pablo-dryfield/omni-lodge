@@ -26,6 +26,14 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
     if(r.method!=='GET'){
       const args=JSON.stringify(r.body.arguments);const numeric=r.assetId.replace(/^act_/,'');
       if(!args.includes(`"${r.assetId}"`)&&!args.includes(`"${numeric}"`))throw new MetaApiError(400,'Include the selected parent asset ID in the MCP tool arguments.');
+      const targetKeys=/^(?:(?:ad_)?account|business|page|instagram_account|ig_user|catalog|dataset|pixel|campaign|adset|ad_set|ad|product|form|app)_ids?$/;
+      const ids=new Set<string>();const visit=(v:unknown)=>{if(!v||typeof v!=='object')return;for(const [key,value] of Object.entries(v)){
+        const normalized=key.replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase();if(targetKeys.test(normalized))for(const id of Array.isArray(value)?value:[value]){
+          if(typeof id!=='string'&&!Number.isSafeInteger(id))throw new MetaApiError(400,'Use explicit target IDs in MCP arguments.');const text=String(id);if(!/^(?:act_)?\d{1,40}$/.test(text))throw new MetaApiError(400,'Invalid MCP target ID.');ids.add(text);
+        }else visit(value);
+      }};visit(r.body.arguments);if(ids.size>200)throw new MetaApiError(400,'Too many MCP targets.');
+      const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,'')));const children=await MetaApiResource.findAll({where:{host:{[Op.in]:['facebook','mcp']},assetId:r.assetId,resourceId:{[Op.in]:[...ids]},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+      const discovered=new Set(children.map(row=>row.resourceId));if([...ids].some(id=>!enabled.has(id.replace(/^act_/,''))&&!discovered.has(id)))throw new MetaApiError(403,'Enable or discover every target asset/resource before invoking this MCP tool.');
     }
     return;
   }

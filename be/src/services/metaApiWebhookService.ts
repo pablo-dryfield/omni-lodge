@@ -17,9 +17,11 @@ export async function verifyMetaWebhookChallenge(mode:unknown,token:unknown,chal
   const supplied=createHash('sha256').update(token).digest(),expected=createHash('sha256').update(c.webhookVerifyToken).digest();if(!timingSafeEqual(supplied,expected))throw new MetaApiError(403,'Verification failed.');return challenge;
 }
 export async function receiveMetaWebhook(body:Buffer,signature:string){
-  const c=await readMetaApiConfig();if(!Buffer.isBuffer(body)||body.length>3*1024*1024||![c.appSecret,c.instagramAppSecret,c.threadsAppSecret].some(s=>validMetaWebhookSignature(body,signature,s)))throw new MetaApiError(403,'Invalid signature.');
+  const c=await readMetaApiConfig();if(!Buffer.isBuffer(body)||body.length>3*1024*1024)throw new MetaApiError(403,'Invalid signature.');
   let payload:Record<string,unknown>;try{payload=JSON.parse(body.toString('utf8'));}catch{throw new MetaApiError(400,'Invalid JSON.');}
   if(!payload||typeof payload.object!=='string'||!Array.isArray(payload.entry)||payload.entry.length>100)throw new MetaApiError(400,'Invalid webhook envelope.');
+  const secrets=payload.object==='threads'?[c.threadsAppSecret]:payload.object==='instagram'?[c.appSecret,c.instagramAppSecret]:[c.appSecret];
+  if(!secrets.some(s=>validMetaWebhookSignature(body,signature,s)))throw new MetaApiError(403,'Invalid signature.');
   const allowed=metaAllowedAssets(c);const entries=payload.entry.filter(e=>e&&typeof e==='object'&&allowed.has(String(e.id)));
   await sequelize.transaction(async transaction=>{
     for(const entry of entries){

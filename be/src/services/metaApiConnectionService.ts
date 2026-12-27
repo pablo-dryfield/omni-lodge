@@ -3,7 +3,7 @@ import {Op} from 'sequelize';
 import sequelize from '../config/database.js';
 import {META_TOKEN_KEYS,META_TOKEN_KINDS,readMetaApiConfig,type MetaApiConfig,type MetaTokenKind} from '../config/metaApiConfig.js';
 import {MetaApiOAuthState,MetaApiState} from '../models/MetaApi.js';
-import {updateSystemConfigValues} from './configService.js';
+import {getConfigValueRaw,updateSystemConfigValues} from './configService.js';
 import {metaAudit,metaAllowedAssets} from './metaApiControlService.js';
 import {MetaApiError,sanitizeMetaValue} from './metaApiPolicy.js';
 import {boundedMetaJson,metaCredential,metaSecrets} from './metaApiTransport.js';
@@ -68,8 +68,9 @@ export async function discoverMetaAssets(actorId:number,options:{fetchImpl?:type
   await metaAudit(actorId,'assets-discovered','account',{});return data;
 }
 export async function setMetaAssetScope(assetIds:string[],actorId:number){
-  const {parseMetaAssets}=await import('../config/metaApiConfig.js');let parsed:string[];try{parsed=parseMetaAssets(assetIds);}catch{throw new MetaApiError(400,'Choose up to 200 numeric asset IDs or act_ ad account IDs.');}const c=await readMetaApiConfig();
-  await updateSystemConfigValues({values:{META_API_ALLOWED_ASSETS:JSON.stringify(parsed)},expectedValues:{META_API_ALLOWED_ASSETS:JSON.stringify(c.allowedAssets)},actorId,reason:'Administrator selected the authorized Meta asset scope.'});
+  const {parseMetaAssets}=await import('../config/metaApiConfig.js');let parsed:string[];try{parsed=parseMetaAssets(assetIds);}catch{throw new MetaApiError(400,'Choose up to 200 numeric asset IDs or act_ ad account IDs.');}await readMetaApiConfig();
+  const expected=getConfigValueRaw('META_API_ALLOWED_ASSETS');
+  await updateSystemConfigValues({values:{META_API_ALLOWED_ASSETS:JSON.stringify(parsed)},expectedValues:{META_API_ALLOWED_ASSETS:expected},actorId,reason:'Administrator selected the authorized Meta asset scope.'});
   await metaAudit(actorId,'asset-scope-updated','account',{assetIds:parsed});return {allowedAssets:[...metaAllowedAssets(await readMetaApiConfig())]};
 }
 export async function selectMetaPage(pageId:string,actorId:number,options:{fetchImpl?:typeof fetch}={}){

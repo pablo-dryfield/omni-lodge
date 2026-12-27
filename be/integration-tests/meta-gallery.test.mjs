@@ -64,6 +64,11 @@ test('a bounded sync resumes from its durable cursor and never removes posts on 
   let observedCursor;const second={...provider([media('102')]),mediaPage:async cursor=>{observedCursor=cursor;return {media:[media('102')],after:null};}};
   const result=await worker.runGallerySync({force:true,config:galleryConfig,client:second});assert.equal(observedCursor,'cursor-2');assert.equal(result.status,'complete');assert.equal(await models.SocialGalleryMedia.count({where:{available:true}}),2);
 });
+test('asset scope can be configured after a deliberate clear while preserving comparison checks',async()=>{
+  await setConfig({META_API_ALLOWED_ASSETS:null});
+  const result=await connections.setMetaAssetScope(['act_987'],1);assert.ok(result.allowedAssets.includes('act_987'));assert.ok(result.allowedAssets.includes('123'));
+  await setConfig({META_API_ALLOWED_ASSETS:'[]'});
+});
 test('only one worker can claim an account and a complete refresh preserves moderation and overrides',async()=>{
   let release,entered;const started=new Promise(resolve=>entered=resolve);const blocked=new Promise(resolve=>release=resolve);
   const client={...provider([media('101','Updated source caption'),media('102')]),mediaPage:async()=>{entered();await blocked;return {media:[media('101','Updated source caption'),media('102')],after:null};}};
@@ -124,6 +129,9 @@ test('resource provenance and credential rotation are rechecked before execution
   const read=await operations.prepareMetaOperation(request({method:'GET',path:'789_1000',body:{},reason:''}),1);await setConfig({META_API_PAGE_ACCESS_TOKEN:'synthetic-replaced-page-token-1234567890'});
   await assert.rejects(operations.executeMetaOperation(read.id,read.digest,1,{fetchImpl:ok}),/connection or request changed/);await setConfig({META_API_PAGE_ACCESS_TOKEN:token});
 });
+test('MCP target fields cannot bypass asset scope by including the allowed ID elsewhere',async()=>{
+  await assert.rejects(operations.prepareMetaOperation({feature:'ads-mcp',credential:'user',method:'POST',path:'tools',assetId:'789',query:{},body:{name:'create_campaign',arguments:{ad_account_id:'999999',context:'789'}},reason:'Synthetic scope test'},1),/every target/);
+});
 test('OAuth state is single-use, actor-bound and never returns exchanged credentials',async()=>{
   await setConfig({META_API_OAUTH_REDIRECT_URI:'https://omni.example.test/api/meta-api/oauth/callback'});
   const started=await connections.startMetaOAuth('facebook',1);const state=new URL(started.url).searchParams.get('state');
@@ -136,6 +144,9 @@ test('signed webhook replay is deduplicated and unauthorized assets are never sa
   const body=Buffer.from(JSON.stringify({object:'instagram',entry:[{id:'123',time:100,changes:[{field:'comments',value:{text:'Synthetic private comment'}}]},{id:'9999',time:100}]}));
   const sign=`sha256=${createHmac('sha256',galleryConfig.appSecret).update(body).digest('hex')}`;
   await assert.rejects(webhooks.receiveMetaWebhook(body,'sha256='+'0'.repeat(64)),/signature/);
+  await setConfig({META_API_THREADS_APP_SECRET:'b'.repeat(32)});
+  const wrongProvider=`sha256=${createHmac('sha256','b'.repeat(32)).update(body).digest('hex')}`;
+  await assert.rejects(webhooks.receiveMetaWebhook(body,wrongProvider),/signature/);
   await webhooks.receiveMetaWebhook(body,sign);await webhooks.receiveMetaWebhook(body,sign);assert.equal(await metaModels.MetaApiWebhookEvent.count(),1);
   const row=await metaModels.MetaApiWebhookEvent.findOne();assert.ok(!JSON.stringify(row.payloadCipher).includes('Synthetic private comment'));assert.equal((await webhooks.readMetaWebhook(row.id)).payload.changes[0].value.text,'Synthetic private comment');
 });
