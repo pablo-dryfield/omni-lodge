@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {ActionIcon,Alert,Anchor,AspectRatio,Badge,Box,Button,Center,Checkbox,Group,Image,Loader,Modal,MultiSelect,NumberInput,Pagination,Paper,SegmentedControl,Select,SimpleGrid,Stack,Switch,TagsInput,Text,Textarea,TextInput,Title,Tooltip} from '@mantine/core';
+import {ActionIcon,Alert,Anchor,AspectRatio,Badge,Box,Button,Center,Checkbox,Group,Image,Loader,Modal,MultiSelect,NumberInput,Pagination,Paper,SegmentedControl,Select,SimpleGrid,Stack,Switch,TagsInput,Text,Textarea,TextInput,Title} from '@mantine/core';
 import {IconAdjustments,IconBrandInstagram,IconCheck,IconCode,IconDeviceDesktop,IconDeviceMobile,IconDeviceTablet,IconEdit,IconEye,IconEyeOff,IconPhoto,IconPin,IconPlayerPlay,IconPlus,IconRefresh,IconTrash} from '@tabler/icons-react';
 import {Link} from 'react-router-dom';
 import {galleryArchive,galleryGet,galleryPatch,galleryPost,defaultGallerySettings,type GalleryFeed,type GalleryMedia,type GalleryPreview,type GalleryPreviewItem,type GalleryRef,type GallerySettings,type GalleryStatus} from '../api/socialGallery';
