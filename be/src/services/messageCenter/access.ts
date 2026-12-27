@@ -139,7 +139,9 @@ export async function requestForActor(
   });
   if (!user?.userTypeId || !user.status || !user.approved)
     throw new HttpError(403, "The sender account is inactive.");
+  const role = await UserType.findByPk(user.userTypeId, { attributes: ["slug", "status"] });
+  if (!role?.status) throw new HttpError(403, "The sender account role is inactive.");
   return {
-    authContext: { id: user.id, userTypeId: user.userTypeId },
+    authContext: { id: user.id, userTypeId: user.userTypeId, roleSlug: role.slug },
   } as AuthenticatedRequest;
 }

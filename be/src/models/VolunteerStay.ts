@@ -13,6 +13,7 @@ export type VolunteerStayMonthlyTargets = {
   guidingShifts: number;
   promotionShifts: number;
   socialMediaShifts: number;
+  socialMediaVideos?: number;
   cleaningTasks: number;
   attendancePercent: number;
 };

@@ -1,3 +1,4 @@
+jest.mock('../../models/SocialMediaContent.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { transaction: jest.fn() } }));
 jest.mock('../../models/AssistantManagerTaskLog.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/AssistantManagerTaskTemplate.js', () => ({ __esModule: true, default: {} }));
@@ -25,6 +26,7 @@ jest.mock('../../models/VolunteerStay.js', () => ({ __esModule: true, default: {
 jest.mock('../../models/VolunteerStayRevision.js', () => ({ __esModule: true, default: { create: jest.fn() } }));
 
 import { Op } from 'sequelize';
+import SocialMediaContent from '../../models/SocialMediaContent.js';
 import sequelize from '../../config/database.js';
 import UserModelStub from '../../__mocks__/sequelizeModelStub.js';
 import AssistantManagerTaskLog from '../../models/AssistantManagerTaskLog.js';
@@ -100,6 +102,7 @@ describe('volunteer stay integration regressions', () => {
     (StaffProfileTypePeriod.findAll as jest.Mock).mockResolvedValue([]);
     (VolunteerStay.findAll as jest.Mock).mockImplementation(async () => [stay]);
     (VolunteerStay.findOne as jest.Mock).mockResolvedValue(null);
+    (SocialMediaContent.findAll as jest.Mock).mockResolvedValue([]);
     (ShiftType.findAll as jest.Mock).mockImplementation(async (options) => options?.where
       ? types.filter((type) => options.where.id[Op.in].includes(type.id)) : types);
     for (const model of [ReviewArchive, ReviewAssignment, ReviewCounterEntry, ReviewManualCredit, ReviewMonthLock, ShiftAssignment, AssistantManagerTaskLog, CleaningSubmission]) {
@@ -249,7 +252,7 @@ describe('volunteer stay integration regressions', () => {
     expect(milestone(progress, 'attendance').earned).toBe(false);
   });
 
-  it('uses only the saved Social Media mapping for that position', async () => {
+  it('supports standalone Social Media shift types for that position', async () => {
     stay = makeStay({ position: 'social_media' });
     (ShiftAssignment.findAll as jest.Mock).mockResolvedValue([shift(1, 1), shift(2, 2), shift(3, 3)]);
     expect(milestone(await report(), 'monthly_shifts')).toMatchObject({ current: 1, target: 24,
@@ -776,6 +779,7 @@ describe('volunteer stay integration regressions', () => {
       .mockResolvedValueOnce({ id: 4, slug: 'guide' });
     (StaffProfile.findOne as jest.Mock).mockResolvedValue({ userId: 7, staffType: 'volunteer', active: true });
     (VolunteerStay.findOne as jest.Mock).mockResolvedValue(null);
+    (SocialMediaContent.findAll as jest.Mock).mockResolvedValue([]);
     (ShiftType.findAll as jest.Mock).mockResolvedValue([{ id: 1, key: 'pub_crawl', name: 'Pub Crawl' }]);
 
     await expect(ensureDefaultVolunteerStay({
@@ -917,3 +921,57 @@ describe('volunteer stay integration regressions', () => {
     expect(VolunteerStayRevision.create).not.toHaveBeenCalled();
   });
 });
+
+ describe('Social Media stay integration', () => {
+   beforeEach(() => {
+     jest.resetAllMocks(); jest.useFakeTimers().setSystemTime(new Date('2026-09-06T12:00Z')); stay = makeStay();
+     userModel.findByPk.mockResolvedValue(user); (StaffProfile.findOne as jest.Mock).mockResolvedValue({ active: true });
+     (VolunteerStay.findAll as jest.Mock).mockImplementation(async () => [stay]); (ShiftType.findAll as jest.Mock).mockResolvedValue(types);
+     (SocialMediaContent.findAll as jest.Mock).mockResolvedValue([]);
+     for (const model of [ReviewArchive, ReviewAssignment, ReviewCounterEntry, ReviewManualCredit, ReviewMonthLock, ShiftAssignment, AssistantManagerTaskLog, CleaningSubmission]) (model.findAll as jest.Mock).mockResolvedValue([]);
+   });
+   afterEach(() => jest.useRealTimers());
+   it('counts Social Media roles within Pub Crawl without counting their cleaning assignments or duplicate roles', async () => {
+     stay = makeStay({ position: 'social_media', shiftTypeIds: { guiding: [1], promotion: [2], socialMedia: [] } });
+     const social = { ...shift(1, 1), roleInShift: 'Social Media' };
+     const cleaning = { ...shift(2, 7), roleInShift: 'Social Media' };
+     cleaning.shiftInstance.shiftType = { id: 7, key: 'cleaning', name: 'Cleaning' } as never;
+     (ShiftAssignment.findAll as jest.Mock).mockResolvedValue([social, { ...social, id: 3, roleInShift: 'Guide' }, cleaning, shift(4, 1)]);
+     const progress = await report();
+     expect(milestone(progress, 'monthly_shifts').current).toBe(1);
+     expect(progress.milestones.some((row) => row.key === 'reviews')).toBe(false);
+     expect(milestone(progress, 'social_media_delivery').target).toBe(27);
+   });
+   it('credits ready and published producer videos while returning safe evidence without storage locators', async () => {
+     stay = makeStay({ position: 'social_media' });
+     (SocialMediaContent.findAll as jest.Mock).mockResolvedValue([{ id: 90, title: 'Finished video', producedBy: 7, status: 'ready', archivedAt: null,
+       productionStartedAt: new Date('2026-08-20T12:00Z'), readyAt: new Date('2026-08-21T12:00Z'), publishedAt: null,
+       assets: [{ kind: 'final_video', mimeType: 'video/mp4', sizeBytes: 1200, driveFileId: 'private-locator' }] }]);
+     const progress = await report();
+     expect(milestone(progress, 'social_media_delivery')).toMatchObject({ current: 1, evidence: [{ label: 'Finished video' }] });
+     expect(JSON.stringify(progress)).not.toContain('private-locator');
+   });
+   it('saves a manager-approved extended deadline with revision and audit evidence, without moving the stay', async () => {
+     stay = makeStay({ position: 'social_media' });
+     (sequelize.transaction as jest.Mock).mockImplementation(async (...args) => args.at(-1)(transaction));
+     (VolunteerStay.findOne as jest.Mock).mockResolvedValue(stay);
+     const progress = await saveVolunteerStayAssessment({ userId: 7, stayId: 70, actorId: 9, roleSlug: 'manager',
+       body: { action: 'extend-video-deadline', expectedRevision: 1, waived: true, deadline: '2026-10-10', reason: 'Extra editing time agreed' } });
+     expect(progress.videoDeadline).toMatchObject({ deadline: '2026-10-10', actorId: 9, reason: 'Extra editing time agreed' });
+     expect(stay).toMatchObject({ revision: 2, startDate: '2026-08-15', endDate: '2026-09-30' });
+     expect(AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({ action: 'volunteer_stay.assessment.extend-video-deadline' }), { transaction });
+     expect(VolunteerStayRevision.create).toHaveBeenCalledWith(expect.objectContaining({ actorId: 9, revision: 2 }), { transaction });
+   });
+   it('rejects self approval, non-managers, earlier deadlines and stale revisions', async () => {
+     stay = makeStay({ position: 'social_media' });
+     (sequelize.transaction as jest.Mock).mockImplementation(async (...args) => args.at(-1)(transaction));
+     (VolunteerStay.findOne as jest.Mock).mockResolvedValue(stay);
+     const args = { userId: 7, stayId: 70, actorId: 9, roleSlug: 'manager', body: { action: 'extend-video-deadline', expectedRevision: 1, waived: true, deadline: '2026-10-10', reason: 'Extra editing time agreed' } };
+     await expect(saveVolunteerStayAssessment({ ...args, actorId: 7 })).rejects.toMatchObject({ status: 403 });
+     await expect(saveVolunteerStayAssessment({ ...args, roleSlug: 'social-media' })).rejects.toMatchObject({ status: 403 });
+     await expect(saveVolunteerStayAssessment({ ...args, body: { ...args.body, deadline: '2026-09-20' } })).rejects.toMatchObject({ status: 400 });
+     await expect(saveVolunteerStayAssessment({ ...args, body: { ...args.body, expectedRevision: 2 } })).rejects.toMatchObject({ status: 409 });
+     expect(stay.update).not.toHaveBeenCalled();
+   });
+
+ });

@@ -5,18 +5,19 @@ export type VolunteerMonthlyTargets = {
   guidingShifts: number;
   promotionShifts: number;
   socialMediaShifts: number;
+  socialMediaVideos?: number;
   cleaningTasks: number;
   attendancePercent: number;
 };
 export type VolunteerStayTargetOverrides = Partial<Pick<VolunteerMonthlyTargets,
-  'reviews' | 'guidingShifts' | 'promotionShifts' | 'socialMediaShifts'>>;
+  'reviews' | 'guidingShifts' | 'promotionShifts' | 'socialMediaShifts' | 'socialMediaVideos'>>;
 
 export const normalizeVolunteerStayTargetOverrides = (input: unknown): VolunteerStayTargetOverrides | null => {
   if (input == null) return null;
   if (typeof input !== 'object' || Array.isArray(input)) throw new RangeError('Whole-stay target overrides must be an object.');
   const result: VolunteerStayTargetOverrides = {};
   for (const [key, value] of Object.entries(input)) {
-    if (!['reviews', 'guidingShifts', 'promotionShifts', 'socialMediaShifts'].includes(key)
+    if (!['reviews', 'guidingShifts', 'promotionShifts', 'socialMediaShifts', 'socialMediaVideos'].includes(key)
       || typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 10000) {
       throw new RangeError('Whole-stay overrides must be review/shift targets using whole numbers between 0 and 10000.');
     }
@@ -30,6 +31,7 @@ export const DEFAULT_VOLUNTEER_MONTHLY_TARGETS: Readonly<VolunteerMonthlyTargets
   guidingShifts: 12,
   promotionShifts: 12,
   socialMediaShifts: 16,
+  socialMediaVideos: 16,
   cleaningTasks: 5,
   attendancePercent: 90,
 });
@@ -130,7 +132,7 @@ const targetsForMonths = (
 ): VolunteerMonthlyTargets => ({
   // Requirements are whole activities. Earned review credits remain fractional
   // in the stay service and are compared against this rounded-up target.
-  reviews: wholeCountTarget(monthly.reviews, months),
+  reviews: position === 'guide' ? wholeCountTarget(monthly.reviews, months) : 0,
   guidingShifts: position === 'guide' ? wholeCountTarget(monthly.guidingShifts, months) : 0,
   promotionShifts: position === 'guide' ? wholeCountTarget(monthly.promotionShifts, months) : 0,
   socialMediaShifts: position === 'social_media' ? wholeCountTarget(monthly.socialMediaShifts, months) : 0,
@@ -162,12 +164,19 @@ export const calculateVolunteerStayTargets = (
   );
   const targets = targetsForMonths(monthly, equivalentMonths, input.position);
   const expectedToDate = targetsForMonths(monthly, elapsedMonths, input.position);
+  const stayDays = (departure.getTime() - arrival.getTime()) / 86400000;
+  const elapsedDays = Math.max(0, Math.min(stayDays, (asOf.getTime() - arrival.getTime()) / 86400000));
+  if (input.position === 'social_media') {
+    targets.socialMediaVideos = wholeCountTarget(monthly.socialMediaVideos ?? 16, stayDays / 28);
+    expectedToDate.socialMediaVideos = wholeCountTarget(monthly.socialMediaVideos ?? 16, elapsedDays / 28);
+  }
   const overrides = normalizeVolunteerStayTargetOverrides(input.targetOverrides);
   for (const [key, value] of Object.entries(overrides ?? {})) {
-    if ((key === 'socialMediaShifts' && input.position !== 'social_media')
+    if ((['socialMediaShifts', 'socialMediaVideos'].includes(key) && input.position !== 'social_media')
+      || (key === 'reviews' && input.position === 'social_media')
       || (['guidingShifts', 'promotionShifts'].includes(key) && input.position !== 'guide')) continue;
     targets[key as keyof VolunteerStayTargetOverrides] = value;
-    expectedToDate[key as keyof VolunteerStayTargetOverrides] = Math.min(value, wholeCountTarget(value, elapsedMonths / equivalentMonths));
+    expectedToDate[key as keyof VolunteerStayTargetOverrides] = Math.min(value, wholeCountTarget(value, key === 'socialMediaVideos' ? elapsedDays / stayDays : elapsedMonths / equivalentMonths));
   }
   return {
     equivalentMonths,

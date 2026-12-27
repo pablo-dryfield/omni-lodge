@@ -14,10 +14,11 @@ const TARGET_LABELS: Record<keyof VolunteerStayTargets, string> = {
   guidingShifts: "Guiding shifts per month",
   promotionShifts: "Promotion shifts per month",
   socialMediaShifts: "Social media shifts per month",
+  socialMediaVideos: "Videos per four weeks",
   cleaningTasks: "Cleaning tasks per month",
   attendancePercent: "Attendance & punctuality threshold (%)",
 };
-export type VolunteerTargetSection = "reviews" | "attendance" | "monthly_shifts";
+export type VolunteerTargetSection = "reviews" | "attendance" | "monthly_shifts" | "social_media_delivery";
 
 const VolunteerStayEditor = ({
   report,
@@ -40,11 +41,11 @@ const VolunteerStayEditor = ({
   const [startDate, setStartDate] = useState(initial.source.startDate ?? "");
   const [endDate, setEndDate] = useState(initial.source.endDate ?? "");
   const [position, setPosition] = useState<VolunteerStayPosition>(initial.source.position);
-  const [targets, setTargets] = useState<Record<keyof VolunteerStayTargets, number | string>>({ ...initial.source.monthlyTargets });
-  const [initialStayTotals] = useState({ ...(report.targetSummary?.targets ?? initial.source.monthlyTargets) });
+  const [targets, setTargets] = useState<Record<keyof VolunteerStayTargets, number | string>>({ ...initial.source.monthlyTargets, socialMediaVideos: initial.source.monthlyTargets.socialMediaVideos ?? 16 });
+  const [initialStayTotals] = useState({ ...(report.targetSummary?.targets ?? initial.source.monthlyTargets), socialMediaVideos: report.targetSummary?.targets.socialMediaVideos ?? 16 });
   const [stayTotals, setStayTotals] = useState<Record<keyof VolunteerStayTargets, number | string>>({ ...initialStayTotals });
   const [useAutomatic, setUseAutomatic] = useState(false);
-  const exactMode = targetSection === "reviews" || targetSection === "monthly_shifts";
+  const exactMode = targetSection === "reviews" || targetSection === "monthly_shifts" || targetSection === "social_media_delivery";
   const [shiftTypeIds, setShiftTypeIds] = useState({
     guiding: initial.source.shiftTypeIds.guiding.map(String),
     promotion: initial.source.shiftTypeIds.promotion.map(String),
@@ -56,12 +57,12 @@ const VolunteerStayEditor = ({
   const roleTargets: Array<keyof VolunteerStayTargets> = position === "guide"
     ? ["guidingShifts", "promotionShifts"]
     : ["socialMediaShifts"];
-  const targetKeys: Array<keyof VolunteerStayTargets> = targetSection === "reviews" ? ["reviews"]
+  const targetKeys: Array<keyof VolunteerStayTargets> = targetSection === "social_media_delivery" ? ["socialMediaVideos"] : targetSection === "reviews" ? ["reviews"]
     : targetSection === "attendance" ? ["attendancePercent"]
-      : targetSection === "monthly_shifts" ? roleTargets : ["reviews", ...roleTargets, "attendancePercent"];
+      : targetSection === "monthly_shifts" ? roleTargets : [position === "guide" ? "reviews" : "socialMediaVideos", ...roleTargets, "attendancePercent"];
   const shiftOptions = report.shiftTypes.map((type) => ({ value: String(type.id), label: type.name }));
   const customTarget = mode === "new" && Object.entries(targets).some(([key, value]) =>
-    Number(value) !== report.suggestedStay.monthlyTargets[key as keyof VolunteerStayTargets]);
+    Number(value) !== (report.suggestedStay.monthlyTargets[key as keyof VolunteerStayTargets] ?? (key === "socialMediaVideos" ? 16 : undefined)));
   const reasonRequired = mode === "edit" || customTarget;
 
   const save = async () => {
@@ -96,7 +97,7 @@ const VolunteerStayEditor = ({
         startDate,
         endDate,
         position,
-        monthlyTargets: Object.fromEntries(Object.entries(targets).map(([key, value]) => [key, Number(value)])) as VolunteerStayTargets,
+        monthlyTargets: Object.fromEntries(Object.entries(targets).filter(([key]) => key !== "socialMediaVideos" || position === "social_media" || initial.source.monthlyTargets.socialMediaVideos !== undefined).map(([key, value]) => [key, Number(value)])) as VolunteerStayTargets,
         ...(exactMode ? { targetOverrides: Object.keys(targetOverrides).length ? targetOverrides : null } : {}),
         shiftTypeIds: {
           guiding: shiftTypeIds.guiding.map(Number),
@@ -115,7 +116,7 @@ const VolunteerStayEditor = ({
     <Modal
       opened
       onClose={() => !mutation.isPending && onClose()}
-      title={targetSection === "reviews" ? "Edit review target" : targetSection === "attendance" ? "Edit attendance & punctuality targets"
+      title={targetSection === "social_media_delivery" ? "Edit video delivery target" : targetSection === "reviews" ? "Edit review target" : targetSection === "attendance" ? "Edit attendance & punctuality targets"
         : targetSection === "monthly_shifts" ? "Edit shift targets" : mode === "edit" ? "Edit stay and targets" : "Set up volunteer stay"}
       size="min(680px, 94vw)"
       centered
@@ -143,7 +144,7 @@ const VolunteerStayEditor = ({
           required
         /></>}
         <Text size="sm" c="dimmed">{exactMode ? "Set exact totals for the entire saved stay. These override the automatic prorated targets without changing the monthly defaults or the other targets."
-          : "Set fair monthly rates for this person's entire stay. If workload varies by month, use a fair blended monthly rate. These values determine the full-stay goals and expected progress to date; editing them recalculates the whole stay. Attendance and punctuality must each meet the saved percentage threshold."}</Text>
+          : "Set fair monthly rates for this person's entire stay. Video delivery targets use four weeks (28 days), with one credit per video idea. If workload varies by month, use a fair blended monthly rate. These values determine the full-stay goals and expected progress to date; editing them recalculates the whole stay. Attendance and punctuality must each meet the saved percentage threshold."}</Text>
         {exactMode && <Checkbox label="Use automatic prorated defaults instead" checked={useAutomatic} onChange={(event) => setUseAutomatic(event.currentTarget.checked)} disabled={mutation.isPending} />}
         {!targetSection && Object.keys(initial.stay?.targetOverrides ?? {}).length > 0 && <Alert color="blue">
           Some targets have exact whole-stay overrides. Edit or reset them from the milestone cards; changing monthly rates here does not replace those overrides.
@@ -152,7 +153,7 @@ const VolunteerStayEditor = ({
           {targetKeys.map((key) => (
             <NumberInput
               key={key}
-              label={exactMode ? TARGET_LABELS[key].replace("per month", "for entire stay") : TARGET_LABELS[key]}
+              label={exactMode ? TARGET_LABELS[key].replace("per month", "for entire stay").replace("per four weeks", "for entire stay") : TARGET_LABELS[key]}
               value={exactMode ? stayTotals[key] : targets[key]}
               onChange={(value) => exactMode ? setStayTotals((current) => ({ ...current, [key]: value })) : setTargets((current) => ({ ...current, [key]: value }))}
               min={0}
@@ -165,10 +166,11 @@ const VolunteerStayEditor = ({
         </SimpleGrid>
         <Alert color="blue">Cleaning has no monthly quota. The requirement is every published cleaning shift assigned within this stay, excluding excused or removed assignments. Approved photos are required for photo-managed cleaning.</Alert>
         {!targetSection && <><Text size="sm" fw={600}>Scheduled shift types that count</Text>
+        {position === "social_media" && <Text size="sm" c="dimmed">Confirmed Social Media roles within activity shifts count automatically. You may also select standalone Social Media shift types. Cleaning remains separate.</Text>}
         {(position === "guide" ? ["guiding", "promotion"] as const : ["socialMedia"] as const).map((key) => (
           <MultiSelect
             key={key}
-            label={key === "socialMedia" ? "Social Media" : key === "guiding" ? "Guiding" : "Promotion"}
+            label={key === "socialMedia" ? "Additional Social Media shift types (optional)" : key === "guiding" ? "Guiding" : "Promotion"}
             placeholder="Choose shift types"
             data={shiftOptions}
             value={shiftTypeIds[key]}

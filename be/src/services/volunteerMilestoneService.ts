@@ -38,6 +38,7 @@ export const VOLUNTEER_MILESTONE_THRESHOLDS = {
 
 export type VolunteerMilestoneKey =
   | 'reviews'
+  | 'social_media_delivery'
   | 'attendance'
   | 'monthly_shifts'
   | 'cleaning'
