@@ -1,0 +1,15 @@
+import axios from '../utils/axiosInstance';
+export type MetaCredential='user'|'page'|'system'|'instagram'|'threads'|'app';
+export type MetaPreset={id:string;name:string;method:'GET'|'POST'|'DELETE';path:string;query?:Record<string,string>;body?:Record<string,unknown>;scopes?:string[]};
+export type MetaFeature={id:string;name:string;description:string;host:string;credential:MetaCredential;scopes:string[];docs:string;presets:MetaPreset[];prerequisite?:string};
+export type MetaHealth={valid:boolean|null;checkedAt?:string;authorizedAt?:string;scopes?:string[]|null;permissionsVerified?:boolean;expiresAt?:string|null;dataAccessExpiresAt?:string|null;errorCode?:string};
+export type MetaStatus={appId:string|null;pageId:string|null;instagramId:string|null;threadsAppId:string|null;writesEnabled:boolean;version:string;threadsVersion:string;
+  credentials:Record<string,{configured:boolean;health:MetaHealth|null}>;appConfigured:boolean;allowedAssets:string[];oauthConfigured:boolean;features:MetaFeature[];scopes:string[];threadsScopes:string[]};
+export type MetaRequest={feature:string;credential:MetaCredential;method:'GET'|'POST'|'DELETE';path:string;assetId:string;query:Record<string,string>;body:Record<string,unknown>;reason:string;presetId:string|null};
+export type MetaOperation={id:string;actorId:number;feature:string;credential:string;method:string;path:string;assetId:string;digest:string;status:string;httpStatus:number|null;errorCode:string|null;createdAt:string;expiresAt:string;executedAt:string|null;completedAt:string|null;reviewedAt:string|null;reviewReason:string|null;request?:MetaRequest;result?:unknown};
+export type MetaAsset={id:string;name?:string;tasks?:string[];instagram_business_account?:{id:string;username:string}};
+export type MetaDiscovery=Record<string,{items:MetaAsset[];error:string|null;hasMore?:boolean;after?:string|null}>;
+export const metaGet=async<T>(path:string,params?:Record<string,unknown>):Promise<T>=>(await axios.get(`/meta-api${path}`,{params,timeout:45000})).data;
+export const metaPost=async<T>(path:string,body?:unknown):Promise<T>=>(await axios.post(`/meta-api${path}`,body,{timeout:100000})).data;
+export const metaPut=async<T>(path:string,body:unknown):Promise<T>=>(await axios.put(`/meta-api${path}`,body)).data;
+export const metaDelete=async(path:string)=>{await axios.delete(`/meta-api${path}`);};

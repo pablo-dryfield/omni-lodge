@@ -117,6 +117,10 @@ import requestRoutes from './routes/requestRoutes.js';
 import requiredActionRoutes from './routes/requiredActionRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
 import socialMediaRoutes from './routes/socialMediaRoutes.js';
+import {socialGalleryAdminRoutes,socialGalleryPublicRoutes,socialGalleryPublicCors} from './routes/socialGalleryRoutes.js';
+import {startSocialGalleryJob} from './jobs/socialGallery.cron.js';
+import {metaApiRoutes,metaApiWebhookRoutes} from './routes/metaApiRoutes.js';
+import {startMetaApiJob} from './jobs/metaApi.cron.js';
 import clientErrorRoutes from './routes/clientErrorRoutes.js';
 import errorMonitoringRoutes from './routes/errorMonitoringRoutes.js';
 import { financeRouter } from './finance/index.js';
@@ -222,6 +226,8 @@ const ENABLE_SCHEDULING_CRON_JOBS = false;
 const ENABLE_AM_TASK_PUSH_CRON_JOBS = false;
 
 const startApplicationBackgroundJobs = (): void => {
+  startSocialGalleryJob();
+  startMetaApiJob();
   startBookingBalanceJob();
   startMessageCenterJob();
   startFinanceRecurringJob();
@@ -292,11 +298,13 @@ const corsOptions: cors.CorsOptions = {
 // Production exceptions are limited to the separately installable companion
 // PWAs. Ordinary OmniLodge traffic remains same-origin.
 app.use(cors(corsOptions));
+app.options('/api/public/social-feeds/*',socialGalleryPublicCors);
 app.options('*', cors(corsOptions));
 
 // Start correlation and response monitoring before body parsers and webhook
 // handlers so malformed payloads and early webhook responses are observable.
 app.use(instrumentMiddleware);
+app.use('/api/meta-api/webhook',metaApiWebhookRoutes);
 
 app.post(
   '/api/storefront/webhooks/stripe',
@@ -436,6 +444,9 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/required-actions', requiredActionRoutes);
 app.use('/api/social-media', socialMediaRoutes);
+app.use('/api/social-gallery',socialGalleryAdminRoutes);
+app.use('/api/meta-api',metaApiRoutes);
+app.use('/api/public/social-feeds',socialGalleryPublicRoutes);
 app.use('/api/rolePagePermissions', rolePagePermissionRoutes);
 app.use('/api/roleModulePermissions', roleModulePermissionRoutes);
 app.use('/api/accessControl', accessControlRoutes);

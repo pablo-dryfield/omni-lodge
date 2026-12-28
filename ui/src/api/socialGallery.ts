@@ -1,0 +1,17 @@
+import axios from '../utils/axiosInstance';
+export type GallerySettings={mode:'curated'|'automatic';mediaFilter:'all'|'photos'|'reels'|'carousels';sort:'newest'|'oldest'|'manual';pageSize:number;itemLimit:number;showCaptions:boolean;showDates:boolean;
+  aspectRatio:'square'|'portrait'|'original';imageAction:'lightbox'|'instagram';reelAction:'embed'|'instagram'|'video';columns:{mobile:number;tablet:number;desktop:number};productIds:number[];tags:string[]};
+export const defaultGallerySettings:GallerySettings={mode:'curated',mediaFilter:'all',sort:'newest',pageSize:12,itemLimit:1000,showCaptions:true,showDates:false,aspectRatio:'square',imageAction:'lightbox',reelAction:'embed',columns:{mobile:2,tablet:3,desktop:4},productIds:[],tags:[]};
+export type GalleryFeed={id:number;slug:string;name:string;accountId:string;enabled:boolean;settings:GallerySettings;updatedAt:string};
+export type GalleryRef={id:string;curationVersion:number};
+export type GalleryMedia=GalleryRef&{kind:string;caption:string;permalink:string;publishedAt:string;mediaUrl:string|null;thumbnailUrl:string|null;available:boolean;hidden:boolean;productIds:number[];tags:string[];
+  children:{id:string;kind:string;url:string|null;thumbnailUrl:string|null;altText:string|null}[];selection:'include'|'exclude'|null;pinned:boolean;position:number;captionOverride:string|null;altText:string|null};
+export type GalleryStatus={enabled:boolean;configured:boolean;accountId:string|null;profile:{username:string;mediaCount:number;followersCount:number;followsCount:number}|null;lastSuccessAt:string|null;error:{code:string;at:string}|null;
+  syncing:boolean;incomplete:boolean;scannedCount:number;importedCount:number;embedsEnabled:boolean;intervalMinutes:number;maxStaleHours:number};
+export type GalleryPreviewItem={id:string;kind:string;caption:string|null;altText:string;permalink:string;mediaUrl:string|null;thumbnailUrl:string|null;publishedAt:string;
+  children:{id:string;kind:string;mediaUrl:string|null;thumbnailUrl:string|null;altText:string}[];action:string;embedPath:string|null};
+export type GalleryPreview={items:GalleryPreviewItem[];nextCursor:string|null;total:number;display:Pick<GallerySettings,'showCaptions'|'showDates'|'aspectRatio'|'imageAction'|'reelAction'|'columns'>;name:string};
+export const galleryGet=async<T>(path:string,params?:Record<string,unknown>):Promise<T>=>(await axios.get(`/social-gallery${path}`,{params,timeout:45000})).data;
+export const galleryPost=async<T>(path:string,body?:unknown):Promise<T>=>(await axios.post(`/social-gallery${path}`,body,{timeout:45000})).data;
+export const galleryPatch=async<T>(path:string,body:unknown):Promise<T>=>(await axios.patch(`/social-gallery${path}`,body)).data;
+export const galleryArchive=async(slug:string,expectedUpdatedAt:string)=>{await axios.delete(`/social-gallery/feeds/${slug}`,{data:{expectedUpdatedAt}});};
