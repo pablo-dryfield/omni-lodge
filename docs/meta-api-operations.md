@@ -27,3 +27,5 @@ App Promotion requires an actual registered mobile application. Audience Network
 ## Gallery consumers
 
 Publish the selected feed in Social Gallery and configure exact website origins in `SOCIAL_GALLERY_PUBLIC_ORIGINS` for browser retrieval. The public contract remains `GET /api/public/social-feeds/:slug`; no credentials are sent to browsers. The KTK gallery integration is a separate website release. Keep private-source state, token values and customer data out of its HTML and caches.
+
+For a verified website release, administrators can inspect `GET /api/meta-api/gallery/cache-plan?environment=staging` (or `production`) and confirm `POST /api/meta-api/gallery/cache-purge` with that environment, a new UUID `requestId` and `confirmed:true`. This uses the existing encrypted KTK cache token and refreshes only the sixteen exact Gallery host/slash/device objects. The request outcome is durable; repeating the same request ID never repeats the provider call, including after a lost response. No global, product, homepage, rule or DNS change is possible through this endpoint. Native Gallery cache clearing remains the website publisher's responsibility.

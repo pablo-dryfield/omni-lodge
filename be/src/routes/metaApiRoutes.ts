@@ -14,6 +14,7 @@ import {listMetaWebhooks,readMetaWebhook,receiveMetaWebhook,verifyMetaWebhookCha
 import {decryptSecret} from '../services/configEncryptionService.js';
 import logger from '../utils/logger.js';
 import {runMetaMaintenance} from '../services/metaApiMaintenanceService.js';
+import {ktkGalleryCachePlan,purgeKtkGalleryCache} from '../services/metaApiGalleryCacheService.js';
 
 const router=express.Router();
 const actor=(req:AuthenticatedRequest)=>req.authContext!.id;
@@ -32,6 +33,8 @@ router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');
   rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}));
 router.get('/status',run(async(_req,res)=>res.json(await getMetaControlStatus())));
 router.post('/maintenance/check',action('update'),run(async(_req,res)=>res.json(await runMetaMaintenance({force:true}))));
+router.get('/gallery/cache-plan',run(async(req,res)=>res.json(ktkGalleryCachePlan(req.query.environment))));
+router.post('/gallery/cache-purge',action('update'),run(async(req,res)=>res.json(await purgeKtkGalleryCache(req.body?.environment,req.body?.requestId,actor(req),req.body?.confirmed))));
 router.get('/resources',run(async(req,res)=>res.json(await listMetaResources(str(req.query.feature),str(req.query.assetId),str(req.query.credential)||undefined))));
 router.post('/workflows/prepare',action('create'),run(async(req,res)=>res.status(201).json(await prepareMetaWorkflow(req.body,actor(req)))));
 router.post('/credentials/:kind/check',action('update'),run(async(req,res)=>res.json(await checkMetaCredential(kind(req),actor(req)))));

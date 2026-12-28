@@ -266,3 +266,14 @@ test('a concurrent reconnect is never overwritten by the old renewal response',a
   assert.equal(config.getConfigValueRaw('META_API_THREADS_ACCESS_TOKEN'),newer);
   await assert.rejects(connections.renewMetaCredential('threads',1),/needs review/);
 });
+
+test('Gallery cache refresh is fixed-scope and a lost response cannot issue a repeated purge',async()=>{
+  const {purgeKtkGalleryCache}=await import('../src/services/metaApiGalleryCacheService.ts');
+  await setConfig({STOREFRONT_CACHE_CLOUDFLARE_TOKEN:'synthetic-cloudflare-cache-only-1234567890'});
+  let calls=0;const id='22222222-2222-4222-8222-222222222222';
+  const post=async(url,body)=>{calls++;assert.ok(url.endsWith('/purge_cache'));const p=JSON.parse(body);assert.equal(p.files.length,16);assert.ok(p.files.every(f=>(typeof f==='string'?f:f.url).includes('/staging/gallery')));throw Error('Synthetic lost response');};
+  assert.equal((await purgeKtkGalleryCache('staging',id,1,true,post)).status,'uncertain');
+  assert.equal((await purgeKtkGalleryCache('staging',id,1,true,post)).status,'uncertain');assert.equal(calls,1);
+  await assert.rejects(purgeKtkGalleryCache('production',id,1,true,post),/another action/);
+  await assert.rejects(purgeKtkGalleryCache('staging','33333333-3333-4333-8333-333333333333',1,false,post),/Confirm/);
+});
