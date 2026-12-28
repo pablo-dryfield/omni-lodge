@@ -208,6 +208,32 @@ test('signed webhook replay is deduplicated and unauthorized assets are never sa
   await webhooks.receiveMetaWebhook(body,sign);await webhooks.receiveMetaWebhook(body,sign);assert.equal(await metaModels.MetaApiWebhookEvent.count(),1);
   const row=await metaModels.MetaApiWebhookEvent.findOne();assert.ok(!JSON.stringify(row.payloadCipher).includes('Synthetic private comment'));assert.equal((await webhooks.readMetaWebhook(row.id)).payload.changes[0].value.text,'Synthetic private comment');
 });
+
+test('native Threads reply, mention, delete and publish payloads retain app scope and deduplicate',async()=>{
+  await setConfig({META_API_THREADS_APP_ID:'457',META_API_THREADS_APP_SECRET:'b'.repeat(32)});
+  const before=await metaModels.MetaApiWebhookEvent.count();
+  for(const [field,topic] of [['replies','moderate'],['mentions','interaction'],['delete','moderate'],['publish','interaction']]){
+    const native={app_id:'457',topic,target_id:'78901',time:1723226877,subscription_id:'234567',has_uid_field:false,values:{field,value:{id:'8901234',text:'Synthetic Threads event'}}};
+    const body=Buffer.from(JSON.stringify(native));const sign=`sha256=${createHmac('sha256','b'.repeat(32)).update(body).digest('hex')}`;
+    const wrongSign=`sha256=${createHmac('sha256',galleryConfig.appSecret).update(body).digest('hex')}`;
+    await assert.rejects(webhooks.receiveMetaWebhook(body,wrongSign),/signature/);
+    await webhooks.receiveMetaWebhook(body,sign);await webhooks.receiveMetaWebhook(body,sign);
+  }
+  assert.equal(await metaModels.MetaApiWebhookEvent.count(),before+4);
+  const rows=await metaModels.MetaApiWebhookEvent.findAll({where:{objectType:'threads'}});
+  for(const row of rows){
+    assert.equal(row.assetId,'457');assert.ok(!JSON.stringify(row.payloadCipher).includes('Synthetic Threads event'));
+    const saved=await webhooks.readMetaWebhook(row.id);assert.equal(saved.payload.providerFormat,'threads-native');assert.equal(saved.payload.target_id,'78901');
+  }
+  assert.equal(await metaModels.MetaApiResource.count({where:{resourceId:'78901'}}),0);
+  const invalidCases=[{app_id:'999'}, {topic:'moderate'}, {values:{field:'unknown',value:{id:'1'}}}, {values:{field:'mentions',value:[]}}];
+  for(const change of invalidCases){
+    const body=Buffer.from(JSON.stringify({app_id:'457',topic:'interaction',target_id:'78901',time:1723226877,subscription_id:'234567',values:{field:'mentions',value:{id:'8901234'}},...change}));
+    const sign=`sha256=${createHmac('sha256','b'.repeat(32)).update(body).digest('hex')}`;
+    await assert.rejects(webhooks.receiveMetaWebhook(body,sign),/Threads/);
+  }
+  assert.equal(await metaModels.MetaApiWebhookEvent.count(),before+4);
+});
 test('nonempty gallery, API and audit records prevent destructive migration rollback',async()=>{
   await assert.rejects(migrationGallery.down({context:db.getQueryInterface()}),/destructive rollback|contains synchronized/i);await assert.rejects(migrationMeta.down({context:db.getQueryInterface()}),/destructive rollback/i);
 });
@@ -235,9 +261,17 @@ test('official embeds are presentation-only, sanitized, cached and do not change
 
 test('Threads debug verifies grants and expiry independently of a successful profile call',async()=>{
   await setConfig({META_API_THREADS_APP_ID:'777',META_API_THREADS_APP_SECRET:'b'.repeat(32),META_API_THREADS_ACCESS_TOKEN:'synthetic-threads-credential-1234567890'});
-  const fetchImpl=async url=>new Response(JSON.stringify(new URL(url).pathname==='/debug_token'?{data:{app_id:'777',is_valid:true,scopes:['threads_basic','threads_content_publish'],expires_at:1800000000}}:{id:'888',username:'synthetic'}));
+  const fetchImpl=async(url,init)=>{
+    const debug=new URL(url).pathname.endsWith('/debug_token');
+    if(debug){assert.equal(new URL(url).pathname,'/v1.0/debug_token');assert.equal(init.headers.Authorization,'Bearer TH|777|'+'b'.repeat(32));}
+    return new Response(JSON.stringify(debug?{data:{user_id:'888',is_valid:true,scopes:['threads_basic','threads_content_publish'],expires_at:1800000000}}:{id:'888',username:'synthetic'}));
+  };
   const result=await connections.checkMetaCredential('threads',1,{fetchImpl});assert.equal(result.valid,true);assert.equal(result.permissionsVerified,true);assert.ok(result.scopes.includes('threads_content_publish'));
-  const failed=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new URL(url).pathname==='/debug_token'?new Response('{}',{status:503}):new Response('{"id":"888"}')});
+  assert.equal(result.appBindingVerifiedBy,'app_authenticated_debugger');
+  const mismatched=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{is_valid:true,user_id:'999',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(mismatched.valid,false);assert.equal(mismatched.appMatches,false);
+  const wrongApp=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{app_id:'999',is_valid:true,user_id:'888',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(wrongApp.valid,false);
+  const wrongUser=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{app_id:'777',is_valid:true,user_id:'999',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(wrongUser.valid,false);
+  const failed=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new URL(url).pathname.endsWith('/debug_token')?new Response('{}',{status:503}):new Response('{"id":"888"}')});
   assert.equal(failed.valid,true);assert.equal(failed.permissionsVerified,false);assert.equal(failed.permissionCheckError,'permissions_unavailable');
 });
 

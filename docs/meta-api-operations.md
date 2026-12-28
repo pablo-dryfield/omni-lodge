@@ -12,11 +12,15 @@ Active approved administrator/owner accounts receive in-app notifications for ex
 
 Threads checks use the separate Threads app credential with `/debug_token` to verify granted scopes, app binding and expiry. A successful profile read with an unavailable debugger remains explicitly unverified for permissions. This does not imply Meta review approval.
 
+The documented Threads debugger response omits `app_id`. Its app access token authenticates the call and Meta rejects inspected tokens from another app. OmniLodge verifies the returned user against the separate profile read and records `app_authenticated_debugger` as the binding source. An explicitly returned mismatched app ID or a mismatched user is rejected. See [Meta's debugger contract](https://developers.facebook.com/documentation/threads/troubleshooting/debug-access-token).
+
 ## Dedicated webhook
 
 Configure `https://omni-lodge.com/api/meta-api/webhook` and `META_API_WEBHOOK_VERIFY_TOKEN` in Meta for each selected object. App-level subscription and Page/account installation are separate provider steps. Challenge verification and last receipt timestamps appear in Webhooks. Rotating the verification token invalidates the displayed verification timestamp. Receipts require the appropriate app signature; only configured assets or the verified current Threads subject are accepted. Events are encrypted and deduplicated. Instagram receipts request a later gallery refresh; no message or publication occurs automatically.
 
 Use the native Meta test-event control to verify provider-to-OmniLodge receipt. Synthetic signed local fixtures prove validation and deduplication but do not prove native subscription delivery. A test badge does not prove real customer delivery or permission approval.
+
+Threads also sends a native `app_id` / `topic` / `values` envelope. Its signature and exact configured Threads app ID are verified independently. These events are saved under that app, retaining the original target and subscription IDs; a target can be a media ID and never grants resource access. [Meta's Threads webhook documentation](https://developers.facebook.com/documentation/threads/webhooks) requires Advanced Access/App Review for full live notifications. Configuring callbacks or passing synthetic tests does not remove that provider restriction.
 
 ## Confirmed actions and eligibility
 
