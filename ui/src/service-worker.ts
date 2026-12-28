@@ -9,6 +9,7 @@ import {
   jsonUtf8ByteLength,
   selectUtf8EventBatch,
 } from './utils/errorMonitoringByteBudget';
+import { isAppShellNavigation } from './utils/serviceWorkerNavigation';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<unknown> };
 
@@ -509,23 +510,8 @@ clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
-const fileExtensionRegexp = new RegExp('/[^/?]+\\.[^/]+$');
 registerRoute(
-  ({ request, url }) => {
-    if (request.mode !== 'navigate') {
-      return false;
-    }
-
-    if (url.pathname.startsWith('/_')) {
-      return false;
-    }
-
-    if (url.pathname.match(fileExtensionRegexp)) {
-      return false;
-    }
-
-    return true;
-  },
+  ({ request, url }) => isAppShellNavigation(request.mode, url.pathname),
   createHandlerBoundToURL(`${process.env.PUBLIC_URL ?? ''}/index.html`),
 );
 
