@@ -1,0 +1,10 @@
+.sg-media {overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.sg-media:hover {box-shadow:0 3px 14px #00000012}
+.sg-media.sg-hidden {opacity:.65;border-style:dashed}
+.sg-check {position:absolute;top:10px;left:10px;z-index:1;background:white;border-radius:4px;padding:3px}
+.sg-kind {position:absolute;right:8px;bottom:8px}
+.sg-preview-button {display:block;width:100%;padding:0;border:0;background:#f1f3f5;cursor:pointer;position:relative}
+.sg-preview-button:focus-visible {outline:3px solid #228be6;outline-offset:-3px}
+.sg-play {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#ffffffd9;border-radius:50%;padding:8px;width:42px;height:42px}
+.sg-preview img {max-width:100%}
+@media(max-width:480px){.sg-media .mantine-Text-root {font-size:11px}}

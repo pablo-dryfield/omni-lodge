@@ -1,0 +1,6 @@
+.meta-feature {transition:box-shadow .15s,border-color .15s}
+.meta-feature:hover {border-color:#a5d8ff;box-shadow:0 4px 20px #0000000a}
+.meta-json {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:12px}
+.meta-history-row {cursor:pointer}
+.meta-history-row:hover {background:#e7f5ff}
+@media(max-width:600px){.meta-json{font-size:11px}.meta-feature{padding:16px}}

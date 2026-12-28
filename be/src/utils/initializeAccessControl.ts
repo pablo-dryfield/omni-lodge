@@ -103,6 +103,8 @@ const defaultModules = [
   { slug: 'channel-numbers-summary', name: 'Channel Numbers Summary', pageSlug: 'channel-numbers', description: 'Analyze booking channels across tickets and add-ons', componentRef: 'ChannelNumbersSummary', sortOrder: 1 },
   { slug: 'marketing-overview', name: 'Marketing Overview', pageSlug: 'marketing', description: 'Review marketing revenue and Google Ads spend', componentRef: 'MarketingOverview', sortOrder: 1 },
   { slug: 'social-media-content', name: 'Social Media Content', pageSlug: 'social-media', description: 'Plan and manage Reels, TikToks, and other short-form video content', componentRef: 'SocialMediaPage', sortOrder: 1 },
+  { slug:'social-gallery',name:'Website Gallery',pageSlug:'social-media',description:'Synchronize and curate Instagram media for public website galleries',componentRef:'SocialGalleryPage',sortOrder:2 },
+  { slug:'meta-api-control',name:'Meta API Controls',pageSlug:'social-media',description:'Operate authorized Meta APIs with protected credentials and audited actions',componentRef:'MetaApiControlPage',sortOrder:3 },
   { slug: 'search-console-overview', name: 'Search Console Overview', pageSlug: 'search-console', description: 'Review Google Search performance for connected properties', componentRef: 'SearchConsoleOverview', sortOrder: 1 },
   { slug: 'affiliate-overview', name: 'Affiliate Overview', pageSlug: 'affiliates', description: 'Review affiliate-tagged booking sales and attribution', componentRef: 'AffiliatesPage', sortOrder: 1 },
   { slug: 'requests-center', name: 'Requests Center', pageSlug: 'requests', description: 'Review pending signup, schedule, and finance requests', componentRef: 'RequestsPage', sortOrder: 1 },
@@ -393,8 +395,12 @@ const roleModuleMatrix: Record<string, Record<string, string[]>> = {
 };
 
 for (const role of ['admin', 'owner']) {
+  roleModuleMatrix[role]['meta-api-control']=['view','create','update','delete'];
   roleModuleMatrix[role]['customer-enquiries-inbox'] = ['view', 'update', 'delete'];
   roleModuleMatrix[role]['customer-enquiry-templates'] = ['view', 'update'];
+}
+for(const role of ['admin','owner','manager','assistant-manager']){
+  roleModuleMatrix[role]['social-gallery']=['view','create','update','delete'];
 }
 roleModuleMatrix['administrator'] = Object.fromEntries(
   Object.entries(roleModuleMatrix.admin).map(([moduleSlug, actions]) => [moduleSlug, [...actions]])
