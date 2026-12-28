@@ -1,4 +1,4 @@
-import {fireEvent,render,screen} from '@testing-library/react';
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MantineProvider} from '@mantine/core';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
@@ -32,4 +32,11 @@ test('disabled writes prevent preparation and no connection check happens merely
   get.mockResolvedValue({...status,writesEnabled:false});show();fireEvent.click(await screen.findByRole('button',{name:'Open Controls'}));
   fireEvent.click(screen.getByRole('textbox',{name:'Method'}));fireEvent.click(await screen.findByRole('option',{name:'POST'}));
   expect(screen.getByText('Writes Disabled In Control Panel')).toBeInTheDocument();expect(screen.getByRole('button',{name:'Preview Request'})).toBeDisabled();expect(post).not.toHaveBeenCalled();
+});
+
+test('maintenance displays real configuration and checks only after the explicit action',async()=>{
+  get.mockResolvedValue({...status,maintenance:{enabled:true,autoRenew:false,intervalMinutes:60,warningDays:14,results:{threads:{issue:'renewal_uncertain',renewed:false}}},credentials:{...status.credentials,system:{configured:false,health:null},instagram:{configured:false,health:null}}});
+  post.mockResolvedValue({status:'complete'});show();await screen.findByRole('button',{name:'Open Controls'});
+  fireEvent.click(screen.getByRole('tab',{name:'Connections'}));expect(await screen.findByText('Automatic Renewal Off')).toBeInTheDocument();expect(screen.getAllByText('Optional Alternative')).toHaveLength(2);expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Check Connections Now'}));await waitFor(()=>expect(post).toHaveBeenCalledWith('/maintenance/check'));
 });

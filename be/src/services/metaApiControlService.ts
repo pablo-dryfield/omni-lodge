@@ -204,7 +204,13 @@ export async function getMetaControlStatus(){
     const expired=[visible.expiresAt,visible.dataAccessExpiresAt].some(v=>typeof v==='string'&&Date.parse(v)<=Date.now());
     return [kind,{...visible,...(expired?{valid:false,errorCode:'expired'}:{})}];
   }));
+  const {getConfigValue}=await import('./configService.js');
+  const operational=await MetaApiState.findAll({where:{id:{[Op.in]:['maintenance:health','webhook:verification','webhook:receipt',...['user','page','system','instagram','threads'].map(k=>`renewal:${k}`)]}}});
+  const data=Object.fromEntries(operational.map(s=>[s.id,s.data]));
   return {appId:c.appId||null,pageId:c.pageId||null,instagramId:c.instagramId||null,threadsAppId:c.threadsAppId||null,writesEnabled:c.writesEnabled,version:c.version,threadsVersion:c.threadsVersion,
+    maintenance:{enabled:getConfigValue('META_API_HEALTH_CHECKS_ENABLED')===true,autoRenew:getConfigValue('META_API_AUTO_RENEW_ENABLED')===true,intervalMinutes:Number(getConfigValue('META_API_HEALTH_INTERVAL_MINUTES'))||60,warningDays:Number(getConfigValue('META_API_EXPIRY_WARNING_DAYS'))||14,...data['maintenance:health']},
+    webhook:{configured:Boolean(c.webhookVerifyToken),verifiedAt:data['webhook:verification']?.fingerprint===createHash('sha256').update(c.webhookVerifyToken).digest('hex')?data['webhook:verification']?.verifiedAt??null:null,receivedAt:data['webhook:receipt']?.receivedAt??null},
+    renewals:Object.fromEntries(['user','page','system','instagram','threads'].map(k=>[k,data[`renewal:${k}`]??null])),
     credentials:Object.fromEntries(Object.entries(c.tokens).map(([k,v])=>[k,{configured:Boolean(v),health:health[k]??null}])),appConfigured:Boolean(c.appId&&c.appSecret),
     allowedAssets:[...metaAllowedAssets(c)],oauthConfigured:Boolean(c.redirectUri&&c.appId&&c.appSecret),features:META_API_FEATURES,
     scopes:c.facebookScopes,threadsScopes:c.threadsScopes,workflows:getMetaWorkflows(),availability:metaFeatureAvailability(c),approvalStatus:'Check in Meta App Dashboard; token grants and successful API calls do not prove Advanced Access approval.'};

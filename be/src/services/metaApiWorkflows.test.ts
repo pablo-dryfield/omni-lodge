@@ -10,6 +10,13 @@ import {metaRequestDigest} from './metaApiPolicy.js';
 const config={tokens:{user:'synthetic-user-token',page:'synthetic-page-token',system:'',threads:'',instagram:''},version:'v25.0',threadsVersion:'v1.0',appId:'',appSecret:'',timeoutMs:1000,eligibility:{businessCountry:'PL',fundraisersEligible:true,promotedAppId:'',audiencePropertyIds:[]}} as unknown as MetaApiConfig;
 const input=(feature='pages',workflowId='publish-post',values:Record<string,unknown>={message:'A preview only'})=>({feature,workflowId,assetId:feature==='threads'||feature==='embeds'?'me':'123',resourceId:'111',values,reason:'Synthetic preview; no provider write'});
 
+test('new paused campaigns explicitly disable budget sharing unless selected by the administrator',()=>{
+  for(const workflow of ['create-campaign']){
+    const built=buildMetaWorkflow(input('ads',workflow,{name:'Private verification'}));
+    expect(built.request.body.status).toBe('PAUSED');expect(built.request.body.is_adset_budget_sharing_enabled).toBe(false);
+  }
+});
+
 test('all fourteen use cases have guided workflows and every external write is explicitly confirmed',()=>{
   const workflows=getMetaWorkflows();
   expect(new Set(workflows.map(w=>w.feature)).size).toBe(14);

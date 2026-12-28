@@ -17,6 +17,7 @@ import {parseMetaAssets,parseMetaScopes} from '../config/metaApiConfig.js';
 import { parseRecoveryOfferRules, RECOVERY_OFFER_CONFIG_KEY } from '../config/storefrontRecoveryOfferConfig.js';
 import { isPersonalRecoveryPromotion } from './storefrontPromotionRules.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {createHash} from 'node:crypto';
 import type {Transaction} from 'sequelize';
 import ConfigKey from '../models/ConfigKey.js';
 import ConfigValue from '../models/ConfigValue.js';
@@ -864,6 +865,8 @@ export const revealConfigSecret = async (key: string): Promise<{ value: string |
 export const updateSystemConfigValues = async (params: {
   values: Record<string, unknown>;
   expectedValues?: Record<string, unknown>;
+  /** Internal renewal guard. Never populated from an HTTP request. */
+  expectedSecretFingerprints?: Record<string, string>;
   actorId: number | null;
   reason: string;
 }): Promise<void> => {
@@ -896,6 +899,12 @@ export const updateSystemConfigValues = async (params: {
         lock: transaction.LOCK.UPDATE,
       });
       const previousRaw = existing?.value ?? null;
+      const expectedFingerprint=params.expectedSecretFingerprints?.[entry.key];
+      if(expectedFingerprint!==undefined){
+        if(!entry.definition.isSecret)throw new HttpError(400,'Secret comparison requires a secret key.');
+        const effective=existing?(existing.encryptedValue?decryptSecret({encryptedValue:existing.encryptedValue,iv:existing.encryptionIv!,tag:existing.encryptionTag!}):''):(resolveFallbackRaw(entry.definition)??'');
+        if(createHash('sha256').update(effective).digest('hex')!==expectedFingerprint)throw new HttpError(409,'Connection changed. Check the current connection before renewing.');
+      }
       if(params.expectedValues&&Object.prototype.hasOwnProperty.call(params.expectedValues,entry.key)){
         const expectedRaw=serializeValue(entry.definition,params.expectedValues[entry.key]);
         if(entry.definition.isSecret)throw new HttpError(400,'Secret configuration cannot use a client-supplied comparison value.');
