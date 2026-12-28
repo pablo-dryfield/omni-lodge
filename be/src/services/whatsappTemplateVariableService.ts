@@ -31,6 +31,7 @@ export type WhatsAppTemplateVariableErrorCode =
   | 'UNKNOWN_VARIABLE'
   | 'INVALID_POSITIONAL_BINDINGS'
   | 'INVALID_TEMPLATE_COMPONENT'
+  | 'INVALID_MEETING_POINT_URL'
   | 'MISSING_REQUIRED_VARIABLE';
 
 export class WhatsAppTemplateVariableError extends Error {
@@ -76,7 +77,7 @@ const VARIABLE_DEFINITIONS: readonly WhatsAppTemplateVariableDefinition[] = Obje
   {"key": "meeting_point_name", "label": "Meeting point name", "description": "Configured meeting point for the booked product.", "source": "products.storefront_config.content.meetingPoint.name", "dataType": "text", "sampleValue": "Adam Mickiewicz Monument", "sensitivity": "booking", "nullable": true},
   {"key": "meeting_point_address", "label": "Meeting point address", "description": "Configured meeting point address.", "source": "products.storefront_config.content.meetingPoint.address", "dataType": "text", "sampleValue": "Krakow Main Square", "sensitivity": "booking", "nullable": true},
   {"key": "meeting_point_instructions", "label": "Meeting point instructions", "description": "Arrival instructions configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.instructions", "dataType": "text", "sampleValue": "Look for the pink umbrella", "sensitivity": "booking", "nullable": true},
-  {"key": "meeting_point_map_url", "label": "Meeting point map URL", "description": "Map link configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.mapUrl", "dataType": "text", "sampleValue": "https://maps.google.com/?q=Krakow", "sensitivity": "booking", "nullable": true},
+  {"key": "meeting_point_map_url", "label": "Meeting point map URL", "description": "Uses the product's complete map link, or its link code when a matching fixed URL prefix is configured.", "source": "products.storefront_config.content.meetingPoint.mapUrl", "dataType": "text", "sampleValue": "https://maps.app.goo.gl/ExampleMeetingPoint", "sensitivity": "booking", "nullable": true},
   {"key": "meeting_point_photo_url", "label": "Meeting point photo URL", "description": "Meeting point image configured for the booked product.", "source": "products.storefront_config.content.meetingPoint.photoUrl", "dataType": "text", "sampleValue": "https://example.com/meeting-point.jpg", "sensitivity": "booking", "nullable": true},
   {"key": "booking_id", "label": "Booking ID", "description": "Internal OmniLodge booking identifier.", "source": "bookings.id", "dataType": "text", "sampleValue": "12345", "sensitivity": "booking", "nullable": false},
   {
@@ -502,6 +503,37 @@ const bindingsForSection = (
 
 const placeholderPattern = /{{\s*([^{}]+?)\s*}}/g;
 
+export const whatsAppTemplateUrlParameter = (
+  templateUrl: string,
+  key: string,
+  value: string,
+): string => {
+  if (key !== 'meeting_point_map_url') return encodeURIComponent(value);
+
+  // Preserve a whole-URL placeholder without encoding its protocol. When a
+  // provider template has a fixed URL prefix, supply only the product link's
+  // final code. Reject incompatible links rather than sending a wrong map.
+  const prefix = templateUrl.endsWith('{{1}}') ? templateUrl.slice(0, -5) : '';
+  try {
+    const destination = new URL(value);
+    if (templateUrl === '{{1}}' && destination.protocol === 'https:'
+      && !destination.username && !destination.password && destination.href === value) {
+      return value;
+    }
+    const base = new URL(prefix);
+    const suffix = value.startsWith(prefix) ? value.slice(prefix.length) : '';
+    if (base.protocol === 'https:' && destination.protocol === 'https:'
+      && !base.username && !base.password && !destination.username && !destination.password
+      && !base.search && !base.hash && prefix.endsWith('/')
+      && base.origin === destination.origin && /^[A-Za-z0-9_-]+$/.test(suffix)) {
+      return suffix;
+    }
+  } catch {
+    // Surface a safe configuration error without exposing booking data.
+  }
+  throw new WhatsAppTemplateVariableError('INVALID_MEETING_POINT_URL');
+};
+
 const variableKeyForPlaceholder = (
   rawPlaceholder: string,
   section: ComponentSection,
@@ -573,7 +605,7 @@ const renderText = (
     context.missingKeys.add(key);
     return `${MISSING_VALUE_PREFIX}${key}]`;
   }
-  return encodeValues ? encodeURIComponent(value) : value;
+  return encodeValues ? whatsAppTemplateUrlParameter(text, key, value) : value;
 });
 
 const componentType = (component: WhatsAppTemplateComponent): string =>
@@ -731,12 +763,13 @@ const sendParameters = (
   context: RenderContext,
   section: ComponentSection,
   encodeValues = false,
+  templateUrl = '',
 ): WhatsAppTemplateSendTextParameter[] => bindings.flatMap(({ key }) => {
   const value = context.values.get(key)?.value ?? null;
   if (value === null) return [];
   return [{
     type: 'text' as const,
-    text: encodeValues ? encodeURIComponent(value) : value,
+    text: encodeValues ? whatsAppTemplateUrlParameter(templateUrl, key, value) : value,
     ...(context.format === 'NAMED' && !section.startsWith('button:')
       ? { parameter_name: key }
       : {}),
@@ -781,7 +814,7 @@ export const buildWhatsAppTemplateSendComponents = async (
           type: 'button',
           sub_type: 'url',
           index: String(index),
-          parameters: sendParameters(bindings, context, `button:${index}`, true),
+          parameters: sendParameters(bindings, context, `button:${index}`, true, button.url),
         });
       });
     }

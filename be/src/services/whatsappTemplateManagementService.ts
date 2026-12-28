@@ -34,6 +34,7 @@ import {
   buildWhatsAppTemplateSendComponents,
   listWhatsAppTemplateVariables,
   renderWhatsAppTemplatePreview,
+  whatsAppTemplateUrlParameter,
 } from './whatsappTemplateVariableService.js';
 
 const CONFIG_KEYS = [
@@ -398,7 +399,9 @@ const withReviewExamples = (definition: WhatsAppTemplateDefinition): WhatsAppTem
         const bindingKey = definition.bookingBindings?.buttons?.[String(buttonIndex)]?.[0];
         const exampleSuffix = (bindingKey ? samples.get(bindingKey) : null)
           ?? `sample-${names[0].replace(/_/g, '-')}`;
-        return { ...button, example: [exampleSuffix] } as WhatsAppTemplateComponent;
+        return { ...button, example: [bindingKey === 'meeting_point_map_url'
+          ? whatsAppTemplateUrlParameter(button.url, bindingKey, exampleSuffix)
+          : exampleSuffix] } as WhatsAppTemplateComponent;
       });
       return { ...component, buttons } as WhatsAppTemplateComponent;
     }

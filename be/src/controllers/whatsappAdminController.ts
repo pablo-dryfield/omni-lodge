@@ -80,6 +80,7 @@ const templateVariableHttpError = (error: WhatsAppTemplateVariableError): HttpEr
     UNKNOWN_VARIABLE: 'The template uses a variable that is not available.',
     INVALID_POSITIONAL_BINDINGS: 'The template positional variable mapping is invalid.',
     INVALID_TEMPLATE_COMPONENT: 'The template contains an unsupported dynamic component.',
+    INVALID_MEETING_POINT_URL: 'The product meeting-point URL must be a complete HTTPS URL. When the button has a fixed prefix, the URL must match it and end in a single link code.',
     MISSING_REQUIRED_VARIABLE: 'The selected booking is missing information required by this template.',
   };
   return new HttpError(error.code === 'BOOKING_NOT_FOUND' ? 404 : 400, messages[error.code], {
