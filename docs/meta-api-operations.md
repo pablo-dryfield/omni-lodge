@@ -18,6 +18,8 @@ Configure `https://omni-lodge.com/api/meta-api/webhook` and `META_API_WEBHOOK_VE
 
 Use the native Meta test-event control to verify provider-to-OmniLodge receipt. Synthetic signed local fixtures prove validation and deduplication but do not prove native subscription delivery. A test badge does not prove real customer delivery or permission approval.
 
+Threads also sends a native `app_id` / `topic` / `values` envelope. Its signature and exact configured Threads app ID are verified independently. These events are saved under that app, retaining the original target and subscription IDs; a target can be a media ID and never grants resource access. [Meta's Threads webhook documentation](https://developers.facebook.com/documentation/threads/webhooks) requires Advanced Access/App Review for full live notifications. Configuring callbacks or passing synthetic tests does not remove that provider restriction.
+
 ## Confirmed actions and eligibility
 
 `META_API_WRITES_ENABLED` enables saved request preparation/confirmation for authorized administrators; it does not schedule an action. Paused campaign creation explicitly disables ad-set budget sharing by default, as required by the provider for campaigns without a campaign budget. Individual operations remain audited and uncertain writes are not retried.
