@@ -108,6 +108,13 @@ test('writes stay technical, paused and exactly-once; cleanup is permitted after
   await assert.rejects(review.prepareReviewAction({actionId:'page-delete',resourceId:'production-post'},reviewerId,scopeA),/Existing production/);
   await setConfig({META_REVIEW_DAILY_WRITE_LIMIT:25});
 });
+test('catalog groups use an actual returned retailer SKU without editing its product',async()=>{
+  await run('catalog-products',{data:[{id:'999',retailer_id:'34',name:'Synthetic public catalog item'}]});
+  await assert.rejects(review.prepareReviewAction({actionId:'catalog-create',resourceId:'999'},reviewerId,scopeA),/Choose a resource/);
+  const p=await review.prepareReviewAction({actionId:'catalog-create',resourceId:'34'},reviewerId,scopeA);assert.deepEqual(p.request.body.filter,{retailer_id:{is_any:['34']}});assert.equal(p.request.path,'654/product_sets');
+  assert.equal((await review.executeReviewAction(p.id,p.digest,reviewerId,scopeA,{fetchImpl:ok({id:'778'})})).status,'completed');
+  const cleanup=await review.prepareReviewAction({actionId:'catalog-delete',resourceId:'778'},reviewerId,scopeA);assert.equal((await review.executeReviewAction(cleanup.id,cleanup.digest,reviewerId,scopeA,{fetchImpl:ok({success:true})})).status,'completed');
+});
 test('unknown provider write outcomes remain uncertain and never retry automatically',async()=>{
   const p=await review.prepareReviewAction({actionId:'page-create'},reviewerId,scopeA);let count=0;
   const result=await review.executeReviewAction(p.id,p.digest,reviewerId,scopeA,{fetchImpl:async()=>{count++;throw new Error('Synthetic timeout');}});assert.equal(result.status,'uncertain');

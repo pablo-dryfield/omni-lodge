@@ -29,6 +29,11 @@ describe('restricted Meta reviewer policy',()=>{
     expect(request.path).toBe('act_666/campaigns');expect(request.body.status).toBe('PAUSED');expect(request.body.is_adset_budget_sharing_enabled).toBe(false);
     expect(META_REVIEW_ACTIONS.some(a=>/activate|budget/.test(a.id))).toBe(false);
   });
+  test('private catalog sets use a returned existing product SKU rather than an invalid empty set',()=>{
+    expect(()=>buildReviewRequest({actionId:'catalog-create',resourceId:'34'},config(),[])).toThrow();
+    const request=buildReviewRequest({actionId:'catalog-create',resourceId:'34'},config(),[{id:'34',kind:'catalog-product',created:false}]);
+    expect(request.body.filter).toEqual({retailer_id:{is_any:['34']}});
+  });
   test('a technical Threads reply can target only a thread created by this reviewer workspace',()=>{
     expect(()=>buildReviewRequest({actionId:'threads-prepare-reply',resourceId:'888'},config(),[{id:'888',kind:'thread',created:false}])).toThrow();
     const request=buildReviewRequest({actionId:'threads-prepare-reply',resourceId:'888'},config(),[{id:'888',kind:'thread',created:true}]);

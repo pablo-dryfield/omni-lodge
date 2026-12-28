@@ -40,7 +40,7 @@ export const META_REVIEW_ACTIONS:ReviewAction[]=[
   action('instagram-message-reply','Reply To Designated Instagram Tester','instagram','POST',undefined,false,true),
   action('ad-report','Aggregate Advertising Report','reporting'),action('ad-create','Create Paused Technical Campaign','ads','POST'),
   action('ad-delete','Delete Own Paused Test Campaign','ads','DELETE','ad-campaign',true),
-  action('catalog-products','Public Catalog Products','catalog'),action('catalog-create','Create Private Technical Product Set','catalog','POST'),
+  action('catalog-products','Public Catalog Products','catalog'),action('catalog-create','Create Private Technical Product Set','catalog','POST','catalog-product'),
   action('catalog-delete','Delete Own Technical Product Set','catalog','DELETE','catalog-set',true),
 ];
 export function assertReviewOpen(c:MetaReviewConfig,now=Date.now()):void{
@@ -117,7 +117,7 @@ export function buildReviewRequest(input:unknown,c:MetaReviewConfig,resources:Re
     case 'ad-create':write(`${c.adAccount}/campaigns`,{name:META_REVIEW_TEXT,objective:'OUTCOME_TRAFFIC',status:'PAUSED',special_ad_categories:[],is_adset_budget_sharing_enabled:false});break;
     case 'ad-delete':r.path=id;break;
     case 'catalog-products':get(`${c.catalog}/products`,'id,retailer_id,name,price,currency,availability,url');break;
-    case 'catalog-create':write(`${c.catalog}/product_sets`,{name:META_REVIEW_TEXT,filter:{retailer_id:{eq:'omnilodge-meta-review-nonexistent-item'}}});break;
+    case 'catalog-create':write(`${c.catalog}/product_sets`,{name:META_REVIEW_TEXT,filter:{retailer_id:{is_any:[id]}}});break;
     case 'catalog-delete':r.path=id;break;
     default:throw new MetaApiError(400,'Unsupported reviewer action.');
   }

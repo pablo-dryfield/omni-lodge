@@ -27,7 +27,7 @@ export async function reviewResources(actorId:number,scope:string,c:MetaReviewCo
   const rows=saved.length?await MetaApiOperation.findAll({where:{actorId,id:{[Op.in]:saved.map(v=>v.id)},status:'completed'},attributes:['id','method','path','responseCipher']}):[];
   const byId=new Map(rows.map(r=>[r.id,r]));
   const created:Record<string,string>={'page-create':'page-post','page-reply':'page-comment','instagram-prepare':'instagram-container','instagram-publish':'instagram-media','instagram-reply':'instagram-comment','threads-prepare':'threads-container','threads-prepare-reply':'threads-container','threads-publish':'thread','ad-create':'ad-campaign','catalog-create':'catalog-set'};
-  const listed:Record<string,string>={'page-posts':'page-post','page-comments':'page-comment','instagram-media':'instagram-media','instagram-comments':'instagram-comment','threads-posts':'thread','threads-replies':'thread-reply','messenger-conversations':'messenger-conversation','instagram-conversations':'instagram-conversation'};
+  const listed:Record<string,string>={'page-posts':'page-post','page-comments':'page-comment','instagram-media':'instagram-media','instagram-comments':'instagram-comment','threads-posts':'thread','threads-replies':'thread-reply','messenger-conversations':'messenger-conversation','instagram-conversations':'instagram-conversation','catalog-products':'catalog-product'};
   for(const item of saved){
     const row=byId.get(item.id);if(!row||item.baseFingerprint!==(c.baseFingerprint??c.fingerprint)||isReviewMessagingAction(item.actionId)&&(item.scope!==scope||item.fingerprint!==c.fingerprint))continue;
     if(row.method==='DELETE'){deleted.add(row.path);continue;}
@@ -35,7 +35,7 @@ export async function reviewResources(actorId:number,scope:string,c:MetaReviewCo
     const data=row.responseCipher?restrictReviewResult(item.actionId,JSON.parse(decryptSecret(row.responseCipher)).data,c) as any:null;
     const add=(id:unknown,kind:string,isCreated:boolean)=>{if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(id))return;const key=`${kind}:${id}`;result.set(key,{id,kind,created:isCreated||result.get(key)?.created===true});};
     if(created[item.actionId])add(data?.id,created[item.actionId],true);
-    if(listed[item.actionId]&&Array.isArray(data?.data))for(const value of data.data)add(value?.id,listed[item.actionId],false);
+    if(listed[item.actionId]&&Array.isArray(data?.data))for(const value of data.data)add(item.actionId==='catalog-products'?value?.retailer_id:value?.id,listed[item.actionId],false);
   }
   return [...result.values()].filter(r=>!deleted.has(r.id));
 }
