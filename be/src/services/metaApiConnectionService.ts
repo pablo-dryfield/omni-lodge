@@ -1,5 +1,5 @@
 import {createHash,createHmac,randomBytes} from 'node:crypto';
-import {Op} from 'sequelize';
+import {Op,QueryTypes} from 'sequelize';
 import sequelize from '../config/database.js';
 import {META_TOKEN_KEYS,META_TOKEN_KINDS,readMetaApiConfig,type MetaApiConfig,type MetaTokenKind} from '../config/metaApiConfig.js';
 import {MetaApiOAuthState,MetaApiState} from '../models/MetaApi.js';
@@ -24,8 +24,9 @@ function facebookUrl(c:MetaApiConfig,path:string,query:Record<string,string>,tok
   if(c.appSecret)u.searchParams.set('appsecret_proof',createHmac('sha256',c.appSecret).update(token).digest('hex'));return u;
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-export async function checkMetaCredential(kind:MetaTokenKind,actorId:number,options:{fetchImpl?:typeof fetch}={}){
+export async function checkMetaCredential(kind:MetaTokenKind,actorId:number|null,options:{fetchImpl?:typeof fetch}={}){
   const c=await readMetaApiConfig();const token=metaCredential(c,kind);let state:Json;
+  const previous=(await MetaApiState.findByPk(`credential:${kind}`))?.data??{};
   try{
     if(['user','page','system'].includes(kind)){
       if(!c.appId||!c.appSecret)throw new MetaApiError(409,'Configure the Meta app ID and secret first.');
@@ -41,12 +42,24 @@ export async function checkMetaCredential(kind:MetaTokenKind,actorId:number,opti
       const url=new URL(`https://${host}/${kind==='threads'?c.threadsVersion:c.version}/me`);url.searchParams.set('fields','id,username');
       const profile=await providerJson(url,{token,...options});
       state={valid:Boolean(profile.id),subjectId:String(profile.id??''),username:profile.username??null,permissionsVerified:false,scopes:null,
-        expiresAt:(await MetaApiState.findByPk(`credential:${kind}`))?.data.expiresAt??null};
+        expiresAt:previous.expiresAt??null};
+      if(kind==='threads'&&c.threadsAppId&&c.threadsAppSecret){
+        try{
+          const debug=new URL('https://graph.threads.com/debug_token');debug.searchParams.set('input_token',token);
+          const raw=(await providerJson(debug,{token:`TH|${c.threadsAppId}|${c.threadsAppSecret}`,...options})).data;
+          const appMatches=[c.threadsAppId,c.appId].includes(String(raw?.app_id));
+          state={...state,valid:raw?.is_valid===true&&appMatches,appMatches,permissionsVerified:Array.isArray(raw?.scopes),
+            scopes:Array.isArray(raw?.scopes)?raw.scopes.filter((s:unknown)=>typeof s==='string'):null,
+            expiresAt:Number(raw?.expires_at)>0?new Date(Number(raw.expires_at)*1000).toISOString():state.expiresAt,
+            dataAccessExpiresAt:Number(raw?.data_access_expires_at)>0?new Date(Number(raw.data_access_expires_at)*1000).toISOString():null};
+        }catch{state.permissionCheckError='permissions_unavailable';}
+      }
     }
   }catch(error){
     state={valid:error instanceof MetaApiError&&error.code==='provider_unavailable'?null:false,errorCode:error instanceof MetaApiError?error.code:'check_failed',permissionsVerified:false};
   }
-  state={...state,checkedAt:new Date().toISOString(),fingerprint:fingerprint(token)};
+  if((await readMetaApiConfig()).tokens[kind]!==token)return {valid:null,errorCode:'configuration_changed',permissionsVerified:false};
+  state={authorizedAt:previous.authorizedAt,renewedAt:previous.renewedAt,expiresAt:previous.expiresAt,dataAccessExpiresAt:previous.dataAccessExpiresAt,...state,checkedAt:new Date().toISOString(),fingerprint:fingerprint(token)};
   await MetaApiState.upsert({id:`credential:${kind}`,data:state});await metaAudit(actorId,'connection-checked',kind,{valid:state.valid,errorCode:state.errorCode??null});
   // A revoked shared credential immediately blocks the public gallery, without waiting for the next scan.
   if(kind===(c.tokens.page?'page':'user')&&state.valid===false&&c.instagramId){
@@ -102,9 +115,9 @@ export async function startMetaOAuth(provider:string,actorId:number){
   if(provider==='facebook'&&c.loginConfigId)url.searchParams.set('config_id',c.loginConfigId);
   await metaAudit(actorId,'authorization-started',provider,{});return {url:url.href};
 }
-async function storeAuthorizedToken(kind:MetaTokenKind,result:Json,actorId:number,scopes?:string[]){
+async function storeAuthorizedToken(kind:MetaTokenKind,result:Json,actorId:number|null,scopes?:string[],expectedFingerprint?:string){
   if(typeof result.access_token!=='string'||result.access_token.length<16)throw new MetaApiError(502,'Meta did not return a usable credential.');
-  await updateSystemConfigValues({values:{[META_TOKEN_KEYS[kind]]:result.access_token},actorId,reason:`Administrator completed ${kind} account authorization or renewal.`});
+  await updateSystemConfigValues({values:{[META_TOKEN_KEYS[kind]]:result.access_token},...(expectedFingerprint?{expectedSecretFingerprints:{[META_TOKEN_KEYS[kind]]:expectedFingerprint}}:{}),actorId,reason:`${actorId===null?'Automatic maintenance':'Administrator'} completed ${kind} account authorization or renewal.`});
   await MetaApiState.upsert({id:`credential:${kind}`,data:{valid:null,permissionsVerified:Boolean(scopes),scopes:scopes??null,fingerprint:fingerprint(result.access_token),
     expiresAt:Number(result.expires_in)>0?new Date(Date.now()+Number(result.expires_in)*1000).toISOString():null,authorizedAt:new Date().toISOString()}});
 }
@@ -130,16 +143,36 @@ export async function finishMetaOAuth(state:string,code:string,actorId:number,op
     Object.entries({grant_type:row.provider==='threads'?'th_exchange_token':'ig_exchange_token',client_secret:d.secret,access_token:short.access_token}).forEach(([k,v])=>long.searchParams.set(k,String(v)));
     result=await providerJson(long,options);await storeAuthorizedToken(row.provider as MetaTokenKind,result,actorId,typeof short.permissions==='string'?short.permissions.split(','):Array.isArray(short.permissions)?short.permissions:undefined);
   }
+  await MetaApiState.destroy({where:{id:`renewal:${row.provider==='facebook'?'user':row.provider}`}});
   await metaAudit(actorId,'authorization-completed',row.provider,{});return {connected:true,provider:row.provider};
 }
-export async function renewMetaCredential(kind:MetaTokenKind,actorId:number,options:{fetchImpl?:typeof fetch}={}){
+export async function renewMetaCredential(kind:MetaTokenKind,actorId:number|null,options:{fetchImpl?:typeof fetch}={}){
+  return sequelize.transaction(async transaction=>{
+    const [lock]=await sequelize.query<{locked:boolean}>('SELECT pg_try_advisory_xact_lock(hashtext(:key)) AS locked',{replacements:{key:`omnilodge.meta-renewal.${kind}`},type:QueryTypes.SELECT,transaction});
+    if(!lock.locked)throw new MetaApiError(409,'This connection is already being renewed.');
+    return renewLockedMetaCredential(kind,actorId,options);
+  });
+}
+async function renewLockedMetaCredential(kind:MetaTokenKind,actorId:number|null,options:{fetchImpl?:typeof fetch}){
   const c=await readMetaApiConfig();const token=metaCredential(c,kind);let result:Json;
+  const renewal=await MetaApiState.findByPk(`renewal:${kind}`);
+  if(['running','uncertain'].includes(String(renewal?.data.status)))throw new MetaApiError(409,'A previous renewal needs review. Reconnect this account to establish a new credential.','renewal_uncertain');
+  if(!['user','threads','instagram'].includes(kind))throw new MetaApiError(409,'Reconnect the user and select the Page again, or replace the system credential in Control Panel.');
+  await MetaApiState.upsert({id:`renewal:${kind}`,data:{status:'running',attemptedAt:new Date().toISOString()}});
+  try{
   if(kind==='user'){
     const u=new URL(`https://graph.facebook.com/${c.version}/oauth/access_token`);Object.entries({grant_type:'fb_exchange_token',client_id:c.appId,client_secret:c.appSecret,fb_exchange_token:token}).forEach(([k,v])=>u.searchParams.set(k,v));result=await providerJson(u,options);
   }else if(kind==='threads'||kind==='instagram'){
     const u=new URL(kind==='threads'?'https://graph.threads.com/refresh_access_token':'https://graph.instagram.com/refresh_access_token');u.searchParams.set('grant_type',kind==='threads'?'th_refresh_token':'ig_refresh_token');u.searchParams.set('access_token',token);result=await providerJson(u,options);
   }else throw new MetaApiError(409,'Reconnect the user and select the Page again, or replace the system credential in Control Panel.');
-  await storeAuthorizedToken(kind,result,actorId);await metaAudit(actorId,'credential-renewed',kind,{});return {renewed:true};
+  await storeAuthorizedToken(kind,result,actorId,undefined,fingerprint(token));
+  const state=await MetaApiState.findByPk(`credential:${kind}`);if(state)await state.update({data:{...state.data,renewedAt:new Date().toISOString()}});
+  await MetaApiState.upsert({id:`renewal:${kind}`,data:{status:'completed',completedAt:new Date().toISOString()}});
+  await metaAudit(actorId,'credential-renewed',kind,{});return {renewed:true};
+  }catch(error){
+    await MetaApiState.upsert({id:`renewal:${kind}`,data:{status:error instanceof MetaApiError&&error.code==='provider_rejected'?'failed':'uncertain',attemptedAt:new Date().toISOString()}});
+    throw error;
+  }
 }
 export async function disconnectMetaCredential(kind:MetaTokenKind,actorId:number){
   if(!META_TOKEN_KINDS.includes(kind))throw new MetaApiError(400,'Invalid credential.');

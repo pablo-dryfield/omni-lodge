@@ -49,6 +49,7 @@ before(async()=>{
   globalThis.fetch=async()=>{throw new Error('Uninjected external request prohibited in synthetic integration tests');};
 });
 after(async()=>{if(db)await db.close();if(created){assert.match(name,/^omni_meta_test_[a-f0-9]{16}$/);await admin.query(`DROP DATABASE "${name}"`);}if(admin)await admin.end();});
+
 test('both empty migrations reverse safely; permissions are narrow and restored idempotently',async()=>{
   await migrationMeta.down({context:db.getQueryInterface()});await migrationGallery.down({context:db.getQueryInterface()});
   await migrationGallery.up({context:db.getQueryInterface()});await migrationMeta.up({context:db.getQueryInterface()});
@@ -230,4 +231,49 @@ test('official embeds are presentation-only, sanitized, cached and do not change
     await gallery.readGalleryEmbed(before.slug,'101');assert.equal(calls,1);const after=(await gallery.listGalleryFeeds())[0];assert.equal(before.updatedAt,after.updatedAt);
     const item=await models.SocialGalleryFeedItem.findOne({where:{feedId:before.id,mediaId:'101'}});assert.equal(item.state,'include');assert.equal(item.captionOverride,'Curated caption');
   }finally{globalThis.fetch=async()=>{throw new Error('Uninjected request prohibited');};}
+});
+
+test('Threads debug verifies grants and expiry independently of a successful profile call',async()=>{
+  await setConfig({META_API_THREADS_APP_ID:'777',META_API_THREADS_APP_SECRET:'b'.repeat(32),META_API_THREADS_ACCESS_TOKEN:'synthetic-threads-credential-1234567890'});
+  const fetchImpl=async url=>new Response(JSON.stringify(new URL(url).pathname==='/debug_token'?{data:{app_id:'777',is_valid:true,scopes:['threads_basic','threads_content_publish'],expires_at:1800000000}}:{id:'888',username:'synthetic'}));
+  const result=await connections.checkMetaCredential('threads',1,{fetchImpl});assert.equal(result.valid,true);assert.equal(result.permissionsVerified,true);assert.ok(result.scopes.includes('threads_content_publish'));
+  const failed=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new URL(url).pathname==='/debug_token'?new Response('{}',{status:503}):new Response('{"id":"888"}')});
+  assert.equal(failed.valid,true);assert.equal(failed.permissionsVerified,false);assert.equal(failed.permissionCheckError,'permissions_unavailable');
+});
+
+test('maintenance is cluster-exclusive, refreshes eligible tokens, and does not retry an uncertain renewal',async()=>{
+  const {runMetaMaintenance}=await import('../src/services/metaApiMaintenanceService.ts');
+  const now=Date.now();const old='synthetic-threads-credential-1234567890',fresh='synthetic-renewed-threads-1234567890';let renewals=0,alerts=0;
+  await setConfig({META_API_AUTO_RENEW_ENABLED:true,META_API_HEALTH_CHECKS_ENABLED:true,META_API_HEALTH_ALERTS_ENABLED:true,META_API_INSTAGRAM_ACCESS_TOKEN:null});
+  const hash=v=>createHash('sha256').update(v).digest('hex');
+  await metaModels.MetaApiState.upsert({id:'credential:threads',data:{fingerprint:hash(old),authorizedAt:new Date(now-2*86400000).toISOString()}});
+  const fetchImpl=async(url,init)=>{
+    const u=new URL(url);if(u.pathname==='/refresh_access_token'){renewals++;return new Response(JSON.stringify({access_token:fresh,expires_in:5184000}));}
+    if(u.pathname.endsWith('/debug_token'))return new Response(JSON.stringify({data:{is_valid:true,app_id:u.hostname==='graph.threads.com'?'777':'456',scopes:['threads_basic'],expires_at:Math.floor((now+(u.searchParams.get('input_token')===old?3:60)*86400000)/1000)}}));
+    return new Response('{"id":"888","username":"synthetic"}');
+  };
+  const result=await runMetaMaintenance({force:true,now,fetchImpl,notify:async()=>{alerts++;}});assert.equal(result.status,'complete');assert.equal(result.results.threads.renewed,true);assert.equal(renewals,1);assert.equal(alerts,0);
+  assert.equal((await runMetaMaintenance({now:now+60000,fetchImpl})).status,'not_due');
+  await metaModels.MetaApiState.upsert({id:'renewal:threads',data:{status:'running'}});
+  const pending=await runMetaMaintenance({force:true,now:now+120000,fetchImpl,notify:async()=>{alerts++;}});assert.equal(pending.results.threads.issue,'renewal_uncertain');assert.equal(renewals,1);assert.equal(alerts,1);
+  await runMetaMaintenance({force:true,now:now+180000,fetchImpl,notify:async()=>{alerts++;}});assert.equal(alerts,1);
+  await metaModels.MetaApiState.destroy({where:{id:'renewal:threads'}});
+});
+
+test('a concurrent reconnect is never overwritten by the old renewal response',async()=>{
+  const newer='synthetic-concurrent-login-1234567890';
+  await assert.rejects(connections.renewMetaCredential('threads',1,{fetchImpl:async()=>{await setConfig({META_API_THREADS_ACCESS_TOKEN:newer});return new Response(JSON.stringify({access_token:'synthetic-stale-renewal-1234567890',expires_in:5184000}));}}),/Connection changed/);
+  assert.equal(config.getConfigValueRaw('META_API_THREADS_ACCESS_TOKEN'),newer);
+  await assert.rejects(connections.renewMetaCredential('threads',1),/needs review/);
+});
+
+test('Gallery cache refresh is fixed-scope and a lost response cannot issue a repeated purge',async()=>{
+  const {purgeKtkGalleryCache}=await import('../src/services/metaApiGalleryCacheService.ts');
+  await setConfig({STOREFRONT_CACHE_CLOUDFLARE_TOKEN:'synthetic-cloudflare-cache-only-1234567890'});
+  let calls=0;const id='22222222-2222-4222-8222-222222222222';
+  const post=async(url,body)=>{calls++;assert.ok(url.endsWith('/purge_cache'));const p=JSON.parse(body);assert.equal(p.files.length,16);assert.ok(p.files.every(f=>(typeof f==='string'?f:f.url).includes('/staging/gallery')));throw Error('Synthetic lost response');};
+  assert.equal((await purgeKtkGalleryCache('staging',id,1,true,post)).status,'uncertain');
+  assert.equal((await purgeKtkGalleryCache('staging',id,1,true,post)).status,'uncertain');assert.equal(calls,1);
+  await assert.rejects(purgeKtkGalleryCache('production',id,1,true,post),/another action/);
+  await assert.rejects(purgeKtkGalleryCache('staging','33333333-3333-4333-8333-333333333333',1,false,post),/Confirm/);
 });

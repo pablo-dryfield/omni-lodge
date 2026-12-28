@@ -7,7 +7,7 @@ export const META_API_FEATURES:MetaFeature[]=[
   {id:'ads',name:'Ads Management',description:'Campaigns, ad sets, creatives and ads',host:'facebook',credential:'user',scopes:['ads_management'],docs:'https://developers.facebook.com/docs/marketing-apis/',presets:[
     read('campaigns','List Campaigns','{asset}/campaigns','id,name,status,effective_status,objective,daily_budget,lifetime_budget'),
     read('adsets','List Ad Sets','{asset}/adsets','id,name,status,campaign_id,daily_budget,lifetime_budget'),read('ads','List Ads','{asset}/ads','id,name,status,adset_id,creative'),
-    {id:'create-campaign',name:'Create Paused Campaign',method:'POST',path:'{asset}/campaigns',body:{name:'New campaign',objective:'OUTCOME_TRAFFIC',status:'PAUSED',special_ad_categories:[]}},
+    {id:'create-campaign',name:'Create Paused Campaign',method:'POST',path:'{asset}/campaigns',body:{name:'New campaign',objective:'OUTCOME_TRAFFIC',status:'PAUSED',special_ad_categories:[],is_adset_budget_sharing_enabled:false}},
     {id:'create-adset',name:'Create Paused Ad Set',method:'POST',path:'{asset}/adsets',body:{name:'New ad set',campaign_id:'',status:'PAUSED',daily_budget:0,billing_event:'IMPRESSIONS',optimization_goal:'LINK_CLICKS',targeting:{}}},
     {id:'update-object',name:'Update Selected Object',method:'POST',path:'{resource}',body:{status:'PAUSED'}},{id:'delete-object',name:'Delete Selected Object',method:'DELETE',path:'{resource}'},
   ]},
@@ -21,7 +21,7 @@ export const META_API_FEATURES:MetaFeature[]=[
   ]},
   {id:'app-ads',name:'App Promotion',description:'App assets and promotion campaigns',host:'facebook',credential:'user',scopes:['ads_management'],docs:'https://developers.facebook.com/docs/development/create-an-app/app_install_ads_use_case/',prerequisite:'An eligible registered app and its platform/store configuration are required. This control center does not install an advertising SDK into another app.',presets:[
     read('apps','Business Apps','{asset}/owned_apps','id,name,link'),
-    {id:'create-app-campaign',name:'Create Paused App Campaign',method:'POST',path:'{asset}/campaigns',body:{name:'New app campaign',objective:'OUTCOME_APP_PROMOTION',status:'PAUSED',special_ad_categories:[]}},
+    {id:'create-app-campaign',name:'Create Paused App Campaign',method:'POST',path:'{asset}/campaigns',body:{name:'New app campaign',objective:'OUTCOME_APP_PROMOTION',status:'PAUSED',special_ad_categories:[],is_adset_budget_sharing_enabled:false}},
   ]},
   {id:'threads',name:'Threads',description:'Profiles, publishing, replies, moderation and insights',host:'threads',credential:'threads',scopes:['threads_basic'],docs:'https://developers.facebook.com/docs/threads/',presets:[
     read('profile','Profile','me','id,username,threads_profile_picture_url,threads_biography'),read('posts','Published Threads','me/threads','id,text,media_type,media_url,permalink,timestamp'),

@@ -7,6 +7,8 @@ export type MetaWorkflowField={key:string;label:string;type:'text'|'textarea'|'n
 export type MetaWorkflow={id:string;feature:string;name:string;method:'GET'|'POST'|'DELETE';resourceRequired:boolean;fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean;directInstagramSupported?:boolean};
 export type MetaStatus={appId:string|null;pageId:string|null;instagramId:string|null;threadsAppId:string|null;writesEnabled:boolean;version:string;threadsVersion:string;
   credentials:Record<string,{configured:boolean;health:MetaHealth|null}>;appConfigured:boolean;allowedAssets:string[];oauthConfigured:boolean;features:MetaFeature[];scopes:string[];threadsScopes:string[];
+  maintenance?:{enabled:boolean;autoRenew:boolean;intervalMinutes:number;warningDays:number;completedAt?:string;results?:Record<string,{issue:string|null;renewed:boolean}>};
+  webhook?:{configured:boolean;verifiedAt:string|null;receivedAt:string|null};renewals?:Record<string,{status:string}|null>;
   workflows?:MetaWorkflow[];availability?:Record<string,{status:string;message:string;blocked:boolean}>;approvalStatus?:string};
 export type MetaRequest={feature:string;credential:MetaCredential;method:'GET'|'POST'|'DELETE';path:string;assetId:string;query:Record<string,string>;body:Record<string,unknown>;reason:string;presetId:string|null};
 export type MetaOperation={id:string;actorId:number;feature:string;credential:string;method:string;path:string;assetId:string;digest:string;status:string;httpStatus:number|null;errorCode:string|null;createdAt:string;expiresAt:string;executedAt:string|null;completedAt:string|null;reviewedAt:string|null;reviewReason:string|null;presentationHtml?:string|null;request?:MetaRequest;result?:unknown};
