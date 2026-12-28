@@ -261,9 +261,17 @@ test('official embeds are presentation-only, sanitized, cached and do not change
 
 test('Threads debug verifies grants and expiry independently of a successful profile call',async()=>{
   await setConfig({META_API_THREADS_APP_ID:'777',META_API_THREADS_APP_SECRET:'b'.repeat(32),META_API_THREADS_ACCESS_TOKEN:'synthetic-threads-credential-1234567890'});
-  const fetchImpl=async url=>new Response(JSON.stringify(new URL(url).pathname==='/debug_token'?{data:{app_id:'777',is_valid:true,scopes:['threads_basic','threads_content_publish'],expires_at:1800000000}}:{id:'888',username:'synthetic'}));
+  const fetchImpl=async(url,init)=>{
+    const debug=new URL(url).pathname.endsWith('/debug_token');
+    if(debug){assert.equal(new URL(url).pathname,'/v1.0/debug_token');assert.equal(init.headers.Authorization,'Bearer TH|777|'+'b'.repeat(32));}
+    return new Response(JSON.stringify(debug?{data:{user_id:'888',is_valid:true,scopes:['threads_basic','threads_content_publish'],expires_at:1800000000}}:{id:'888',username:'synthetic'}));
+  };
   const result=await connections.checkMetaCredential('threads',1,{fetchImpl});assert.equal(result.valid,true);assert.equal(result.permissionsVerified,true);assert.ok(result.scopes.includes('threads_content_publish'));
-  const failed=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new URL(url).pathname==='/debug_token'?new Response('{}',{status:503}):new Response('{"id":"888"}')});
+  assert.equal(result.appBindingVerifiedBy,'app_authenticated_debugger');
+  const mismatched=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{is_valid:true,user_id:'999',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(mismatched.valid,false);assert.equal(mismatched.appMatches,false);
+  const wrongApp=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{app_id:'999',is_valid:true,user_id:'888',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(wrongApp.valid,false);
+  const wrongUser=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new Response(JSON.stringify(new URL(url).pathname.endsWith('/debug_token')?{data:{app_id:'777',is_valid:true,user_id:'999',scopes:['threads_basic']}}:{id:'888'}))});assert.equal(wrongUser.valid,false);
+  const failed=await connections.checkMetaCredential('threads',1,{fetchImpl:async url=>new URL(url).pathname.endsWith('/debug_token')?new Response('{}',{status:503}):new Response('{"id":"888"}')});
   assert.equal(failed.valid,true);assert.equal(failed.permissionsVerified,false);assert.equal(failed.permissionCheckError,'permissions_unavailable');
 });
 

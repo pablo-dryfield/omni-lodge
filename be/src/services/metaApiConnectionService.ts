@@ -45,10 +45,16 @@ export async function checkMetaCredential(kind:MetaTokenKind,actorId:number|null
         expiresAt:previous.expiresAt??null};
       if(kind==='threads'&&c.threadsAppId&&c.threadsAppSecret){
         try{
-          const debug=new URL('https://graph.threads.com/debug_token');debug.searchParams.set('input_token',token);
+          const debug=new URL(`https://graph.threads.com/${c.threadsVersion}/debug_token`);debug.searchParams.set('input_token',token);
           const raw=(await providerJson(debug,{token:`TH|${c.threadsAppId}|${c.threadsAppSecret}`,...options})).data;
-          const appMatches=[c.threadsAppId,c.appId].includes(String(raw?.app_id));
-          state={...state,valid:raw?.is_valid===true&&appMatches,appMatches,permissionsVerified:Array.isArray(raw?.scopes),
+          // Threads omits app_id in its documented response. The app-token
+          // debugger rejects input tokens from other apps; also bind its user
+          // to the independently fetched profile. Check explicit IDs if sent.
+          const hasAppId=raw?.app_id!==undefined&&raw?.app_id!==null;
+          const subjectMatches=String(raw?.user_id??'')===String(profile.id);
+          const appMatches=hasAppId?[c.threadsAppId,c.appId].includes(String(raw.app_id)):raw?.is_valid===true&&subjectMatches;
+          state={...state,valid:raw?.is_valid===true&&appMatches&&(raw?.user_id===undefined||subjectMatches),appMatches,permissionsVerified:Array.isArray(raw?.scopes),
+            appBindingVerifiedBy:appMatches?(hasAppId?'returned_app_id':'app_authenticated_debugger'):null,
             scopes:Array.isArray(raw?.scopes)?raw.scopes.filter((s:unknown)=>typeof s==='string'):null,
             expiresAt:Number(raw?.expires_at)>0?new Date(Number(raw.expires_at)*1000).toISOString():state.expiresAt,
             dataAccessExpiresAt:Number(raw?.data_access_expires_at)>0?new Date(Number(raw.data_access_expires_at)*1000).toISOString():null};

@@ -12,6 +12,8 @@ Active approved administrator/owner accounts receive in-app notifications for ex
 
 Threads checks use the separate Threads app credential with `/debug_token` to verify granted scopes, app binding and expiry. A successful profile read with an unavailable debugger remains explicitly unverified for permissions. This does not imply Meta review approval.
 
+The documented Threads debugger response omits `app_id`. Its app access token authenticates the call and Meta rejects inspected tokens from another app. OmniLodge verifies the returned user against the separate profile read and records `app_authenticated_debugger` as the binding source. An explicitly returned mismatched app ID or a mismatched user is rejected. See [Meta's debugger contract](https://developers.facebook.com/documentation/threads/troubleshooting/debug-access-token).
+
 ## Dedicated webhook
 
 Configure `https://omni-lodge.com/api/meta-api/webhook` and `META_API_WEBHOOK_VERIFY_TOKEN` in Meta for each selected object. App-level subscription and Page/account installation are separate provider steps. Challenge verification and last receipt timestamps appear in Webhooks. Rotating the verification token invalidates the displayed verification timestamp. Receipts require the appropriate app signature; only configured assets or the verified current Threads subject are accepted. Events are encrypted and deduplicated. Instagram receipts request a later gallery refresh; no message or publication occurs automatically.
