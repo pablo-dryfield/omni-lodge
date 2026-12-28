@@ -4,7 +4,7 @@ export type MetaPreset={id:string;name:string;method:'GET'|'POST'|'DELETE';path:
 export type MetaFeature={id:string;name:string;description:string;host:string;credential:MetaCredential;scopes:string[];docs:string;presets:MetaPreset[];prerequisite?:string};
 export type MetaHealth={valid:boolean|null;checkedAt?:string;authorizedAt?:string;scopes?:string[]|null;permissionsVerified?:boolean;expiresAt?:string|null;dataAccessExpiresAt?:string|null;errorCode?:string};
 export type MetaWorkflowField={key:string;label:string;type:'text'|'textarea'|'number'|'boolean'|'select'|'json'|'url'|'date';location:'query'|'body';required:boolean;defaultValue:unknown;options?:string[];min?:number;max?:number;description?:string};
-export type MetaWorkflow={id:string;feature:string;name:string;method:'GET'|'POST'|'DELETE';resourceRequired:boolean;fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean};
+export type MetaWorkflow={id:string;feature:string;name:string;method:'GET'|'POST'|'DELETE';resourceRequired:boolean;fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean;directInstagramSupported?:boolean};
 export type MetaStatus={appId:string|null;pageId:string|null;instagramId:string|null;threadsAppId:string|null;writesEnabled:boolean;version:string;threadsVersion:string;
   credentials:Record<string,{configured:boolean;health:MetaHealth|null}>;appConfigured:boolean;allowedAssets:string[];oauthConfigured:boolean;features:MetaFeature[];scopes:string[];threadsScopes:string[];
   workflows?:MetaWorkflow[];availability?:Record<string,{status:string;message:string;blocked:boolean}>;approvalStatus?:string};

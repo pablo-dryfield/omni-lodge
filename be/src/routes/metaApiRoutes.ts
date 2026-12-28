@@ -30,7 +30,7 @@ const page=(v:unknown,defaultValue:number)=>v===undefined?defaultValue:typeof v=
 router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');res.setHeader('Referrer-Policy','no-referrer');next();},authMiddleware,requireRoles(['admin','owner']),action('view'),
   rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}));
 router.get('/status',run(async(_req,res)=>res.json(await getMetaControlStatus())));
-router.get('/resources',run(async(req,res)=>res.json(await listMetaResources(str(req.query.feature),str(req.query.assetId)))));
+router.get('/resources',run(async(req,res)=>res.json(await listMetaResources(str(req.query.feature),str(req.query.assetId),str(req.query.credential)||undefined))));
 router.post('/workflows/prepare',action('create'),run(async(req,res)=>res.status(201).json(await prepareMetaWorkflow(req.body,actor(req)))));
 router.post('/credentials/:kind/check',action('update'),run(async(req,res)=>res.json(await checkMetaCredential(kind(req),actor(req)))));
 router.post('/credentials/:kind/renew',action('update'),run(async(req,res)=>res.json(await renewMetaCredential(kind(req),actor(req)))));

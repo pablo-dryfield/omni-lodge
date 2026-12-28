@@ -4,6 +4,8 @@ import {buildMetaWorkflow,getMetaWorkflows} from './metaApiWorkflows.js';
 import {assertMetaEligibility,metaFeatureAvailability} from './metaApiEligibility.js';
 import {metaEmbedPresentation} from './metaApiEmbedPresentation.js';
 import {performMetaGraphRequest} from './metaApiTransport.js';
+import {metaPermissionsForCredential,metaResourceHost} from '../config/metaApiPermissions.js';
+import {metaRequestDigest} from './metaApiPolicy.js';
 
 const config={tokens:{user:'synthetic-user-token',page:'synthetic-page-token',system:'',threads:'',instagram:''},version:'v25.0',threadsVersion:'v1.0',appId:'',appSecret:'',timeoutMs:1000,eligibility:{businessCountry:'PL',fundraisersEligible:true,promotedAppId:'',audiencePropertyIds:[]}} as unknown as MetaApiConfig;
 const input=(feature='pages',workflowId='publish-post',values:Record<string,unknown>={message:'A preview only'})=>({feature,workflowId,assetId:feature==='threads'||feature==='embeds'?'me':'123',resourceId:'111',values,reason:'Synthetic preview; no provider write'});
@@ -13,6 +15,15 @@ test('all fourteen use cases have guided workflows and every external write is e
   expect(new Set(workflows.map(w=>w.feature)).size).toBe(14);
   for(const w of workflows)expect(w.requiresConfirmation).toBe(w.method!=='GET');
   expect(workflows.find(w=>w.feature==='ads-mcp'&&w.id==='call-tool')?.requiresConfirmation).toBe(true);
+});
+
+test('direct Instagram permissions never invent a scope for Facebook-linked operations',()=>{
+  expect(metaPermissionsForCredential(['instagram_basic','instagram_manage_insights'],'instagram')).toEqual(['instagram_business_basic','instagram_business_manage_insights']);
+  for(const scope of ['instagram_manage_contents','instagram_manage_upcoming_events'])expect(metaPermissionsForCredential(['instagram_basic',scope],'instagram')).toBeNull();
+  expect(getMetaWorkflows().find(w=>w.feature==='instagram'&&w.id==='delete-media')?.directInstagramSupported).toBe(false);
+  expect(getMetaWorkflows().find(w=>w.feature==='instagram'&&w.id==='prepare-image')?.directInstagramSupported).toBe(true);
+  const page=buildMetaWorkflow(input('instagram','profile',{})).request,direct={...page,credential:'instagram' as const};
+  expect(metaResourceHost(direct)).toBe('instagram');expect(metaRequestDigest(direct)).not.toBe(metaRequestDigest(page));
 });
 
 test.each(META_API_FEATURES.map(f=>[f.id,f]))('%s can build a typed read without an arbitrary resource path',(_id,feature)=>{

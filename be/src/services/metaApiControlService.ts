@@ -3,6 +3,7 @@ import {Op,type Transaction} from 'sequelize';
 import sequelize from '../config/database.js';
 import {readMetaApiConfig,type MetaApiConfig,type MetaTokenKind} from '../config/metaApiConfig.js';
 import {META_API_FEATURES,type MetaCredential} from '../config/metaApiFeatures.js';
+import {metaPermissionsForCredential,metaResourceHost} from '../config/metaApiPermissions.js';
 import {MetaApiOperation,MetaApiResource,MetaApiState} from '../models/MetaApi.js';
 import AuditLog from '../models/AuditLog.js';
 import {encryptSecret,decryptSecret} from './configEncryptionService.js';
@@ -18,13 +19,14 @@ export async function metaAudit(actorId:number|null,action:string,entityId:strin
 export function metaAllowedAssets(c:MetaApiConfig):Set<string>{return new Set([...c.allowedAssets,c.pageId,c.instagramId,c.appId,c.threadsAppId,c.instagramAppId,c.eligibility?.promotedAppId,...(c.eligibility?.audiencePropertyIds??[])].filter((v):v is string=>Boolean(v)));}
 const credentialFingerprint=(c:MetaApiConfig,credential:MetaCredential)=>createHash('sha256').update(metaCredential(c,credential)).digest('hex');
 const executionFingerprint=(c:MetaApiConfig,r:MetaApiRequest)=>{
-  const host=META_API_FEATURES.find(f=>f.id===r.feature)!.host;
+  const host=metaResourceHost(r);
   return createHash('sha256').update(JSON.stringify({credential:credentialFingerprint(c,r.credential),host,version:host==='threads'||r.path==='threads_oembed'?c.threadsVersion:c.version,
     endpoint:host==='mcp'?c.mcpEndpoint:null,app:host==='facebook'&&!['instagram','public'].includes(r.credential)?[c.appId,c.appSecret]:null})).digest('hex');
 };
 export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<void>{
   assertMetaEligibility(c,r);
   metaCredential(c,r.credential);const feature=META_API_FEATURES.find(f=>f.id===r.feature)!;
+  const resourceHost=metaResourceHost(r);
   if(r.method!=='GET'&&!c.writesEnabled)throw new MetaApiError(409,'Enable confirmed Meta API writes in Control Panel before preparing this action.','writes_disabled');
   const root=r.path.split('/')[0],allowed=metaAllowedAssets(c);
   if(r.feature==='embeds')return;
@@ -58,7 +60,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
   }
   const accountLookup=r.feature==='threads'&&r.credential==='threads'&&r.assetId==='me'&&r.method==='GET'&&['keyword_search','profile_lookup'].includes(r.path);
   if(!accountLookup&&root!==r.assetId&&root!=='me'&&!(c.pageId&&root.startsWith(`${c.pageId}_`))){
-    const linked=await MetaApiResource.findOne({where:{host:feature.host,assetId:r.assetId,resourceId:root,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+    const linked=await MetaApiResource.findOne({where:{host:resourceHost,assetId:r.assetId,resourceId:root,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
     if(!linked)throw new MetaApiError(403,'Discover this resource from an authorized parent first. Arbitrary resource IDs cannot be targeted.');
   }
   if(root==='me'&&r.assetId!=='me'&&r.credential!=='page')throw new MetaApiError(403,'Use an explicit authorized asset or the matching account scope.');
@@ -71,7 +73,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
       }else visit(child,key);
     }};visit(r.body);
     const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,''))),unknown=[...references].filter(id=>!enabled.has(id.replace(/^act_/,'')));
-    if(unknown.length){const rows=await MetaApiResource.findAll({where:{host:feature.host,assetId:r.assetId,resourceId:{[Op.in]:unknown},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+    if(unknown.length){const rows=await MetaApiResource.findAll({where:{host:resourceHost,assetId:r.assetId,resourceId:{[Op.in]:unknown},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
       const discovered=new Set(rows.map(row=>row.resourceId));if(unknown.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Discover every referenced resource from this authorized parent first.');}
   }
   const payload=JSON.stringify(r);
@@ -80,9 +82,9 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
     const preset=feature.presets.find(p=>p.id===r.presetId)!;
     if(r.method!==preset.method)throw new MetaApiError(400,'The selected preset does not match this method.');
     const health=await MetaApiState.findByPk(`credential:${r.credential}`);const granted=health?.data.scopes;
-    if(r.credential==='instagram'&&preset.id.includes('event'))throw new MetaApiError(409,'Upcoming events require the Facebook-linked Instagram account and its event permission.');
     const required=[...feature.scopes,...(preset.scopes??[])];
-    const needed=r.credential==='instagram'?required.map(s=>s==='instagram_basic'?'instagram_business_basic':s.replace(/^instagram_/,'instagram_business_')):required;
+    const needed=metaPermissionsForCredential(required,r.credential);
+    if(!needed)throw new MetaApiError(409,'This action requires the Facebook-linked Instagram connection and its permissions. Select Page or User instead of direct Instagram Login.','connection_required');
     if(health?.data.fingerprint===credentialFingerprint(c,r.credential)&&Array.isArray(granted)&&needed?.some(s=>!granted.includes(s)))throw new MetaApiError(409,'This action needs additional Meta permissions or App Review. Reauthorize only after Meta enables the required permissions.','permission_required');
   }
 }
@@ -99,10 +101,11 @@ export async function prepareMetaOperation(input:unknown,actorId:number){
   });
   return {...operationSummary(row),request:sanitizeMetaValue(request,metaSecrets(c)),requiresConfirmation:request.method!=='GET'};
 }
-export async function listMetaResources(featureId:string,assetId:string){
+export async function listMetaResources(featureId:string,assetId:string,credential?:string){
   const c=await readMetaApiConfig(),feature=META_API_FEATURES.find(f=>f.id===featureId);
   if(!feature||!metaAllowedAssets(c).has(assetId)&&!(assetId==='me'&&['threads','instagram','fundraisers','app-ads'].includes(feature.id)))throw new MetaApiError(403,'Choose an authorized parent asset.');
-  const rows=await MetaApiResource.findAll({where:{host:feature.host,assetId,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},order:[['seenAt','DESC'],['resourceId','ASC']],limit:500});
+  const kind=credential??feature.credential;if(!['user','page','system','instagram','threads','app','public'].includes(kind))throw new MetaApiError(400,'Choose an available connection.');
+  const rows=await MetaApiResource.findAll({where:{host:metaResourceHost({feature:feature.id,credential:kind as MetaCredential}),assetId,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},order:[['seenAt','DESC'],['resourceId','ASC']],limit:500});
   return {items:rows.map(row=>({id:row.resourceId,seenAt:row.seenAt.toISOString()}))};
 }
 export async function prepareMetaWorkflow(input:unknown,actorId:number){
@@ -110,7 +113,7 @@ export async function prepareMetaWorkflow(input:unknown,actorId:number){
   const allowed=new Set([...metaAllowedAssets(c)].map(id=>id.replace(/^act_/,'')));
   const needed=built.references.filter(id=>!allowed.has(id.replace(/^act_/,'')));
   if(needed.length){
-    const host=META_API_FEATURES.find(f=>f.id===built.request.feature)!.host;
+    const host=metaResourceHost(built.request);
     const rows=await MetaApiResource.findAll({where:{host,assetId:built.request.assetId,resourceId:{[Op.in]:needed},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
     const discovered=new Set(rows.map(row=>row.resourceId));
     if(needed.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Browse this parent first and select its returned resource IDs. References to undiscovered or other accounts are not allowed.');
@@ -136,7 +139,7 @@ async function registerResources(r:MetaApiRequest,data:unknown,transaction:Trans
     }
   }
   const ids=[...found];
-  if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:META_API_FEATURES.find(f=>f.id===r.feature)!.host,assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});
+  if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:metaResourceHost(r),assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});
 }
 export async function executeMetaOperation(id:string,digest:string,actorId:number,options:{fetchImpl?:typeof fetch}={}){
   const c=await readMetaApiConfig();let request:MetaApiRequest;

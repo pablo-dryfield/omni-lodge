@@ -171,6 +171,17 @@ test('fundraiser eligibility applies to both the guided and advanced surfaces',a
   await assert.rejects(operations.prepareMetaWorkflow({feature:'fundraisers',workflowId:'fundraisers',assetId:'me'},1),/EEA/);
   await assert.rejects(operations.prepareMetaOperation({feature:'fundraisers',method:'GET',path:'me/fundraisers',assetId:'me',query:{},body:{}},1),/EEA/);
 });
+
+test('direct Instagram references are isolated from the Facebook-linked resource cache',async()=>{
+  await setConfig({META_API_INSTAGRAM_ACCESS_TOKEN:'synthetic-direct-instagram-token-1234567890'});
+  await metaModels.MetaApiResource.create({host:'facebook',assetId:'me',resourceId:'555',seenAt:new Date()});
+  const input={feature:'instagram',workflowId:'media-details',assetId:'me',resourceId:'555',credential:'instagram'};
+  await assert.rejects(operations.prepareMetaWorkflow(input,1),/Discover/);
+  const browse=await operations.prepareMetaWorkflow({feature:'instagram',workflowId:'media',assetId:'me',credential:'instagram'},1);
+  await operations.executeMetaOperation(browse.id,browse.digest,1,{fetchImpl:async url=>{assert.equal(new URL(String(url)).hostname,'graph.instagram.com');return new Response(JSON.stringify({data:[{id:'555'}]}));}});
+  assert.ok((await operations.prepareMetaWorkflow(input,1)).id);
+  await assert.rejects(operations.prepareMetaWorkflow({...input,workflowId:'delete-media',reason:'Synthetic unsupported connection test'},1),/Facebook-linked/);
+});
 test('only the credential actually used by the gallery can revoke its public connection',async()=>{
   await setConfig({META_API_PAGE_ACCESS_TOKEN:null,META_API_SYSTEM_ACCESS_TOKEN:'synthetic-system-credential-1234567890'});
   const invalid=async()=>new Response(JSON.stringify({data:{is_valid:false,app_id:'456',scopes:[]}}),{status:200});
@@ -207,6 +218,8 @@ test('real public routes deliver matching ETags and exact-origin CORS; private c
   const cached=await httpRequest(app).get('/api/public/social-feeds/test-gallery').set('If-None-Match',first.headers.etag);assert.equal(cached.status,304);
   const denied=await httpRequest(app).options('/api/public/social-feeds/test-gallery').set('Origin','https://allowed.example.test.evil.test');assert.equal(denied.status,403);assert.equal(denied.headers['access-control-allow-origin'],undefined);
   assert.equal((await httpRequest(app).get('/api/social-gallery/status')).status,401);assert.equal((await httpRequest(app).get('/api/meta-api/status')).status,401);
+  assert.equal((await httpRequest(app).get('/api/meta-api/resources?feature=instagram&assetId=me&credential=instagram')).status,401);
+  assert.equal((await httpRequest(app).post('/api/meta-api/workflows/prepare').send({feature:'pages',workflowId:'publish-post'})).status,401);
   assert.equal((await httpRequest(app).get('/api/public/social-feeds/test-gallery?cursor=bad!')).status,400);
 });
 test('official embeds are presentation-only, sanitized, cached and do not change curation',async()=>{

@@ -51,7 +51,7 @@ Request only permissions Meta has enabled for the relevant workflow. Examples:
 | Catalog | `catalog_management`, assigned catalog/business |
 | Messenger | `pages_messaging` and provider messaging-window restrictions |
 | Facebook-linked Instagram | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `instagram_manage_messages`, `instagram_manage_contents`, `instagram_manage_upcoming_events` as applicable |
-| Direct Instagram Login | Corresponding `instagram_business_*` permissions; upcoming events require the Facebook-linked path |
+| Direct Instagram Login | Explicit supported `instagram_business_*` mapping; guided Facebook-only operations require the Facebook-linked path, and discovery records are isolated by API host |
 | Threads | `threads_basic` plus content, replies, moderation, insights, deletion, mentions, search and profile-discovery permissions used by the selected action |
 | Live video | `publish_video`, Page asset rights and live eligibility |
 | Audience Network | Eligible property and provider reporting permission/onboarding |

@@ -36,6 +36,12 @@ test('provider eligibility and permission gates disable writes without any provi
   await screen.findByText('Provider account is ineligible');expect(screen.getByRole('button',{name:'Review Action'})).toBeDisabled();expect(post).not.toHaveBeenCalled();
 });
 
+test('Facebook-only Instagram operations request a different connection rather than an invented scope',async()=>{
+  const instagram={...status,features:[{...status.features[0],id:'instagram',credential:'instagram' as const}],workflows:[{...status.workflows![0],feature:'instagram',directInstagramSupported:false}]};
+  show(instagram);await screen.findByText('Use the Facebook-linked Page or User connection for this action.');
+  expect(screen.getByRole('button',{name:'Review Action'})).toBeDisabled();expect(screen.queryByText(/instagram_business_manage_contents/)).not.toBeInTheDocument();expect(post).not.toHaveBeenCalled();
+});
+
 test('a guided read loads results and provider continuation reuses the validated filters',async()=>{
   const read={...status,workflows:[{id:'posts',feature:'pages',name:'Posts',method:'GET' as const,resourceRequired:false,requiresConfirmation:false,scopes:[],fields:[]}]};
   post.mockImplementation(path=>Promise.resolve(path.endsWith('/prepare')?{...operation,method:'GET'}:{...operation,method:'GET',status:'completed',result:{data:{data:[{id:'333',message:'Visible post'}],paging:{next:'https://graph.facebook.com/?access_token=REDACTED',cursors:{after:'opaque-next'}}}}}));

@@ -1,5 +1,6 @@
 import {META_API_FEATURES,type MetaCredential,type MetaFeatureId,type MetaPreset} from '../config/metaApiFeatures.js';
 import {MetaApiError,parseMetaRequest,type MetaApiRequest} from './metaApiPolicy.js';
+import {metaPermissionsForCredential} from '../config/metaApiPermissions.js';
 
 export type MetaWorkflowField={
   key:string;label:string;type:'text'|'textarea'|'number'|'boolean'|'select'|'json'|'url'|'date';
@@ -7,7 +8,7 @@ export type MetaWorkflowField={
 };
 export type MetaWorkflow={
   id:string;feature:MetaFeatureId;name:string;method:'GET'|'POST'|'DELETE';resourceRequired:boolean;
-  fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean;
+  fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean;directInstagramSupported?:boolean;
 };
 
 const label=(key:string)=>key.split('.').map(part=>part.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())).join(' · ');
@@ -54,9 +55,10 @@ function workflow(feature:MetaFeatureId,preset:MetaPreset,baseScopes:string[]):M
     {key:'$dateFrom',label:'From',type:'date',location:'query',required:false,defaultValue:''},
     {key:'$dateTo',label:'To',type:'date',location:'query',required:false,defaultValue:''},
   );
+  const scopes=[...new Set([...baseScopes,...(preset.scopes??[])])];
   return {id:preset.id,feature,name:preset.name,method:preset.method,resourceRequired:preset.path.includes('{resource}'),
     fields,
-    scopes:[...new Set([...baseScopes,...(preset.scopes??[])])],requiresConfirmation:preset.method!=='GET'};
+    scopes,requiresConfirmation:preset.method!=='GET',...(feature==='instagram'?{directInstagramSupported:metaPermissionsForCredential(scopes,'instagram')!==null}:{})};
 }
 
 export function getMetaWorkflows():MetaWorkflow[]{

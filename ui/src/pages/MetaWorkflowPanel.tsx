@@ -35,7 +35,7 @@ export default function MetaWorkflowPanel({status,feature,onFeature}:{status:Met
   const [tools,setTools]=useState<Tool[]>([]),[toolName,setToolName]=useState<string|null>(null),[argumentsValue,setArguments]=useState<Record<string,unknown>>({});
   const workflows=status.workflows?.filter(w=>w.feature===feature?.id)??[],workflow=workflows.find(w=>w.id===workflowId),tool=tools.find(t=>t.name===toolName),fields=toolFields(tool);
   const availability=status.availability?.[feature?.id??''];
-  const resources=useQuery({queryKey:['meta-control','resources',feature?.id,asset],queryFn:()=>metaGet<{items:{id:string}[]}>('/resources',{feature:feature?.id,assetId:asset}),enabled:Boolean(feature&&asset&&feature.id!=='embeds'),gcTime:0});
+  const resources=useQuery({queryKey:['meta-control','resources',feature?.id,asset,credential],queryFn:()=>metaGet<{items:{id:string}[]}>('/resources',{feature:feature?.id,assetId:asset,credential}),enabled:Boolean(feature&&asset&&feature.id!=='embeds'),gcTime:0});
   useEffect(()=>{
     epoch.current++;setWorkflowId(status.workflows?.find(w=>w.feature===feature?.id)?.id??null);setCredential(feature?.credential??'page');
     setAsset(feature?.id==='embeds'||feature?.id==='threads'?'me':feature?.id==='instagram'?status.instagramId:feature?.credential==='page'?status.pageId:null);
@@ -73,7 +73,8 @@ export default function MetaWorkflowPanel({status,feature,onFeature}:{status:Met
     finally{setBusy(false);await client.invalidateQueries({queryKey:['meta-control','history']});await client.invalidateQueries({queryKey:['meta-control','resources']});}
   };
   const data=metaResultData(result),after=data.nextCursor??(data.paging?.next?data.paging?.cursors?.after:null);
-  const missing=workflow?.scopes.filter(s=>{const scopes=status.credentials[credential]?.health?.scopes;return Array.isArray(scopes)&&!scopes.includes(credential==='instagram'?(s==='instagram_basic'?'instagram_business_basic':s.replace(/^instagram_/,'instagram_business_')):s);})??[];
+  const facebookLinkedRequired=credential==='instagram'&&workflow?.directInstagramSupported===false;
+  const missing=facebookLinkedRequired?[]:workflow?.scopes.filter(s=>{const scopes=status.credentials[credential]?.health?.scopes;return Array.isArray(scopes)&&!scopes.includes(credential==='instagram'?(s==='instagram_basic'?'instagram_business_basic':s.replace(/^instagram_/,'instagram_business_')):s);})??[];
   return <Stack><Paper withBorder p={{base:'sm',sm:'lg'}} radius="lg"><Stack>
     <Title order={3} ta="center">{feature?.name??'Choose a Use Case'}</Title>
     {error&&<Alert color="red" role="alert">{error}</Alert>}
@@ -81,15 +82,16 @@ export default function MetaWorkflowPanel({status,feature,onFeature}:{status:Met
     <SimpleGrid cols={{base:1,sm:2}}><Select label="Use Case" data={status.features.map(f=>({value:f.id,label:f.name}))} value={feature?.id??null} onChange={onFeature} disabled={busy} searchable/>
       <Select label="Action" data={workflows.map(w=>({value:w.id,label:w.name}))} value={workflowId} onChange={setWorkflowId} disabled={busy} searchable/>
       {feature?.id!=='embeds'&&<Select label="Parent Asset" data={[...new Set([...status.allowedAssets,...(['threads','instagram','fundraisers','app-ads'].includes(feature?.id??'')?['me']:[])])]} value={asset} onChange={v=>{setAsset(v);setResource('');}} disabled={busy} searchable/>}
-      {feature&&feature.id!=='embeds'&&<Select label="Connection" data={(feature.host==='threads'?['threads']:feature.id==='instagram'?['page','instagram','user','system']:feature.credential==='page'?['page','user','system']:['user','system']).map(v=>({value:v,label:label(v)}))} value={credential} onChange={v=>setCredential(v as MetaCredential)} disabled={busy}/>}
+      {feature&&feature.id!=='embeds'&&<Select label="Connection" data={(feature.host==='threads'?['threads']:feature.id==='instagram'?['page','instagram','user','system']:feature.credential==='page'?['page','user','system']:['user','system']).map(v=>({value:v,label:label(v)}))} value={credential} onChange={v=>{setCredential(v as MetaCredential);setResource('');if(feature.id==='instagram')setAsset(v==='instagram'?'me':status.instagramId);}} disabled={busy}/>}
       {workflow?.resourceRequired&&<Autocomplete label="Selected Resource" placeholder="Browse the parent first" data={resources.data?.items.map(i=>i.id)??[]} value={resource} onChange={setResource} disabled={busy}/>}
     </SimpleGrid>
     {feature?.id==='ads-mcp'&&workflowId==='call-tool'?<><Select label="Official Tool" searchable value={toolName} data={tools.map(t=>({value:t.name,label:t.name}))} onChange={setToolName} disabled={busy} placeholder="Discover official tools first"/>{tool?.description&&<Text size="sm">{tool.description}</Text>}<SimpleGrid cols={{base:1,sm:2}}>{fields.map(f=><Field key={f.key} field={f} value={argumentsValue[f.key]} onChange={v=>setArguments(a=>({...a,[f.key]:v}))} disabled={busy}/>)}</SimpleGrid></>:
       <SimpleGrid cols={{base:1,sm:2}}>{workflow?.fields.filter(f=>!f.key.startsWith('$date')||values.date_preset==='custom').map(f=><Field key={f.key} field={f} value={values[f.key]} onChange={v=>setValues(a=>({...a,[f.key]:v}))} disabled={busy}/>)}</SimpleGrid>}
     {workflow?.requiresConfirmation&&<Textarea label="Reason" required value={reason} onChange={e=>setReason(e.currentTarget.value)} disabled={busy} maxLength={500}/>}
+    {facebookLinkedRequired&&<Alert color="orange">Use the Facebook-linked Page or User connection for this action.</Alert>}
     {missing.length>0&&<Alert color="orange">Additional permissions required: {missing.join(', ')}</Alert>}
     {workflow?.requiresConfirmation&&!status.writesEnabled&&<Badge color="orange" mx="auto">Writes Disabled In Control Panel</Badge>}
-    <Center><Button leftSection={<IconPlayerPlay size={16}/>} loading={busy} disabled={!workflow||!asset||availability?.blocked||Boolean(missing.length)||(workflow.requiresConfirmation&&(!status.writesEnabled||!reason.trim()))||(workflowId==='call-tool'&&!toolName)} onClick={()=>perform()}>{workflow?.requiresConfirmation?'Review Action':'Load Results'}</Button></Center>
+    <Center><Button leftSection={<IconPlayerPlay size={16}/>} loading={busy} disabled={!workflow||!asset||availability?.blocked||facebookLinkedRequired||Boolean(missing.length)||(workflow.requiresConfirmation&&(!status.writesEnabled||!reason.trim()))||(workflowId==='call-tool'&&!toolName)} onClick={()=>perform()}>{workflow?.requiresConfirmation?'Review Action':'Load Results'}</Button></Center>
   </Stack></Paper>
     {preview&&<Paper withBorder p="lg" radius="lg"><Stack><Title order={3} ta="center">Review Before Confirming</Title><Alert color="orange">This action changes Meta. Check the target, content and any budget or financial effect before confirming.</Alert><Json value={preview.request}/><Text size="xs" ta="center">Preview expires {new Date(preview.expiresAt).toLocaleString()}</Text><Center><Button color={preview.method==='DELETE'?'red':'blue'} loading={busy} onClick={confirm}>Confirm Action</Button></Center></Stack></Paper>}
     {result&&<Paper withBorder radius="lg" p={{base:'sm',sm:'lg'}}><Stack><Group justify="center"><Title order={3}>Results</Title><Badge color={result.status==='completed'?'green':result.status==='uncertain'?'orange':'red'}>{result.status}</Badge></Group>

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {META_API_FEATURES,type MetaCredential,type MetaFeatureId} from '../config/metaApiFeatures.js';
+import {metaResourceHost} from '../config/metaApiPermissions.js';
 export class MetaApiError extends Error{constructor(public status:number,message:string,public code='invalid_request'){super(message);}}
 export type MetaApiRequest={feature:MetaFeatureId;credential:MetaCredential;method:'GET'|'POST'|'DELETE';path:string;assetId:string;query:Record<string,string>;body:Record<string,unknown>;reason:string;presetId:string|null};
 const SECRET_KEY=/(?:token|secret|password|authorization|cookie|stream_url|secure_stream_url|stream_key)/i;
@@ -66,6 +67,6 @@ function canonical(value:unknown):unknown{
 }
 /** Hash the external effect, not editable UI labels, reasons or credential names. */
 export function metaRequestDigest(request:MetaApiRequest):string{
-  const host=META_API_FEATURES.find(f=>f.id===request.feature)?.host;
+  const host=metaResourceHost(request);
   return createHash('sha256').update(JSON.stringify(canonical({host,method:request.method,path:request.path,query:request.query,body:request.body}))).digest('hex');
 }
