@@ -1,12 +1,15 @@
 import axios from '../utils/axiosInstance';
-export type MetaCredential='user'|'page'|'system'|'instagram'|'threads'|'app';
+export type MetaCredential='user'|'page'|'system'|'instagram'|'threads'|'app'|'public';
 export type MetaPreset={id:string;name:string;method:'GET'|'POST'|'DELETE';path:string;query?:Record<string,string>;body?:Record<string,unknown>;scopes?:string[]};
 export type MetaFeature={id:string;name:string;description:string;host:string;credential:MetaCredential;scopes:string[];docs:string;presets:MetaPreset[];prerequisite?:string};
 export type MetaHealth={valid:boolean|null;checkedAt?:string;authorizedAt?:string;scopes?:string[]|null;permissionsVerified?:boolean;expiresAt?:string|null;dataAccessExpiresAt?:string|null;errorCode?:string};
+export type MetaWorkflowField={key:string;label:string;type:'text'|'textarea'|'number'|'boolean'|'select'|'json'|'url'|'date';location:'query'|'body';required:boolean;defaultValue:unknown;options?:string[];min?:number;max?:number;description?:string};
+export type MetaWorkflow={id:string;feature:string;name:string;method:'GET'|'POST'|'DELETE';resourceRequired:boolean;fields:MetaWorkflowField[];scopes:string[];requiresConfirmation:boolean};
 export type MetaStatus={appId:string|null;pageId:string|null;instagramId:string|null;threadsAppId:string|null;writesEnabled:boolean;version:string;threadsVersion:string;
-  credentials:Record<string,{configured:boolean;health:MetaHealth|null}>;appConfigured:boolean;allowedAssets:string[];oauthConfigured:boolean;features:MetaFeature[];scopes:string[];threadsScopes:string[]};
+  credentials:Record<string,{configured:boolean;health:MetaHealth|null}>;appConfigured:boolean;allowedAssets:string[];oauthConfigured:boolean;features:MetaFeature[];scopes:string[];threadsScopes:string[];
+  workflows?:MetaWorkflow[];availability?:Record<string,{status:string;message:string;blocked:boolean}>;approvalStatus?:string};
 export type MetaRequest={feature:string;credential:MetaCredential;method:'GET'|'POST'|'DELETE';path:string;assetId:string;query:Record<string,string>;body:Record<string,unknown>;reason:string;presetId:string|null};
-export type MetaOperation={id:string;actorId:number;feature:string;credential:string;method:string;path:string;assetId:string;digest:string;status:string;httpStatus:number|null;errorCode:string|null;createdAt:string;expiresAt:string;executedAt:string|null;completedAt:string|null;reviewedAt:string|null;reviewReason:string|null;request?:MetaRequest;result?:unknown};
+export type MetaOperation={id:string;actorId:number;feature:string;credential:string;method:string;path:string;assetId:string;digest:string;status:string;httpStatus:number|null;errorCode:string|null;createdAt:string;expiresAt:string;executedAt:string|null;completedAt:string|null;reviewedAt:string|null;reviewReason:string|null;presentationHtml?:string|null;request?:MetaRequest;result?:unknown};
 export type MetaAsset={id:string;name?:string;tasks?:string[];instagram_business_account?:{id:string;username:string}};
 export type MetaDiscovery=Record<string,{items:MetaAsset[];error:string|null;hasMore?:boolean;after?:string|null}>;
 export const metaGet=async<T>(path:string,params?:Record<string,unknown>):Promise<T>=>(await axios.get(`/meta-api${path}`,{params,timeout:45000})).data;

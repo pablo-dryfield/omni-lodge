@@ -18,7 +18,7 @@ const operational: Array<Omit<ConfigDefinition,'category'>> = [
   { key:'SOCIAL_GALLERY_PUBLIC_CACHE_SECONDS',label:'Public gallery cache lifetime (seconds)',valueType:'number',defaultValue:60,
     validation:{integer:true,min:0,max:300},description:'Maximum HTTP cache lifetime for public feed responses. Integrators must honor this limit so moderation and removals take effect promptly.' },
   { key:'SOCIAL_GALLERY_EMBEDS_ENABLED',label:'Enable official Instagram embed responses',valueType:'boolean',defaultValue:false,
-    description:'Enables the separate, click-triggered official embed endpoint after Meta oEmbed access has been verified. Feed thumbnails and Instagram links work without this option.' },
+    description:'Enables the separate, click-triggered official public embed endpoint. Standard tokenless oEmbed needs no App Review. Feed thumbnails and Instagram links work without this option.' },
   { key:'SOCIAL_GALLERY_EMBED_CACHE_MINUTES',label:'Official embed cache lifetime (minutes)',valueType:'number',defaultValue:60,
     validation:{integer:true,min:5,max:1440},description:'Cache lifetime of sanitized official embed HTML, used only to render the post. oEmbed metadata is not used for analytics.' },
   { key:'SOCIAL_GALLERY_PUBLIC_ORIGINS',label:'Gallery browser origins',valueType:'json',defaultValue:'[]',

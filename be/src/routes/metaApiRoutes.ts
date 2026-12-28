@@ -8,7 +8,7 @@ import User from '../models/User.js';
 import {MetaApiOperation} from '../models/MetaApi.js';
 import {META_TOKEN_KINDS,type MetaTokenKind} from '../config/metaApiConfig.js';
 import {MetaApiError} from '../services/metaApiPolicy.js';
-import {executeMetaOperation,getMetaControlStatus,getMetaOperation,listMetaOperations,metaAudit,prepareMetaOperation,reviewUncertainMetaOperation} from '../services/metaApiControlService.js';
+import {executeMetaOperation,getMetaControlStatus,getMetaOperation,listMetaOperations,listMetaResources,metaAudit,prepareMetaOperation,prepareMetaWorkflow,reviewUncertainMetaOperation} from '../services/metaApiControlService.js';
 import {checkMetaCredential,disconnectMetaCredential,discoverMetaAssets,finishMetaOAuth,renewMetaCredential,selectMetaPage,setMetaAssetScope,startMetaOAuth} from '../services/metaApiConnectionService.js';
 import {listMetaWebhooks,readMetaWebhook,receiveMetaWebhook,verifyMetaWebhookChallenge} from '../services/metaApiWebhookService.js';
 import {decryptSecret} from '../services/configEncryptionService.js';
@@ -30,6 +30,8 @@ const page=(v:unknown,defaultValue:number)=>v===undefined?defaultValue:typeof v=
 router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');res.setHeader('Referrer-Policy','no-referrer');next();},authMiddleware,requireRoles(['admin','owner']),action('view'),
   rateLimit({windowMs:60000,max:90,standardHeaders:true,legacyHeaders:false}));
 router.get('/status',run(async(_req,res)=>res.json(await getMetaControlStatus())));
+router.get('/resources',run(async(req,res)=>res.json(await listMetaResources(str(req.query.feature),str(req.query.assetId)))));
+router.post('/workflows/prepare',action('create'),run(async(req,res)=>res.status(201).json(await prepareMetaWorkflow(req.body,actor(req)))));
 router.post('/credentials/:kind/check',action('update'),run(async(req,res)=>res.json(await checkMetaCredential(kind(req),actor(req)))));
 router.post('/credentials/:kind/renew',action('update'),run(async(req,res)=>res.json(await renewMetaCredential(kind(req),actor(req)))));
 router.delete('/credentials/:kind',action('delete'),run(async(req,res)=>res.json(await disconnectMetaCredential(kind(req),actor(req)))));

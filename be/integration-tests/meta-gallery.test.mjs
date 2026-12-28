@@ -1,6 +1,6 @@
 /** Real PostgreSQL, synthetic accounts and injected providers. Never contacts Meta or sends customer messages. */
 import assert from 'node:assert/strict';
-import {randomBytes,createHmac} from 'node:crypto';
+import {randomBytes,createHmac,createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {before,after,test} from 'node:test';
 import dotenv from 'dotenv';
@@ -142,7 +142,34 @@ test('resource provenance and credential rotation are rechecked before execution
   await assert.rejects(operations.executeMetaOperation(versionBound.id,versionBound.digest,1,{fetchImpl:ok}),/API configuration or request changed/);await setConfig({META_API_GRAPH_VERSION:'v25.0'});
 });
 test('MCP target fields cannot bypass asset scope by including the allowed ID elsewhere',async()=>{
+  await metaModels.MetaApiState.upsert({id:`mcp-tools:${createHash('sha256').update('synthetic-private-user-token-1234567890').digest('hex')}`,data:{checkedAt:new Date().toISOString(),tools:[{name:'create_campaign',inputSchema:{required:['ad_account_id'],properties:{ad_account_id:{type:'string'},context:{type:'string'}}}}]}});
   await assert.rejects(operations.prepareMetaOperation({feature:'ads-mcp',credential:'user',method:'POST',path:'tools',assetId:'789',query:{},body:{name:'create_campaign',arguments:{ad_account_id:'999999',context:'789'}},reason:'Synthetic scope test'},1),/every target/);
+});
+
+test('guided messaging discovers nested recipient IDs and never permits a foreign recipient',async()=>{
+  const browse=await operations.prepareMetaWorkflow({feature:'messenger',workflowId:'conversations',assetId:'789',values:{}},1);
+  await operations.executeMetaOperation(browse.id,browse.digest,1,{fetchImpl:async()=>new Response(JSON.stringify({data:[{id:'333',participants:{data:[{id:'444'}]}}]}))});
+  assert.ok((await operations.listMetaResources('messenger','789')).items.some(i=>i.id==='444'));
+  const input={feature:'messenger',workflowId:'reply',assetId:'789',values:{'recipient.id':'444','message.text':'Synthetic preview only'},reason:'Inspect a synthetic reply'};
+  const saved=await operations.prepareMetaWorkflow(input,1);assert.equal(saved.status,'prepared');assert.equal(saved.request.body.recipient.id,'444');
+  await assert.rejects(operations.prepareMetaWorkflow({...input,values:{...input.values,'recipient.id':'999999'}},1),/Discover/);
+  await metaModels.MetaApiResource.destroy({where:{assetId:'789',resourceId:'444'}});
+  let calls=0;await assert.rejects(operations.executeMetaOperation(saved.id,saved.digest,1,{fetchImpl:async()=>{calls++;return ok();}}),/Discover/);assert.equal(calls,0);
+});
+
+test('known missing scopes block guided actions and public embeds bypass neither path nor token rules',async()=>{
+  await metaModels.MetaApiState.upsert({id:'credential:page',data:{fingerprint:createHash('sha256').update(token).digest('hex'),scopes:['pages_read_engagement'],permissionsVerified:true}});
+  await assert.rejects(operations.prepareMetaWorkflow({feature:'pages',workflowId:'publish-post',assetId:'789',values:{message:'Blocked preview'},reason:'Missing permission test'},1),/additional Meta permissions/);
+  await metaModels.MetaApiState.destroy({where:{id:'credential:page'}});
+  const saved=await operations.prepareMetaWorkflow({feature:'embeds',workflowId:'instagram-embed',values:{url:'https://www.instagram.com/p/Example/'}},1);
+  const result=await operations.executeMetaOperation(saved.id,saved.digest,1,{fetchImpl:async(_url,options)=>{assert.equal(options.headers.Authorization,undefined);return new Response(JSON.stringify({html:'<script>unsafe()</script><blockquote>Safe</blockquote>'}));}});
+  assert.equal(result.presentationHtml,'<blockquote>Safe</blockquote>');
+});
+
+test('fundraiser eligibility applies to both the guided and advanced surfaces',async()=>{
+  await setConfig({META_API_BUSINESS_COUNTRY:'PL',META_API_FUNDRAISERS_ELIGIBLE:true});
+  await assert.rejects(operations.prepareMetaWorkflow({feature:'fundraisers',workflowId:'fundraisers',assetId:'me'},1),/EEA/);
+  await assert.rejects(operations.prepareMetaOperation({feature:'fundraisers',method:'GET',path:'me/fundraisers',assetId:'me',query:{},body:{}},1),/EEA/);
 });
 test('only the credential actually used by the gallery can revoke its public connection',async()=>{
   await setConfig({META_API_PAGE_ACCESS_TOKEN:null,META_API_SYSTEM_ACCESS_TOKEN:'synthetic-system-credential-1234567890'});

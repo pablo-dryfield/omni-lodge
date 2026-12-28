@@ -33,7 +33,8 @@ export function parseMetaRequest(input:unknown):MetaApiRequest{
   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['feature','credential','method','path','assetId','query','body','reason','presetId'].includes(k)))throw new MetaApiError(400,'Invalid Meta API request.');
   const feature=META_API_FEATURES.find(f=>f.id===b.feature);if(!feature)throw new MetaApiError(400,'Choose an enabled Meta use case.');
   const credential=String(b.credential??feature.credential) as MetaCredential;
-  if(!['user','page','system','instagram','threads','app'].includes(credential))throw new MetaApiError(400,'Choose a configured credential type.');
+  if(!['user','page','system','instagram','threads','app','public'].includes(credential))throw new MetaApiError(400,'Choose a configured credential type.');
+  if(credential==='public'&&feature.id!=='embeds')throw new MetaApiError(400,'Tokenless requests are limited to official public embeds.');
   if(feature.host==='threads'&&credential!=='threads'||feature.host==='mcp'&&credential!=='user'&&credential!=='system'||feature.host==='facebook'&&credential==='threads'||feature.id!=='instagram'&&credential==='instagram')throw new MetaApiError(400,'This credential does not match the API host.');
   if(!['GET','POST','DELETE'].includes(String(b.method)))throw new MetaApiError(400,'Unsupported API method.');
   const path=typeof b.path==='string'?b.path.trim().replace(/^\//,''):'';
@@ -52,8 +53,9 @@ export function parseMetaRequest(input:unknown):MetaApiRequest{
   const presetId=b.presetId==null?null:String(b.presetId);if(presetId&&!feature.presets.some(p=>p.id===presetId))throw new MetaApiError(400,'Unknown API preset.');
   if(feature.host==='mcp'&&(path!=='tools'||!['GET','POST'].includes(String(b.method))||b.method==='POST'&&(typeof body.name!=='string'||!/^[A-Za-z0-9_.-]{1,120}$/.test(body.name)||!body.arguments||typeof body.arguments!=='object'||Array.isArray(body.arguments))))throw new MetaApiError(400,'Choose an official MCP tool and JSON arguments.');
   if(feature.id==='embeds'){
-    if(b.method!=='GET'||!['instagram_oembed','oembed_post','oembed_video'].includes(path))throw new MetaApiError(400,'Embeds support presentation-only reads.');
-    try{const u=new URL(query.url);if(u.protocol!=='https:'||u.username||u.password||!['www.instagram.com','instagram.com','www.facebook.com','facebook.com'].includes(u.hostname))throw new Error();}catch{throw new MetaApiError(400,'Enter a public Instagram or Facebook post URL.');}
+    if(b.method!=='GET'||!['instagram_oembed','oembed_post','oembed_video','threads_oembed'].includes(path))throw new MetaApiError(400,'Embeds support presentation-only reads.');
+    const hosts=path==='threads_oembed'?['www.threads.com','threads.com','www.threads.net','threads.net']:path==='instagram_oembed'?['www.instagram.com','instagram.com']:['www.facebook.com','facebook.com'];
+    try{const u=new URL(query.url);if(u.protocol!=='https:'||u.username||u.password||!hosts.includes(u.hostname))throw new Error();}catch{throw new MetaApiError(400,'Enter a public post URL for the selected embed platform.');}
   }
   return {feature:feature.id,credential,method:b.method as MetaApiRequest['method'],path,assetId,query,body,reason,presetId};
 }

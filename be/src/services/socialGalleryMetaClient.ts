@@ -20,11 +20,11 @@ export class SocialGalleryMetaClient{
   private async request(path:string,query:Record<string,string>,token=this.config.token):Promise<Json>{
     const url=new URL(`https://graph.facebook.com/${this.config.version}/${path}`);
     for(const [key,value] of Object.entries(query))url.searchParams.set(key,value);
-    url.searchParams.set('appsecret_proof',createHmac('sha256',this.config.appSecret).update(token).digest('hex'));
+    if(token)url.searchParams.set('appsecret_proof',createHmac('sha256',this.config.appSecret).update(token).digest('hex'));
     let response:Response;let payload:Json;
     try{
       const timeout=Math.min(this.config.timeoutMs,this.deadline-Date.now());if(timeout<=0)throw new Error('Work budget exceeded');
-      response=await this.fetchImpl(url,{method:'GET',headers:{Authorization:`Bearer ${token}`},redirect:'error',signal:AbortSignal.timeout(timeout)});
+      response=await this.fetchImpl(url,{method:'GET',headers:token?{Authorization:`Bearer ${token}`}:{},redirect:'error',signal:AbortSignal.timeout(timeout)});
       const reader=response.body?.getReader();let size=0;const chunks:Uint8Array[]=[];
       if(!reader)throw new Error('Empty response');
       for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>8*1024*1024){await reader.cancel();throw new Error('Response too large');}chunks.push(part.value);}
@@ -84,7 +84,7 @@ export class SocialGalleryMetaClient{
   }
   async embed(permalink:string):Promise<string>{
     const safe=instagramPermalink(permalink);if(!safe)throw new GalleryProviderError('invalid_response');
-    const p=await this.request('instagram_oembed',{url:safe,omitscript:'true',maxwidth:'658',fields:'html'},`${this.config.appId}|${this.config.appSecret}`);
+    const p=await this.request('instagram_oembed',{url:safe,omitscript:'true',maxwidth:'658',fields:'html'},'');
     if(typeof p.html!=='string'||p.html.length>100000||!p.html.includes('instagram-media'))throw new GalleryProviderError('invalid_response');
     return p.html;
   }

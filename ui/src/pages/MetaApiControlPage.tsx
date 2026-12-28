@@ -6,6 +6,7 @@ import {Link,useSearchParams} from 'react-router-dom';
 import {metaDelete,metaGet,metaPost,metaPut,type MetaCredential,type MetaDiscovery,type MetaFeature,type MetaOperation,type MetaRequest,type MetaStatus} from '../api/metaControl';
 import {apiErrorMessage} from '../utils/apiErrorMessage';
 import './MetaApiControlPage.css';
+import MetaWorkflowPanel from './MetaWorkflowPanel';
 const stamp=(v?:string|null)=>v?new Date(v).toLocaleString():'—';
 const pretty=(v:unknown)=>JSON.stringify(v,null,2);
 function Json({value}:{value:unknown}){return <ScrollArea.Autosize mah={480}><Code block className="meta-json">{pretty(value)}</Code></ScrollArea.Autosize>;}
@@ -17,18 +18,20 @@ export default function MetaApiControlPage(){
   const feature=status.data?.features.find(f=>f.id===featureId);
   useEffect(()=>{setAssetScope(status.data?.allowedAssets??[]);},[status.data]);
   const action=async(fn:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await fn();await client.invalidateQueries({queryKey:['meta-control']});}catch(e){setError(apiErrorMessage(e,'Meta action failed.'));}finally{setBusy(false);}};
-  const choose=(f:MetaFeature)=>{setFeatureId(f.id);setTab('workbench');};
+  const choose=(f:MetaFeature)=>{setFeatureId(f.id);setTab(status.data?.workflows?'manage':'workbench');};
   return <Stack p={{base:'xs',sm:'md'}}>
     <Group justify="space-between"><Group><IconApi size={30}/><Title order={2}>Meta Controls</Title><Badge variant="light">{status.data?.features.length??14} Use Cases</Badge></Group><Button component={Link} to="/settings/control-panel" variant="light" leftSection={<IconKey size={17}/>}>Connection Settings</Button></Group>
     {(error||status.error)&&<Alert color="red" role="alert" withCloseButton onClose={()=>setError('')}>{error||apiErrorMessage(status.error,'Unable to load Meta controls.')}</Alert>}
     {params.get('connection')&&<Alert color={params.get('connection')==='connected'?'green':'red'}>{params.get('connection')==='connected'?'Account authorization saved. Check the connection and select its assets.':'Authorization did not complete. Check the registered callback URL, then reconnect.'}</Alert>}
-    <Tabs value={tab} onChange={setTab}><Tabs.List justify="center"><Tabs.Tab value="features" leftSection={<IconApi size={17}/>}>Features</Tabs.Tab><Tabs.Tab value="workbench" leftSection={<IconPlayerPlay size={17}/>}>API Workbench</Tabs.Tab><Tabs.Tab value="connections" leftSection={<IconPlugConnected size={17}/>}>Connections</Tabs.Tab><Tabs.Tab value="history" leftSection={<IconHistory size={17}/>}>History</Tabs.Tab><Tabs.Tab value="webhooks" leftSection={<IconWebhook size={17}/>}>Webhooks</Tabs.Tab></Tabs.List></Tabs>
+    <Tabs value={tab} onChange={setTab}><Tabs.List justify="center"><Tabs.Tab value="features" leftSection={<IconApi size={17}/>}>Features</Tabs.Tab><Tabs.Tab value="manage" leftSection={<IconPlayerPlay size={17}/>}>Manage</Tabs.Tab><Tabs.Tab value="workbench">Advanced API</Tabs.Tab><Tabs.Tab value="connections" leftSection={<IconPlugConnected size={17}/>}>Connections</Tabs.Tab><Tabs.Tab value="history" leftSection={<IconHistory size={17}/>}>History</Tabs.Tab><Tabs.Tab value="webhooks" leftSection={<IconWebhook size={17}/>}>Webhooks</Tabs.Tab></Tabs.List></Tabs>
     {status.isLoading?<Center p="xl"><Loader/></Center>:status.data&&<>
       {tab==='features'&&<SimpleGrid cols={{base:1,sm:2,lg:3}}>{status.data.features.map(f=>{
         const credential=status.data!.credentials[f.credential];const scopes=credential?.health?.scopes;const missing=Array.isArray(scopes)?f.scopes.filter(s=>!scopes.includes(s)):null;
-        const label=!credential?.configured&&f.credential!=='app'?'Connect Account':f.credential==='app'&&!status.data!.appConfigured?'Configure App':missing?.length?'Permission Required':credential?.health?.valid===false?'Reconnect Required':credential?.health?.valid===true?'Connection Verified':'Check Connection';
+        const availability=status.data!.availability?.[f.id];
+        const label=availability?.blocked?'Unavailable':f.credential==='public'?'Public Embeds':!credential?.configured&&f.credential!=='app'?'Connect Account':f.credential==='app'&&!status.data!.appConfigured?'Configure App':missing?.length?'Permission Required':credential?.health?.valid===false?'Reconnect Required':credential?.health?.valid===true?'Connection Verified':'Check Connection';
         return <Paper key={f.id} withBorder radius="lg" p="lg" className="meta-feature"><Stack h="100%" align="center" ta="center"><Badge color={label==='Connection Verified'?'green':label==='Permission Required'?'orange':'gray'}>{label}</Badge><Title order={3}>{f.name}</Title><Text size="sm" c="dimmed" style={{flex:1}}>{f.description}</Text>{f.prerequisite&&<Text size="xs" c="dimmed">{f.prerequisite}</Text>}<Group justify="center"><Button variant="light" rightSection={<IconArrowRight size={16}/>} onClick={()=>choose(f)}>Open Controls</Button><ActionIcon component="a" href={f.docs} target="_blank" rel="noopener noreferrer" aria-label={`${f.name} documentation`} variant="subtle"><IconExternalLink size={18}/></ActionIcon></Group></Stack></Paper>;
       })}</SimpleGrid>}
+      {tab==='manage'&&<MetaWorkflowPanel status={status.data} feature={feature} onFeature={setFeatureId}/>}
       {tab==='workbench'&&<MetaWorkbench status={status.data} feature={feature} onFeature={setFeatureId}/>}
       {tab==='connections'&&<Stack><SimpleGrid cols={{base:1,sm:2,lg:3}}>{Object.entries(status.data.credentials).map(([kind,c])=><Paper key={kind} withBorder radius="lg" p="md"><Stack align="center" ta="center"><Title order={3}>{kind[0].toUpperCase()+kind.slice(1)} Connection</Title><Badge color={!c.configured?'gray':c.health?.valid?'green':c.health?.valid===false?'red':'blue'}>{!c.configured?'Not Configured':c.health?.valid?'Verified':c.health?.valid===false?'Check Failed':'Configured · Not Checked'}</Badge>
         <Text size="sm">Expires: {c.health?.expiresAt?stamp(c.health.expiresAt):c.health?.valid&&['page','system'].includes(kind)?'No Fixed Expiry · Revocable':'Unknown'}</Text>{c.health?.dataAccessExpiresAt&&<Text size="sm">Data Access: {stamp(c.health.dataAccessExpiresAt)}</Text>}<Text size="xs" c="dimmed">Last Check: {stamp(c.health?.checkedAt)}</Text>
@@ -53,7 +56,7 @@ function MetaWorkbench({status,feature,onFeature}:{status:MetaStatus;feature?:Me
   const [method,setMethod]=useState<'GET'|'POST'|'DELETE'>('GET'),[path,setPath]=useState(''),[query,setQuery]=useState('{}'),[body,setBody]=useState('{}'),[reason,setReason]=useState(''),[preview,setPreview]=useState<MetaOperation|null>(null),[result,setResult]=useState<MetaOperation|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [tools,setTools]=useState<{name:string;description?:string;inputSchema?:unknown}[]>([]),[tool,setTool]=useState<string|null>(null);
   const preset=feature?.presets.find(p=>p.id===presetId);
-  useEffect(()=>{setPresetId(null);setCredential(feature?.credential??'page');setMethod('GET');setPath(feature?.id==='ads-mcp'?'tools':'');setBody('{}');setQuery('{}');setResult(null);setPreview(null);setError('');setTools([]);setTool(null);},[feature?.id,feature?.credential]);
+  useEffect(()=>{setPresetId(null);setCredential(feature?.credential??'page');setAsset(feature?.id==='embeds'?'me':null);setMethod('GET');setPath(feature?.id==='ads-mcp'?'tools':'');setBody('{}');setQuery('{}');setResult(null);setPreview(null);setError('');setTools([]);setTool(null);},[feature?.id,feature?.credential]);
   useEffect(()=>{if(preset){setMethod(preset.method);setQuery(pretty(preset.query??{}));setBody(pretty(preset.body??{}));setPath(preset.path.replaceAll('{asset}',asset??'').replaceAll('{resource}',resource));setPreview(null);}},[preset,asset,resource]);
   useEffect(()=>{setPreview(null);},[path,query,body,reason,method,asset,credential]);
   const perform=async(fn:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await fn();}catch(e){setError(apiErrorMessage(e,'The Meta request failed.'));}finally{setBusy(false);}};
@@ -66,8 +69,8 @@ function MetaWorkbench({status,feature,onFeature}:{status:MetaStatus;feature?:Me
   const resultData=(result?.result as {data?:{paging?:{next?:string};nextCursor?:string}})?.data;
   return <Stack><Paper withBorder radius="lg" p="lg"><Stack>{error&&<Alert color="red">{error}</Alert>}<SimpleGrid cols={{base:1,sm:2}}><Select label="Use Case" data={status.features.map(f=>({value:f.id,label:f.name}))} value={feature?.id??null} onChange={onFeature} searchable/>
     <Select label="Preset" placeholder="Custom Request" clearable data={feature?.presets.map(p=>({value:p.id,label:p.name}))??[]} value={presetId} onChange={setPresetId} disabled={!feature||feature.id==='ads-mcp'} searchable/>
-    <Select label="Parent Asset" searchable data={[...new Set([...status.allowedAssets,...(['threads','instagram','fundraisers','app-ads'].includes(feature?.id??'')?['me']:[])])]} value={asset} onChange={setAsset}/>
-    <Select label="Credential" data={(['user','page','system','instagram','threads','app'] as const).map(v=>({value:v,label:v[0].toUpperCase()+v.slice(1)}))} value={credential} onChange={v=>setCredential(v as MetaCredential)}/>
+    <Select label="Parent Asset" searchable data={[...new Set([...status.allowedAssets,...(['threads','instagram','fundraisers','app-ads','embeds'].includes(feature?.id??'')?['me']:[])])]} value={asset} onChange={setAsset}/>
+    <Select label="Credential" data={(['user','page','system','instagram','threads','app','public'] as const).map(v=>({value:v,label:v[0].toUpperCase()+v.slice(1)}))} value={credential} onChange={v=>setCredential(v as MetaCredential)}/>
     {preset?.path.includes('{resource}')&&<TextInput label="Selected Resource ID" value={resource} onChange={e=>setResource(e.currentTarget.value)}/>}</SimpleGrid>
     {feature?.prerequisite&&<Text size="sm" c="dimmed" ta="center">{feature.prerequisite}</Text>}
     <Group align="end"><Select label="Method" w={130} data={feature?.id==='ads-mcp'?['GET','POST']:['GET','POST','DELETE']} value={method} onChange={v=>setMethod(v as typeof method)}/><TextInput label={feature?.id==='ads-mcp'?'MCP Resource':'Relative Resource Path'} value={path} onChange={e=>setPath(e.currentTarget.value)} style={{flex:1}} placeholder={feature?.id==='ads-mcp'?'tools':'134017720065423/albums'}/></Group>

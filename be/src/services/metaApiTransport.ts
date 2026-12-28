@@ -4,6 +4,7 @@ import type {MetaApiConfig} from '../config/metaApiConfig.js';
 import {MetaApiError,type MetaApiRequest,sanitizeMetaValue} from './metaApiPolicy.js';
 export type MetaTransportResult={httpStatus:number|null;data:unknown;errorCode:string|null;message:string|null;uncertain:boolean};
 export function metaCredential(c:MetaApiConfig,kind:MetaCredential):string{
+  if(kind==='public')return '';
   const token=kind==='app'?c.appId&&c.appSecret?`${c.appId}|${c.appSecret}`:'':c.tokens[kind];
   if(!token)throw new MetaApiError(409,`Configure or authorize the ${kind} credential first.`,'not_connected');return token;
 }
@@ -17,13 +18,14 @@ export async function boundedMetaJson(response:Response,maxBytes=8*1024*1024):Pr
 export async function performMetaGraphRequest(c:MetaApiConfig,r:MetaApiRequest,fetchImpl:typeof fetch=fetch):Promise<MetaTransportResult>{
   const feature=META_API_FEATURES.find(f=>f.id===r.feature)!;
   if(feature.host==='mcp'){const {performMetaMcpRequest}=await import('./metaApiMcpService.js');return performMetaMcpRequest(c,r,fetchImpl);}
-  const token=metaCredential(c,r.credential);const host=r.credential==='instagram'?'graph.instagram.com':feature.host==='threads'?'graph.threads.com':'graph.facebook.com';
-  const version=feature.host==='threads'?c.threadsVersion:c.version;const url=new URL(`https://${host}/${version}/${r.path}`);
+  const threadsEmbed=r.feature==='embeds'&&r.path==='threads_oembed';
+  const token=metaCredential(c,r.credential);const host=r.credential==='instagram'?'graph.instagram.com':feature.host==='threads'||threadsEmbed?'graph.threads.com':'graph.facebook.com';
+  const version=feature.host==='threads'||threadsEmbed?c.threadsVersion:c.version;const url=new URL(`https://${host}/${version}/${threadsEmbed?'oembed':r.path}`);
   for(const [key,value] of Object.entries(r.query))url.searchParams.set(key,value);
-  if(host==='graph.facebook.com'&&c.appSecret)url.searchParams.set('appsecret_proof',createHmac('sha256',c.appSecret).update(token).digest('hex'));
+  if(token&&host==='graph.facebook.com'&&c.appSecret)url.searchParams.set('appsecret_proof',createHmac('sha256',c.appSecret).update(token).digest('hex'));
   let response:Response;let data:unknown;
   try{
-    response=await fetchImpl(url,{method:r.method,headers:{Authorization:`Bearer ${token}`,...(r.method!=='GET'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
+    response=await fetchImpl(url,{method:r.method,headers:{...(token?{Authorization:`Bearer ${token}`} : {}),...(r.method!=='GET'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
       ...(r.method!=='GET'?{body:new URLSearchParams(Object.entries(r.body).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]))}:{}),redirect:'error',signal:AbortSignal.timeout(c.timeoutMs??30000)});
     data=await boundedMetaJson(response);
   }catch{return {httpStatus:null,data:null,errorCode:'transport',message:r.method==='GET'?'The provider request did not complete.':'The provider outcome is uncertain. Check Meta before preparing another write.',uncertain:r.method!=='GET'};}
