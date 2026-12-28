@@ -88,6 +88,7 @@ const completeBooking = {
 describe('whatsappTemplateVariableService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (Product.findByPk as jest.Mock).mockResolvedValue(null);
     bookingFindByPk.mockResolvedValue(completeBooking);
     bookingAddonFindAll.mockResolvedValue([
       { quantity: 2, platformAddonName: 'T-shirt', addon: null },
@@ -263,6 +264,64 @@ describe('whatsappTemplateVariableService', () => {
         }],
       },
     ]);
+  });
+
+  it.each([
+    ['ktk_pub_crawl_reminder', 'en_US', '{{1}}'],
+    ['ktk_pub_crawl_reminder_es', 'es', '{{1}}'],
+    ['ktk_pub_crawl_reminder', 'en_US', 'https://maps.app.goo.gl/{{1}}'],
+    ['ktk_pub_crawl_reminder_es', 'es', 'https://maps.app.goo.gl/{{1}}'],
+  ])('uses the exact product map URL for %s with %s and %s', async (name, language, url) => {
+    const definition: WhatsAppTemplateDefinition = {
+      name, language, category: 'UTILITY', parameterFormat: 'POSITIONAL', messageSendTtlSeconds: null,
+      components: [
+        { type: 'BODY', text: 'Hi {{1}}' },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Directions', url }] },
+      ],
+      bookingBindings: { body: ['guest_first_name'], buttons: { 0: ['meeting_point_map_url'] } },
+    };
+    for (const [productId, code] of [[28, 'RegularMeetingPoint'], [32, 'NyeMeetingPoint']] as const) {
+      const mapUrl = `https://maps.app.goo.gl/${code}`;
+      bookingFindByPk.mockResolvedValue({ ...completeBooking, productId });
+      (Product.findByPk as jest.Mock).mockResolvedValue({ storefrontConfig: { content: { meetingPoint: {
+        name: productId === 28 ? 'Adam Mickiewicz Monument' : 'Frantic Club', mapUrl,
+      } } } });
+      const preview = await renderWhatsAppTemplatePreview(definition, { bookingId: 42 });
+      expect(preview.buttons[0].url).toBe(mapUrl);
+      expect(preview.variables.find(variable => variable.key === 'meeting_point_map_url')?.value).toBe(mapUrl);
+      expect(preview.missingVariables).toEqual([]);
+      const payload = await buildWhatsAppTemplateSendComponents(definition, { bookingId: 42 });
+      expect(payload).toContainEqual({
+        type: 'button', sub_type: 'url', index: '0',
+        parameters: [{ type: 'text', text: url === '{{1}}' ? mapUrl : code }],
+      });
+    }
+    expect((await renderWhatsAppTemplatePreview(definition)).buttons[0].url)
+      .toBe('https://maps.app.goo.gl/ExampleMeetingPoint');
+  });
+
+  it.each([
+    'https://other.example/MeetingPoint',
+    'http://maps.app.goo.gl/MeetingPoint',
+    'https://maps.app.goo.gl/MeetingPoint?extra=1',
+    'https://maps.app.goo.gl.evil.example/MeetingPoint',
+    'https://user:password@maps.app.goo.gl/MeetingPoint',
+    'not a URL',
+  ])('blocks incompatible map URLs instead of appending them to a different destination: %s', async mapUrl => {
+    bookingFindByPk.mockResolvedValue({ ...completeBooking, productId: 28 });
+    (Product.findByPk as jest.Mock).mockResolvedValue({ storefrontConfig: { content: { meetingPoint: { name: 'Meeting point', mapUrl } } } });
+    const definition: WhatsAppTemplateDefinition = {
+      ...namedTemplate('Directions'),
+      components: [
+        { type: 'BODY', text: 'Directions' },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Map', url: 'https://maps.app.goo.gl/{{1}}' }] },
+      ],
+      bookingBindings: { buttons: { 0: ['meeting_point_map_url'] } },
+    };
+    await expect(renderWhatsAppTemplatePreview(definition, { bookingId: 42 }))
+      .rejects.toMatchObject({ code: 'INVALID_MEETING_POINT_URL' });
+    await expect(buildWhatsAppTemplateSendComponents(definition, { bookingId: 42 }))
+      .rejects.toMatchObject({ code: 'INVALID_MEETING_POINT_URL' });
   });
 
   it('supports explicit positional bindings independently for each component', async () => {

@@ -7,6 +7,7 @@ jest.mock('../../config/database.js',()=>({__esModule:true,default:{transaction:
 import type { NormalizedWhatsAppTemplateEvent } from '../../types/whatsapp.js';
 import {
   buildWhatsAppTemplateSendComponents,
+  whatsAppTemplateUrlParameter,
 } from '../whatsappTemplateVariableService.js';
 
 jest.mock('../../config/whatsappConfig.js', () => ({
@@ -89,9 +90,15 @@ jest.mock('../whatsappTemplateVariableService.js', () => ({
       sensitivity: 'customer',
       nullable: false,
     },
+    {
+      key: 'meeting_point_map_url', label: 'Meeting point map URL', description: 'Configured map URL',
+      source: 'products.storefront_config.content.meetingPoint.mapUrl', dataType: 'text',
+      sampleValue: 'https://maps.app.goo.gl/ExampleMeetingPoint', sensitivity: 'booking', nullable: true,
+    },
   ]),
   buildWhatsAppTemplateSendComponents: jest.fn(),
   renderWhatsAppTemplatePreview: jest.fn(),
+  whatsAppTemplateUrlParameter: jest.fn().mockReturnValue('ExampleMeetingPoint'),
 }));
 
 import {
@@ -401,6 +408,26 @@ describe('whatsappTemplateManagementService', () => {
       source: 'operation',
       actorId: 91,
     }));
+  });
+
+  it('uses the map button resolver for provider review examples as well as sends', async () => {
+    const graph = makeGraphClient();
+    graph.createMessageTemplate.mockResolvedValue({ id: '444555666', status: 'PENDING', category: 'UTILITY' });
+    graph.getMessageTemplate.mockRejectedValue(new Error('not visible yet'));
+    templateModel.create.mockImplementation(async (values: Record<string, unknown>) => makeTemplate(values));
+    await createManagedWhatsAppTemplate({
+      name: 'map_reminder', language: 'en_US', category: 'UTILITY', parameterFormat: 'POSITIONAL',
+      components: [
+        { type: 'BODY', text: 'Your meeting point' },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Directions', url: 'https://maps.app.goo.gl/{{1}}' }] },
+      ],
+      bookingBindings: { buttons: { 0: ['meeting_point_map_url'] } },
+    }, 91, graph as never);
+    expect(whatsAppTemplateUrlParameter).toHaveBeenCalledWith(
+      'https://maps.app.goo.gl/{{1}}', 'meeting_point_map_url', 'https://maps.app.goo.gl/ExampleMeetingPoint',
+    );
+    expect(graph.createMessageTemplate.mock.calls[0][2].components[1].buttons[0].example)
+      .toEqual(['ExampleMeetingPoint']);
   });
 
   it.each([
