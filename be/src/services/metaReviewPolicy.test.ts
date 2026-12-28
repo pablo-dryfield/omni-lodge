@@ -1,7 +1,7 @@
 import type {MetaReviewConfig} from '../config/metaReviewConfig.js';
 import {META_REVIEW_ACTIONS,META_REVIEW_TEXT,assertReviewOpen,buildReviewRequest,parseReviewInput,restrictReviewResult,reviewActionAvailable} from './metaReviewPolicy.js';
 const config=():MetaReviewConfig=>({
-  enabled:true,dailyWriteLimit:25,challengeMinutes:10,expiresAt:'2099-12-31T23:59:59Z',publicOrigin:'https://review.example.test',facebookTester:'444',instagramTester:'555',facebookBoundAt:'2026-12-28T10:00:00Z',instagramBoundAt:'2026-12-28T10:00:00Z',adAccount:'act_666',catalog:'777',fingerprint:'synthetic',
+  enabled:true,dailyWriteLimit:25,challengeMinutes:10,expiresAt:'2099-12-31T23:59:59Z',publicOrigin:'https://review.example.test',facebookTester:'444',instagramTester:'555',facebookBoundAt:'2026-12-28T10:00:00Z',instagramBoundAt:'2026-12-28T10:00:00Z',adAccount:'act_666',catalog:'777',threadsLookupUsername:'threads',fingerprint:'synthetic',
   meta:{appId:'111',appSecret:'synthetic',pageId:'222',instagramId:'333',tokens:{page:'synthetic-page-token',user:'synthetic-user-token',threads:'synthetic-threads-token',system:'',instagram:''},allowedAssets:['act_666','777']} as MetaReviewConfig['meta'],
 });
 describe('restricted Meta reviewer policy',()=>{
@@ -42,6 +42,11 @@ describe('restricted Meta reviewer policy',()=>{
   test('account insight time series do not mix the incompatible total-value profile metric',()=>{
     const request=buildReviewRequest({actionId:'instagram-account-insights'},config(),[]);
     expect(request.query.metric).toBe('reach');expect(request.query.fields).toBe('name,period,values');
+  });
+  test('public Threads lookup uses the administrator sample, never a caller-supplied profile',()=>{
+    expect(buildReviewRequest({actionId:'threads-lookup'},config(),[]).query.username).toBe('threads');
+    expect(buildReviewRequest({actionId:'threads-lookup'},{...config(),threadsLookupUsername:'meta'},[]).query.username).toBe('meta');
+    expect(()=>parseReviewInput({actionId:'threads-lookup',username:'another-profile'})).toThrow();
   });
   test('prevents deletion or publication of production or wrong-kind resources',()=>{
     expect(()=>buildReviewRequest({actionId:'page-delete',resourceId:'222_999'},config(),[{id:'222_999',kind:'page-post',created:false}])).toThrow();

@@ -30,7 +30,7 @@ export const META_REVIEW_ACTIONS:ReviewAction[]=[
   action('threads-replies','Test Thread Replies','threads','GET','thread',true),
   action('threads-hide','Hide Test Thread Reply','threads','POST','thread-reply'),action('threads-restore','Restore Test Thread Reply','threads','POST','thread-reply'),
   action('threads-insights','Test Thread Insights','threads','GET','thread',true),action('threads-mentions','Business Mentions','threads'),
-  action('threads-search','Public Threads Keyword Search','threads'),action('threads-lookup','Public Business Profile Lookup','threads'),
+  action('threads-search','Public Threads Keyword Search','threads'),action('threads-lookup','Public Threads Profile Lookup','threads'),
   action('messenger-conversations','Designated Messenger Test Conversation','messenger'),
   action('messenger-messages','Designated Messenger Test Messages','messenger','GET','messenger-conversation'),
   action('messenger-reply','Reply To Designated Messenger Tester','messenger','POST',undefined,false,true),
@@ -106,7 +106,7 @@ export function buildReviewRequest(input:unknown,c:MetaReviewConfig,resources:Re
     case 'threads-insights':get(`${id}/insights`,'name,period,values',{metric:'views,likes,replies,reposts,quotes'});break;
     case 'threads-mentions':get('me/mentions','id,text,timestamp,permalink,username');break;
     case 'threads-search':get('keyword_search','id,text,media_type,permalink,timestamp,username',{q:'Krawl Through Krakow',search_type:'RECENT',search_mode:'KEYWORD'});break;
-    case 'threads-lookup':get('profile_lookup','username,name,profile_picture_url,biography,follower_count',{username:'krawlthroughkrakow'});break;
+    case 'threads-lookup':get('profile_lookup','username,name,profile_picture_url,biography,follower_count',{username:c.threadsLookupUsername});break;
     case 'messenger-conversations':get(`${p}/conversations`,'id,updated_time,participants',{user_id:c.facebookTester});break;
     case 'instagram-conversations':get(`${ig}/conversations`,'id,updated_time,participants',{platform:'instagram',user_id:c.instagramTester});break;
     case 'messenger-messages':case 'instagram-messages':get(`${id}/messages`,'id,created_time,from,to,message,attachments');break;
