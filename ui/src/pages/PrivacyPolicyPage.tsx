@@ -10,7 +10,7 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
       description="OmniLodge mobile, web, and connected operational workflows."
     >
       <Stack gap="lg">
-        <Text c="dimmed">Effective date: September 9, 2026</Text>
+        <Text c="dimmed">Effective date: December 28, 2026</Text>
 
         <Text style={{ lineHeight: 1.75 }}>
           OmniLodge provides mobile and web tools for authorized staff and internal users. It may
@@ -32,6 +32,8 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             <List.Item>For a connected WhatsApp Business number, recent normalized message content, provider message and reply-context identifiers, message type and direction, timestamps, delivery, edit, or revocation state, contact display name, a keyed pseudonymous contact identifier, and the last four digits of the contact&apos;s phone number</List.Item>
             <List.Item>During webhook processing, sender and recipient WhatsApp identifiers and normalized message events may be held temporarily in an encrypted processing queue; after successful processing, the retained message record replaces the full contact identifier with the keyed contact identifier and phone-number suffix</List.Item>
             <List.Item>WhatsApp connection metadata such as the selected WhatsApp Business Account and phone-number identifiers, webhook delivery hashes, synchronization request identifiers and status, connection health, and encrypted access credentials</List.Item>
+            <List.Item>When an administrator enables other Meta connections: authorized Facebook, Instagram, Threads, business and advertising asset identifiers; granted permissions and connection health; encrypted credentials; selected posts, media URLs, captions and engagement totals; comments, conversations, lead-form responses, catalog information and advertising reports requested through those connections</List.Item>
+            <List.Item>Encrypted previews and results of administrator-requested Meta operations, signed webhook events, and actor/time audit records. Optional fundraiser or mobile-app monetization data is available only where the provider and account are eligible</List.Item>
             <List.Item>Technical diagnostics such as error messages and stack traces, failed API method and path, HTTP status, request reference, app release, page route, timestamps, browser and device information, and a short sequence of navigation or interface actions immediately before a failure</List.Item>
             <List.Item>For authenticated users, error diagnostics may be linked to the internal user account that experienced the problem. Session and network identifiers used for diagnostics are stored as keyed pseudonymous hashes</List.Item>
           </List>
@@ -47,6 +49,8 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             <List.Item>Process recent inbound messages and outbound WhatsApp Business App message echoes for an administrator-authorized business number and prepare private, read-only operational summaries</List.Item>
             <List.Item>If the administrator elects Meta&apos;s history-sharing option, process eligible recent message history for the same operational summaries</List.Item>
             <List.Item>Maintain and diagnose the administrator-authorized WhatsApp connection, including webhook and synchronization status</List.Item>
+            <List.Item>Carry out administrator-requested Meta reporting, content, messaging, lead, catalog and advertising workflows within configured asset permissions. External writes require a preview and separate confirmation; enabling a connection does not automatically publish, message customers or create advertising spend</List.Item>
+            <List.Item>Synchronize and curate authorized Instagram media metadata for selected public galleries. Hidden, unpublished or unavailable items are excluded from public delivery; public presentation data is not used to identify individual followers</List.Item>
             <List.Item>Protect the service and investigate technical issues or misuse</List.Item>
             <List.Item>Detect, group, prioritize, reproduce, and resolve browser, API, background-process, and server failures</List.Item>
           </List>
@@ -77,6 +81,12 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             authorized brief consumer. When a business administrator connects WhatsApp, Meta
             Platforms, Inc. processes WhatsApp account, authorization, message, media, and webhook
             data as required to provide the WhatsApp Business Platform.
+            Other administrator-enabled Meta connections exchange the selected account, content,
+            reporting or messaging data with Meta to perform the requested operation. Published
+            gallery endpoints expose only selected public media metadata and provider media URLs,
+            not private conversations, leads or access credentials. Optional official embeds may
+            contact Meta when a viewing website chooses to load them; that website controls its
+            own third-party loading and consent behavior.
             Cloudflare, Inc. provides network delivery and security services for OmniLodge and may
             process request metadata and webhook payloads while delivering them to the OmniLodge
             backend. RackNerd LLC hosts the self-managed OmniLodge backend on a virtual private
@@ -113,7 +123,7 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             hourly purge removes records after they leave that window. Encrypted webhook processing
             jobs are deleted after successful processing; failed or unprocessed jobs are subject to
             a seven-day queue-retention limit and the same hourly purge. Synced WhatsApp address-book data,
-            media files, and Meta media identifiers are not retained. Connection-health, security,
+            media files, and WhatsApp media identifiers are not retained by that brief store. Connection-health, security,
             and webhook delivery records may be retained separately when needed to protect or operate
             the service. Data removed from the live database may remain in Google Drive backup copies
             until those backup copies are deleted; backup copies are used for service recovery.
@@ -122,6 +132,15 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             regressions. Administrators may run the configured cleanup process sooner when appropriate.
             Locally stored session data may remain on a device until the user signs out, the app
             clears the session, or the app data is removed.
+          </Text>
+          <Text style={{ lineHeight: 1.75 }}>
+            The separate Meta Controls module retains encrypted operation results and webhook
+            payloads for a configurable one to ninety days, normally thirty days. Unresolved
+            external writes remain until their outcome is reviewed. Non-content action audit
+            records may be retained longer for accountability. Instagram gallery metadata and
+            curation remain while needed to operate the configured galleries; disconnecting a
+            credential alone does not erase stored history. Administrators can stop public feed
+            publication, and verified deletion requests also apply to these records.
           </Text>
         </Stack>
 
@@ -141,6 +160,7 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             <List.Item>Users may contact their OmniLodge administrator regarding access, correction, or removal requests related to platform data</List.Item>
             <List.Item>WhatsApp conversation participants and administrators of a connected business may use the published data-deletion page to request deletion of WhatsApp-related data</List.Item>
             <List.Item>A business administrator may choose whether to share eligible message history during Meta&apos;s onboarding flow</List.Item>
+            <List.Item>Administrators may disconnect other Meta credentials locally, revoke authorization in Meta, unpublish galleries, or request deletion using the data-deletion page. Disconnecting stops future use of that credential; it does not reverse a post, message, ad change or other operation already completed in Meta</List.Item>
           </List>
         </Stack>
 
@@ -182,8 +202,8 @@ const PrivacyPolicyPage = ({ title }: GenericPageProps) => {
             color: '#6a5514',
           }}
         >
-          This page reflects the current OmniLodge application and WhatsApp integration behavior as
-          of September 9, 2026.
+          This page describes OmniLodge and its optional connected integrations. A configured
+          integration remains subject to its provider&apos;s permissions and eligibility rules.
         </Text>
       </Stack>
     </LegalPageLayout>

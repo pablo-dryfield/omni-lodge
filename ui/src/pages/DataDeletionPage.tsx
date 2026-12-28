@@ -16,6 +16,15 @@ const DataDeletionPage = ({ title }: GenericPageProps) => {
         </Text>
 
         <Text style={{ lineHeight: 1.75 }}>
+          You may also request deletion of data processed through administrator-enabled Facebook,
+          Instagram, Threads or other Meta connections, including lead, message, gallery and
+          operation-history data that relates to you. Identify the connected business or social
+          account and, if relevant, a public post reference or approximate interaction date. We
+          verify the request before changing another person&apos;s or business&apos;s records. Local
+          deletion does not itself delete content already published on a Meta platform.
+        </Text>
+
+        <Text style={{ lineHeight: 1.75 }}>
           This process is available to OmniLodge users, WhatsApp participants whose conversations,
           including outbound message echoes, were processed through a business&apos;s connected WhatsApp
           number, and administrators of that connected business. The normalized WhatsApp message
