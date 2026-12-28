@@ -147,6 +147,9 @@ export const getCurrentUserAccess = async (req: AuthenticatedRequest, res: Respo
     } catch { /* Missing/unavailable membership storage grants no partner access. */ }
   }
   const scopedPayload = (payload: AccessControlPayload) => {
+    if (req.authContext?.roleSlug === 'meta-reviewer') {
+      return { pages: payload.pages.filter(page => page === 'meta-review'), modules: Object.fromEntries(Object.entries(payload.modules).filter(([module]) => module === 'meta-review')) };
+    }
     if (isExternalPortalRole(req.authContext?.roleSlug)) {
       const portalPages = req.authContext?.roleSlug === 'partner' ? ['partners'] : ['affiliates', 'partners'];
       return { pages: [...new Set([...payload.pages.filter(page => portalPages.includes(page)), ...(partnerMember ? ['partners'] : [])])],

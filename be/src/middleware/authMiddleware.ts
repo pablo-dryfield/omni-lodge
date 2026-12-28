@@ -1,4 +1,5 @@
 import {validLoginSession} from '../services/systemManagement/loginSessions.js';
+import {createHash} from 'node:crypto';
 import { loadWorkspaceAccount } from '../services/databaseWorkspace/appMetadata.js';
 import { Response, NextFunction } from 'express';
 import jwt, { JwtPayload } from 'jsonwebtoken';
@@ -16,6 +17,7 @@ import { queryDiagnosticsService } from '../services/queryDiagnosticsService.js'
 import { isStaffPayoutReceiptAccessPayload } from '../services/staffPayoutReceiptAccessTokenService.js';
 import { enforceProductScopedApiBoundary } from './productScopedApiBoundary.js';
 import { enforceExternalPortalApiBoundary } from './externalPortalApiBoundary.js';
+import { enforceMetaReviewerApiBoundary } from './metaReviewApiBoundary.js';
 
 dotenv.config();
 
@@ -83,6 +85,7 @@ const authenticateJWT = async (
     if (decoded.jti && !(await validLoginSession(decoded.jti, decoded.id))) {
       res.status(403).json({error:'Session expired. Please sign in again.'}); return;
     }
+    if(typeof decoded.jti==='string')req.metaReviewSessionId=createHash('sha256').update(decoded.jti).digest('hex');
     const user =
       profile === 'workspace'
         ? ((await loadWorkspaceAccount(decoded.id)) as unknown as
@@ -212,6 +215,7 @@ const authenticateJWT = async (
     setRequestContextValue('roleName', role?.name ?? null);
     setRequestContextValue('roleSlug', roleSlug);
 
+    if (!enforceMetaReviewerApiBoundary(req, res)) return;
     if (!enforceExternalPortalApiBoundary(req, res)) return;
     await enforceProductScopedApiBoundary(req, res, next);
   } catch (error) {

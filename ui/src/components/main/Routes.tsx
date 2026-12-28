@@ -33,6 +33,7 @@ const ChannelNumbers = lazyRoute(() => import("../../pages/ChannelNumbers"), loa
 const MarketingPage = lazy(() => import("../../pages/MarketingPage"));
 const Competitors = lazy(() => import("../../pages/Competitors"));
 const SocialMediaPage = lazy(() => import("../../pages/SocialMediaPage"));
+const MetaReviewPage = lazy(() => import("../../pages/MetaReviewPage"));
 const SearchConsolePage = lazy(() => import("../../pages/SearchConsolePage"));
 const AffiliatesPage = lazy(() => import("../../pages/AffiliatesPage"));
 const PartnersPage = lazy(() => import("../../pages/PartnersPage"));
@@ -134,6 +135,9 @@ const RouteFallback = () => (
 const Routes = () => {
   const session = useAppSelector(state => state.session);
   const location = useLocation();
+  if(session.roleSlug==='meta-reviewer'&&!['/meta-review','/privacy-policy','/data-deletion','/terms','/terms-and-conditions'].includes(location.pathname.replace(/\/+$/,''))){
+    return <Navigate to="/meta-review" replace/>;
+  }
   if (!externalPortalPageAllowed(session.roleSlug, location.pathname, Boolean(session.affiliatePartner))) {
     return <Navigate to={session.affiliatePartner ? `/partners?partnerId=${session.affiliatePartner.partnerId}` : session.roleSlug === 'partner' ? '/partners' : '/affiliates'} replace />;
   }
@@ -152,6 +156,7 @@ const Routes = () => {
         <Route path="/channelNumbers" element={<ChannelNumbers title="Channel Numbers" />} />
         <Route path="/marketing" element={<MarketingPage title="Marketing" />} />
         <Route path="/social-media" element={<SocialMediaPage />} />
+        <Route path="/meta-review" element={<MetaReviewPage />} />
         <Route path="/search-console" element={<SearchConsolePage title="Search Console" />} />
         <Route path="/affiliates" element={<AffiliateLanding />} />
         <Route path="/partners" element={<PartnersPage title="Partners" />} />

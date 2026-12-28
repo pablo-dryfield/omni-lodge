@@ -28,6 +28,8 @@ export interface StaffPayoutReceiptAccessContext {
 }
 
 export interface AuthenticatedRequest extends Request {
+  /** Internal hashed login-session namespace. Never a token or public session field. */
+  metaReviewSessionId?: string;
   /** Resolved once per authenticated request; null means company-wide access. */
   productTypeScope?: number[] | null;
   user?: string | JwtPayload;

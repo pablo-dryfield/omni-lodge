@@ -66,7 +66,8 @@ const MainTabs = ({
   const sessionUserName = session.user;
   const loggedUserId = session.loggedUserId;
   const externalPortal = isExternalPortalRole(session.roleSlug);
-  const notificationInboxPollingEnabled = !externalPortal && session.notificationInboxPollingEnabled;
+  const metaReviewer = session.roleSlug === 'meta-reviewer';
+  const notificationInboxPollingEnabled = !metaReviewer && !externalPortal && session.notificationInboxPollingEnabled;
   const navigate = useNavigate();
   const location = useLocation();
   const theme = useMantineTheme();
@@ -683,10 +684,10 @@ const MainTabs = ({
               </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<IconUserCircle size={18} />} onClick={handleProfileClick}>
+                {!metaReviewer && <Menu.Item leftSection={<IconUserCircle size={18} />} onClick={handleProfileClick}>
                   My Account
-                </Menu.Item>
-                {!externalPortal && <>
+                </Menu.Item>}
+                {!metaReviewer && !externalPortal && <>
                 <Menu.Item
                   leftSection={<IconBell size={18} />}
                   rightSection={
