@@ -42,6 +42,16 @@ it('includes a cleaning review popup while keeping it nonblocking', async () => 
   }));
   expect(getCleaningReviewActionPayload).toHaveBeenCalledWith(8, 4, 12);
 });
+it('does not disclose company-wide mandatory tasks to Meta reviewers', async () => {
+  const req = requestValue() as Request & {authContext: {roleSlug: string}};
+  req.authContext.roleSlug = 'meta-reviewer';
+  const res = responseValue();
+  res.setHeader = jest.fn();
+  await listMyRequiredActions(req, res);
+  expect(res.json).toHaveBeenCalledWith({actions: [], summary: {total: 0, blocking: 0}});
+  expect(user.findByPk).not.toHaveBeenCalled();
+  expect(RequiredAction.findAll).not.toHaveBeenCalled();
+});
 it('omits reviews when live reviewer authorization was withdrawn', async () => {
   (getCleaningReviewActionPayload as jest.Mock).mockResolvedValue(null);
   const res = responseValue();

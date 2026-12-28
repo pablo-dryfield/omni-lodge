@@ -56,6 +56,12 @@ describe('session controller', () => {
   });
 
   describe('checkSession', () => {
+    it('never enables the staff notification inbox for a reviewer account', async () => {
+      const request = {user:{id:90},authContext:{id:90,userTypeId:30,roleSlug:'meta-reviewer'}} as unknown as AuthenticatedRequest;
+      const response = createResponse();
+      await checkSession(request,response);
+      expect(response.json).toHaveBeenCalledWith([expect.objectContaining({roleSlug:'meta-reviewer',notificationInboxPollingEnabled:false})]);
+    });
     it('returns safe current-user metadata without exposing the stored photo path', () => {
       const request = {
         user: { id: 28 },

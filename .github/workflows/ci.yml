@@ -169,7 +169,7 @@ jobs:
       - name: Test Meta API controls and Instagram gallery against isolated PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
-        run: node --import tsx --test integration-tests/meta-gallery.test.mjs
+        run: node --import tsx --test --test-concurrency=1 integration-tests/meta-gallery.test.mjs integration-tests/meta-review.test.mjs
 
       - name: Test Database Workspace against PostgreSQL
         env:

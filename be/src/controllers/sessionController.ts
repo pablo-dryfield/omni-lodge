@@ -39,7 +39,7 @@ export const checkSession = async (req: AuthenticatedRequest, res: Response) => 
           hasStoredProfilePhoto: Boolean(req.authContext?.profilePhotoPath),
           profilePhotoVersion: req.authContext?.profilePhotoVersion ?? null,
           notificationInboxPollingEnabled:
-            !isExternalPortalRole(req.authContext?.roleSlug) && getConfigValue('NOTIFICATION_INBOX_POLLING_ENABLED') !== false,
+            req.authContext?.roleSlug !== 'meta-reviewer' && !isExternalPortalRole(req.authContext?.roleSlug) && getConfigValue('NOTIFICATION_INBOX_POLLING_ENABLED') !== false,
           badgeCampaignBaseUrl: resolveBadgeCampaignBaseUrl(),
         }]);
     } else {

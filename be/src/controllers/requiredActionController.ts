@@ -498,6 +498,11 @@ const listActiveCustomerEmailRecipientUserIds = async (action: RequiredAction): 
 };
 
 export const listMyRequiredActions = async (req: Request, res: Response): Promise<void> => {
+  if ((req as AuthenticatedRequest).authContext?.roleSlug === 'meta-reviewer') {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).json({ actions: [], summary: { total: 0, blocking: 0 } });
+    return;
+  }
   try {
     const userId = getActorId(req as AuthenticatedRequest);
     const user = await User.findByPk(userId, {

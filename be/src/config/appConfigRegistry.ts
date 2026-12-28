@@ -1,6 +1,7 @@
 import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP } from './storefrontCartFollowupConfig.js';
 import {socialGalleryConfigDefinitions} from './socialGalleryConfig.js';
 import {metaApiConfigDefinitions} from './metaApiConfig.js';
+import {META_REVIEW_CONFIG} from './metaReviewConfig.js';
 import { RECOVERY_TRACKING_DEFAULTS } from './storefrontRecoveryTrackingConfig.js';
 import { TSHIRT_SIZE_FOLLOWUP_CONFIG } from './tshirtSizeFollowupConfig.js';
 import { AFFILIATE_LINK_SHORTCUTS, defaultAffiliateShortcuts } from './affiliateLinkShortcuts.js';
@@ -48,6 +49,7 @@ export type ConfigDefinition = {
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   ...socialGalleryConfigDefinitions,
   ...metaApiConfigDefinitions,
+  ...META_REVIEW_CONFIG,
   {
     key: 'COUNTER_DEFAULT_TIMEZONE', label: 'Default counter departure timezone', category: 'Counters',
     valueType: 'string', defaultValue: 'Europe/Warsaw', validation: { required: true, format: 'timezone' },
