@@ -81,6 +81,15 @@ test('replaced, expired and inactive-user challenges cannot bind',async()=>{
   const row=await models.MetaApiState.findByPk(latest.id);await row.update({data:{...row.data,expiresAt:new Date(Date.now()-1000).toISOString()}});await receive(envelope(latest.message,'555'));await binding.reconcileReviewChallengesForActor(reviewerId,scopeB);assert.equal((await binding.readActorReviewConfig(reviewerId,scopeB)).facebookTester,'');
   const disabled=await binding.createReviewChallenge('messenger',reviewerId,scopeB);await User.update({status:false},{where:{id:reviewerId}});await receive(envelope(disabled.message,'555'));await binding.reconcileReviewChallengesForActor(reviewerId,scopeB);assert.equal((await binding.readActorReviewConfig(reviewerId,scopeB)).facebookTester,'');await User.update({status:true},{where:{id:reviewerId}});
 });
+test('simultaneous reconciliation consumes one proof once without exhausting a two-connection pool',async()=>{
+  const AuditLog=(await import('../src/models/AuditLog.ts')).default;
+  const prior=await AuditLog.count({where:{action:'meta-review.tester-linked',actorId:reviewerId}});
+  const scoped=createHash('sha256').update('synthetic-concurrent-session').digest('hex'),code=await binding.createReviewChallenge('messenger',reviewerId,scoped);
+  await receive(envelope(code.message,'777'));
+  await Promise.all([binding.reconcileReviewChallengesForActor(reviewerId,scoped),binding.reconcileReviewChallengesForActor(reviewerId,scoped)]);
+  assert.equal((await binding.readActorReviewConfig(reviewerId,scoped)).facebookTester,'777');
+  assert.equal(await AuditLog.count({where:{action:'meta-review.tester-linked',actorId:reviewerId}}),prior+1);
+});
 test('provider over-return is filtered; a shared account in another login cannot read private results',async()=>{
   const data={data:[{id:'333',participants:{data:[{id:'789'},{id:'444'}]}},{id:'334',participants:{data:[{id:'789'},{id:'555'}]}}],paging:{next:'private-provider-page'}};
   const result=await run('messenger-conversations',data);assert.deepEqual(result.result.data.data.map(r=>r.id),['333']);assert.equal(result.result.data.paging,undefined);

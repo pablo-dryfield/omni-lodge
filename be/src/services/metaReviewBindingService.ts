@@ -72,7 +72,7 @@ export async function consumeReviewChallenges(objectType:string,entries:Record<s
         const scope=String(d.scope);if(!/^[a-f0-9]{64}$/.test(scope))return;
         const active=await MetaApiState.findByPk(activeKey(actorId,scope,platform),{transaction,lock:transaction.LOCK.UPDATE});
         if(active?.data.challengeId!==id)return;
-        const user=await User.findOne({where:{id:actorId,status:true,approved:true},attributes:['id','userTypeId','status','approved'],include:[{model:UserType,as:'role',where:{status:true},attributes:['slug']}]});
+        const user=await User.findOne({where:{id:actorId,status:true,approved:true},attributes:['id','userTypeId','status','approved'],include:[{model:UserType,as:'role',where:{status:true},attributes:['slug']}],transaction});
         const role=(user as any)?.role?.slug;if(!user||!['meta-reviewer','admin','administrator','owner'].includes(role))return;
         await MetaApiState.bulkCreate([{id:bindingKey(actorId,scope),data:{}}],{ignoreDuplicates:true,transaction});
         const row=await MetaApiState.findByPk(bindingKey(actorId,scope),{transaction,lock:transaction.LOCK.UPDATE});if(!row)return;
