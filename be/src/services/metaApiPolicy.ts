@@ -66,7 +66,8 @@ function canonical(value:unknown):unknown{
   return value;
 }
 /** Hash the external effect, not editable UI labels, reasons or credential names. */
+export const metaRequestEffectHost=(request:Pick<MetaApiRequest,'feature'|'presetId'|'credential'>)=>request.feature==='pages'&&request.presetId==='upload-reel-file'?'facebook-reel-upload':metaResourceHost(request);
 export function metaRequestDigest(request:MetaApiRequest):string{
-  const host=metaResourceHost(request);
+  const host=metaRequestEffectHost(request);
   return createHash('sha256').update(JSON.stringify(canonical({host,method:request.method,path:request.path,query:request.query,body:request.body}))).digest('hex');
 }

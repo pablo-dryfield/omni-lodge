@@ -20,13 +20,17 @@ export async function performMetaGraphRequest(c:MetaApiConfig,r:MetaApiRequest,f
   if(feature.host==='mcp'){const {performMetaMcpRequest}=await import('./metaApiMcpService.js');return performMetaMcpRequest(c,r,fetchImpl);}
   const threadsEmbed=r.feature==='embeds'&&r.path==='threads_oembed';
   const token=metaCredential(c,r.credential);const host=r.credential==='instagram'?'graph.instagram.com':feature.host==='threads'||threadsEmbed?'graph.threads.com':'graph.facebook.com';
+  const reelUpload=r.feature==='pages'&&r.presetId==='upload-reel-file';
+  if(reelUpload&&(r.credential!=='page'||r.method!=='POST'||!/^\d{1,40}\/upload$/.test(r.path)||r.assetId!==c.pageId||typeof r.body.file_url!=='string'||/[\r\n]/.test(r.body.file_url)||Object.keys(r.body).length!==1||Object.keys(r.query).length))throw new MetaApiError(400,'Invalid Page Reel upload.');
+  if(reelUpload){try{const file=new URL(String(r.body.file_url));if(file.protocol!=='https:'||file.username||file.password||file.href.length>2000)throw new Error();}catch{throw new MetaApiError(400,'Use an HTTPS final video URL.');}}
   const version=feature.host==='threads'||threadsEmbed?c.threadsVersion:c.version;const url=new URL(`https://${host}/${version}/${threadsEmbed?'oembed':r.path}`);
+  if(reelUpload){url.hostname='rupload.facebook.com';url.pathname=`/video-upload/${c.version}/${r.path.split('/')[0]}`;}
   for(const [key,value] of Object.entries(r.query))url.searchParams.set(key,value);
-  if(token&&host==='graph.facebook.com'&&c.appSecret)url.searchParams.set('appsecret_proof',createHmac('sha256',c.appSecret).update(token).digest('hex'));
+  if(!reelUpload&&token&&host==='graph.facebook.com'&&c.appSecret)url.searchParams.set('appsecret_proof',createHmac('sha256',c.appSecret).update(token).digest('hex'));
   let response:Response;let data:unknown;
   try{
-    response=await fetchImpl(url,{method:r.method,headers:{...(token?{Authorization:`Bearer ${token}`} : {}),...(r.method!=='GET'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
-      ...(r.method!=='GET'?{body:new URLSearchParams(Object.entries(r.body).map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)]))}:{}),redirect:'error',signal:AbortSignal.timeout(c.timeoutMs??30000)});
+    response=await fetchImpl(url,{method:r.method,headers:reelUpload?{Authorization:`OAuth ${token}`,file_url:String(r.body.file_url)}:{...(token?{Authorization:`Bearer ${token}`} : {}),...(r.method!=='GET'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
+      ...(!reelUpload&&r.method!=='GET'?{body:new URLSearchParams(Object.entries(r.body).map(([k,v])=>[k,k==='children'&&Array.isArray(v)?v.join(','):typeof v==='string'?v:JSON.stringify(v)]))}:{}),redirect:'error',signal:AbortSignal.timeout(c.timeoutMs??30000)});
     data=await boundedMetaJson(response);
   }catch{return {httpStatus:null,data:null,errorCode:'transport',message:r.method==='GET'?'The provider request did not complete.':'The provider outcome is uncertain. Check Meta before preparing another write.',uncertain:r.method!=='GET'};}
   const error=data&&typeof data==='object'?(data as Record<string,unknown>).error:undefined;

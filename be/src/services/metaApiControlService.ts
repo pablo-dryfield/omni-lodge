@@ -7,7 +7,7 @@ import {metaPermissionsForCredential,metaResourceHost} from '../config/metaApiPe
 import {MetaApiOperation,MetaApiResource,MetaApiState} from '../models/MetaApi.js';
 import AuditLog from '../models/AuditLog.js';
 import {encryptSecret,decryptSecret} from './configEncryptionService.js';
-import {MetaApiError,metaRequestDigest,parseMetaRequest,sanitizeMetaValue,type MetaApiRequest} from './metaApiPolicy.js';
+import {MetaApiError,metaRequestDigest,metaRequestEffectHost,parseMetaRequest,sanitizeMetaValue,type MetaApiRequest} from './metaApiPolicy.js';
 import {metaCredential,metaSecrets,performMetaGraphRequest,type MetaTransportResult} from './metaApiTransport.js';
 import {assertMetaEligibility,metaFeatureAvailability} from './metaApiEligibility.js';
 import {buildMetaWorkflow,getMetaWorkflows} from './metaApiWorkflows.js';
@@ -19,7 +19,7 @@ export async function metaAudit(actorId:number|null,action:string,entityId:strin
 export function metaAllowedAssets(c:MetaApiConfig):Set<string>{return new Set([...c.allowedAssets,c.pageId,c.instagramId,c.appId,c.threadsAppId,c.instagramAppId,c.eligibility?.promotedAppId,...(c.eligibility?.audiencePropertyIds??[])].filter((v):v is string=>Boolean(v)));}
 const credentialFingerprint=(c:MetaApiConfig,credential:MetaCredential)=>createHash('sha256').update(metaCredential(c,credential)).digest('hex');
 const executionFingerprint=(c:MetaApiConfig,r:MetaApiRequest)=>{
-  const host=metaResourceHost(r);
+  const host=metaRequestEffectHost(r);
   return createHash('sha256').update(JSON.stringify({credential:credentialFingerprint(c,r.credential),host,version:host==='threads'||r.path==='threads_oembed'?c.threadsVersion:c.version,
     endpoint:host==='mcp'?c.mcpEndpoint:null,app:host==='facebook'&&!['instagram','public'].includes(r.credential)?[c.appId,c.appSecret]:null})).digest('hex');
 };
@@ -68,7 +68,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transacti
   if(root==='me'&&r.assetId!=='me'&&r.credential!=='page')throw new MetaApiError(403,'Use an explicit authorized asset or the matching account scope.');
   if(r.method!=='GET'){
     const references=new Set<string>();
-    const targetKeys=new Set(['campaign_id','adset_id','ad_id','creative_id','application_id','page_id','catalog_id','product_catalog_id','pixel_id','creation_id','form_id','reply_to_id']);
+    const targetKeys=new Set(['campaign_id','adset_id','ad_id','creative_id','application_id','page_id','catalog_id','product_catalog_id','pixel_id','creation_id','form_id','reply_to_id','video_id','media_fbid']);
     const visit=(value:unknown,parent='')=>{if(!value||typeof value!=='object')return;for(const [key,child] of Object.entries(value)){
       if(targetKeys.has(key)||parent==='recipient'&&key==='id'||key==='children'){
         for(const id of Array.isArray(child)?child:[child]){if(typeof id!=='string'||!/^(?:act_)?\d{1,40}$/.test(id))throw new MetaApiError(400,'Use explicit Meta target IDs.');references.add(id);}
@@ -77,6 +77,10 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transacti
     const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,''))),unknown=[...references].filter(id=>!enabled.has(id.replace(/^act_/,'')));
     if(unknown.length){const rows=await MetaApiResource.findAll({where:{host:resourceHost,assetId:r.assetId,resourceId:{[Op.in]:unknown},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction});
       const discovered=new Set(rows.map(row=>row.resourceId));if(unknown.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Discover every referenced resource from this authorized parent first.');}
+  }
+  if(r.presetId==='upload-reel-file'){
+    if(r.feature!=='pages'||r.credential!=='page'||r.method!=='POST'||!/^\d{1,40}\/upload$/.test(r.path)||r.assetId!==c.pageId||Object.keys(r.query).length||Object.keys(r.body).length!==1||typeof r.body.file_url!=='string')throw new MetaApiError(400,'Use the owned Page Reel upload workflow.');
+    try{const u=new URL(r.body.file_url);if(u.protocol!=='https:'||u.username||u.password||r.body.file_url.length>2000||/[\r\n]/.test(r.body.file_url))throw new Error();}catch{throw new MetaApiError(400,'Choose an HTTPS final video URL.');}
   }
   const payload=JSON.stringify(r);
   if(metaSecrets(c).some(s=>payload.includes(s)))throw new MetaApiError(400,'Remove credentials from the request content.');
@@ -139,6 +143,9 @@ async function registerResources(r:MetaApiRequest,data:unknown,transaction:Trans
       const tools=[...new Map([...(Array.isArray(previous)?previous:[]),...result.tools].filter(t=>t&&typeof t.name==='string').map(t=>[t.name,t])).values()].slice(0,1000);
       await MetaApiState.upsert({id:key,data:{tools,checkedAt:new Date().toISOString()}},{transaction});
     }
+  }
+  if(r.feature==='pages'&&r.credential==='page'&&r.presetId==='start-reel'&&r.path===`${r.assetId}/video_reels`&&r.body.upload_phase==='start'&&data&&typeof data==='object'){
+    const id=(data as Record<string,unknown>).video_id;if(typeof id==='string'&&/^\d{1,40}$/.test(id))found.add(id);
   }
   const ids=[...found];
   if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:metaResourceHost(r),assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});

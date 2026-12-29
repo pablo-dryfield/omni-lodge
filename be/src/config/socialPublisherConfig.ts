@@ -1,0 +1,23 @@
+import type {ConfigDefinition} from './appConfigRegistry.js';
+const category='Social Media Publishing';
+export const SOCIAL_PUBLISHER_CONFIG:ConfigDefinition[]=[
+  {key:'SOCIAL_PUBLISHER_ENABLED',label:'Meta Planner publishing',category,valueType:'boolean',defaultValue:false,impact:'high',description:'Allow explicitly approved Planner publications. Existing manual publishing and task credit remain available. No draft is published automatically.'},
+  {key:'SOCIAL_PUBLISHER_ORIGIN',label:'Publishing media origin',category,valueType:'string',defaultValue:null,validation:{pattern:'^https://[a-zA-Z0-9.-]+(?::[0-9]+)?/?$',maxLength:200},impact:'high',description:'This OmniLodge deployment HTTPS origin. Meta downloads only the final files from approved snapshots, through expiring random links; Drive folders and raw/project files remain private.'},
+  {key:'SOCIAL_PUBLISHER_MAX_CAPTION_CHARS',label:'Maximum caption length',category,valueType:'number',defaultValue:2200,validation:{integer:true,min:1,max:10000},description:'Application caption limit. Instagram stays at 2,200 characters and Threads at 500 UTF-8 bytes even when this value is higher.'},
+  {key:'SOCIAL_PUBLISHER_MAX_ASSET_MB',label:'Maximum final asset size (MiB)',category,valueType:'number',defaultValue:100,validation:{integer:true,min:1,max:1000},description:'Bound each approval/download. Provider image and video limits still apply.'},
+  {key:'SOCIAL_PUBLISHER_FILE_TIMEOUT_MS',label:'Final asset download timeout (ms)',category,valueType:'number',defaultValue:120000,validation:{integer:true,min:10000,max:300000},description:'Bound private Drive downloads and validation before a file can be exposed to Meta.'},
+  {key:'SOCIAL_PUBLISHER_BATCH_SIZE',label:'Publications processed per minute',category,valueType:'number',defaultValue:3,validation:{integer:true,min:1,max:10},description:'Maximum approved jobs claimed by each scheduled pass. Provider rate limits are checked separately.'},
+  {key:'SOCIAL_PUBLISHER_FILE_CONCURRENCY',label:'Concurrent final file downloads',category,valueType:'number',defaultValue:2,validation:{integer:true,min:1,max:4},description:'Bound temporary disk, image processing and Drive bandwidth for approval previews and provider downloads.'},
+  {key:'SOCIAL_PUBLISHER_LATE_MINUTES',label:'Latest scheduled publication delay (minutes)',category,valueType:'number',defaultValue:30,validation:{integer:true,min:0,max:1440},description:'If processing did not start within this time after the approved schedule, mark it missed for a new approval instead of publishing stale content.'},
+  {key:'SOCIAL_PUBLISHER_MAX_DAYS_AHEAD',label:'Maximum scheduling horizon (days)',category,valueType:'number',defaultValue:30,validation:{integer:true,min:1,max:90},description:'Maximum future time that an administrator or publishing manager may approve.'},
+  {key:'SOCIAL_PUBLISHER_PREVIEW_HOURS',label:'Pending approval preview lifetime (hours)',category,valueType:'number',defaultValue:48,validation:{integer:true,min:1,max:168},description:'Time for a publishing manager to approve an immutable preview. Changed ideas, files or accounts still require a fresh preview.'},
+  {key:'SOCIAL_PUBLISHER_INSIGHT_MINUTES',label:'Minimum insights refresh interval (minutes)',category,valueType:'number',defaultValue:60,validation:{integer:true,min:5,max:1440},description:'Cache provider totals between manual or scheduled reads. Missing provider metrics remain unavailable rather than becoming zero.'},
+];
+export async function readSocialPublisherConfig(){
+  const {getConfigValue,refreshConfigCacheKeys}=await import('../services/configService.js');
+  await refreshConfigCacheKeys([...SOCIAL_PUBLISHER_CONFIG.map(d=>d.key),'SCHED_TZ']);
+  return {enabled:getConfigValue('SOCIAL_PUBLISHER_ENABLED')===true,origin:String(getConfigValue('SOCIAL_PUBLISHER_ORIGIN')??'').replace(/\/$/,''),
+    maxCaption:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_CAPTION_CHARS')??2200),maxBytes:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_ASSET_MB')??100)*1024**2,timeoutMs:Number(getConfigValue('SOCIAL_PUBLISHER_FILE_TIMEOUT_MS')??120000),
+    batch:Number(getConfigValue('SOCIAL_PUBLISHER_BATCH_SIZE')??3),concurrency:Number(getConfigValue('SOCIAL_PUBLISHER_FILE_CONCURRENCY')??2),lateMinutes:Number(getConfigValue('SOCIAL_PUBLISHER_LATE_MINUTES')??30),
+    maxDays:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_DAYS_AHEAD')??30),previewHours:Number(getConfigValue('SOCIAL_PUBLISHER_PREVIEW_HOURS')??48),insightMinutes:Number(getConfigValue('SOCIAL_PUBLISHER_INSIGHT_MINUTES')??60),timezone:String(getConfigValue('SCHED_TZ')??'Europe/Warsaw')};
+}

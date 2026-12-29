@@ -243,7 +243,7 @@ const sequelize = new Sequelize({
     // Sequelize may inline bind values in diagnostic SQL. WhatsApp rows contain
     // short-lived customer content, so never retain those statements in the
     // longer-lived query diagnostics buffer.
-    if (/\b(?:whatsapp_(?:messages|source_state|webhook_inbox|templates|template_events|template_sends)|partner_credentials|partner_webhooks|message_center_[a-z_]+|meta_api_[a-z_]+|social_gallery_[a-z_]+)\b/i.test(sql)) {
+    if (/\b(?:whatsapp_(?:messages|source_state|webhook_inbox|templates|template_events|template_sends)|partner_credentials|partner_webhooks|message_center_[a-z_]+|meta_api_[a-z_]+|social_media_publications|social_media_publication_insights|social_gallery_[a-z_]+)\b/i.test(sql)) {
       return;
     }
     queryDiagnosticsService.recordQuery(sql, timing);
