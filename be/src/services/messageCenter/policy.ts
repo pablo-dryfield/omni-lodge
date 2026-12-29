@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import HttpError from "../../errors/HttpError.js";
 import { encryptSecret, decryptSecret } from "../configEncryptionService.js";
-import type { AudienceCriteria, MessageChannel } from "./types.js";
+import type { AudienceCriteria, MessageChannel, InboxChannel } from "./types.js";
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -14,6 +14,10 @@ export const channelOf = (value: unknown): MessageChannel => {
   if (value !== "email" && value !== "whatsapp")
     throw new HttpError(400, "Choose Email or WhatsApp.");
   return value;
+};
+export const inboxChannelOf = (value: unknown): InboxChannel => {
+  if (value === 'messenger' || value === 'instagram') return value;
+  return channelOf(value);
 };
 export const textField = (
   value: unknown,
@@ -29,10 +33,12 @@ export const textField = (
   return value.trim();
 };
 export const normalizeAddress = (
-  channel: MessageChannel,
+  channel: InboxChannel,
   value: unknown,
 ): string | null => {
   const raw = String(value ?? "").trim();
+  if (channel === 'messenger' || channel === 'instagram')
+    return /^[1-9]\d{0,39}$/.test(raw) ? raw : null;
   if (channel === "email")
     return /^[^\s<>@,;\r\n]+@[^\s<>@,;\r\n]+\.[^\s<>@,;\r\n]+$/.test(raw) &&
       raw.length <= 254
@@ -42,7 +48,7 @@ export const normalizeAddress = (
   return /^\+[1-9]\d{7,14}$/.test(phone) ? phone : null;
 };
 export const contactKey = (
-  channel: MessageChannel,
+  channel: InboxChannel,
   address: string,
 ): string => {
   const secret = process.env.CONFIG_ENCRYPTION_KEY;

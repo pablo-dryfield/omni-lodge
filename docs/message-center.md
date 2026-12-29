@@ -18,6 +18,18 @@ The archive query resolves matching imported emails once, then joins their mailb
 
 WhatsApp incoming messages, quoted context, edits, revocations and delivery updates flow through the existing verified webhook queue. Conversation content and full contact addresses are encrypted using the existing configuration encryption key. The pre-existing masked WhatsApp source keeps its separate short retention. Message Center history starts with newly received webhook events and any provider history included in a valid onboarding; it cannot reconstruct old full phone numbers from masked suffixes.
 
+## Messenger and Instagram
+
+These channels have separate inboxes and reply controls. Enable **Messenger and Instagram Inbox** in the existing Control Panel after connecting the business Page and Instagram account in Social Media → Meta. The switch defaults off. Page credentials, Meta permissions and App Review remain provider requirements; a configured token alone is not a verified connection.
+
+Verified webhooks populate encrypted local conversations. Refresh imports one bounded page of provider history at a time; it never sends a message. Instagram may expose only recent message bodies, so older provider history cannot be promised. Earlier messages already retained in OmniLodge remain available under Message Center retention. Unread badges are local to each staff user. Delivered/read labels require provider receipts; a send acknowledgement alone means **sent**.
+
+Replies require an immutable preview and explicit confirmation. Text and one uploaded attachment are separate sends. A lost or ambiguous response remains **unknown**, is not retried automatically, and blocks an identical new reply until an administrator records their provider checks and acknowledges duplicate risk. Status polling only inspects the saved result. Human-agent support replies beyond 24 hours are separately configurable, default off and limited to the provider's seven-day support window.
+
+Attachments are retrieved only when staff open them, through the authenticated backend with fixed provider CDN boundaries and size/type checks. Booking links require an exact reference in a retained customer message, a unique booking match and explicit confirmation. A social account ID or name does not establish a booking match. Linked bookings open the same permission-controlled booking actions used elsewhere.
+
+The legacy email/WhatsApp broadcasts, groups, templates and automation rules do not send through these new channels. Configuration, connection checks and write enablement remain in their existing systems. Reviewers, external and product-scoped accounts do not gain company-wide inbox access. PostgreSQL integration tests use synthetic databases and injected transports, including a two-connection pool concurrency check.
+
 ## Groups and broadcasts
 
 Staff can preview recipients using inclusive experience dates, product types, products, local start times, platforms, explicit booking IDs, selected add-ons (any/all), booking/payment statuses and a customer/reference search. Filters combine. Cancelled and no-show bookings are excluded unless explicitly selected. Contacts are deduplicated by normalized email or international phone number, with all matching booking IDs retained. Missing/invalid contact details are counted separately.

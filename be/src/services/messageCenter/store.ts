@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { QueryTypes, type Transaction } from "sequelize";
 import sequelize from "../../config/database.js";
 import HttpError from "../../errors/HttpError.js";
+import {isMetaInboxChannel,metaMediaUrl,metaSocialUrl} from './metaInboxPolicy.js';
 import { contactKey, normalizeAddress, seal, unseal } from "./policy.js";
 import type {
-  MessageChannel,
+  InboxChannel,
   MessageContent,
   ConversationRow,
   MessageRow,
@@ -20,10 +21,11 @@ export const rows = <T extends object = Record<string, unknown>>(
     type: QueryTypes.SELECT,
     transaction,
   });
-export async function conversation(id: string): Promise<ConversationRow> {
+export async function conversation(id: string,transaction?:Transaction): Promise<ConversationRow> {
   const [row] = await rows<ConversationRow>(
-    "SELECT * FROM message_center_conversations WHERE id=:id",
+    "SELECT * FROM message_center_conversations WHERE id=:id"+(transaction?' FOR UPDATE':''),
     { id },
+    transaction,
   );
   if (!row) throw new HttpError(404, "Conversation not found.");
   return row;
@@ -49,7 +51,7 @@ export function publicConversation(row: ConversationRow) {
   };
 }
 export async function archiveMessage(input: {
-  channel: MessageChannel;
+  channel: InboxChannel;
   account: string;
   threadId: string;
   address: string;
@@ -63,10 +65,11 @@ export async function archiveMessage(input: {
   bookingIds?: number[];
   status?: string;
   metadataOnly?: boolean;
+  transaction?: Transaction;
 }) {
   const address = normalizeAddress(input.channel, input.address);
   if (!address) return null;
-  return sequelize.transaction(async (transaction) => {
+  const archive = async (transaction: Transaction) => {
     const [c] = await rows<ConversationRow>(
       `INSERT INTO message_center_conversations(id,channel,account_key,provider_thread_id,contact_key,address_encrypted,display_name,subject,booking_ids,last_message_at,last_inbound_at,last_outbound_at,opted_in_at,opted_out_at)
       VALUES(:id,:channel,:account,:thread,:key,CAST(:address AS jsonb),:name,:subject,CAST(:bookings AS integer[]),:at,:inbound,:outbound,(SELECT opted_in_at FROM message_center_contact_preferences WHERE channel=:channel AND contact_key=:key),(SELECT opted_out_at FROM message_center_contact_preferences WHERE channel=:channel AND contact_key=:key))
@@ -120,7 +123,8 @@ export async function archiveMessage(input: {
       );
     }
     return c;
-  });
+  };
+  return input.transaction ? archive(input.transaction) : sequelize.transaction(archive);
 }
 export async function conversationDetail(
   id: string,
@@ -135,6 +139,12 @@ export async function conversationDetail(
       FROM message_center_messages m WHERE conversation_id=:id ${before ? (beforeId ? "AND (occurred_at,id)<(CAST(:before AS timestamptz),CAST(:beforeId AS uuid))" : "AND occurred_at<:before") : ""} ORDER BY occurred_at DESC,id DESC LIMIT 101`,
     { id, before: before ?? null, beforeId: beforeId ?? null },
   );
+  const content = (m: MessageRow): MessageContent => {
+    const body = unseal<MessageContent>(m.content_encrypted);
+    if(isMetaInboxChannel(c.channel)&&body.meta) return {...body,meta:{...body.meta,
+      attachments:body.meta.attachments.map(a=>({...a,url:metaSocialUrl(a.url)??undefined,available:Boolean(metaMediaUrl(a.url))}))}};
+    return body;
+  };
   return {
     ...publicConversation(c),
     hasMore: messages.length > 100,
@@ -149,7 +159,7 @@ export async function conversationDetail(
         status: m.delivery_status,
         error: m.delivery_error ?? null,
         contextId: m.context_provider_message_id,
-        ...unseal<MessageContent>(m.content_encrypted),
+        ...content(m),
       })),
   };
 }

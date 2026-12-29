@@ -23,6 +23,8 @@ import {
 import {
   IconMail,
   IconBrandWhatsapp,
+  IconBrandMessenger,
+  IconBrandInstagram,
   IconPlus,
   IconSpeakerphone,
 } from "@tabler/icons-react";
@@ -35,6 +37,9 @@ import Composer, {
 } from "../components/messageCenter/Composer";
 import UnifiedInbox from "../components/messageCenter/UnifiedInbox";
 import BookingActionsWorkspace from "../components/messageCenter/BookingActionsWorkspace";
+import type {MetaChannel} from '../api/metaInbox';
+import metaClasses from '../components/messageCenter/MetaInboxView.module.css';
+const MetaInboxView=lazy(()=>import('../components/messageCenter/MetaInboxView'));
 const BookingImports = lazy(() => import("./BookingsPage"));
 const Automations = lazy(() => import('../components/messageCenter/Automations'));
 const WhatsAppUsage=lazy(()=>import('../components/messageCenter/WhatsAppUsage'));
@@ -249,6 +254,8 @@ function CenterWorkspace() {
     access = useModuleAccess("message-center-conversations");
   const channel: Channel =
     params.get("tab") === "whatsapp" ? "whatsapp" : "email";
+  const rawTab=params.get('tab');
+  const metaChannel:MetaChannel|null=rawTab==='messenger'||rawTab==='instagram'?rawTab:null;
   const view = ['broadcasts','templates','automations','usage'].includes(params.get('view')??'')?params.get('view')!:'inbox';
   const account = params.get("account") ?? "primary",
     selected = params.get("conversation");
@@ -260,13 +267,13 @@ function CenterWorkspace() {
   const options = useQuery({
     queryKey: ["mc-options"],
     queryFn: messageApi.options,
-    enabled: access.canView,
+    enabled: access.canView&&!metaChannel,
     retry: false,
   });
   const campaigns = useQuery({
     queryKey: ["mc-campaigns", channel, page],
     queryFn: () => messageApi.campaigns(channel, (page - 1) * 25),
-    enabled: access.canView && view === "broadcasts",
+    enabled: access.canView && !metaChannel && view === "broadcasts",
     retry: false,
     refetchInterval: 5000,
   });
@@ -302,12 +309,12 @@ function CenterWorkspace() {
       <Group justify="space-between">
         <Title order={1}>Message Center</Title>
         <Group gap="xs">
-          {channel === "email" && (
+          {!metaChannel&&channel === "email" && (
             <Button variant="subtle" onClick={() => setTools(true)}>
               Import tools
             </Button>
           )}
-          {access.canCreate && (
+          {!metaChannel&&access.canCreate && (
             <>
               <Button
                 variant="light"
@@ -329,9 +336,10 @@ function CenterWorkspace() {
         </Group>
       </Group>
       <Tabs
-        value={channel}
+        value={metaChannel??channel}
         onChange={(v) => {
           setPage(1);
+          setCompose(null);setCampaignId(null);setTools(false);
           update({
             tab: v ?? "email",
             view: "inbox",
@@ -340,10 +348,12 @@ function CenterWorkspace() {
             q: null,
             folder: null,
             processing: null,
+            unread:null,
+            ...((v==='messenger'||v==='instagram')?{account:null}:{}),
           });
         }}
       >
-        <Tabs.List grow>
+        <Tabs.List grow className={metaClasses.tabs}>
           <Tabs.Tab value="email" leftSection={<IconMail size={18} />}>
             Emails
           </Tabs.Tab>
@@ -353,8 +363,11 @@ function CenterWorkspace() {
           >
             WhatsApp
           </Tabs.Tab>
+          <Tabs.Tab value="messenger" leftSection={<IconBrandMessenger size={18}/>}>Messenger</Tabs.Tab>
+          <Tabs.Tab value="instagram" leftSection={<IconBrandInstagram size={18}/>}>Instagram</Tabs.Tab>
         </Tabs.List>
       </Tabs>
+      {metaChannel?<Suspense fallback={<Center mih={180}><Loader/></Center>}><MetaInboxView key={metaChannel} channel={metaChannel} selected={selected} params={params} update={update} onBooking={setBookingId}/></Suspense>:<>
       <Group justify="center" gap="xs">
         {[
           {
@@ -483,7 +496,8 @@ function CenterWorkspace() {
           </Group>
         </>
       )}
-      {tools && (
+      </>}
+      {tools && !metaChannel && (
         <Modal
           opened
           onClose={() => setTools(false)}
@@ -495,7 +509,7 @@ function CenterWorkspace() {
           </Suspense>
         </Modal>
       )}
-      {compose && (
+      {compose && !metaChannel && (
         <Composer
           channel={channel}
           state={compose}
@@ -508,7 +522,7 @@ function CenterWorkspace() {
           }}
         />
       )}
-      {campaignId && (
+      {campaignId && !metaChannel && (
         <DispatchDetail
           id={campaignId}
           onClose={() => setCampaignId(null)}

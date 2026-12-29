@@ -1,6 +1,17 @@
 import type { WhatsAppMessageDraft } from './whatsappMessagePolicy.js';
 import type { EmailDraft } from './emailTemplates.js';
 export type MessageChannel = "email" | "whatsapp";
+export type MetaInboxChannel = "messenger" | "instagram";
+export type InboxChannel = MessageChannel | MetaInboxChannel;
+export type MetaInboxAttachment = {
+  type: string;
+  id?: string;
+  url?: string;
+  name?: string;
+  contentType?: string;
+  size?: number;
+  available?: boolean;
+};
 export type AudienceCriteria = {
   startDate?: string;
   endDate?: string;
@@ -16,6 +27,7 @@ export type AudienceCriteria = {
   search?: string;
 };
 export type MessageContent = {
+  meta?: { attachments: MetaInboxAttachment[]; deleted?: boolean; unsupported?: boolean; providerEventAt?: string };
   whatsappTemplate?:Record<string,unknown>;
   whatsapp?: WhatsAppMessageDraft;
   text: string;
@@ -73,7 +85,7 @@ export type AudienceRecipient = {
 };
 export type ConversationRow = {
   id: string;
-  channel: MessageChannel;
+  channel: InboxChannel;
   account_key: string;
   provider_thread_id: string;
   contact_key: string;
@@ -87,6 +99,7 @@ export type ConversationRow = {
   opted_in_at: string | null;
   opted_out_at: string | null;
   unread?: boolean;
+  provider_state?: Record<string, unknown>;
 };
 export type MessageRow = {
   id: string;

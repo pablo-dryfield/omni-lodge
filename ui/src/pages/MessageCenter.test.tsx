@@ -9,6 +9,7 @@ import { messageApi } from "../api/messageCenter";
 import { useModuleAccess } from "../hooks/useModuleAccess";
 import { automationApi } from '../api/messageAutomations';
 import userEvent from '@testing-library/user-event';
+jest.mock('../components/messageCenter/MetaInboxView',()=>({__esModule:true,default:({channel}:{channel:string})=><div data-testid="meta-inbox">{channel} inbox</div>}));
 jest.mock('../api/staffInvitations',()=>({staffInvitesApi:{read:jest.fn().mockResolvedValue({canConfigure:false})}}));
 jest.mock('../api/whatsappMessages',()=>({whatsappApi:{preview:jest.fn(),upload:jest.fn(),markRead:jest.fn(),usage:jest.fn()},mediaPreviewUrl:(m:Record<string,unknown>)=>m.link??(m.id?'/api/message-center/whatsapp/meta-media/'+m.id:undefined)}));
 jest.mock('../api/messageAutomations',()=>({automationApi:{fields:jest.fn(),emailVariables:jest.fn(),templateBookings:jest.fn(),previewDraft:jest.fn(),previewTemplate:jest.fn(),saveTemplate:jest.fn(),list:jest.fn(),templates:jest.fn(),save:jest.fn(),preview:jest.fn(),history:jest.fn()}}));
@@ -96,6 +97,14 @@ const show = (url = "/message-center?tab=email") =>
     </MantineProvider>,
   );
 afterEach(()=>jest.useRealTimers());
+it.each(['messenger','instagram'])('keeps %s in its own inbox without email broadcasts or templates',async(channel)=>{
+  show('/message-center?tab='+channel+'&view=broadcasts');
+  expect(await screen.findByTestId('meta-inbox')).toHaveTextContent(channel+' inbox');
+  expect(screen.queryByRole('button',{name:'Broadcast'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'New message'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Templates'})).not.toBeInTheDocument();
+  expect(api.options).not.toHaveBeenCalled();expect(api.campaigns).not.toHaveBeenCalled();
+});
 beforeEach(() => {
   jest.clearAllMocks();
   (whatsappApi.usage as jest.Mock).mockResolvedValue({available:false,source:"unavailable",currency:null,error:"Meta pricing analytics permission is missing.",fetchedAt:null,points:[],local:[]});

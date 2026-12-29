@@ -108,7 +108,7 @@ export function buildReviewRequest(input:unknown,c:MetaReviewConfig,resources:Re
     case 'threads-search':get('keyword_search','id,text,media_type,permalink,timestamp,username',{q:'Krawl Through Krakow',search_type:'RECENT',search_mode:'KEYWORD'});break;
     case 'threads-lookup':get('profile_lookup','username,name,profile_picture_url,biography,follower_count',{username:c.threadsLookupUsername});break;
     case 'messenger-conversations':get(`${p}/conversations`,'id,updated_time,participants',{user_id:c.facebookTester});break;
-    case 'instagram-conversations':get(`${ig}/conversations`,'id,updated_time,participants',{platform:'instagram',user_id:c.instagramTester});break;
+    case 'instagram-conversations':get(`${p}/conversations`,'id,updated_time,participants',{platform:'instagram',user_id:c.instagramTester});break;
     case 'messenger-messages':case 'instagram-messages':get(`${id}/messages`,'id,created_time,from,to,message,attachments');break;
     case 'messenger-reply':write(`${p}/messages`,{messaging_type:'RESPONSE',recipient:{id:c.facebookTester},message:{text:v.text}});break;
     case 'messenger-image':write(`${p}/messages`,{messaging_type:'RESPONSE',recipient:{id:c.facebookTester},message:{attachment:{type:'image',payload:{url:image,is_reusable:false}}}});break;
