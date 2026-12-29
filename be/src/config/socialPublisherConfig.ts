@@ -12,6 +12,7 @@ export const SOCIAL_PUBLISHER_CONFIG:ConfigDefinition[]=[
   {key:'SOCIAL_PUBLISHER_MAX_DAYS_AHEAD',label:'Maximum scheduling horizon (days)',category,valueType:'number',defaultValue:30,validation:{integer:true,min:1,max:90},description:'Maximum future time that an administrator or publishing manager may approve.'},
   {key:'SOCIAL_PUBLISHER_PREVIEW_HOURS',label:'Pending approval preview lifetime (hours)',category,valueType:'number',defaultValue:48,validation:{integer:true,min:1,max:168},description:'Time for a publishing manager to approve an immutable preview. Changed ideas, files or accounts still require a fresh preview.'},
   {key:'SOCIAL_PUBLISHER_INSIGHT_MINUTES',label:'Minimum insights refresh interval (minutes)',category,valueType:'number',defaultValue:60,validation:{integer:true,min:5,max:1440},description:'Cache provider totals between manual or scheduled reads. Missing provider metrics remain unavailable rather than becoming zero.'},
+  {key:'SOCIAL_PUBLISHER_REEL_POST_LOOKUP_LIMIT',label:'Facebook Reel post lookup size',category,valueType:'number',defaultValue:100,validation:{integer:true,min:1,max:100},description:'Maximum recent owned Page posts checked when an older Reel finish response omits its post ID. Exact video links only; no inferred IDs. Applies to the next lookup without restart.'},
 ];
 export async function readSocialPublisherConfig(){
   const {getConfigValue,refreshConfigCacheKeys}=await import('../services/configService.js');
@@ -19,5 +20,5 @@ export async function readSocialPublisherConfig(){
   return {enabled:getConfigValue('SOCIAL_PUBLISHER_ENABLED')===true,origin:String(getConfigValue('SOCIAL_PUBLISHER_ORIGIN')??'').replace(/\/$/,''),
     maxCaption:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_CAPTION_CHARS')??2200),maxBytes:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_ASSET_MB')??100)*1024**2,timeoutMs:Number(getConfigValue('SOCIAL_PUBLISHER_FILE_TIMEOUT_MS')??120000),
     batch:Number(getConfigValue('SOCIAL_PUBLISHER_BATCH_SIZE')??3),concurrency:Number(getConfigValue('SOCIAL_PUBLISHER_FILE_CONCURRENCY')??2),lateMinutes:Number(getConfigValue('SOCIAL_PUBLISHER_LATE_MINUTES')??30),
-    maxDays:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_DAYS_AHEAD')??30),previewHours:Number(getConfigValue('SOCIAL_PUBLISHER_PREVIEW_HOURS')??48),insightMinutes:Number(getConfigValue('SOCIAL_PUBLISHER_INSIGHT_MINUTES')??60),timezone:String(getConfigValue('SCHED_TZ')??'Europe/Warsaw')};
+    maxDays:Number(getConfigValue('SOCIAL_PUBLISHER_MAX_DAYS_AHEAD')??30),previewHours:Number(getConfigValue('SOCIAL_PUBLISHER_PREVIEW_HOURS')??48),insightMinutes:Number(getConfigValue('SOCIAL_PUBLISHER_INSIGHT_MINUTES')??60),reelPostLookupLimit:Number(getConfigValue('SOCIAL_PUBLISHER_REEL_POST_LOOKUP_LIMIT')??100),timezone:String(getConfigValue('SCHED_TZ')??'Europe/Warsaw')};
 }
