@@ -16,6 +16,9 @@ describe('Meta API boundary',()=>{
     const a=parseMetaRequest(request({query:{b:'2',a:'1'}})),b=parseMetaRequest(request({feature:'ads',credential:'user',assetId:'999',reason:'Another reason',query:{a:'1',b:'2'}}));
     expect(metaRequestDigest(a)).toBe(metaRequestDigest(b));expect(metaRequestDigest({...b,body:{message:'Different'}})).not.toBe(metaRequestDigest(a));
   });
+  test('hosted Reel uploads have a different effect from a relative Graph request',()=>{
+    const upload=parseMetaRequest(request({path:'777/upload',presetId:'upload-reel-file',body:{file_url:'https://example.test/approved.mp4'}}));expect(metaRequestDigest(upload)).not.toBe(metaRequestDigest({...upload,presetId:null}));
+  });
   test('only official presentation reads are accepted by the embed use case',()=>{
     expect(()=>parseMetaRequest(request({feature:'embeds',credential:'app',method:'GET',path:'instagram_oembed',body:{},query:{url:'https://instagram.com.evil.test/p/abc'}}))).toThrow();
     expect(()=>parseMetaRequest(request({feature:'embeds',credential:'app',path:'123/feed'}))).toThrow();

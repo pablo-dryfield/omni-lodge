@@ -462,6 +462,7 @@ export const SocialContentCard = ({
             Edit files
           </Button>
         ) : null}
+        {canUpdate && item.status === "ready" ? <Button component="a" href={`/social-media?section=publishing&content=${item.id}`} fullWidth variant="light">API Publishing</Button> : null}
         {canUpdate && actionLabel ? (
           <Button
             fullWidth
