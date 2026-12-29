@@ -198,17 +198,18 @@ test('real Reel phases finalize upload once and wait for verified public publica
 });
 
 test('legacy finish ACK without post_id discovers the exact owned Page post and reads its metrics rather than the Video node',async()=>{
+  await setConfig({SOCIAL_PUBLISHER_REEL_POST_LOOKUP_LIMIT:2});
   const f=await fixture('facebook',true);await approve(f);let videoId,postId;
   const fetchImpl=async(u,i)=>{
     const url=new URL(u),body=i.body instanceof URLSearchParams?Object.fromEntries(i.body):{};
     if(body.upload_phase==='start'){const r=await provider(u,i),data=await r.json();videoId=data.video_id;return ok(data);}
     if(body.upload_phase==='finish'){const r=await provider(u,i),data=await r.json();postId='789_'+data.post_id;return ok({success:true});}
-    if(i.method==='GET'&&url.pathname.endsWith('/789/posts'))return ok({data:[{id:'999_123',permalink_url:'https://www.facebook.com/reel/'+videoId+'/'},{id:postId,permalink_url:'https://www.facebook.com/reel/'+videoId+'/'}]});
+    if(i.method==='GET'&&url.pathname.endsWith('/789/posts')){assert.equal(url.searchParams.get('limit'),'2','Saved lookup configuration applies without restart');return ok({data:[{id:'999_123',permalink_url:'https://www.facebook.com/reel/'+videoId+'/'},{id:postId,permalink_url:'https://www.facebook.com/reel/'+videoId+'/'}]});}
     return provider(u,i);
   };
   await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});const job=await service.getPublication(req(),f.preview.id);assert.equal(job.status,'published');assert.equal(job.mediaId,postId);
   globalThis.fetch=async(u,i)=>{assert.equal(i.method,'GET');assert.ok(new URL(u).pathname.endsWith('/'+postId));return ok({id:postId,permalink_url:'https://www.facebook.com/reel/'+videoId+'/',comments:{summary:{total_count:0}},reactions:{summary:{total_count:0}}});};
-  try{const result=await insights.publicationInsights(req(),job.id,true);assert.equal(result.rows[0].error,null);assert.equal(result.rows[0].metrics.reactions,0);assert.equal(result.rows[0].metrics.comments,0);assert.equal(result.rows[0].metrics.views,null);}finally{globalThis.fetch=blocked;}
+  try{const result=await insights.publicationInsights(req(),job.id,true);assert.equal(result.rows[0].error,null);assert.equal(result.rows[0].metrics.reactions,0);assert.equal(result.rows[0].metrics.comments,0);assert.equal(result.rows[0].metrics.views,null);}finally{globalThis.fetch=blocked;await setConfig({SOCIAL_PUBLISHER_REEL_POST_LOOKUP_LIMIT:100});}
 });
 
 test('an uncertain finish is not repeated and cannot be locally reported as Published',async()=>{

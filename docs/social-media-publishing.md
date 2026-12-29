@@ -24,6 +24,8 @@ Facebook's upload-complete state permits the finish action even while encoding i
 
 ## Configuration and access
 
+`SOCIAL_PUBLISHER_REEL_POST_LOOKUP_LIMIT` controls the bounded legacy Facebook Reel post lookup (default 100, range 1–100). The existing Control Panel validates and audits changes; the next lookup refreshes it without a restart.
+
 Existing Control Panel settings under Social Media Publishing control enablement (off by default), this deployment's HTTPS media origin, final-file size/time/concurrency limits, caption cap, scheduling horizon, pending-preview lifetime, lateness cutoff, worker batch and performance cache interval. Meta account settings, API versions and write enablement remain in their existing Meta API category. Saving operational settings refreshes the relevant configuration cache. The media origin must match the browser's OmniLodge origin when preparing/approving a post.
 
 Fresh account, role, page and module permissions are checked for approvals and each worker dispatch. External partners/affiliates, restricted Meta reviewers and product-scoped accounts cannot use this company-wide publisher. The reviewer workspace and submitted Meta App Review configuration are unchanged. Meta approval and permission grants remain distinct from a passing local or own-account integration test.

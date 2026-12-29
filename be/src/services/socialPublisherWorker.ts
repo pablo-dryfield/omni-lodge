@@ -256,7 +256,7 @@ async function observeReelPublication(job:Publication,snapshot:PublisherSnapshot
   if(status.failed)throw new Error('Facebook rejected the finalized Reel. Inspect its saved provider status before preparing another post.');
   if(status.published){
     let postId=accepted.postId;
-    if(!postId){const posts=await publisherRead(api,`${snapshot.accountId}/posts`,{fields:'id,permalink_url',limit:'100'},'posts',options.fetchImpl,'facebook');postId=facebookReelPostFromList(snapshot.accountId,accepted.mediaId,posts.data);}
+    if(!postId){const cfg=await readSocialPublisherConfig(),posts=await publisherRead(api,`${snapshot.accountId}/posts`,{fields:'id,permalink_url',limit:String(cfg.reelPostLookupLimit)},'posts',options.fetchImpl,'facebook');postId=facebookReelPostFromList(snapshot.accountId,accepted.mediaId,posts.data);}
     if(postId){
       await MetaApiResource.upsert({host:'facebook',assetId:snapshot.accountId,resourceId:postId,seenAt:new Date()});
       state.reelPublished={videoId:accepted.mediaId,postId,operationId:accepted.operation.id,confirmedAt:new Date().toISOString()};
