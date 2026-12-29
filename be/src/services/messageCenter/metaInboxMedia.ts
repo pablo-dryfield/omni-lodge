@@ -41,7 +41,7 @@ export async function uploadMetaInboxMedia(req:AuthenticatedRequest,rawChannel:u
     const filename=(file.originalname||`attachment.${media.extension}`).replace(/[\r\n\\/"]/g,'_').slice(0,180);
     const form=new FormData();
     form.set('message',JSON.stringify({attachment:{type:media.type,payload:{is_reusable:true}}}));
-    if(channel==='instagram')form.set('platform','INSTAGRAM');
+    if(channel==='instagram')form.set('platform','instagram');
     form.set('filedata',new Blob([new Uint8Array(file.buffer)],{type:media.mime}),filename);
     const url=new URL(`https://graph.facebook.com/${api.version}/${api.pageId}/message_attachments`);
     if(api.appSecret)url.searchParams.set('appsecret_proof',createHmac('sha256',api.appSecret).update(api.tokens.page).digest('hex'));

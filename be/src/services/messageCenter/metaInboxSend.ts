@@ -85,8 +85,11 @@ export async function prepareMetaInboxReply(req:AuthenticatedRequest,raw:Record<
   if(unresolved)throw new HttpError(409,'A matching reply has an uncertain outcome. Inspect its saved result before sending again.');
   const recipient=unseal<string>(c.address_encrypted),asset=metaInboxAsset(api,c.channel);
   const message=media?{attachment:{type:media.media_type,payload:{attachment_id:media.attachment_id}}}:{text};
-  const prepared=await prepareMetaOperation({feature:c.channel,credential:'page',method:'POST',assetId:asset,path:`${asset}/messages`,query:{},
-    body:{recipient:{id:recipient},message,...(c.channel==='messenger'?{messaging_type:window.humanAgent?'MESSAGE_TAG':'RESPONSE'}:{}),
+  // Facebook Login uploads attachments through the linked Page. Instagram
+  // text may also accept the IG account route, but uploaded attachment IDs
+  // require this Page route with an explicit Instagram platform selection.
+  const prepared=await prepareMetaOperation({feature:c.channel,credential:'page',method:'POST',assetId:asset,path:`${api.pageId}/messages`,query:{},
+    body:{recipient:{id:recipient},message,messaging_type:window.humanAgent?'MESSAGE_TAG':'RESPONSE',...(c.channel==='instagram'?{platform:'instagram'}:{}),
       ...(window.humanAgent?{tag:'HUMAN_AGENT'}:{}),...(replyTo?{reply_to:{mid:replyTo}}:{})},reason:'Staff-confirmed Message Center reply',presetId:null},req.authContext!.id);
   await rows(`INSERT INTO message_center_meta_outbox(id,conversation_id,actor_id,operation_id,content_hash,content_encrypted,reply_to)
     VALUES(:id,:conversation,:actor,:operation,:hash,CAST(:content AS jsonb),:reply) ON CONFLICT(id) DO NOTHING RETURNING id`,
@@ -103,6 +106,8 @@ export async function sendMetaInboxReply(req:AuthenticatedRequest,id:string,dige
   const operation=await getMetaOperation(o.operation_id);
   if(operation.digest!==digest)throw new HttpError(409,'The reply differs from its saved preview.');
   if(operation.status!=='prepared')return metaInboxReplyResult(req,id);
+  const request=operation.request as {path?:string;body?:{platform?:string}};
+  if(c.channel==='instagram'&&(request.path!==`${api.pageId}/messages`||request.body?.platform!=='instagram'))throw new HttpError(409,'Instagram reply routing changed. Prepare a fresh reply preview.');
   if(process.env.DISABLE_OUTBOUND_MESSAGES==='true')throw new HttpError(503,'Outbound messages are disabled in this environment. No message was sent.');
   const draft=unseal<Draft>(o.content_encrypted);
   if(draft.humanAgent&&!inbox.humanAgent)throw new HttpError(409,'Human-agent replies were disabled. Prepare a new reply.');
