@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
 const envFile=process.env.WORKSPACE_TEST_ENV_FILE??'.env.dev',local=fs.existsSync(envFile)?dotenv.parse(fs.readFileSync(envFile)):{};
@@ -12,9 +14,11 @@ const name='omni_publisher_'+randomBytes(8).toString('hex'),pageToken='synthetic
 const blocked=async()=>{throw Error('Real external requests are forbidden in publisher tests');},ok=data=>new Response(JSON.stringify(data),{status:200});
 let admin,db,created=false,config,ConfigValue,encrypt,models,service,worker,insights,migration,Content,Asset,User,UserType;
 const roles={};let assetSequence=0,providerSequence=1000;
+const binaryDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'omni-publisher-binary-'));
+const binaryBytes=Buffer.alloc(32,7),binaryHash=createHash('sha256').update(binaryBytes).digest('hex'),binaryPath=path.join(binaryDirectory,'approved.mp4');fs.writeFileSync(binaryPath,binaryBytes);
 const req=(role='admin')=>({authContext:{id:roles[role].user.id,userTypeId:roles[role].role.id,roleSlug:role},headers:{origin:'https://publisher.invalid'}});
 async function setConfig(values){for(const [key,value] of Object.entries(values)){const cipher=key.endsWith('_TOKEN')||key.endsWith('_SECRET')?encrypt(String(value)):null;await ConfigValue.upsert({key,value:cipher?null:typeof value==='string'?value:JSON.stringify(value),encryptedValue:cipher?.encryptedValue??null,encryptionIv:cipher?.iv??null,encryptionTag:cipher?.tag??null,updatedBy:1});}await config.refreshConfigCacheKeys(Object.keys(values));}
-const fakeFile=async a=>({path:'never-served',snapshot:{assetId:a.id,kind:a.kind,name:a.originalName,sourceFile:a.driveFileId,sourceVersion:'1',sourceHash:'a'.repeat(64),sha256:'b'.repeat(64),mime:a.mimeType,bytes:Number(a.sizeBytes)},dispose:async()=>{}});
+const fakeFile=async a=>({path:a.kind==='final_video'?binaryPath:'never-served',snapshot:{assetId:a.id,kind:a.kind,name:a.originalName,sourceFile:a.driveFileId,sourceVersion:'1',sourceHash:'a'.repeat(64),sha256:a.kind==='final_video'?binaryHash:'b'.repeat(64),mime:a.mimeType,bytes:Number(a.sizeBytes)},dispose:async()=>{}});
 async function fixture(platform='instagram',video=false,actor='admin'){
   const c=await Content.create({title:'Synthetic publication '+(++assetSequence),idea:'Technical only',status:'ready',createdBy:roles.admin.user.id,readyAt:new Date()});
   const files=[];for(const kind of video?['final_video','raw_material','project_file']:['final_image'])files.push(await Asset.create({contentId:c.id,kind,originalName:kind+(video?'.mp4':'.jpg'),mimeType:kind==='final_image'?'image/jpeg':'video/mp4',sizeBytes:32,driveFileId:'synthetic-'+assetSequence+'-'+kind,webViewUrl:'https://drive.invalid/private'}));
@@ -23,7 +27,9 @@ async function fixture(platform='instagram',video=false,actor='admin'){
 }
 async function approve(f){return service.approvePublication(req(),f.preview.id,f.preview.digest,true);}
 async function provider(url,init){
-  const u=new URL(url),path=u.pathname,body=Object.fromEntries(new URLSearchParams(init?.body));
+  const u=new URL(url),path=u.pathname;
+  if(u.hostname==='rupload.facebook.com'){if(init.body){const chunks=[];for await(const chunk of init.body)chunks.push(chunk);assert.equal(createHash('sha256').update(Buffer.concat(chunks)).digest('hex'),binaryHash);assert.equal(init.headers.file_url,undefined);assert.equal(init.headers.file_size,String(binaryBytes.length));}return ok({success:true});}
+  const body=Object.fromEntries(new URLSearchParams(init?.body));
   if(init.method==='GET'){
     if(path.endsWith('publishing_limit'))return ok({data:[{quota_usage:0,config:{quota_total:100}}]});
     if(u.searchParams.get('fields')?.includes('status'))return ok(u.hostname==='graph.threads.com'?{id:path.split('/').pop(),status:'FINISHED'}:{id:path.split('/').pop(),status_code:'FINISHED',status:{video_status:'ready'}});
@@ -54,7 +60,7 @@ before(async()=>{
   await setConfig({SOCIAL_PUBLISHER_ENABLED:true,SOCIAL_PUBLISHER_ORIGIN:'https://publisher.invalid',META_API_WRITES_ENABLED:true,META_API_APP_ID:'456',META_API_PAGE_ID:'789',META_API_INSTAGRAM_ACCOUNT_ID:'123',META_API_PAGE_ACCESS_TOKEN:pageToken,META_API_THREADS_ACCESS_TOKEN:threadsToken,META_API_ALLOWED_ASSETS:[]});
   await models.MetaApiState.upsert({id:'credential:threads',data:{valid:true,subjectId:'999',fingerprint:createHash('sha256').update(threadsToken).digest('hex')}});
 });
-after(async()=>{globalThis.fetch=blocked;if(db)await db.close();if(created){assert.match(name,/^omni_publisher_[a-f0-9]{16}$/);await admin.query(`DROP DATABASE "${name}"`);}if(admin)await admin.end();});
+after(async()=>{globalThis.fetch=blocked;assert.equal(path.dirname(path.resolve(binaryDirectory)),path.resolve(os.tmpdir()));assert.ok(path.basename(binaryDirectory).startsWith('omni-publisher-binary-'));fs.rmSync(binaryDirectory,{recursive:true,force:true});if(db)await db.close();if(created){assert.match(name,/^omni_publisher_[a-f0-9]{16}$/);await admin.query(`DROP DATABASE "${name}"`);}if(admin)await admin.end();});
 
 test('previews are encrypted, immutable, idempotent and do not dispatch',async()=>{
   const f=await fixture();assert.equal(f.preview.status,'preview');assert.equal((await service.preparePublication(req(),f.c.id,f.input,{materialize:fakeFile})).id,f.preview.id);
@@ -77,14 +83,14 @@ test('content edits, expired previews and changed accounts require fresh approva
 });
 test('concurrent schedulers publish Instagram once and preserve manual task credit',async()=>{
   const f=await fixture();await approve(f);let writes=0;const fetchImpl=async(u,i)=>{if(i.method==='POST')writes++;return provider(u,i);};
-  await Promise.all([worker.processApprovedPublications({fetchImpl}),worker.processApprovedPublications({fetchImpl})]);
+  await Promise.all([worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl}),worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl})]);
   const result=await service.getPublication(req(),f.preview.id);assert.equal(result.status,'published');assert.equal(writes,2);await f.c.reload();assert.match(f.c.platformLinks.instagram,/instagram.com/);assert.equal(f.c.status,'ready');assert.equal(f.c.publishedTaskLogId,null);
-  await worker.processApprovedPublications({fetchImpl});assert.equal(writes,2);await assert.rejects(service.cancelPublication(req(),f.preview.id,'No'),/already/);
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});assert.equal(writes,2);await assert.rejects(service.cancelPublication(req(),f.preview.id,'No'),/already/);
 });
 test('Threads, Facebook photos and Facebook Reel use their real platform workflows',async()=>{
   for(const [platform,video,expected] of [['threads',false,2],['facebook',false,2],['facebook',true,3]]){
     const f=await fixture(platform,video);await approve(f);const calls=[];
-    await worker.processApprovedPublications({fetchImpl:async(u,i)=>{calls.push({url:String(u),method:i.method,body:Object.fromEntries(new URLSearchParams(i.body))});return provider(u,i);}});
+    await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:async(u,i)=>{calls.push({url:String(u),method:i.method,body:i.body instanceof URLSearchParams?Object.fromEntries(i.body):{}});return provider(u,i);}});
     const result=await service.getPublication(req(),f.preview.id);assert.equal(result.status,'published',result.error);assert.equal(calls.filter(c=>c.method==='POST').length,expected);
     if(video){assert.ok(calls.some(c=>new URL(c.url).hostname==='rupload.facebook.com'));assert.equal(calls.filter(c=>c.body.upload_phase==='finish').length,1);}
     if(platform==='threads')assert.ok(calls.some(c=>c.url.includes('/me/threads_publish')));
@@ -93,20 +99,20 @@ test('Threads, Facebook photos and Facebook Reel use their real platform workflo
 });
 test('uncertain provider outcomes never retry or become Cancelled; explicit review preserves Unknown',async()=>{
   const f=await fixture();await approve(f);let writes=0;
-  await worker.processApprovedPublications({fetchImpl:async()=>{writes++;throw Error('Synthetic disconnect');}});
-  assert.equal((await service.getPublication(req(),f.preview.id)).status,'unknown');await worker.processApprovedPublications({fetchImpl:provider});assert.equal(writes,1);
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:async()=>{writes++;throw Error('Synthetic disconnect');}});
+  assert.equal((await service.getPublication(req(),f.preview.id)).status,'unknown');await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:provider});assert.equal(writes,1);
   await assert.rejects(service.cancelPublication(req(),f.preview.id,'No'),/uncertain/);
   const result=await service.reviewUncertainPublication(req(),f.preview.id,'Checked synthetic provider; possible duplicate acknowledged',true);assert.equal(result.status,'unknown');assert.ok(result.reviewedAt);
 });
 test('saved publish acknowledgement recovers a lost worker response without HTTP',async()=>{
-  const f=await fixture();await approve(f);await worker.processApprovedPublications({fetchImpl:provider});
+  const f=await fixture();await approve(f);await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:provider});
   await service.publisherRows("UPDATE social_media_publications SET status='unknown',provider_media_id=NULL,published_at=NULL WHERE id=:id RETURNING id",{id:f.preview.id});
   const result=await service.getPublication(req(),f.preview.id);assert.equal(result.status,'published');assert.ok(result.mediaId);
 });
 test('disabled outbound, late jobs and revoked approvals cannot dispatch',async()=>{
-  const f=await fixture();await approve(f);process.env.DISABLE_OUTBOUND_MESSAGES='true';await worker.processApprovedPublications({fetchImpl:blocked});assert.equal((await service.getPublication(req(),f.preview.id)).status,'approved');process.env.DISABLE_OUTBOUND_MESSAGES='false';
-  await service.publisherRows("UPDATE social_media_publications SET publish_at=now()-interval '2 hours' WHERE id=:id RETURNING id",{id:f.preview.id});await worker.processApprovedPublications({fetchImpl:blocked});assert.equal((await service.getPublication(req(),f.preview.id)).status,'missed');
-  const g=await fixture();await approve(g);await roles.admin.user.update({approved:false});await worker.processApprovedPublications({fetchImpl:blocked});await roles.admin.user.update({approved:true});assert.equal((await service.getPublication(req(),g.preview.id)).status,'blocked');
+  const f=await fixture();await approve(f);process.env.DISABLE_OUTBOUND_MESSAGES='true';await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal((await service.getPublication(req(),f.preview.id)).status,'approved');process.env.DISABLE_OUTBOUND_MESSAGES='false';
+  await service.publisherRows("UPDATE social_media_publications SET publish_at=now()-interval '2 hours' WHERE id=:id RETURNING id",{id:f.preview.id});await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal((await service.getPublication(req(),f.preview.id)).status,'missed');
+  const g=await fixture();await approve(g);await roles.admin.user.update({approved:false});await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});await roles.admin.user.update({approved:true});assert.equal((await service.getPublication(req(),g.preview.id)).status,'blocked');
 });
 test('public file keys expire and cannot expose raw assets or unpublished previews',async()=>{
   const f=await fixture();const job=await service.loadPublication(f.preview.id),snapshot=service.publisherSnapshot(job);
@@ -118,11 +124,11 @@ test('performance snapshots retain unavailable values and successful zeros disti
   const f=insights.publicationInsightMetrics({reactions:{summary:{total_count:4}},comments:{summary:{total_count:2}}},null,'facebook');assert.equal(f.reactions,4);assert.equal(f.comments,2);assert.equal(f.likes,null);assert.equal(f.views,null);
 });
 test('a successful HTTP response without an actual resource ID remains uncertain and retains evidence',async()=>{
-  const f=await fixture();await approve(f);let writes=0;await worker.processApprovedPublications({fetchImpl:async()=>{writes++;return ok({success:true});}});
-  const job=await service.loadPublication(f.preview.id);assert.equal(job.status,'unknown');assert.ok(job.provider_state.lastOutcomeEvidence);await worker.processApprovedPublications({fetchImpl:blocked});assert.equal(writes,1);
+  const f=await fixture();await approve(f);let writes=0;await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:async()=>{writes++;return ok({success:true});}});
+  const job=await service.loadPublication(f.preview.id);assert.equal(job.status,'unknown');assert.ok(job.provider_state.lastOutcomeEvidence);await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal(writes,1);
 });
 test('insight refresh is read-only, cached, account-bound and keeps timestamped observations',async()=>{
-  const f=await fixture();await approve(f);await worker.processApprovedPublications({fetchImpl:provider});let reads=0;
+  const f=await fixture();await approve(f);await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:provider});let reads=0;
   globalThis.fetch=async(u,i)=>{assert.equal(i.method,'GET');reads++;return String(u).includes('/insights')?ok({data:[{name:'views',values:[{value:12}]}]}):ok({id:(await service.loadPublication(f.preview.id)).provider_media_id,like_count:0,permalink:'https://www.instagram.com/p/synthetic/'});};
   try{
     const first=await insights.publicationInsights(req(),f.preview.id,true);assert.equal(first.rows.length,1);assert.equal(first.rows[0].metrics.views,12);assert.equal(first.rows[0].metrics.likes,0);assert.ok(first.rows[0].observedAt);
@@ -141,23 +147,46 @@ test('Reel uploads can target only discovered videos on the configured Page and 
   const result=await control.executeMetaOperation(p.id,p.digest,1,{fetchImpl:async(u,i)=>{calls++;assert.equal(new URL(u).hostname,'rupload.facebook.com');assert.equal(new URL(u).search,'');assert.equal(i.headers.Authorization,'OAuth '+pageToken);assert.equal(i.headers.file_url,input.body.file_url);assert.equal(i.body,undefined);return ok({success:true});}});
   assert.equal(result.status,'completed');assert.equal(calls,1);
 });
+
+test('binary upload metadata cannot execute without its server-held approved file binding',async()=>{
+  const control=await import('../src/services/metaApiControlService.ts');
+  await models.MetaApiResource.upsert({host:'facebook',assetId:'789',resourceId:'7788',seenAt:new Date()});
+  const input={feature:'pages',credential:'page',method:'POST',assetId:'789',path:'7788/upload',presetId:'upload-reel-file',query:{},body:{upload_mode:'binary',file_size:binaryBytes.length,file_sha256:binaryHash},reason:'Synthetic private upload binding'};
+  const p=await control.prepareMetaOperation(input,1);let calls=0;
+  await assert.rejects(control.executeMetaOperation(p.id,p.digest,1,{fetchImpl:blocked}),/approved Planner/);
+  assert.equal((await control.getMetaOperation(p.id)).status,'prepared');
+  await assert.rejects(control.executeMetaOperation(p.id,p.digest,1,{fetchImpl:blocked,reelFile:{path:binaryPath,bytes:binaryBytes.length,sha256:'c'.repeat(64)}}),/approved Planner/);
+  const result=await control.executeMetaOperation(p.id,p.digest,1,{reelFile:{path:binaryPath,bytes:binaryBytes.length,sha256:binaryHash},fetchImpl:async(u,i)=>{calls++;return provider(u,i);}});
+  assert.equal(result.status,'completed');assert.equal(calls,1);
+  await assert.rejects(control.executeMetaOperation(p.id,p.digest,1,{fetchImpl:blocked}),/already been submitted/);
+});
+
+test('an interrupted binary transfer remains Unknown and the scheduler never uploads it again',async()=>{
+  const f=await fixture('facebook',true);await approve(f);let uploads=0;
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:async(u,i)=>{
+    if(new URL(u).hostname==='rupload.facebook.com'){uploads++;for await(const _chunk of i.body){break;}throw Error('Synthetic partial transfer');}
+    return provider(u,i);
+  }});
+  const job=await service.loadPublication(f.preview.id);assert.equal(job.status,'unknown');assert.ok(job.provider_state.lastOutcomeEvidence);
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal(uploads,1);
+});
 test('ordered carousels keep owned child IDs and resume multi-pass processing without repeating children',async()=>{
   for(const platform of ['instagram','threads']){
     const f=await fixture(platform);await service.cancelPublication(req(),f.preview.id,'Prepare ordered carousel');const assets=[f.files[0]];
     for(let i=0;i<4;i++)assets.push(await Asset.create({contentId:f.c.id,kind:'final_image',originalName:'ordered-'+i+'.jpg',mimeType:'image/jpeg',sizeBytes:32,driveFileId:'ordered-'+f.c.id+'-'+i,webViewUrl:'https://drive.invalid/private'}));
     const preview=await service.preparePublication(req(),f.c.id,{id:randomUUID(),selection:{...f.input.selection,assetIds:assets.map(a=>a.id).reverse()}},{materialize:fakeFile});await service.approvePublication(req(),preview.id,preview.digest,true);
-    const writes=[];const fetchImpl=async(u,i)=>{if(i.method==='POST')writes.push({path:new URL(u).pathname,body:Object.fromEntries(new URLSearchParams(i.body))});return provider(u,i);};
-    await worker.processApprovedPublications({fetchImpl});assert.equal((await service.getPublication(req(),preview.id)).status,'processing');assert.equal(writes.length,4);
-    await service.publisherRows('UPDATE social_media_publications SET next_check_at=now() WHERE id=:id RETURNING id',{id:preview.id});await worker.processApprovedPublications({fetchImpl});
+    const writes=[];const fetchImpl=async(u,i)=>{if(i.method==='POST')writes.push({path:new URL(u).pathname,body:i.body instanceof URLSearchParams?Object.fromEntries(i.body):{}});return provider(u,i);};
+    await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});assert.equal((await service.getPublication(req(),preview.id)).status,'processing');assert.equal(writes.length,4);
+    await service.publisherRows('UPDATE social_media_publications SET next_check_at=now() WHERE id=:id RETURNING id',{id:preview.id});await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});
     const job=await service.loadPublication(preview.id);assert.equal(job.status,'published');assert.equal(writes.length,7);assert.equal(writes.filter(w=>w.body.is_carousel_item==='true').length,5);
     const ordered=job.provider_state.results;assert.equal(writes.find(w=>w.body.media_type==='CAROUSEL').body.children,[0,1,2,3,4].map(i=>ordered['asset:'+i].id).join(','));
     assert.deepEqual(service.publisherSnapshot(job).selection.assetIds,assets.map(a=>a.id).reverse());
   }
 });
 test('revoking an approver cannot hide an orphaned uncertain provider action or make it retryable',async()=>{
-  const f=await fixture();await approve(f);let writes=0;await worker.processApprovedPublications({fetchImpl:async()=>{writes++;throw Error('Synthetic lost response');}});
+  const f=await fixture();await approve(f);let writes=0;await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:async()=>{writes++;throw Error('Synthetic lost response');}});
   // Crash boundary: the operation outcome was durable, while its parent job
   // still had its old Processing state when the approver was revoked.
   await service.publisherRows("UPDATE social_media_publications SET status='processing',next_check_at=now() WHERE id=:id RETURNING id",{id:f.preview.id});await roles.admin.user.update({approved:false});
-  await worker.processApprovedPublications({fetchImpl:blocked});await roles.admin.user.update({approved:true});assert.equal((await service.getPublication(req(),f.preview.id)).status,'unknown');assert.equal(writes,1);
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});await roles.admin.user.update({approved:true});assert.equal((await service.getPublication(req(),f.preview.id)).status,'unknown');assert.equal(writes,1);
 });

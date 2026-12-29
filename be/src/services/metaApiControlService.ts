@@ -12,6 +12,7 @@ import {metaCredential,metaSecrets,performMetaGraphRequest,type MetaTransportRes
 import {assertMetaEligibility,metaFeatureAvailability} from './metaApiEligibility.js';
 import {buildMetaWorkflow,getMetaWorkflows} from './metaApiWorkflows.js';
 import {metaEmbedPresentation} from './metaApiEmbedPresentation.js';
+import {validateReelUploadBody,assertReelFileBinding,type MetaReelFile} from './metaReelUpload.js';
 
 export async function metaAudit(actorId:number|null,action:string,entityId:string,metaJson:Record<string,unknown>,transaction?:Transaction){
   await AuditLog.create({actorId,action:`meta-api.${action}`,entity:'meta-api',entityId,metaJson},{transaction});
@@ -79,8 +80,8 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transacti
       const discovered=new Set(rows.map(row=>row.resourceId));if(unknown.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Discover every referenced resource from this authorized parent first.');}
   }
   if(r.presetId==='upload-reel-file'){
-    if(r.feature!=='pages'||r.credential!=='page'||r.method!=='POST'||!/^\d{1,40}\/upload$/.test(r.path)||r.assetId!==c.pageId||Object.keys(r.query).length||Object.keys(r.body).length!==1||typeof r.body.file_url!=='string')throw new MetaApiError(400,'Use the owned Page Reel upload workflow.');
-    try{const u=new URL(r.body.file_url);if(u.protocol!=='https:'||u.username||u.password||r.body.file_url.length>2000||/[\r\n]/.test(r.body.file_url))throw new Error();}catch{throw new MetaApiError(400,'Choose an HTTPS final video URL.');}
+    if(r.feature!=='pages'||r.credential!=='page'||r.method!=='POST'||!/^\d{1,40}\/upload$/.test(r.path)||r.assetId!==c.pageId||Object.keys(r.query).length)throw new MetaApiError(400,'Use the owned Page Reel upload workflow.');
+    validateReelUploadBody(r.body);
   }
   const payload=JSON.stringify(r);
   if(metaSecrets(c).some(s=>payload.includes(s)))throw new MetaApiError(400,'Remove credentials from the request content.');
@@ -150,7 +151,7 @@ async function registerResources(r:MetaApiRequest,data:unknown,transaction:Trans
   const ids=[...found];
   if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:metaResourceHost(r),assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});
 }
-export async function executeMetaOperation(id:string,digest:string,actorId:number,options:{fetchImpl?:typeof fetch}={}){
+export async function executeMetaOperation(id:string,digest:string,actorId:number,options:{fetchImpl?:typeof fetch;reelFile?:MetaReelFile}={}){
   const c=await readMetaApiConfig();let request:MetaApiRequest;
   const claimed=await sequelize.transaction(async transaction=>{
     const row=await MetaApiOperation.findByPk(id,{transaction,lock:transaction.LOCK.UPDATE});
@@ -169,11 +170,12 @@ export async function executeMetaOperation(id:string,digest:string,actorId:numbe
     const payload=JSON.parse(decryptSecret(row.requestCipher));request=parseMetaRequest(payload.request);
     if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||payload.executionFingerprint!==executionFingerprint(c,request)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection, API configuration or request changed. Prepare it again.');
     await assertMetaScope(c,request,transaction);
+    assertReelFileBinding(request,options.reelFile);
     await row.update({status:'running',executedAt:new Date()},{transaction});await metaAudit(actorId,'submitted',id,{digest,method:request.method,path:request.path},transaction);return row;
   });
   // There are deliberately no transport retries for external write operations.
   let result:MetaTransportResult;
-  try{result=await performMetaGraphRequest(c,request!,options.fetchImpl);}catch{result={httpStatus:null,data:null,errorCode:'execution',message:'Execution failed. Inspect the saved outcome.',uncertain:request!.method!=='GET'};}
+  try{result=await performMetaGraphRequest(c,request!,options.fetchImpl,options.reelFile);}catch{result={httpStatus:null,data:null,errorCode:'execution',message:'Execution failed. Inspect the saved outcome.',uncertain:request!.method!=='GET'};}
   await sequelize.transaction(async transaction=>{
     const row=await MetaApiOperation.findByPk(claimed.id,{transaction,lock:transaction.LOCK.UPDATE});if(!row||row.status!=='running')throw new MetaApiError(409,'Operation state changed.');
     const status=result.uncertain?'uncertain':result.errorCode?'failed':'completed';

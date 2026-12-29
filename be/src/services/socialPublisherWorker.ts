@@ -16,10 +16,11 @@ import {resolvePublisherTarget} from './socialPublisherTarget.js';
 import {publicationAssetStep,publicationPublishStep,validPublicationId,publicationPermalink,type PublisherStep} from './socialPublisherPlan.js';
 import type {PublisherPlatform} from './socialPublisherPolicy.js';
 import {encryptSecret} from './configEncryptionService.js';
+import {materializePublisherFile} from './socialPublisherMedia.js';
 
 type StepResult={id:string};
 type State={requestHash?:string;operations:Record<string,string>;results:Record<string,StepResult>;lastOutcomeEvidence?:ReturnType<typeof encryptSecret>};
-type Options={fetchImpl?:typeof fetch;now?:()=>number};
+type Options={fetchImpl?:typeof fetch;now?:()=>number;materializeUpload?:typeof materializePublisherFile};
 class PublicationOutcomeUnknown extends Error {}
 class PublicationBlocked extends Error {}
 export async function publisherRead(api:MetaApiConfig,path:string,query:Record<string,string>,presetId:string|null,fetchImpl?:typeof fetch,platform:PublisherPlatform='instagram'){
@@ -68,13 +69,23 @@ async function executeStep(job:Publication,snapshot:PublisherSnapshot,api:MetaAp
     // The operation ID is durable before dispatch. A restart can inspect it;
     // running/uncertain operations are never submitted for a second attempt.
     await assertExecution(job,snapshot,await readMetaApiConfig());
-    try{operation=await executeMetaOperation(operation.id,operation.digest,job.approved_by!,{fetchImpl:options.fetchImpl});}
+    let privateFile:Awaited<ReturnType<typeof materializePublisherFile>>|undefined;
+    try{
+      if((operation.request as MetaApiRequest)?.body?.upload_mode==='binary'){
+        const expected=snapshot.files[0],{brief}=await loadPublisherContent(job.content_id),asset=brief.assets.find(a=>a.id===expected.assetId);
+        if(job.platform!=='facebook'||snapshot.format!=='reel'||!asset||asset.kind!=='final_video')throw new PublicationBlocked('Only the approved final Reel video can be uploaded.');
+        privateFile=await (options.materializeUpload??materializePublisherFile)(asset,expected,'facebook');
+        await saveState(job.id,job.lease_key!,state);
+        await assertExecution(job,snapshot,await readMetaApiConfig());
+      }
+      operation=await executeMetaOperation(operation.id,operation.digest,job.approved_by!,{fetchImpl:options.fetchImpl,...(privateFile?{reelFile:{path:privateFile.path,bytes:privateFile.snapshot.bytes,sha256:privateFile.snapshot.sha256}}:{})});
+    }
     catch(error){
       const observed=await getMetaOperation(operation.id).catch(()=>null);
       if(!observed||['running','uncertain'].includes(observed.status))throw new PublicationOutcomeUnknown('Meta may have received this action. Inspect the saved provider operation before any new publication.');
       if(observed.status!=='completed')throw new PublicationBlocked(error instanceof Error?error.message:'This action could not be submitted.');
       operation=observed;
-    }
+    }finally{await privateFile?.dispose().catch(()=>logger.warn('[social-publisher] Private upload cleanup needs attention.'));}
   }
   state.lastOutcomeEvidence=encryptSecret(JSON.stringify({id:operation.id,status:operation.status,httpStatus:operation.httpStatus,errorCode:operation.errorCode,completedAt:operation.completedAt,result:JSON.stringify(operation.result).slice(0,20000)}));
   if(['running','uncertain'].includes(operation.status)){
@@ -144,7 +155,7 @@ export async function processPublication(id:string,lease:string,options:Options=
     const target=await resolvePublisherTarget(api,job.platform),assetKeys=snapshot.files.map((_f,index)=>`asset:${index}`);let writes=0;
     if(job.platform==='facebook'&&snapshot.format==='reel'){
       const start=await executeStep(job,snapshot,api,state,'reel-start',{path:`${target.assetId}/video_reels`,presetId:'start-reel',body:{upload_phase:'start'}},options);
-      await executeStep(job,snapshot,api,state,'reel-upload',{path:`${start.id}/upload`,presetId:'upload-reel-file',body:{file_url:`${snapshot.origin}/api/social-media/publishing/media/${job.id}/0/${snapshot.mediaKey}`},knownId:start.id},options);
+      await executeStep(job,snapshot,api,state,'reel-upload',{path:`${start.id}/upload`,presetId:'upload-reel-file',body:{upload_mode:'binary',file_size:snapshot.files[0].bytes,file_sha256:snapshot.files[0].sha256},knownId:start.id},options);
       const data=await publisherRead(api,start.id,{fields:'id,status'},'reel-status',options.fetchImpl,job.platform),status=data.status;
       if(!status||['error','expired','upload_failed'].includes(status.video_status)||[status.uploading_phase?.status,status.processing_phase?.status].includes('error'))throw new Error('Facebook could not process this Reel. Check its encoding, dimensions and duration.');
       if(status.video_status==='ready'||status.uploading_phase?.status==='completed'&&status.processing_phase?.status==='completed'){
