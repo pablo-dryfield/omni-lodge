@@ -149,8 +149,13 @@ test('Instagram messages and seen receipts remain isolated from Messenger and ot
   await operations.assertMetaScope(api,safe);
   await assert.rejects(operations.assertMetaScope(api,{...safe,path:'888/conversations'}),/Discover/);
   await assert.rejects(operations.assertMetaScope(api,{...safe,path:'789/feed'}),/Discover/);
+  const safeSend={...safe,method:'POST',path:'789/messages',query:{},body:{platform:'instagram',messaging_type:'RESPONSE',recipient:{id:'555'},message:{text:'Synthetic Page route'}},reason:'Synthetic linked Page send contract'};
+  await operations.assertMetaScope(api,safeSend);
+  await assert.rejects(operations.assertMetaScope(api,{...safeSend,path:'888/messages'}),/Discover/);
+  await assert.rejects(operations.assertMetaScope(api,{...safeSend,body:{...safeSend.body,platform:'messenger'}}),/Discover/);
+  await assert.rejects(operations.assertMetaScope(api,{...safeSend,body:{...safeSend.body,recipient:{id:'999999'}}}),/Discover every/);
   const p=await send.prepareMetaInboxReply(owner(),{id:randomUUID(),conversationId:c.id,text:'Instagram reply'});
-  let writes=0;globalThis.fetch=async(url,init)=>{writes++;assert.ok(new URL(url).pathname.endsWith('/123/messages'));assert.equal(JSON.parse(init.body.get('recipient')).id,'555');return ok({recipient_id:'555',message_id:'different-api-alias'});};
+  let writes=0;globalThis.fetch=async(url,init)=>{writes++;assert.ok(new URL(url).pathname.endsWith('/789/messages'));assert.equal(init.body.get('platform'),'instagram');assert.equal(init.body.get('messaging_type'),'RESPONSE');assert.equal(JSON.parse(init.body.get('recipient')).id,'555');return ok({recipient_id:'555',message_id:'different-api-alias'});};
   assert.equal((await send.sendMetaInboxReply(owner(),p.id,p.digest,true)).status,'sent');assert.equal(writes,1);
   await setConfig({META_API_INSTAGRAM_ACCOUNT_ID:'124'});
   await assert.rejects(send.metaInboxReplyResult(owner(),p.id),/different business connection/);
@@ -165,11 +170,32 @@ test('uploads validate bytes, scope stored IDs, and never leak provider media UR
   await assert.rejects(media.uploadMetaInboxMedia(owner(),'messenger',{...file,buffer:Buffer.from('<svg onload="alert(1)"></svg>')}),/Choose a JPEG/);assert.equal(calls,0);
   const m=await media.uploadMetaInboxMedia(owner(),'messenger',file);assert.equal(calls,1);assert.equal(m.type,'image');assert.equal(m.attachment_id,undefined);
   const c=await chat();await assert.rejects(send.prepareMetaInboxReply(owner(),{id:randomUUID(),conversationId:(await chat('555','instagram')).id,mediaId:m.id}),/from this account/);
+  const ig=await chat('555','instagram');let mediaWrites=0;
+  globalThis.fetch=async(url,init)=>{
+    assert.equal(new URL(url).hostname,'graph.facebook.com');
+    if(new URL(url).pathname.endsWith('/789/message_attachments')){assert.equal(init.body.get('platform'),'instagram');return ok({attachment_id:'777'});}
+    assert.ok(new URL(url).pathname.endsWith('/789/messages'));assert.equal(init.body.get('platform'),'instagram');assert.equal(init.body.get('messaging_type'),'RESPONSE');
+    assert.equal(JSON.parse(init.body.get('recipient')).id,'555');assert.equal(JSON.parse(init.body.get('message')).attachment.payload.attachment_id,'777');mediaWrites++;
+    return ok({recipient_id:'555',message_id:'ig-image-page-ack'});
+  };
+  const igMedia=await media.uploadMetaInboxMedia(owner(),'instagram',file);
+  const preview=await send.prepareMetaInboxReply(owner(),{id:randomUUID(),conversationId:ig.id,mediaId:igMedia.id});
+  assert.equal((await send.sendMetaInboxReply(owner(),preview.id,preview.digest,true)).status,'sent');assert.equal(mediaWrites,1);
   await db.transaction(tx=>ingest.archiveMetaInboxEvent('messenger','789',{kind:'message',contactId:'444',providerId:'image-native',direction:'inbound',at:new Date(),contextId:null,content:{text:'',meta:{attachments:[{type:'image',url:'https://scontent.fbcdn.net/synthetic.png?signature=private'}]}}},tx));
   const d=await store.conversationDetail(c.id),a=d.messages.find(v=>v.providerId==='image-native').meta.attachments[0];assert.equal(a.url,undefined);assert.equal(a.available,true);
   globalThis.fetch=async(url,init)=>{assert.equal(new URL(url).hostname,'scontent.fbcdn.net');assert.equal(init.headers,undefined);assert.equal(init.redirect,'error');return new Response(png,{headers:{'content-type':'text/html'}});};
   assert.equal((await media.downloadMetaInboxAttachment(owner(),c.id,'image-native',0)).contentType,'image/png');
   await assert.rejects(media.downloadMetaInboxAttachment(owner(),c.id,'image-native',99),/valid attachment/);globalThis.fetch=blocked;
+});
+
+test('pre-update Instagram reply previews cannot submit through the old account route',async()=>{
+  const c=await chat('555','instagram'),operations=await import('../src/services/metaApiControlService.ts'),policy=await import('../src/services/messageCenter/policy.ts');
+  const legacy=await operations.prepareMetaOperation({feature:'instagram',credential:'page',method:'POST',assetId:'123',path:'123/messages',query:{},body:{recipient:{id:'555'},message:{text:'Legacy unsubmitted preview'}},reason:'Synthetic previous-release preview',presetId:null},1);
+  const id=randomUUID();
+  await store.rows(`INSERT INTO message_center_meta_outbox(id,conversation_id,actor_id,operation_id,content_hash,content_encrypted)
+    VALUES(:id,:conversation,1,:operation,:hash,CAST(:content AS jsonb)) RETURNING id`,{id,conversation:c.id,operation:legacy.id,hash:'f'.repeat(64),content:policy.seal({text:'Legacy unsubmitted preview',replyTo:null,humanAgent:false})});
+  let writes=0;globalThis.fetch=async()=>{writes++;throw new Error('Legacy preview must not dispatch');};
+  await assert.rejects(send.sendMetaInboxReply(owner(),id,legacy.digest,true),/routing changed/);assert.equal(writes,0);globalThis.fetch=blocked;
 });
 
 test('local reconciliation survives a lost response without resending and retains uncertain evidence',async()=>{

@@ -60,7 +60,8 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transacti
   }
   const accountLookup=r.feature==='threads'&&r.credential==='threads'&&r.assetId==='me'&&r.method==='GET'&&['keyword_search','profile_lookup'].includes(r.path);
   const linkedInstagramInbox=r.feature==='instagram'&&r.credential==='page'&&r.assetId===c.instagramId&&r.method==='GET'&&r.path===`${c.pageId}/conversations`&&r.query.platform==='instagram';
-  if(!accountLookup&&!linkedInstagramInbox&&root!==r.assetId&&root!=='me'&&!(c.pageId&&root.startsWith(`${c.pageId}_`))){
+  const linkedInstagramSend=r.feature==='instagram'&&r.credential==='page'&&r.assetId===c.instagramId&&r.method==='POST'&&r.path===`${c.pageId}/messages`&&r.body.platform==='instagram';
+  if(!accountLookup&&!linkedInstagramInbox&&!linkedInstagramSend&&root!==r.assetId&&root!=='me'&&!(c.pageId&&root.startsWith(`${c.pageId}_`))){
     const linked=await MetaApiResource.findOne({where:{host:resourceHost,assetId:r.assetId,resourceId:root,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction});
     if(!linked)throw new MetaApiError(403,'Discover this resource from an authorized parent first. Arbitrary resource IDs cannot be targeted.');
   }
