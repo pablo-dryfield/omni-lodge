@@ -18,6 +18,9 @@ describe('restricted Meta reviewer policy',()=>{
     expect(request.path).toBe('222/messages');expect(request.body.recipient).toEqual({id:'444'});
     expect(request.body.message).toEqual({text:META_REVIEW_TEXT});expect(request.body.messaging_type).toBe('RESPONSE');
     expect(buildReviewRequest({actionId:'instagram-message-reply'},config(),[]).body.recipient).toEqual({id:'555'});
+    const inbox=buildReviewRequest({actionId:'instagram-conversations'},config(),[]);
+    expect(inbox.path).toBe('222/conversations');expect(inbox.assetId).toBe('333');
+    expect(inbox.query).toMatchObject({platform:'instagram',user_id:'555'});
   });
   test('fixes technical media URLs and requires an explicit technical prefix',()=>{
     const request=buildReviewRequest({actionId:'instagram-prepare'},config(),[]);

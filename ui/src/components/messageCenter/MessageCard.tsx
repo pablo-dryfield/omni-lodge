@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type {ReactNode} from 'react';
 import {
   Paper,
   Group,
@@ -77,12 +78,16 @@ export default function MessageCard({
   onError,
   onReply,
   canMarkRead,
+  extraContent,
+  emptyLabel,
 }: {
   message: Message;
   conversation?: string;
   onError: (s: string) => void;
   onReply?: () => void;
   canMarkRead?: boolean;
+  extraContent?:ReactNode;
+  emptyLabel?:string;
 }) {
   const [design, setDesign] = useState(true);
   return (
@@ -151,9 +156,10 @@ export default function MessageCard({
           {message.revoked
             ? "Message deleted"
             : message.text ||
-              "No plain-text content. Open Email design to view this message."}
+              emptyLabel || "No plain-text content. Open Email design to view this message."}
         </Text>
       )}
+      {extraContent}
       {onReply&&<Button mt="xs" size="compact-xs" variant="subtle" leftSection={<IconArrowBackUp size={14}/>} onClick={onReply}>Reply to message</Button>}
       {canMarkRead&&conversation&&message.direction==='inbound'&&<Button mt="xs" size="compact-xs" variant="subtle" leftSection={<IconChecks size={14}/>} onClick={()=>void whatsappApi.markRead(conversation,message.providerId).catch(e=>onError(messageError(e)))}>Mark read in WhatsApp</Button>}
       {message.html && (

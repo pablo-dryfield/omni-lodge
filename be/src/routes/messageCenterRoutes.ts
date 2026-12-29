@@ -1,4 +1,11 @@
 import {withMediaCapacity} from '../services/messageCenter/mediaCapacity.js';
+import {metaInboxConfig,metaInboxAsset} from '../services/messageCenter/metaInboxStore.js';
+import {metaInboxContext,metaInboxConnectionHealth,assertMetaConversation,syncMetaInboxConversations,syncMetaInboxConversation} from '../services/messageCenter/metaInboxRead.js';
+import {prepareMetaInboxReply,sendMetaInboxReply,metaInboxReplyResult,reviewMetaInboxReply,metaInboxReplyAttempts} from '../services/messageCenter/metaInboxSend.js';
+import {uploadMetaInboxMedia,downloadMetaInboxAttachment} from '../services/messageCenter/metaInboxMedia.js';
+import {previewMetaInboxBooking,linkMetaInboxBooking,unlinkMetaInboxBooking} from '../services/messageCenter/metaInboxBookings.js';
+import {isMetaInboxChannel,metaAccount} from '../services/messageCenter/metaInboxPolicy.js';
+import {readMetaApiConfig} from '../config/metaApiConfig.js';
 import {whatsappUsageReport} from '../services/messageCenter/whatsappUsage.js';
 import multer from 'multer';
 import {storeWhatsAppMedia,readWhatsAppMedia,bookingQrPreview,whatsAppUploadLimit} from '../services/messageCenter/whatsappMedia.js';
@@ -21,6 +28,7 @@ import {
 import {
   payloadHash,
   channelOf,
+  inboxChannelOf,
   requireUuid,
   normalizeCriteria,
   textField,
@@ -99,6 +107,46 @@ router.use(authMiddleware, (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
 });
+router.get('/meta/status',route('view',async(_req,res)=>{
+  const inbox=await metaInboxConfig(),api=await readMetaApiConfig();
+  const health=await metaInboxConnectionHealth(api);
+  res.json({enabled:inbox.enabled,humanAgent:inbox.humanAgent,uploadMb:inbox.uploadMb,
+    channels:['messenger','instagram'].map(channel=>({channel,configured:Boolean(api.tokens.page&&(channel==='messenger'?api.pageId:api.instagramId)),...health}))});
+}));
+router.post('/meta/sync',route('view',async(req,res)=>{
+  if(!isMetaInboxChannel(req.body.channel))throw new HttpError(400,'Choose Messenger or Instagram.');
+  res.json(await syncMetaInboxConversations(req,req.body.channel,req.body.cursor));
+}));
+router.post('/meta/conversations/:id/refresh',route('view',async(req,res)=>{
+  res.json(await syncMetaInboxConversation(req,requireUuid(req.params.id),req.body.cursor));
+}));
+router.get('/meta/conversations/:id',route('view',async(req,res)=>{
+  const {api}=await metaInboxContext(req),id=requireUuid(req.params.id),c=await conversation(id);assertMetaConversation(c,api);
+  if(req.query.channel&&req.query.channel!==c.channel)throw new HttpError(404,'Choose a conversation from this channel.');
+  const before=req.query.before?textField(req.query.before,40,'Message date'):undefined;
+  if(before&&!Number.isFinite(Date.parse(before)))throw new HttpError(400,'Invalid message date.');
+  res.json(await conversationDetail(id,before,req.query.beforeId?requireUuid(req.query.beforeId):undefined));
+}));
+router.get('/meta/conversations/:id/replies',route('view',async(req,res)=>res.json(await metaInboxReplyAttempts(req,requireUuid(req.params.id),offset(req.query.offset)))));
+router.post('/meta/replies/prepare',route('create',async(req,res)=>res.status(201).json(await prepareMetaInboxReply(req,req.body))));
+router.get('/meta/replies/:id',route('view',async(req,res)=>res.json(await metaInboxReplyResult(req,requireUuid(req.params.id)))));
+router.post('/meta/replies/:id/send',route('create',async(req,res)=>res.json(await sendMetaInboxReply(req,requireUuid(req.params.id),req.body.digest,req.body.confirmed))));
+router.post('/meta/replies/:id/review',route('update',async(req,res)=>res.json(await reviewMetaInboxReply(req,requireUuid(req.params.id),req.body.reason,req.body.confirmed))));
+router.post('/meta/media',route('create',async(req,res)=>withMediaCapacity(async()=>{
+  const {inbox}=await metaInboxContext(req,'create');
+  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:inbox.uploadMb*1024**2,files:1}}).single('file');
+  await new Promise<void>((resolve,reject)=>upload(req,res,error=>error?reject(new HttpError(400,'The upload exceeds the file limit or is invalid.')):resolve()));
+  if(!req.file)throw new HttpError(400,'Choose a media file.');
+  res.status(201).json(await uploadMetaInboxMedia(req,req.body.channel,req.file));
+})));
+router.get('/meta/conversations/:id/messages/:provider/attachments/:index',route('view',async(req,res)=>{
+  const file=await downloadMetaInboxAttachment(req,requireUuid(req.params.id),textField(req.params.provider,256,'Message',true),Number(req.params.index));
+  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
+  res.attachment(file.filename);res.type(file.contentType);res.send(file.bytes);
+}));
+router.post('/meta/conversations/:id/bookings/preview',route('update',async(req,res)=>res.json(await previewMetaInboxBooking(req,requireUuid(req.params.id),req.body))));
+router.post('/meta/conversations/:id/bookings',route('update',async(req,res)=>res.json(await linkMetaInboxBooking(req,requireUuid(req.params.id),req.body))));
+router.delete('/meta/conversations/:id/bookings/:bookingId',route('update',async(req,res)=>res.json(await unlinkMetaInboxBooking(req,requireUuid(req.params.id),Number(req.params.bookingId)))));
 router.get('/staff-invitations',route('view',async(req,res)=>{
   res.json(await staffInvitationSettings(req,offset(req.query.offset)));
 }));
@@ -294,12 +342,20 @@ router.get('/task-context/:id',route('view',async(req,res)=>{
 router.get(
   "/conversations",
   route("view", async (req, res) => {
-    const channel = channelOf(req.query.channel ?? "email"),
+    const channel = inboxChannelOf(req.query.channel ?? "email"),
       q = textField(req.query.q, 200, "Search"),
       account = req.query.account
         ? textField(req.query.account, 80, "Account")
         : null;
     const address = normalizeAddress(channel, q);
+    let metaAccountKey:string|null=null;
+    if(isMetaInboxChannel(channel)){
+      const {api}=await metaInboxContext(req);
+      const expected=metaAccount(channel,metaInboxAsset(api,channel));
+      if(account&&account!==expected)throw new HttpError(409,'Choose the connected business account.');
+      // Only current, selected account history is included in this channel view.
+      metaAccountKey=expected;
+    }
     const where = ["c.channel=:channel"];
     const params: Record<string, unknown> = {
       channel,
@@ -308,9 +364,10 @@ router.get(
       q: "%" + q.replace(/[\\%_]/g, "\\$&") + "%",
       key: address ? contactKey(channel, address) : null,
     };
-    if (account) {
+    const selectedAccount=metaAccountKey??account;
+    if (selectedAccount) {
       where.push("c.account_key=:account");
-      params.account = account;
+      params.account = selectedAccount;
     }
     if (q)
       where.push(
@@ -378,6 +435,10 @@ router.get(
   route("view", async (req, res) => {
     const id = requireUuid(req.params.id);
     const warnings: string[] = [];
+    const retained=await conversation(id);
+    if(isMetaInboxChannel(retained.channel)){
+      const {api}=await metaInboxContext(req);assertMetaConversation(retained,api);
+    }
     if (req.query.refresh === "1") {
       const c = await conversation(id);
       if (c.channel === "email")

@@ -23,7 +23,7 @@ const executionFingerprint=(c:MetaApiConfig,r:MetaApiRequest)=>{
   return createHash('sha256').update(JSON.stringify({credential:credentialFingerprint(c,r.credential),host,version:host==='threads'||r.path==='threads_oembed'?c.threadsVersion:c.version,
     endpoint:host==='mcp'?c.mcpEndpoint:null,app:host==='facebook'&&!['instagram','public'].includes(r.credential)?[c.appId,c.appSecret]:null})).digest('hex');
 };
-export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<void>{
+export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transaction?:Transaction):Promise<void>{
   assertMetaEligibility(c,r);
   metaCredential(c,r.credential);const feature=META_API_FEATURES.find(f=>f.id===r.feature)!;
   const resourceHost=metaResourceHost(r);
@@ -36,7 +36,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
   if(feature.host==='mcp'){
     if(r.method!=='GET'){
       const args=JSON.stringify(r.body.arguments);const numeric=r.assetId.replace(/^act_/,'');
-      const catalog=await MetaApiState.findByPk(`mcp-tools:${credentialFingerprint(c,r.credential)}`);
+      const catalog=await MetaApiState.findByPk(`mcp-tools:${credentialFingerprint(c,r.credential)}`,{transaction});
       const tools=Array.isArray(catalog?.data.tools)?catalog.data.tools:[];
       const selected=tools.find((tool:any)=>tool.name===r.body.name);
       if(!selected||Date.now()-Date.parse(String(catalog?.data.checkedAt))>86400000)throw new MetaApiError(409,'Discover the official MCP tool definitions with this connection before invoking a tool.');
@@ -53,14 +53,15 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
           if(typeof id!=='string'&&!Number.isSafeInteger(id))throw new MetaApiError(400,'Use explicit target IDs in MCP arguments.');const text=String(id);if(!/^(?:act_)?\d{1,40}$/.test(text))throw new MetaApiError(400,'Invalid MCP target ID.');ids.add(text);
         }else visit(value);
       }};visit(r.body.arguments);if(ids.size>200)throw new MetaApiError(400,'Too many MCP targets.');
-      const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,'')));const children=await MetaApiResource.findAll({where:{host:{[Op.in]:['facebook','mcp']},assetId:r.assetId,resourceId:{[Op.in]:[...ids]},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+      const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,'')));const children=await MetaApiResource.findAll({where:{host:{[Op.in]:['facebook','mcp']},assetId:r.assetId,resourceId:{[Op.in]:[...ids]},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction});
       const discovered=new Set(children.map(row=>row.resourceId));if([...ids].some(id=>!enabled.has(id.replace(/^act_/,''))&&!discovered.has(id)))throw new MetaApiError(403,'Enable or discover every target asset/resource before invoking this MCP tool.');
     }
     return;
   }
   const accountLookup=r.feature==='threads'&&r.credential==='threads'&&r.assetId==='me'&&r.method==='GET'&&['keyword_search','profile_lookup'].includes(r.path);
-  if(!accountLookup&&root!==r.assetId&&root!=='me'&&!(c.pageId&&root.startsWith(`${c.pageId}_`))){
-    const linked=await MetaApiResource.findOne({where:{host:resourceHost,assetId:r.assetId,resourceId:root,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+  const linkedInstagramInbox=r.feature==='instagram'&&r.credential==='page'&&r.assetId===c.instagramId&&r.method==='GET'&&r.path===`${c.pageId}/conversations`&&r.query.platform==='instagram';
+  if(!accountLookup&&!linkedInstagramInbox&&root!==r.assetId&&root!=='me'&&!(c.pageId&&root.startsWith(`${c.pageId}_`))){
+    const linked=await MetaApiResource.findOne({where:{host:resourceHost,assetId:r.assetId,resourceId:root,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction});
     if(!linked)throw new MetaApiError(403,'Discover this resource from an authorized parent first. Arbitrary resource IDs cannot be targeted.');
   }
   if(root==='me'&&r.assetId!=='me'&&r.credential!=='page')throw new MetaApiError(403,'Use an explicit authorized asset or the matching account scope.');
@@ -73,7 +74,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
       }else visit(child,key);
     }};visit(r.body);
     const enabled=new Set([...allowed].map(id=>id.replace(/^act_/,''))),unknown=[...references].filter(id=>!enabled.has(id.replace(/^act_/,'')));
-    if(unknown.length){const rows=await MetaApiResource.findAll({where:{host:resourceHost,assetId:r.assetId,resourceId:{[Op.in]:unknown},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+    if(unknown.length){const rows=await MetaApiResource.findAll({where:{host:resourceHost,assetId:r.assetId,resourceId:{[Op.in]:unknown},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction});
       const discovered=new Set(rows.map(row=>row.resourceId));if(unknown.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Discover every referenced resource from this authorized parent first.');}
   }
   const payload=JSON.stringify(r);
@@ -81,7 +82,7 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest):Promise<
   if(r.presetId){
     const preset=feature.presets.find(p=>p.id===r.presetId)!;
     if(r.method!==preset.method)throw new MetaApiError(400,'The selected preset does not match this method.');
-    const health=await MetaApiState.findByPk(`credential:${r.credential}`);const granted=health?.data.scopes;
+    const health=await MetaApiState.findByPk(`credential:${r.credential}`,{transaction});const granted=health?.data.scopes;
     const required=[...feature.scopes,...(preset.scopes??[])];
     const needed=metaPermissionsForCredential(required,r.credential);
     if(!needed)throw new MetaApiError(409,'This action requires the Facebook-linked Instagram connection and its permissions. Select Page or User instead of direct Instagram Login.','connection_required');
@@ -159,7 +160,7 @@ export async function executeMetaOperation(id:string,digest:string,actorId:numbe
     }
     const payload=JSON.parse(decryptSecret(row.requestCipher));request=parseMetaRequest(payload.request);
     if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||payload.executionFingerprint!==executionFingerprint(c,request)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection, API configuration or request changed. Prepare it again.');
-    await assertMetaScope(c,request);
+    await assertMetaScope(c,request,transaction);
     await row.update({status:'running',executedAt:new Date()},{transaction});await metaAudit(actorId,'submitted',id,{digest,method:request.method,path:request.path},transaction);return row;
   });
   // There are deliberately no transport retries for external write operations.
@@ -174,8 +175,8 @@ export async function executeMetaOperation(id:string,digest:string,actorId:numbe
   });
   return getMetaOperation(claimed.id);
 }
-export async function getMetaOperation(id:string){
-  const row=await MetaApiOperation.findByPk(id);if(!row)throw new MetaApiError(404,'Operation not found.');const c=await readMetaApiConfig();
+export async function getMetaOperation(id:string,options:{transaction?:Transaction;config?:MetaApiConfig}={}){
+  const row=await MetaApiOperation.findByPk(id,{transaction:options.transaction});if(!row)throw new MetaApiError(404,'Operation not found.');const c=options.config??await readMetaApiConfig();
   const request=JSON.parse(decryptSecret(row.requestCipher)).request;
   const result=row.responseCipher?JSON.parse(decryptSecret(row.responseCipher)):null;
   return {...operationSummary(row),request:sanitizeMetaValue(request,metaSecrets(c)),result:sanitizeMetaValue(result,metaSecrets(c)),

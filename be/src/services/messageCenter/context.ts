@@ -245,14 +245,14 @@ type LinkedBooking = {
 export async function conversationBookings(id: string, offset = 0) {
   const c = await conversation(id),
     contact = publicConversation(c).address;
-  const ids = await rows<{ booking_id: number }>(
+  const ids = c.channel==='email' ? await rows<{ booking_id: number }>(
     `SELECT DISTINCT e.booking_id FROM booking_events e
     JOIN booking_emails m ON e.email_id=m.id OR e.email_message_id=m.message_id
     WHERE m.message_id IN (SELECT CASE WHEN :account = 'backup' THEN 'backup:'||provider_message_id ELSE provider_message_id END FROM message_center_messages WHERE conversation_id=:id)
     UNION SELECT booking_id FROM booking_emails WHERE booking_id IS NOT NULL AND
       message_id IN (SELECT CASE WHEN :account = 'backup' THEN 'backup:'||provider_message_id ELSE provider_message_id END FROM message_center_messages WHERE conversation_id=:id)`,
     { id, account: c.account_key },
-  );
+  ) : [];
   const explicit = [
     ...new Set([...c.booking_ids, ...ids.map((r) => Number(r.booking_id))]),
   ];
