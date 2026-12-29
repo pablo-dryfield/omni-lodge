@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Transaction} from 'sequelize';
 import sequelize from '../config/database.js';
-import {MetaApiOperation} from '../models/MetaApi.js';
+import {MetaApiOperation,MetaApiResource} from '../models/MetaApi.js';
 import {readMetaApiConfig,type MetaApiConfig} from '../config/metaApiConfig.js';
 import {readSocialPublisherConfig} from '../config/socialPublisherConfig.js';
 import {assertMetaScope,executeMetaOperation,getMetaOperation,prepareMetaOperation,metaAudit} from './metaApiControlService.js';
@@ -17,9 +17,10 @@ import {publicationAssetStep,publicationPublishStep,validPublicationId,publicati
 import type {PublisherPlatform} from './socialPublisherPolicy.js';
 import {encryptSecret} from './configEncryptionService.js';
 import {materializePublisherFile} from './socialPublisherMedia.js';
+import {facebookReelPostId,facebookReelPostFromList,facebookReelStatus} from './facebookReelLifecycle.js';
 
 type StepResult={id:string};
-type State={requestHash?:string;operations:Record<string,string>;results:Record<string,StepResult>;lastOutcomeEvidence?:ReturnType<typeof encryptSecret>};
+type State={requestHash?:string;operations:Record<string,string>;results:Record<string,StepResult>;lastOutcomeEvidence?:ReturnType<typeof encryptSecret>;reelPublished?:{videoId:string;postId:string;operationId:string;confirmedAt:string}};
 type Options={fetchImpl?:typeof fetch;now?:()=>number;materializeUpload?:typeof materializePublisherFile};
 class PublicationOutcomeUnknown extends Error {}
 class PublicationBlocked extends Error {}
@@ -151,16 +152,25 @@ export async function processPublication(id:string,lease:string,options:Options=
         throw new PublicationOutcomeUnknown('A previous provider action may have been submitted. Inspect its saved outcome before any new publication.');
       }
     }
-    const api=await readMetaApiConfig();await assertExecution(job,snapshot,api);
+    const api=await readMetaApiConfig();
+    if(job.platform==='facebook'&&snapshot.format==='reel'){
+      const accepted=await publicationAcknowledgement(job,state);
+      if(accepted){await observeReelPublication(job,snapshot,api,state,accepted,options);return;}
+    }
+    await assertExecution(job,snapshot,api);
     const target=await resolvePublisherTarget(api,job.platform),assetKeys=snapshot.files.map((_f,index)=>`asset:${index}`);let writes=0;
     if(job.platform==='facebook'&&snapshot.format==='reel'){
       const start=await executeStep(job,snapshot,api,state,'reel-start',{path:`${target.assetId}/video_reels`,presetId:'start-reel',body:{upload_phase:'start'}},options);
       await executeStep(job,snapshot,api,state,'reel-upload',{path:`${start.id}/upload`,presetId:'upload-reel-file',body:{upload_mode:'binary',file_size:snapshot.files[0].bytes,file_sha256:snapshot.files[0].sha256},knownId:start.id},options);
-      const data=await publisherRead(api,start.id,{fields:'id,status'},'reel-status',options.fetchImpl,job.platform),status=data.status;
-      if(!status||['error','expired','upload_failed'].includes(status.video_status)||[status.uploading_phase?.status,status.processing_phase?.status].includes('error'))throw new Error('Facebook could not process this Reel. Check its encoding, dimensions and duration.');
-      if(status.video_status==='ready'||status.uploading_phase?.status==='completed'&&status.processing_phase?.status==='completed'){
-        const published=await executeStep(job,snapshot,api,state,'publish',publicationPublishStep(job,snapshot,target,start.id),options);
-        await finalizePublication(job,published.id,api,options);return;
+      const data=await publisherRead(api,start.id,{fields:'id,status'},'reel-status',options.fetchImpl,job.platform),status=facebookReelStatus(data.status);
+      if(data.id!==start.id||!data.status)throw new PublicationOutcomeUnknown('Facebook returned an unverified Reel status. No publish action was submitted.');
+      if(status.failed)throw new Error('Facebook rejected the uploaded Reel. Check its saved processing status.');
+      if(status.published)throw new PublicationOutcomeUnknown('Facebook already published this Reel without a saved Planner acknowledgement. Inspect Meta before taking another action.');
+      if(status.uploadReady){
+        await executeStep(job,snapshot,api,state,'publish',publicationPublishStep(job,snapshot,target,start.id),options);
+        const accepted=await publicationAcknowledgement(job,state);
+        if(!accepted)throw new PublicationOutcomeUnknown('Facebook accepted finalization without a verifiable saved acknowledgement. Inspect the provider operation.');
+        await observeReelPublication(job,snapshot,api,state,accepted,options);return;
       }
       readsPending=true;
     }else{
@@ -229,25 +239,52 @@ export async function expirePreparedPublicationOperations(job:Publication,transa
   }
 }
 
-/** Local observation only: a lost worker response cannot turn an acknowledged
- * post into a fresh publish attempt. No Meta HTTP request is made here. */
-export async function reconcilePublicationAcknowledgement(id:string,observerId:number|null=null){
-  const before=await loadPublication(id),state=savedState(before),operationId=state.operations.publish;
-  if(!operationId||!['processing','unknown','blocked'].includes(before.status))return before;
-  const operation=await getMetaOperation(operationId).catch(()=>null),snapshot=publisherSnapshot(before),request=operation?.request as MetaApiRequest|undefined;
+async function publicationAcknowledgement(before:Publication,state:State){
+  const operationId=state.operations.publish;if(!operationId)return null;
+  const operation=await getMetaOperation(operationId).catch(()=>null),snapshot=publisherSnapshot(before),request=operation?.request as MetaApiRequest|undefined,reel=before.platform==='facebook'&&snapshot.format==='reel';
   const data=(operation?.result as any)?.data;
-  const mediaId=validPublicationId(before.platform,data?.id??(before.platform==='facebook'&&snapshot.format==='reel'&&data?.success===true?state.results['reel-start']?.id:null));
+  const mediaId=validPublicationId(before.platform,reel?(data?.success===true?state.results['reel-start']?.id:null):data?.id);
   const expectedRoot=before.platform==='threads'?'me':snapshot.accountId;
   const expectedPath=`${expectedRoot}/${before.platform==='facebook'?(snapshot.format==='reel'?'video_reels':'feed'):before.platform==='threads'?'threads_publish':'media_publish'}`;
-  if(!operation||operation.status!=='completed'||!mediaId||operation.actorId!==before.approved_by||request?.method!=='POST'||request.assetId!==expectedRoot||request.path!==expectedPath||request.feature!==(before.platform==='facebook'?'pages':before.platform)||before.platform==='facebook'&&snapshot.format==='reel'&&(request.body.video_id!==mediaId||request.body.upload_phase!=='finish'||request.body.video_state!=='PUBLISHED'))return before;
-  state.results.publish={id:mediaId};
+  if(!operation||operation.status!=='completed'||!mediaId||operation.actorId!==before.approved_by||request?.method!=='POST'||request.assetId!==expectedRoot||request.path!==expectedPath||request.feature!==(before.platform==='facebook'?'pages':before.platform)||reel&&(request.body.video_id!==mediaId||request.body.upload_phase!=='finish'||request.body.video_state!=='PUBLISHED'))return null;
+  return {operation,mediaId,postId:reel?facebookReelPostId(expectedRoot,data?.post_id):null};
+}
+async function observeReelPublication(job:Publication,snapshot:PublisherSnapshot,api:MetaApiConfig,state:State,accepted:NonNullable<Awaited<ReturnType<typeof publicationAcknowledgement>>>,options:Options){
+  if((await resolvePublisherTarget(api,'facebook')).accountId!==snapshot.accountId)throw new PublicationOutcomeUnknown('Reconnect the Page that accepted this Reel before checking its outcome.');
+  const data=await publisherRead(api,accepted.mediaId,{fields:'id,status'},'reel-status',options.fetchImpl,'facebook'),status=facebookReelStatus(data.status);
+  if(data.id!==accepted.mediaId||!data.status)throw new PublicationOutcomeUnknown('Facebook did not return this Reel\'s publication status. Its finalization will not be repeated.');
+  if(status.failed)throw new Error('Facebook rejected the finalized Reel. Inspect its saved provider status before preparing another post.');
+  if(status.published){
+    let postId=accepted.postId;
+    if(!postId){const posts=await publisherRead(api,`${snapshot.accountId}/posts`,{fields:'id,permalink_url',limit:'100'},'posts',options.fetchImpl,'facebook');postId=facebookReelPostFromList(snapshot.accountId,accepted.mediaId,posts.data);}
+    if(postId){
+      await MetaApiResource.upsert({host:'facebook',assetId:snapshot.accountId,resourceId:postId,seenAt:new Date()});
+      state.reelPublished={videoId:accepted.mediaId,postId,operationId:accepted.operation.id,confirmedAt:new Date().toISOString()};
+      await saveState(job.id,job.lease_key!,state);
+      try{await finalizePublication(job,postId,api,options);}catch{throw new PublicationOutcomeUnknown('Facebook published the Reel. Reconcile its saved confirmation before attempting another publication.');}
+      return;
+    }
+  }
+  if(job.media_expires_at&&Date.parse(job.media_expires_at)<=Date.now())throw new PublicationOutcomeUnknown('Facebook accepted finalization, but publication could not be fully verified within its processing window. No retry will be made.');
+  await publisherRows(`UPDATE social_media_publications SET lease_until=NULL,lease_key=NULL,next_check_at=now()+interval '1 minute',last_error=NULL,updated_at=now() WHERE id=:id AND lease_key=:lease RETURNING id`,{id:job.id,lease:job.lease_key});
+}
+/** Local observation only: accepted Reel finalization needs a saved provider
+ * publication confirmation. No Meta HTTP request is made from this read path. */
+export async function reconcilePublicationAcknowledgement(id:string,observerId:number|null=null){
+  const before=await loadPublication(id),state=savedState(before);
+  if(!['processing','unknown','blocked'].includes(before.status))return before;
+  const accepted=await publicationAcknowledgement(before,state);if(!accepted)return before;
+  const {operation}=accepted,operationId=operation.id,snapshot=publisherSnapshot(before),reel=before.platform==='facebook'&&snapshot.format==='reel',confirmation=state.reelPublished;
+  if(reel&&(!confirmation||confirmation.videoId!==accepted.mediaId||confirmation.operationId!==operationId||!facebookReelPostId(snapshot.accountId,confirmation.postId)||accepted.postId&&confirmation.postId!==accepted.postId||!Number.isFinite(Date.parse(confirmation.confirmedAt))))return before;
+  const mediaId=reel?confirmation!.postId:accepted.mediaId;
+  state.results.publish={id:accepted.mediaId};
   state.lastOutcomeEvidence=encryptSecret(JSON.stringify({id:operation.id,status:operation.status,httpStatus:operation.httpStatus,completedAt:operation.completedAt,result:JSON.stringify(operation.result).slice(0,20000)}));
   await sequelize.transaction(async transaction=>{
     const job=await loadPublication(id,transaction);
     if(!['processing','unknown','blocked'].includes(job.status)||job.provider_state.operations?.publish!==operationId)return;
     await publisherRows(`UPDATE social_media_publications SET status='published',provider_media_id=:media,published_at=COALESCE(published_at,:at),provider_state=CAST(:state AS jsonb),
       lease_key=NULL,lease_until=NULL,last_error='Published successfully; the provider link is pending a refresh.',updated_at=now() WHERE id=:id RETURNING id`,
-      {id,media:mediaId,at:operation.completedAt??new Date().toISOString(),state:JSON.stringify(state)},transaction);
+      {id,media:mediaId,at:reel?confirmation!.confirmedAt:operation.completedAt??new Date().toISOString(),state:JSON.stringify(state)},transaction);
     await metaAudit(observerId,'planner-acknowledgement-reconciled',id,{operationId,mediaId},transaction);
   });
   return loadPublication(id);

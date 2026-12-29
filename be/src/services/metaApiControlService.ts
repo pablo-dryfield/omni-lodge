@@ -13,6 +13,7 @@ import {assertMetaEligibility,metaFeatureAvailability} from './metaApiEligibilit
 import {buildMetaWorkflow,getMetaWorkflows} from './metaApiWorkflows.js';
 import {metaEmbedPresentation} from './metaApiEmbedPresentation.js';
 import {validateReelUploadBody,assertReelFileBinding,type MetaReelFile} from './metaReelUpload.js';
+import {facebookReelPostId} from './facebookReelLifecycle.js';
 
 export async function metaAudit(actorId:number|null,action:string,entityId:string,metaJson:Record<string,unknown>,transaction?:Transaction){
   await AuditLog.create({actorId,action:`meta-api.${action}`,entity:'meta-api',entityId,metaJson},{transaction});
@@ -147,6 +148,9 @@ async function registerResources(r:MetaApiRequest,data:unknown,transaction:Trans
   }
   if(r.feature==='pages'&&r.credential==='page'&&r.presetId==='start-reel'&&r.path===`${r.assetId}/video_reels`&&r.body.upload_phase==='start'&&data&&typeof data==='object'){
     const id=(data as Record<string,unknown>).video_id;if(typeof id==='string'&&/^\d{1,40}$/.test(id))found.add(id);
+  }
+  if(r.feature==='pages'&&r.credential==='page'&&r.presetId==='finish-reel'&&r.path===`${r.assetId}/video_reels`&&r.body.upload_phase==='finish'&&data&&typeof data==='object'){
+    const id=facebookReelPostId(r.assetId,(data as Record<string,unknown>).post_id);if(id)found.add(id);
   }
   const ids=[...found];
   if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:metaResourceHost(r),assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});

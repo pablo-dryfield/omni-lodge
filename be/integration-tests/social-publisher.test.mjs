@@ -14,6 +14,7 @@ const name='omni_publisher_'+randomBytes(8).toString('hex'),pageToken='synthetic
 const blocked=async()=>{throw Error('Real external requests are forbidden in publisher tests');},ok=data=>new Response(JSON.stringify(data),{status:200});
 let admin,db,created=false,config,ConfigValue,encrypt,models,service,worker,insights,migration,Content,Asset,User,UserType;
 const roles={};let assetSequence=0,providerSequence=1000;
+const reelSessions=new Map();
 const binaryDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'omni-publisher-binary-'));
 const binaryBytes=Buffer.alloc(32,7),binaryHash=createHash('sha256').update(binaryBytes).digest('hex'),binaryPath=path.join(binaryDirectory,'approved.mp4');fs.writeFileSync(binaryPath,binaryBytes);
 const req=(role='admin')=>({authContext:{id:roles[role].user.id,userTypeId:roles[role].role.id,roleSlug:role},headers:{origin:'https://publisher.invalid'}});
@@ -28,17 +29,19 @@ async function fixture(platform='instagram',video=false,actor='admin'){
 async function approve(f){return service.approvePublication(req(),f.preview.id,f.preview.digest,true);}
 async function provider(url,init){
   const u=new URL(url),path=u.pathname;
-  if(u.hostname==='rupload.facebook.com'){if(init.body){const chunks=[];for await(const chunk of init.body)chunks.push(chunk);assert.equal(createHash('sha256').update(Buffer.concat(chunks)).digest('hex'),binaryHash);assert.equal(init.headers.file_url,undefined);assert.equal(init.headers.file_size,String(binaryBytes.length));}return ok({success:true});}
+  if(u.hostname==='rupload.facebook.com'){if(init.body){const chunks=[];for await(const chunk of init.body)chunks.push(chunk);assert.equal(createHash('sha256').update(Buffer.concat(chunks)).digest('hex'),binaryHash);assert.equal(init.headers.file_url,undefined);assert.equal(init.headers.file_size,String(binaryBytes.length));}const session=reelSessions.get(path.split('/').pop());if(session)session.uploaded=true;return ok({success:true});}
   const body=Object.fromEntries(new URLSearchParams(init?.body));
   if(init.method==='GET'){
     if(path.endsWith('publishing_limit'))return ok({data:[{quota_usage:0,config:{quota_total:100}}]});
+    const id=path.split('/').pop(),reel=reelSessions.get(id);
+    if(reel&&u.searchParams.get('fields')?.includes('status'))return ok({id,status:{video_status:reel.finished?'ready':reel.uploaded?'upload_complete':'uploading',uploading_phase:{status:reel.uploaded?'complete':'in_progress',bytes_transferred:reel.uploaded?32:0},processing_phase:{status:reel.finished?'complete':'not_started'},publishing_phase:{status:reel.finished?'complete':'not_started',...(reel.finished?{publish_status:'published'}:{})}}});
     if(u.searchParams.get('fields')?.includes('status'))return ok(u.hostname==='graph.threads.com'?{id:path.split('/').pop(),status:'FINISHED'}:{id:path.split('/').pop(),status_code:'FINISHED',status:{video_status:'ready'}});
-    const id=path.split('/').pop();return ok({id,permalink:u.hostname==='graph.threads.com'?'https://www.threads.com/@synthetic/post/test':'https://www.instagram.com/p/synthetic/',permalink_url:'https://www.facebook.com/789/posts/'+id});
+    return ok({id,permalink:u.hostname==='graph.threads.com'?'https://www.threads.com/@synthetic/post/test':'https://www.instagram.com/p/synthetic/',permalink_url:'https://www.facebook.com/789/posts/'+id});
   }
   assert.ok(['graph.facebook.com','graph.threads.com','rupload.facebook.com'].includes(u.hostname));
   if(u.hostname==='rupload.facebook.com')return ok({success:true});
-  if(body.upload_phase==='start')return ok({video_id:String(++providerSequence)});
-  if(body.upload_phase==='finish')return ok({success:true});
+  if(body.upload_phase==='start'){const id=String(++providerSequence);reelSessions.set(id,{uploaded:false,finished:false,postId:null});return ok({video_id:id});}
+  if(body.upload_phase==='finish'){const session=reelSessions.get(body.video_id);assert.ok(session?.uploaded,'Finish follows an acknowledged upload, before encoding starts');session.finished=true;session.postId=String(++providerSequence);return ok({success:true,post_id:session.postId});}
   return ok({id:body.attached_media?'789_'+(++providerSequence):String(++providerSequence)});
 }
 before(async()=>{
@@ -169,6 +172,50 @@ test('an interrupted binary transfer remains Unknown and the scheduler never upl
   }});
   const job=await service.loadPublication(f.preview.id);assert.equal(job.status,'unknown');assert.ok(job.provider_state.lastOutcomeEvidence);
   await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal(uploads,1);
+});
+
+test('real Reel phases finalize upload once and wait for verified public publication before reporting Published',async()=>{
+  const f=await fixture('facebook',true);await approve(f);let ready=false,writes=0,finishes=0;
+  const fetchImpl=async(u,i)=>{
+    const url=new URL(u),body=i.body instanceof URLSearchParams?Object.fromEntries(i.body):{};
+    if(i.method==='POST')writes++;if(body.upload_phase==='finish')finishes++;
+    const session=reelSessions.get(url.pathname.split('/').pop());
+    if(i.method==='GET'&&session?.finished&&!ready)return ok({id:url.pathname.split('/').pop(),status:{video_status:'processing',uploading_phase:{status:'complete',bytes_transferred:32},processing_phase:{status:'in_progress'},publishing_phase:{status:'not_started'}}});
+    return provider(u,i);
+  };
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});
+  assert.equal(writes,3);assert.equal(finishes,1);
+  assert.equal((await service.getPublication(req(),f.preview.id)).status,'processing','A successful finish ACK alone is not public publication');
+  await service.publisherRows('UPDATE social_media_publications SET next_check_at=now() WHERE id=:id RETURNING id',{id:f.preview.id});
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});assert.equal(writes,3);assert.equal(finishes,1);
+  ready=true;await roles.admin.user.update({approved:false});
+  await service.publisherRows('UPDATE social_media_publications SET next_check_at=now() WHERE id=:id RETURNING id',{id:f.preview.id});
+  try{await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});}finally{await roles.admin.user.update({approved:true});}
+  const job=await service.loadPublication(f.preview.id);assert.equal(job.status,'published');assert.match(job.provider_media_id,/^789_\d+$/);assert.notEqual(job.provider_media_id,job.provider_state.results['reel-start'].id);assert.equal(writes,3);assert.equal(finishes,1);
+  assert.equal(job.provider_state.reelPublished.postId,job.provider_media_id);
+  await service.publisherRows("UPDATE social_media_publications SET status='unknown',provider_media_id=NULL,published_at=NULL WHERE id=:id RETURNING id",{id:job.id});
+  assert.equal((await service.getPublication(req(),job.id)).mediaId,job.provider_media_id,'Saved public confirmation recovers locally without another HTTP action');
+});
+
+test('legacy finish ACK without post_id discovers the exact owned Page post and reads its metrics rather than the Video node',async()=>{
+  const f=await fixture('facebook',true);await approve(f);let videoId,postId;
+  const fetchImpl=async(u,i)=>{
+    const url=new URL(u),body=i.body instanceof URLSearchParams?Object.fromEntries(i.body):{};
+    if(body.upload_phase==='start'){const r=await provider(u,i),data=await r.json();videoId=data.video_id;return ok(data);}
+    if(body.upload_phase==='finish'){const r=await provider(u,i),data=await r.json();postId='789_'+data.post_id;return ok({success:true});}
+    if(i.method==='GET'&&url.pathname.endsWith('/789/posts'))return ok({data:[{id:'999_123',permalink_url:'https://www.facebook.com/reel/'+videoId+'/'},{id:postId,permalink_url:'https://www.facebook.com/reel/'+videoId+'/'}]});
+    return provider(u,i);
+  };
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});const job=await service.getPublication(req(),f.preview.id);assert.equal(job.status,'published');assert.equal(job.mediaId,postId);
+  globalThis.fetch=async(u,i)=>{assert.equal(i.method,'GET');assert.ok(new URL(u).pathname.endsWith('/'+postId));return ok({id:postId,permalink_url:'https://www.facebook.com/reel/'+videoId+'/',comments:{summary:{total_count:0}},reactions:{summary:{total_count:0}}});};
+  try{const result=await insights.publicationInsights(req(),job.id,true);assert.equal(result.rows[0].error,null);assert.equal(result.rows[0].metrics.reactions,0);assert.equal(result.rows[0].metrics.comments,0);assert.equal(result.rows[0].metrics.views,null);}finally{globalThis.fetch=blocked;}
+});
+
+test('an uncertain finish is not repeated and cannot be locally reported as Published',async()=>{
+  const f=await fixture('facebook',true);await approve(f);let finishes=0;
+  const fetchImpl=async(u,i)=>{const body=i.body instanceof URLSearchParams?Object.fromEntries(i.body):{};if(body.upload_phase==='finish'){finishes++;throw Error('Synthetic finalization acknowledgement lost');}return provider(u,i);};
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl});assert.equal((await service.getPublication(req(),f.preview.id)).status,'unknown');assert.equal(finishes,1);
+  await worker.processApprovedPublications({materializeUpload:fakeFile,fetchImpl:blocked});assert.equal(finishes,1);
 });
 test('ordered carousels keep owned child IDs and resume multi-pass processing without repeating children',async()=>{
   for(const platform of ['instagram','threads']){
