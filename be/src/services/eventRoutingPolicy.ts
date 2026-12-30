@@ -28,6 +28,7 @@ export function chooseReservationRoute(rule: EventRoutingRule, booking: RoutingB
   const reservedOn=(key:string)=>assignments.filter(a=>a.routeKey===key&&a.bookingId!==booking.id).reduce((sum,a)=>sum+a.guests,0)+(protectedGuests[key]??0);
   const route=rule.routes.find(r=>r.key===(requestedRoute??existing?.routeKey??fixed))??(!requestedRoute&&!existing&&!fixed?rule.routes.find(r=>r.capacity===null||reservedOn(r.key)+booking.guests<=r.capacity):undefined);
   if(!route)throw new HttpError(400,'Choose an available route.');
+  if(existing&&booking.attended>0&&(existing.routeKey!==route.key||existing.departure!==booking.departure))throw new HttpError(409,'Checked-in guests still hold their wristbands. Collect the wristbands and resolve attendance before changing their route or departure.');
   const guests=existing?.routeKey===route.key?Math.max(existing.guests,booking.guests):booking.guests;
   const reserved=reservedOn(route.key);
   if(route.capacity!==null&&reserved+guests>route.capacity)throw new HttpError(409,fixed?`${route.name} cannot fit the entire fixed-departure group. A manager must resolve the shared capacity; this group cannot be split.`:`${route.name} cannot fit this entire reservation. Reassign the whole reservation to the overflow route.`);

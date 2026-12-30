@@ -18,7 +18,8 @@ test('retries preserve a reservation and its handed-out colour after configurati
 test('a larger existing reservation cannot silently exceed capacity or switch its wristbands',()=>{
   const saved=[assigned(1,10),assigned(2,140,'19:30')];
   expect(()=>chooseReservationRoute(rule,{id:1,guests:11,departure:'17:00',attended:2},saved)).toThrow('entire reservation');
-  expect(chooseReservationRoute(rule,{id:1,guests:11,departure:'17:00',attended:2},saved,'aura')).toMatchObject({routeKey:'aura',guests:11});
+  expect(()=>chooseReservationRoute(rule,{id:1,guests:11,departure:'17:00',attended:2},saved,'aura')).toThrow('Checked-in guests');
+  expect(chooseReservationRoute(rule,{id:1,guests:11,departure:'17:00',attended:0},saved,'aura')).toMatchObject({routeKey:'aura',guests:11});
 });
 test('unknown times and unconfigured colours require an explicit fix instead of invented assignments',()=>{
   expect(()=>chooseReservationRoute(rule,{id:1,guests:1,departure:'21:00',attended:0},[])).toThrow('departure');

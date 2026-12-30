@@ -68,7 +68,8 @@ test('real PostgreSQL serializes the shared capacity, retries and audit rollback
     const [before]=await sequelize.query('SELECT * FROM event_route_assignments WHERE booking_id=1');
     await sequelize.query(`CREATE FUNCTION reject_route_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$;
       CREATE TRIGGER reject_route_history BEFORE INSERT ON event_route_assignment_history FOR EACH ROW EXECUTE FUNCTION reject_route_history()`);
-    await assert.rejects(reserveEventRoute(rule,1,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic relocation verification'}),/synthetic audit failure/);
+    await assert.rejects(reserveEventRoute(rule,1,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic relocation verification'}),/no wristbands remain/);
+    await assert.rejects(reserveEventRoute(rule,1,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic relocation verification',confirmedNoWristbandsIssued:true}),/synthetic audit failure/);
     const [after]=await sequelize.query('SELECT * FROM event_route_assignments WHERE booking_id=1');assert.deepEqual(after,before);
     await sequelize.query('DROP TRIGGER reject_route_history ON event_route_assignment_history; DROP FUNCTION reject_route_history()');
     const coco=pair.find(a=>a.routeKey==='coco');await releaseCounterEventRoute(1,coco.bookingId,1,1,'No wristbands were issued; synthetic release');
@@ -101,6 +102,10 @@ test('real PostgreSQL serializes the shared capacity, retries and audit rollback
     assert.equal((await reserveEventRoute(fixedRule,100,1)).colour.name,'Neon Blue');
     await assert.rejects(reserveEventRoute(fixedRule,100,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic forbidden early group split'}),/stays together/);
     const fixedOverview=await getEventOverview('2026-12-31',33);assert.equal(fixedOverview.routes.find(r=>r.key==='coco').reserved,150);
+    await sequelize.query('UPDATE bookings SET attended_total=1 WHERE id=101');
+    await assert.rejects(reserveEventRoute(fixedRule,101,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic attempted checked-in reassignment',confirmedNoWristbandsIssued:true}),/Checked-in guests/);
+    const [retained]=await sequelize.query('SELECT route_key,revision FROM event_route_assignments WHERE event_id=:event AND booking_id=101',{replacements:{event:fixedRule.id}});
+    assert.equal(retained[0].route_key,'coco');assert.equal(retained[0].revision,1);
     await assert.rejects(down({context:sequelize.getQueryInterface()}),/Preserve event wristband/);
   }finally{
     if(sequelize)await sequelize.close();

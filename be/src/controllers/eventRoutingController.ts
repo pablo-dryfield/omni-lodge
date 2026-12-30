@@ -14,7 +14,8 @@ export async function readCounterEventRouting(req:AuthenticatedRequest,res:Respo
 export async function reserveCounterEventRoute(req:AuthenticatedRequest,res:Response,next:NextFunction){
   try{
     const body=req.body??{};
-    if(Object.keys(body).some(k=>!['routeKey','expectedRevision','expectedGuests','expectedDeparture','reason'].includes(k)))throw new HttpError(400,'Unexpected routing fields.');
+    if(Object.keys(body).some(k=>!['routeKey','expectedRevision','expectedGuests','expectedDeparture','reason','confirmedNoWristbandsIssued'].includes(k)))throw new HttpError(400,'Unexpected routing fields.');
+    if(body.confirmedNoWristbandsIssued!==undefined&&typeof body.confirmedNoWristbandsIssued!=='boolean')throw new HttpError(400,'Confirm whether wristbands remain with these guests.');
     if(body.routeKey!==undefined&&(typeof body.routeKey!=='string'||!/^[a-z][a-z0-9_-]{0,63}$/.test(body.routeKey)))throw new HttpError(400,'Choose a valid route.');
     if(body.expectedRevision!==undefined&&(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0))throw new HttpError(400,'Refresh the route revision.');
     if(body.expectedGuests!==undefined&&(!Number.isSafeInteger(body.expectedGuests)||body.expectedGuests<1||typeof body.expectedDeparture!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.expectedDeparture)))throw new HttpError(400,'Refresh the expected guest count and departure.');

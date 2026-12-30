@@ -43,6 +43,7 @@ The swatches are screen approximations for recognising the named physical wristb
 - PostgreSQL serializes allocation and attendance/release for the same event. Concurrent staff members cannot independently consume the same remaining capacity.
 - Booking cancellation, merging, moving dates or reducing guests never silently recycles potentially issued wristbands. The previous reservation keeps its capacity until a manager reviews it.
 - Held reservations appear in the counter. A manager can release one only after confirming that no wristbands remain with the guests, recording a reason, and using the current revision. A booking with recorded attendees cannot release its capacity.
+- Route or departure corrections also refuse to move recorded attendees. Before changing an unvisited booking's existing reservation, the manager must explicitly confirm that no previous wristbands remain with its guests. Normal repeated check-in preserves the saved assignment.
 - Unknown or unexpected booking times remain visible for resolution. The system does not move legacy 21:00 bookings into another departure.
 - `GET /api/counters/event-overview?date=YYYY-MM-DD&productId=ID` reports canonical active booking and guest totals, attended totals and departure counts without creating a counter or reserving wristbands. All products in a shared event must be accessible to the caller.
 

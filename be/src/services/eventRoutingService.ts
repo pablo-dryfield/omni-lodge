@@ -66,7 +66,7 @@ export async function getCounterEventRouting(counterId:number,assertAccess?:Asse
     heldReservations:saved.filter(a=>!bookings.some(b=>b.id===a.bookingId)).map(a=>({...a,routeName:rule.routes.find(r=>r.key===a.routeKey)?.name??a.routeKey})),
     reservations:bookings.filter(b=>bookingMatchesCounterDeparture(counter,b)).map(b=>{const assigned=saved.find(a=>a.bookingId===b.id);return {bookingId:b.id,guests:b.guests,departure:b.departure,assignment:assigned?{...assigned,routeName:rule.routes.find(r=>r.key===assigned.routeKey)?.name??assigned.routeKey}:null,needsReview:!!assigned&&(assigned.guests<b.guests||assigned.departure!==b.departure||!rule.routes.some(r=>r.key===assigned.routeKey))};})};
 }
-export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,actorId:number,options:{counter?:Counter;routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;transaction?:Transaction}={}){
+export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,actorId:number,options:{counter?:Counter;routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;confirmedNoWristbandsIssued?:boolean;transaction?:Transaction}={}){
   parseEventRoutingRules([rule]);
   if(!Number.isSafeInteger(actorId)||actorId<1)throw new HttpError(401,'Authentication is required.');
   const run=async(transaction:Transaction)=>{
@@ -80,6 +80,7 @@ export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,a
     if(options.routeKey&&(!options.reason||options.reason.trim().length<5))throw new HttpError(400,'Explain the route reassignment (5–500 characters).');
     if(options.reason&&options.reason.length>500)throw new HttpError(400,'The route reason is too long.');
     const after=chooseReservationRoute(rule,booking,saved,options.routeKey,protectedDepartureGuests(rule,bookings,saved,bookingId));
+    if(before&&(before.routeKey!==after.routeKey||before.departure!==after.departure)&&options.confirmedNoWristbandsIssued!==true)throw new HttpError(400,'Confirm that no wristbands remain with these guests before changing their route or departure.');
     if(before&&JSON.stringify([before.routeKey,before.guests,before.departure,before.colour])===JSON.stringify([after.routeKey,after.guests,after.departure,after.colour]))return {...before,routeName:rule.routes.find(r=>r.key===before.routeKey)!.name};
     const [persisted]=await sequelize.query<{revision:number}>('SELECT revision FROM event_route_assignments WHERE event_id=:event AND booking_id=:booking',{replacements:{event:rule.id,booking:bookingId},type:QueryTypes.SELECT,transaction});
     const revision=(persisted?.revision??0)+1;
@@ -92,7 +93,7 @@ export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,a
   };
   return options.transaction?run(options.transaction):sequelize.transaction(run);
 }
-export async function assignCounterEventRoute(counterId:number,bookingId:number,actorId:number,options:{routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string}={},assertAccess?:AssertEventAccess){const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));return rule?reserveEventRoute(rule,bookingId,actorId,{...options,counter}):null;}
+export async function assignCounterEventRoute(counterId:number,bookingId:number,actorId:number,options:{routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;confirmedNoWristbandsIssued?:boolean}={},assertAccess?:AssertEventAccess){const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));return rule?reserveEventRoute(rule,bookingId,actorId,{...options,counter}):null;}
 export async function releaseCounterEventRoute(counterId:number,bookingId:number,actorId:number,expectedRevision:number,reason:string,assertAccess?:AssertEventAccess){
   const {rule}=await counterEvent(counterId);if(!rule)throw new HttpError(409,'This counter has no event routing rule.');
   await assertAccess?.(rule.productIds);
