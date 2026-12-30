@@ -1,11 +1,11 @@
 import { getCounterDepartureOptions } from './counterDepartureOptionsService.js';
 import { counterBookingWhere, normalizeCounterDepartureTime, counterDepartureTimeZone, counterDepartureWindow } from './counterDepartureScope.js';
-import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
+import { getConfigValue, refreshConfigCacheKeys, readConfigValueSnapshot } from './configService.js';
 import { excludeMergedBookings } from './bookings/canonicalBookingScope.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
-import { Op, type Transaction, type WhereOptions } from 'sequelize';
+import { Op, Transaction, type WhereOptions } from 'sequelize';
 
 import sequelize from '../config/database.js';
 import Counter, { type CounterStatus } from '../models/Counter.js';
@@ -24,6 +24,10 @@ import ProductAddon from '../models/ProductAddon.js';
 import ChannelProductPrice from '../models/ChannelProductPrice.js';
 import User from '../models/User.js';
 import UserType from '../models/UserType.js';
+import AuditLog from '../models/AuditLog.js';
+import type { VerifiedMcpWriteContext } from './mcp/delegation.js';
+import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from './mcp/businessReceipts.js';
+import { resultDigest } from './mcp/canonicalJson.js';
 import ShiftTypeProduct from '../models/ShiftTypeProduct.js';
 import ShiftInstance from '../models/ShiftInstance.js';
 import ShiftAssignment from '../models/ShiftAssignment.js';
@@ -653,15 +657,10 @@ export default class CounterRegistryService {
     params: FindOrCreateParams,
     actorUserId: number,
   ): Promise<CounterRegistryPayload> {
-    const normalizedDate = this.normalizeDate(params.date);
-    const manager = await this.loadUser(params.userId);
-    if (!manager) {
-      throw new HttpError(400, 'Manager not found');
-    }
-
-    const resolvedProductId = await this.resolveProductId(params.productId);
-
     if (params.counterId != null) {
+      const normalizedDate = this.normalizeDate(params.date);
+      if (!await this.loadUser(params.userId)) throw new HttpError(400, 'Manager not found');
+      const resolvedProductId = await this.resolveProductId(params.productId);
       const existing = await this.loadCounterById(params.counterId);
       if (!existing || existing.date !== normalizedDate) throw new HttpError(409, 'The counter date changed. Reopen this counter.');
       if (params.departureTime !== undefined && normalizeCounterDepartureTime(params.departureTime) !== (existing.departureTime ?? null)) {
@@ -669,24 +668,7 @@ export default class CounterRegistryService {
       }
       return this.updateCounterMetadata(existing.id, { userId: params.userId, productId: resolvedProductId, notes: params.notes }, actorUserId);
     }
-    const product = resolvedProductId == null ? null : await Product.findByPk(resolvedProductId);
-    const options = resolvedProductId == null ? null : await getCounterDepartureOptions(normalizedDate, resolvedProductId);
-    const times = options?.times ?? [];
-    let departureTime = normalizeCounterDepartureTime(params.departureTime);
-    const legacy = await Counter.findOne({ where: { date: normalizedDate, productId: resolvedProductId ?? null, departureTime: null } });
-    if (!departureTime && legacy) {
-      if (legacy.userId !== params.userId) throw new HttpError(409, 'A daily counter already exists. Open that counter to change its manager.');
-    } else {
-      if (!departureTime && times.length === 1) departureTime = times[0];
-      if (!departureTime) throw new HttpError(400, 'Select a configured departure time.');
-      if (departureTime && times.length && !times.includes(departureTime)) throw new HttpError(400, 'Select a configured departure or a time with active bookings for this date and product.');
-      if (departureTime && legacy) throw new HttpError(409, 'An existing daily counter covers all departures for this product and date. It cannot overlap departure counters.');
-    }
-    if (departureTime && resolvedProductId == null) throw new HttpError(400, 'Select a product for this departure.');
-    await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
-    const departureTimeZone = departureTime
-      ? options?.timeZone ?? counterDepartureTimeZone(product?.storefrontConfig, String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw')) : null;
-    counterDepartureWindow({ date: normalizedDate, departureTime, departureTimeZone });
+    const { normalizedDate, resolvedProductId, departureTime, departureTimeZone } = await this.resolveCounterCreationSource(params);
     const where: WhereOptions<Counter> = { date: normalizedDate, productId: resolvedProductId ?? null, departureTime };
     let counter: Counter;
     try {
@@ -708,6 +690,88 @@ export default class CounterRegistryService {
 
     const context = await this.buildContext(refreshed);
     return this.buildPayload(context);
+  }
+
+  /** Shared native setup rules. Reviewed calls keep the source in one transaction. */
+  static async resolveCounterCreationSource(params: FindOrCreateParams, transaction?: Transaction, lockSources = false) {
+    const normalizedDate = this.normalizeDate(params.date);
+    const manager = await this.loadUser(params.userId, transaction, lockSources);
+    if (!manager) throw new HttpError(400, 'Manager not found');
+    const resolvedProductId = await this.resolveProductId(params.productId, transaction, lockSources);
+    const product = resolvedProductId == null ? null : await Product.findByPk(resolvedProductId, { ...(transaction ? { transaction } : {}), ...(lockSources && transaction ? { lock: transaction.LOCK.SHARE } : {}) });
+    let fallbackTimeZone = '', timeZoneSource: unknown = null;
+    if (transaction) {
+      if (!(typeof product?.storefrontConfig?.timeZone === 'string' && product.storefrontConfig.timeZone.trim())) {
+        const snapshot = await readConfigValueSnapshot('COUNTER_DEFAULT_TIMEZONE', transaction, lockSources);
+        if (!snapshot.source.stored) throw new HttpError(409, 'Save the default counter timezone in Control Panel before reviewing counter creation.');
+        fallbackTimeZone = String(snapshot.value); timeZoneSource = snapshot.source;
+      }
+    } else {
+      await refreshConfigCacheKeys(['COUNTER_DEFAULT_TIMEZONE']);
+      fallbackTimeZone = String(getConfigValue('COUNTER_DEFAULT_TIMEZONE') || 'Europe/Warsaw');
+    }
+    const options = resolvedProductId == null ? null : await getCounterDepartureOptions(normalizedDate, resolvedProductId, transaction ? { transaction, fallbackTimeZone, lockSources } : undefined);
+    const times = options?.times ?? [];
+    let departureTime = normalizeCounterDepartureTime(params.departureTime);
+    const legacy = await Counter.findOne({ where: { date: normalizedDate, productId: resolvedProductId ?? null, departureTime: null }, ...(transaction ? { transaction } : {}), ...(lockSources && transaction ? { lock: transaction.LOCK.SHARE } : {}) });
+    if (!departureTime && legacy) {
+      if (legacy.userId !== params.userId) throw new HttpError(409, 'A daily counter already exists. Open that counter to change its manager.');
+    } else {
+      if (!departureTime && times.length === 1) departureTime = times[0];
+      if (!departureTime) throw new HttpError(400, 'Select a configured departure time.');
+      if (departureTime && times.length && !times.includes(departureTime)) throw new HttpError(400, 'Select a configured departure or a time with active bookings for this date and product.');
+      if (departureTime && legacy) throw new HttpError(409, 'An existing daily counter covers all departures for this product and date. It cannot overlap departure counters.');
+    }
+    if (departureTime && resolvedProductId == null) throw new HttpError(400, 'Select a product for this departure.');
+    const departureTimeZone = departureTime ? options?.timeZone ?? counterDepartureTimeZone(product?.storefrontConfig, fallbackTimeZone) : null;
+    counterDepartureWindow({ date: normalizedDate, departureTime, departureTimeZone });
+    return { normalizedDate, manager, resolvedProductId, product, options, timeZoneSource, departureTime, departureTimeZone };
+  }
+
+  static async counterCreationReview(params: FindOrCreateParams, transaction: Transaction, lockSources = false) {
+    if (!Number.isSafeInteger(params.userId) || params.userId < 1 || !Number.isSafeInteger(params.productId) || Number(params.productId) < 1 || !params.departureTime || params.counterId != null
+      || (params.notes != null && (typeof params.notes !== 'string' || params.notes.length > 2000))) throw new HttpError(400, 'Choose an exact product, date, departure and manager.');
+    const source = await this.resolveCounterCreationSource(params, transaction, lockSources);
+    if (source.manager.status !== true || source.manager.approved !== true) throw new HttpError(409, 'Choose an active approved manager account.');
+    const role = source.manager.userTypeId ? await UserType.findByPk(source.manager.userTypeId, { transaction, ...(lockSources ? { lock: transaction.LOCK.SHARE } : {}) }) : null;
+    if (!role?.status) throw new HttpError(409, 'The selected manager role is inactive.');
+    const where = { date: source.normalizedDate, productId: source.resolvedProductId, departureTime: source.departureTime };
+    const existing = await Counter.findOne({ where, transaction, ...(lockSources ? { lock: transaction.LOCK.SHARE } : {}) });
+    if (existing && existing.userId !== params.userId) throw new HttpError(409, 'A counter already exists for this departure. Open it to change its manager.');
+    const counter = existing ? { id: Number(existing.id), date: existing.date, userId: existing.userId, productId: existing.productId, departureTime: existing.departureTime, departureTimeZone: existing.departureTimeZone, status: existing.status, notes: existing.notes, updatedAt: existing.updatedAt?.toISOString() ?? null } : null;
+    const manager = { id: Number(source.manager.id), name: `${source.manager.firstName ?? ''} ${source.manager.lastName ?? ''}`.trim() };
+    const product = { id: Number(source.product!.id), name: source.product!.name };
+    const target = { date: source.normalizedDate, userId: params.userId, productId: source.resolvedProductId!, departureTime: source.departureTime!, departureTimeZone: existing ? existing.departureTimeZone! : source.departureTimeZone!, notes: existing ? existing.notes : params.notes ?? null, manager, product };
+    const sourceHash = resultDigest({ target, counter, options: source.options, timezone: source.timeZoneSource, user: { status: source.manager.status, approved: source.manager.approved, userTypeId: source.manager.userTypeId }, role: { id: role.id, slug: role.slug, status: role.status }, product: { status: source.product!.status, config: source.product!.storefrontConfig } });
+    return { sourceHash, mode: existing ? 'load' as const : 'create' as const, before: counter, target, departures: source.options };
+  }
+
+  static async readCounterCreationReview(params: FindOrCreateParams) {
+    return sequelize.transaction(async transaction => {
+      await sequelize.query('SET TRANSACTION READ ONLY', { transaction });
+      return this.counterCreationReview(params, transaction);
+    });
+  }
+
+  static async createReviewedCounter(params: FindOrCreateParams, actorUserId: number, review: { context: VerifiedMcpWriteContext; sourceHash: string; reason: string }) {
+    if (review.context.userId !== actorUserId || !/^[a-f0-9]{64}$/.test(review.sourceHash) || typeof review.reason !== 'string' || review.reason.trim().length < 5 || review.reason.length > 500) throw new HttpError(400, 'Use the exact reviewed counter setup.');
+    return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
+      await beginMcpBusinessMutation(review.context, transaction);
+      await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:key))', { replacements: { key: `mcp-counter-setup:${params.date}:${params.productId}` }, transaction });
+      let plan: Awaited<ReturnType<typeof CounterRegistryService.counterCreationReview>>;
+      try { plan = await this.counterCreationReview(params, transaction, true); }
+      catch (error) {
+        if (error instanceof HttpError && [400, 404].includes(error.status)) throw new HttpError(409, 'The reviewed counter setup is no longer available. Prepare it again.');
+        throw error;
+      }
+      if (plan.sourceHash !== review.sourceHash) throw new HttpError(409, 'The manager, product, departure or counter changed. Prepare counter setup again.');
+      const [counter, created] = await Counter.findOrCreate({ where: { date: plan.target.date, productId: plan.target.productId, departureTime: plan.target.departureTime }, defaults: { userId: plan.target.userId, departureTimeZone: plan.target.departureTimeZone, notes: plan.target.notes, status: 'draft', createdBy: actorUserId, updatedBy: actorUserId }, transaction });
+      if (created !== (plan.mode === 'create') || counter.userId !== plan.target.userId) throw new HttpError(409, 'This departure counter changed while opening it. Prepare setup again.');
+      const result = { created, counter: { id: Number(counter.id), date: counter.date, userId: counter.userId, productId: counter.productId, departureTime: counter.departureTime, departureTimeZone: counter.departureTimeZone, status: counter.status, notes: counter.notes }, manager: plan.target.manager, product: plan.target.product };
+      await AuditLog.create({ actorId: actorUserId, action: created ? 'counter.mcp.created' : 'counter.mcp.opened', entity: 'counter', entityId: String(counter.id), metaJson: { reason: review.reason, before: plan.before, after: result.counter, mcpOperationId: review.context.operationId } }, { transaction });
+      await recordMcpBusinessReceipt(review.context, { status: 200, data: result }, transaction);
+      return result;
+    });
   }
 
   static async getCounterByDate(date: string, productId?: number | null, departureTime?: string | null): Promise<CounterRegistryPayload> {
@@ -1537,15 +1601,16 @@ export default class CounterRegistryService {
     return parsed.format(COUNTER_DATE_FORMAT);
   }
 
-  static async loadUser(userId: number): Promise<UserWithRole | null> {
+  static async loadUser(userId: number, transaction?: Transaction, lockSources = false): Promise<UserWithRole | null> {
     return (await User.findByPk(userId, {
       include: [{ model: UserType, as: 'role' }],
+      ...(transaction ? { transaction, ...(lockSources ? { lock: { level: transaction.LOCK.SHARE, of: User } } : {}) } : {}),
     })) as UserWithRole | null;
   }
 
-  static async resolveProductId(productId?: number | null): Promise<number | null> {
+  static async resolveProductId(productId?: number | null, transaction?: Transaction, lockSources = false): Promise<number | null> {
     if (productId != null) {
-      const product = await Product.findByPk(productId);
+      const product = await Product.findByPk(productId, transaction ? { transaction, ...(lockSources ? { lock: transaction.LOCK.SHARE } : {}) } : undefined);
       if (!product || product.status === false) {
         throw new HttpError(400, 'Invalid product');
       }
@@ -1557,6 +1622,7 @@ export default class CounterRegistryService {
         status: { [Op.ne]: false },
       },
       order: [['id', 'ASC']],
+      ...(transaction ? { transaction, ...(lockSources ? { lock: transaction.LOCK.SHARE } : {}) } : {}),
     });
     if (defaultProduct) {
       return defaultProduct.id;

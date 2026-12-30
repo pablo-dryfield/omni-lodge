@@ -41,6 +41,44 @@ delivery and background jobs are disabled. This is not a production payment or
 real-client write acceptance test. Ordinary staff requests retain their native
 idempotency, transaction call shape and response behaviour.
 
+## Reviewed counter creation and opening
+
+`counters.create_or_load` requires an exact product, date, departure, target
+manager and reason. Its pure source review uses the same native departure
+validation as the normal counter form, including configured times, canonical
+booking times, product timezone and legacy daily-counter overlap rules. The
+target account must be active and approved, with an active role. Existing
+Counters page permissions and normal API product/external boundaries apply.
+
+The preview distinguishes creating a draft counter from opening the same
+manager's existing counter. Opening preserves the stored manager, departure,
+timezone, status and notes; supplied new notes are ignored. Another manager's
+counter is refused. This action never changes attendance, assigns guides or
+wristbands, finalizes a counter, submits a Night Report or waives tasks. Its
+minimal response deliberately avoids the ordinary registry payload's automatic
+empty-finalized-counter report workflow.
+
+The approved source is compared again in a serializable business transaction.
+Shared source locks protect the manager, role, product, relevant bookings,
+existing counter and any saved fallback timezone through commit. If the product
+has no explicit timezone, save the default counter timezone in Control Panel
+before using this reviewed action. The existing database exclusion constraint
+still prevents duplicate/overlapping counters, including ordinary concurrent UI
+creates. A per-date/product transaction lock also serializes reviewed creates.
+Changing only the reason or notes cannot bypass the business-intent duplicate
+guard. Counter/audit and encrypted recovery receipt commit together; lost-response
+recovery never creates a second counter. Missing evidence remains uncertain.
+
+The disposable PostgreSQL fixture installs the actual historical departure
+constraint migration and actual manager/product foreign keys. It tests configured
+and booked departure choices, merged/cancelled booking exclusion, explicit
+approval, external/product-scoped refusal, existing final-state preservation,
+two separate departures, source races, actual source/overlap lock fencing,
+concurrent creation, lost-response recovery and receipt rollback. It also checks
+the normal UI API's rich registry response without creating an MCP receipt.
+Background jobs and outbound delivery are disabled. This is not a production
+counter, check-in or real-client write acceptance test.
+
 ## Current acceptance state
 
 The authenticated MCP foundation and focused NYE routing have passed initial immutable-release and public-artifact verification. Additional capability delivery and full application acceptance remain in progress. Use the actual release metadata and Control Panel switches to establish current availability; inventory and contract registration alone do not enable an operation. `coverage.csv` and `ui-and-native-surfaces.csv` retain pending semantic and module verification. Full acceptance still requires all eligible operations, provider-specific workflows, permission tests and an actual authenticated ChatGPT connection. SDK and synthetic protocol tests do not establish that client connection.

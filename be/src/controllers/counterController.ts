@@ -1,4 +1,5 @@
 import { getCounterDepartureOptions } from '../services/counterDepartureOptionsService.js';
+import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
 import { saveBookingAttendanceWithRoute } from '../services/eventRoutingService.js';
 import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import { saveStaffPaidTickets } from '../services/staffPaidTicketService.js';
@@ -640,6 +641,15 @@ async function requireCounterSetupAccess(req: AuthenticatedRequest, body: { coun
 
 export const createOrLoadCounter = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const format = resolveFormat(req);
+  try {
+    const context = getVerifiedMcpWriteContext(req, 'counters.create_or_load');
+    if (context) {
+      await requireCounterSetupAccess(req, { productId: req.body?.productId });
+      const result = await CounterRegistryService.createReviewedCounter({ date: req.body?.date, userId: req.body?.userId, productId: req.body?.productId, departureTime: req.body?.departureTime, notes: req.body?.notes }, requireActorId(req), { context, sourceHash: req.body?.expectedSourceHash, reason: req.body?.reason });
+      res.status(200).json(result);
+      return;
+    }
+  } catch (error) { handleError(res, error); return; }
 
   if (format !== REGISTRY_FORMAT) {
     try {
@@ -684,6 +694,14 @@ export const createOrLoadCounter = async (req: AuthenticatedRequest, res: Respon
   } catch (error) {
     handleError(res, error);
   }
+};
+
+export const previewCounterCreation = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    await requireCounterSetupAccess(req, { productId: req.body?.productId });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await CounterRegistryService.readCounterCreationReview({ date: req.body?.date, userId: req.body?.userId, productId: req.body?.productId, departureTime: req.body?.departureTime, notes: req.body?.notes }));
+  } catch (error) { handleError(res, error); }
 };
 
 export const getCounterDepartures = async (req: AuthenticatedRequest, res: Response): Promise<void> => {

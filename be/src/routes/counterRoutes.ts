@@ -3,6 +3,7 @@ import { readCounterEventRouting, reserveCounterEventRoute, releaseReservedWrist
 import authMiddleware from '../middleware/authMiddleware.js';
 import {
   createOrLoadCounter,
+  previewCounterCreation,
   upsertCounterSetup,
   getCounterByDate,
   getCounterDepartures,
@@ -33,6 +34,7 @@ router.post('/:id/staff-free-entries', authMiddleware, requireCounterProductScop
 router.post('/:id/staff-free-entries/:entryId/cancel', authMiddleware, requireCounterProductScope, staffFreeRoles, removeStaffFreeEntry);
 
 router.post('/', authMiddleware, createOrLoadCounter);
+router.post('/creation-preview', authMiddleware, previewCounterCreation);
 router.post('/setup', authMiddleware, upsertCounterSetup);
 router.get('/', authMiddleware, getCounterByDate);
 router.get('/departure-options', authMiddleware, getCounterDepartures);
