@@ -41473,6 +41473,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/venueNumbersRoutes.ts",
+      "key": "endpoint:be/src/routes/venueNumbersRoutes.ts:2c42c6ff699533280276",
+      "detail": {
+        "method": "GET",
+        "path": "/summary-snapshot",
+        "paths": [
+          "/api/venueNumbers/summary-snapshot"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "getNightReportVenueSummarySnapshot"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/venueNumbersRoutes.ts",
       "key": "endpoint:be/src/routes/venueNumbersRoutes.ts:37d8238379b6fc238fd5",
       "detail": {
         "method": "GET",
