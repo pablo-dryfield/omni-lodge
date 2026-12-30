@@ -52,6 +52,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          force_full_ci=false
+
           case "$EVENT_NAME" in
             pull_request)
               git diff --name-only "$PR_BASE_SHA" "$PR_HEAD_SHA" > changed-files.txt
@@ -59,8 +61,12 @@ jobs:
             push)
               if [[ "$PUSH_BEFORE_SHA" =~ ^0+$ ]]; then
                 git diff-tree --no-commit-id --name-only -r "$PUSH_AFTER_SHA" > changed-files.txt
-              else
+              elif git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null; then
                 git diff --name-only "$PUSH_BEFORE_SHA" "$PUSH_AFTER_SHA" > changed-files.txt
+              else
+                echo 'Previous push commit is unavailable after a history rewrite; requiring full CI.'
+                : > changed-files.txt
+                force_full_ci=true
               fi
               ;;
             *)
@@ -70,7 +76,7 @@ jobs:
           esac
 
           changed_count="$(grep -cve '^[[:space:]]*$' changed-files.txt || true)"
-          run_full_ci=false
+          run_full_ci="$force_full_ci"
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             case "$file" in

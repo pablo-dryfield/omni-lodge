@@ -10150,7 +10150,8 @@
           }
         ]
       },
-      "backend": "POST /api/schedules/shift-assignments/bulk"
+      "backend": "POST /api/schedules/shift-assignments/bulk",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "schedules.lookup_week",

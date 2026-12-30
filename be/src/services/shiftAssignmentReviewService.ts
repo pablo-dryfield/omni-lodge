@@ -23,7 +23,8 @@ const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 export async function assignmentReviewSource(raw: unknown, transaction: Transaction, lock = false) {
   const parsed = reviewedAssignmentsSchema.safeParse(raw);
   if (!parsed.success) throw new HttpError(400, 'Provide a non-empty, valid staff assignment batch.');
-  await refreshConfigCacheKeys(['SCHED_ASSIGNMENT_REVIEW_LIMIT']);
+  // Callers refresh the live limit before opening their transaction, so a busy
+  // pool never needs a second connection while holding the reviewed source locks.
   const limit = Number(getConfigValue('SCHED_ASSIGNMENT_REVIEW_LIMIT') ?? 100);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new HttpError(503, 'The assignment review limit is not configured correctly.');
   if (parsed.data.length > limit) throw new HttpError(413, `Review at most ${limit} assignments at a time.`);
@@ -56,6 +57,7 @@ export async function assignmentReviewSource(raw: unknown, transaction: Transact
 }
 
 export async function previewShiftAssignments(raw: unknown) {
+  await refreshConfigCacheKeys(['SCHED_ASSIGNMENT_REVIEW_LIMIT']);
   return sequelize.transaction({isolationLevel:Transaction.ISOLATION_LEVELS.REPEATABLE_READ}, async transaction => {
     const review = await assignmentReviewSource(raw,transaction);
     if (review.week.state === 'published') throw new HttpError(400, 'Published weeks must be reopened before assignments can change.');

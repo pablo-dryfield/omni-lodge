@@ -38,6 +38,14 @@ One internal delegation binds the exact actor, grant, resource, method, path and
 
 Timeout, lost response or unexpected failure after an attempt begins means `unknown`, not failure or rollback. The five-minute default maintenance interval also marks abandoned `running` actions as unknown after the configured threshold. It never retries the business action or calls a provider. A genuine late response from that same attempt can still record its result. Investigate existing application/provider audit history, using the operation and error references. Recovery must use a capability-specific verified result; do not mark a send, payment or post unsuccessful merely because it was not immediately visible.
 
+### Verified database-action recovery
+
+`schedules.assign_staff` stores an encrypted receipt, request binding and outcome hash in the same transaction as the staff assignments and audit records. A receipt can only be written with an attested, consumed internal delegation context; a supplied operation identifier, request header or body cannot create that context. The business transaction locks its operation row before mutation. Normal UI requests retain their existing call shape and do not manufacture MCP receipts.
+
+`omnilodge_recover` checks the same active connection, account, company, approved operation and current capability permissions, then reconciles only supported committed receipts. A verified receipt can recover a lost successful API response without running the assignment workflow again. An in-flight transaction returns immediately as in-flight. Missing, mismatched, unsupported or unverifiable evidence never establishes rollback or authorizes another attempt. The original error reference and independent audit history remain available.
+
+This adapter covers internal staff-assignment database commits only. It does not claim delivery, charge, public-post or provider rollback evidence. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
+
 ## Maintenance, monitoring and retention
 
 `MCP_MAINTENANCE_INTERVAL_MINUTES`, `MCP_STALE_OPERATION_MINUTES` and `MCP_AUTH_RETENTION_DAYS` live in the existing Control Panel. A fixed UTC minute heartbeat rereads these values; changing them does not require restart. The heartbeat is scheduler infrastructure, not an alternative settings store. `DISABLE_BACKGROUND_JOBS=true` suppresses it in isolated local verification.

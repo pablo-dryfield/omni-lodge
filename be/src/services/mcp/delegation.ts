@@ -11,6 +11,21 @@ import {assertMcpApiRequest} from './safety.js';
 
 export type FixedApiRequest={capability:string;method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE';path:string;body?:unknown;write:boolean;operationId?:string};
 const consumedRequests=new WeakMap<Request,string>();
+export type VerifiedMcpWriteContext = Readonly<{
+  operationId: string; grantId: string; userId: number; companyId: string; resource: string; capability: string; requestHash: string;
+}>;
+const writeContexts = new WeakMap<Request, VerifiedMcpWriteContext>();
+const verifiedContexts = new WeakSet<object>();
+/** Only signed, consumed one-use delegations can create this process-local context.
+ * Caller-supplied operation IDs, headers and request bodies cannot manufacture it. */
+export function getVerifiedMcpWriteContext(req: Request, capability: string): VerifiedMcpWriteContext | undefined {
+  const context = writeContexts.get(req);
+  if (context && context.capability !== capability) throw new HttpError(403, 'The delegated business operation does not match this workflow.');
+  return context;
+}
+export function assertVerifiedMcpWriteContext(context: VerifiedMcpWriteContext): void {
+  if (!verifiedContexts.has(context)) throw new HttpError(403, 'A verified delegated business request is required.');
+}
 async function assertCurrentCapability(userId:number,name:string){
   const {getCapability,assertCapabilityActorAccess}=await import('./capabilities.js');
   await assertCapabilityActorAccess(userId,getCapability(name));
@@ -47,7 +62,7 @@ export async function consumeMcpDelegation(req:Request,payload:JwtPayload){
   // Reuse is allowed only on that exact Request object, never a later request.
   const binding=apiRequestDigest(req.method,req.originalUrl,req.body),identity=mcpTokenHash(payload.mcpNonce)+':'+binding;
   const sameRequest=consumedRequests.get(req)===identity;
-  const rows=await sequelize.query<{capability:string}>(`UPDATE mcp_api_delegations d SET consumed_at=now()
+  const rows=await sequelize.query<{capability:string;operation_id:string|null;required_scope:string}>(`UPDATE mcp_api_delegations d SET consumed_at=now()
     WHERE d.nonce_hash=:nonce AND d.grant_id=:grant AND d.user_id=:user AND d.request_hash=:hash
       AND (d.consumed_at IS NULL OR :sameRequest) AND d.expires_at>now()
       AND EXISTS(SELECT 1 FROM mcp_grants g JOIN mcp_oauth_tokens t ON t.grant_id=g.id WHERE g.id=d.grant_id AND g.user_id=d.user_id
@@ -57,9 +72,15 @@ export async function consumeMcpDelegation(req:Request,payload:JwtPayload){
       AND (d.required_scope<>'app:write' OR EXISTS(SELECT 1 FROM mcp_operations o WHERE o.id=d.operation_id
         AND o.grant_id=d.grant_id AND o.user_id=d.user_id AND o.company_id=:company AND o.capability=d.capability
         AND o.status='running' AND o.approved_by=d.user_id AND o.approved_at IS NOT NULL
-        AND o.expires_at>now() AND o.request_hash=d.request_hash)) RETURNING d.capability`,
+        AND o.expires_at>now() AND o.request_hash=d.request_hash)) RETURNING d.capability,d.operation_id,d.required_scope`,
     {replacements:{nonce:mcpTokenHash(payload.mcpNonce),grant:payload.mcpGrantId,user:payload.id,company:settings.companyId,resource:settings.resource,writes:settings.writes,sameRequest,hash:apiRequestDigest(req.method,req.originalUrl,req.body)},type:QueryTypes.SELECT});
   if(rows.length!==1)throw new HttpError(403,'This delegated request expired, changed, was revoked or was already used.');
   await assertCurrentCapability(Number(payload.id),rows[0].capability);
   consumedRequests.set(req,identity);
+  if (rows[0].required_scope === 'app:write' && rows[0].operation_id) {
+    const context: VerifiedMcpWriteContext = Object.freeze({ operationId: rows[0].operation_id,
+      grantId: payload.mcpGrantId, userId: Number(payload.id), companyId: settings.companyId, resource: settings.resource,
+      capability: rows[0].capability, requestHash: binding });
+    verifiedContexts.add(context); writeContexts.set(req, context);
+  }
 }

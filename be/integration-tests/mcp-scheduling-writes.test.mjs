@@ -27,6 +27,7 @@ test('reviewed staff assignments use real API permissions, exact snapshots and a
       await qi.addConstraint(table,{fields:[column],type:'foreign key',name:`synthetic_${table}_${column}`,references:{table:target,field:'id'}});
     }
     await up({context:qi});
+    await (await import('../src/migrations/202612300003-mcp-business-receipts.ts')).up({context:qi});
     for(const [id,slug]of [[1,'admin'],[2,'volunteer']])await models.UserType.create({id,slug,name:slug,status:true});
     for(const id of [1,2,3,4]){
       await models.User.create({id,username:'synthetic-staff-'+id,firstName:'Synthetic',lastName:String(id),email:`synthetic-staff-${id}@example.invalid`,password:randomBytes(32).toString('base64url'),status:true,approved:true,userTypeId:id===1?1:2});
@@ -62,12 +63,19 @@ test('reviewed staff assignments use real API permissions, exact snapshots and a
     const access=await connect(1),volunteer=await connect(2);
     const {runInRequestContext}=await import('../src/services/requestContextService.ts');
     const app=express();app.use(express.json());app.use(cookieParser());app.use((_req,_res,next)=>runInRequestContext(()=>next()));
-    let pause=null;
+    let pause=null,loseNextResponse=false,rejectBeforeMutation=false;
     app.use(async(req,_res,next)=>{if(pause&&req.method==='POST'&&req.path==='/api/schedules/shift-assignments/bulk'&&req.get('user-agent')==='OmniLodge-MCP/1'){pause.enter();await pause.wait;}next();});
+    app.use((req,res,next)=>{
+      if(req.method==='POST'&&req.path==='/api/schedules/shift-assignments/bulk'&&req.get('user-agent')==='OmniLodge-MCP/1'){
+        if(rejectBeforeMutation){rejectBeforeMutation=false;res.status(500).json({error:'Synthetic request failed before business mutation'});return;}
+        if(loseNextResponse){loseNextResponse=false;const send=res.json.bind(res);res.json=()=>send.call(res.status(500),{error:'Synthetic lost response after business commit'});}
+      }
+      next();
+    });
     app.use('/api/schedules',(await import('../src/routes/schedules.ts')).default);
     server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));process.env.PORT=String(server.address().port);
     const base='http://127.0.0.1:'+process.env.PORT,session=jwt.sign({id:1},process.env.JWT_SECRET,{expiresIn:300});
-    const {prepareMcpOperation,approveOwnMcpOperation,executeMcpOperation}=await import('../src/services/mcp/operations.ts');
+    const {prepareMcpOperation,approveOwnMcpOperation,executeMcpOperation,recoverMcpOperation}=await import('../src/services/mcp/operations.ts');
     const {previewShiftAssignments,assignmentReviewSource}=await import('../src/services/shiftAssignmentReviewService.ts');
     const {createShiftAssignmentsBulk}=await import('../src/services/scheduleService.ts');
     const proposal=(shiftInstanceId,userId)=>({shiftInstanceId,userId,roleInShift:'Guide',shiftRoleId:role.id});
@@ -111,6 +119,63 @@ test('reviewed staff assignments use real API permissions, exact snapshots and a
     await models.RoleModulePermission.update({allowed:false},{where:{userTypeId:1,moduleId:module.id,actionId:createAction.id}});
     await assert.rejects(prepareMcpOperation(access,'schedules.assign_staff',{assignments:[proposal(later.id,2)],reason:'Revoked manager action'},'staff-revoked'),/module permission/);
     assert.equal(await models.ShiftAssignment.count(),3);
+    await models.RoleModulePermission.update({allowed:true},{where:{userTypeId:1,moduleId:module.id,actionId:createAction.id}});
+    const recoveryShift=await models.ShiftInstance.create({scheduleWeekId:week.id,shiftTypeId:type.id,date:'2031-02-01',timeStart:'17:00',timeEnd:'19:00',requiredRoles:requirement});
+    const recoveryInput=[proposal(recoveryShift.id,2)],beforeRecovery=await models.ShiftAssignment.count();
+    const lost=await approve(recoveryInput,'recovery-lost-response');
+    loseNextResponse=true;
+    const uncertain=await executeMcpOperation(access,lost.id);assert.equal(uncertain.status,'unknown',JSON.stringify(uncertain));
+    assert.equal(await models.ShiftAssignment.count(),beforeRecovery+1);
+    const [receiptRows]=await sequelize.query('SELECT * FROM mcp_business_receipts WHERE operation_id=:id',{replacements:{id:lost.id}});
+    assert.equal(receiptRows.length,1);assert.equal(receiptRows[0].capability,'schedules.assign_staff');
+    assert.equal(JSON.stringify(receiptRows[0].outcome_encrypted).includes('shiftInstanceId'),false);
+    await executeMcpOperation(access,lost.id);assert.equal(await models.ShiftAssignment.count(),beforeRecovery+1);
+    const alternate=await connect(1);
+    await assert.rejects(recoverMcpOperation(alternate,lost.id),error=>error.status===404);
+    const hash=receiptRows[0].request_hash;
+    await sequelize.query('UPDATE mcp_business_receipts SET request_hash=:hash WHERE operation_id=:id',{replacements:{id:lost.id,hash:'0'.repeat(64)}});
+    await assert.rejects(recoverMcpOperation(access,lost.id),error=>error.status===409);
+    await sequelize.query('UPDATE mcp_business_receipts SET request_hash=:hash WHERE operation_id=:id',{replacements:{id:lost.id,hash}});
+    const recovered=await recoverMcpOperation(access,lost.id);assert.equal(recovered.status,'succeeded',JSON.stringify(recovered));
+    assert.equal(recovered.recovery.state,'committed-result-verified');assert.equal(recovered.result.recovery.businessCommitVerified,true);
+    assert.equal(recovered.result.data.length,1);assert.equal(recovered.result.data[0].shiftInstanceId,recoveryShift.id);
+    await recoverMcpOperation(access,lost.id);await executeMcpOperation(access,lost.id);
+    assert.equal(await models.ShiftAssignment.count(),beforeRecovery+1);
+    const noEvidence=await approve([proposal(recoveryShift.id,3)],'recovery-no-evidence');rejectBeforeMutation=true;
+    const notAttempted=await executeMcpOperation(access,noEvidence.id);assert.equal(notAttempted.status,'unknown');
+    const stillUncertain=await recoverMcpOperation(access,noEvidence.id);assert.equal(stillUncertain.status,'unknown');
+    assert.equal(stillUncertain.recovery.state,'no-verified-receipt');assert.equal(await models.ShiftAssignment.count(),beforeRecovery+1);
+    // Recovering while the actual business transaction holds the operation row
+    // returns immediately as in-flight and cannot race ahead of that commit.
+    let inBusiness,finishBusiness;
+    const businessEntered=new Promise(resolve=>{inBusiness=resolve;}),businessHold=new Promise(resolve=>{finishBusiness=resolve;});
+    models.ShiftAssignment.addHook('afterCreate','synthetic-hold-business',async()=>{inBusiness();await businessHold;});
+    const inFlight=await approve([proposal(later.id,2)],'recovery-in-flight');
+    const realAttempt=executeMcpOperation(access,inFlight.id);await businessEntered;
+    const busy=await recoverMcpOperation(access,inFlight.id);assert.equal(busy.status,'running');assert.equal(busy.recovery.state,'business-transaction-in-flight');
+    finishBusiness();const finished=await realAttempt;models.ShiftAssignment.removeHook('afterCreate','synthetic-hold-business');
+    assert.equal(finished.status,'succeeded',JSON.stringify(finished));
+    await assert.rejects(createShiftAssignmentsBulk([proposal(recoveryShift.id,3)],1,'a'.repeat(64),{
+      operationId:noEvidence.id,grantId:randomUUID(),userId:1,companyId:randomUUID(),capability:'schedules.assign_staff',requestHash:'a'.repeat(64),
+    }),error=>error.status===403);
+    const [failedReceipts]=await sequelize.query('SELECT operation_id FROM mcp_business_receipts WHERE operation_id=:id',{replacements:{id:failing.id}});
+    assert.equal(failedReceipts.length,0);
+    // Exhaust every pool slot except one. Both refreshed preview and the actual
+    // business transaction must finish without waiting for a second connection.
+    const oneConnectionShift=await models.ShiftInstance.create({scheduleWeekId:week.id,shiftTypeId:type.id,date:'2031-02-02',timeStart:'17:00',timeEnd:'19:00',requiredRoles:requirement});
+    const pooled=await approve([proposal(oneConnectionShift.id,2)],'recovery-one-pool-slot');
+    const held=[];let pending,timer,timedOut=false;
+    try{
+      const pool=sequelize.connectionManager.pool;
+      for(let index=0;index<pool.maxSize-1;index++)held.push(await sequelize.connectionManager.getConnection({type:'WRITE'}));
+      pending=executeMcpOperation(access,pooled.id);
+      await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>{timedOut=true;resolve();},5000);})]);
+    }finally{
+      clearTimeout(timer);for(const connection of held)await sequelize.connectionManager.releaseConnection(connection);
+    }
+    const pooledResult=await pending;assert.equal(timedOut,false,'Reviewed actions must not request a second connection inside their business transaction');
+    assert.equal(pooledResult.status,'succeeded',JSON.stringify(pooledResult));
+    await assert.rejects((await import('../src/migrations/202612300003-mcp-business-receipts.ts')).down({context:qi}),/Preserve this history/);
   }finally{
     if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
     if(sequelize)await sequelize.close();if(!/^codex_mcp_staff_[a-f0-9]{12}$/.test(database))throw new Error('Unexpected disposable database name');

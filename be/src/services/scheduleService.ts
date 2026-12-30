@@ -26,9 +26,11 @@ import { renderScheduleHTML } from './renderSchedule.js';
 import { ensureFolderPath, uploadBuffer } from './googleDrive.js';
 import { sendSchedulingNotification } from './notificationService.js';
 import HttpError from '../errors/HttpError.js';
-import { getConfigValue } from './configService.js';
+import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { synchronizeTaskOwners } from './taskAutomationService.js';
 import { assignmentReviewSource } from './shiftAssignmentReviewService.js';
+import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from './mcp/businessReceipts.js';
+import { assertVerifiedMcpWriteContext, type VerifiedMcpWriteContext } from './mcp/delegation.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -1717,7 +1719,13 @@ async function findAvailabilityForAssignment(instance: ShiftInstance, userId: nu
   });
 }
 
-export async function createShiftAssignmentsBulk(assignments: AssignmentInput[], actorId: number | null, expectedSnapshot?: string): Promise<ShiftAssignment[]> {
+export async function createShiftAssignmentsBulk(assignments: AssignmentInput[], actorId: number | null, expectedSnapshot?: string, mcpContext?: VerifiedMcpWriteContext): Promise<ShiftAssignment[]> {
+  if (mcpContext) {
+    assertVerifiedMcpWriteContext(mcpContext);
+    if (mcpContext.userId !== actorId || mcpContext.capability !== 'schedules.assign_staff' || expectedSnapshot === undefined) {
+      throw new HttpError(403, 'A verified, reviewed staff assignment operation is required.');
+    }
+  }
   if (expectedSnapshot !== undefined && !/^[a-f0-9]{64}$/.test(expectedSnapshot)) {
     throw new HttpError(400, 'A valid reviewed assignment snapshot is required.');
   }
@@ -1726,7 +1734,9 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
     return [];
   }
 
+  if (expectedSnapshot !== undefined) await refreshConfigCacheKeys(['SCHED_ASSIGNMENT_REVIEW_LIMIT']);
   return sequelize.transaction(async (transaction) => {
+    if (mcpContext) await beginMcpBusinessMutation(mcpContext, transaction);
     if (expectedSnapshot !== undefined) {
       const current = await assignmentReviewSource(assignments, transaction, true);
       if (current.fingerprint !== expectedSnapshot) throw new HttpError(409, 'The schedule, staff or availability changed. Prepare and approve a new preview.');
@@ -1952,6 +1962,7 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
       meta: { created: created.length },
     }, transaction);
 
+    if (mcpContext) await recordMcpBusinessReceipt(mcpContext, { status: 200, data: created.map(row => row.get({ plain: true })) }, transaction);
     return created;
   });
 }

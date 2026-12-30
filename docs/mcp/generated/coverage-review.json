@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "ef64e22dc1142cc77c01e0893112a509cb337f9042f2f7bc63b1eb413454c72f",
+  "sourceDigest": "3182b9202979f7b8a623788bb60bb0429cc876e580e24e05c2c690334f050a2a",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -14449,7 +14449,7 @@
       "source": "be/src/routes/mcpOAuthRoutes.ts:34"
     },
     {
-      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":73b41693",
+      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":dbbc6a50",
       "module": "mcp",
       "pageCandidates": [],
       "action": "ALL /api/mcp",
@@ -14460,7 +14460,7 @@
         "instrumentMiddleware",
         "json()",
         "contentSecurityPolicy(…)",
-        "inline:assertCapabilityAccess,canonicalJson,catch,close,connect,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,map,mcpSettings,next,on,parse,prepareMcpOperation,push,query,readCapability,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,slice,status,stringify,toLowerCase,values"
+        "inline:assertCapabilityAccess,canonicalJson,catch,close,connect,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,map,mcpSettings,next,on,parse,prepareMcpOperation,push,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,slice,status,stringify,toLowerCase,values"
       ],
       "fields": [],
       "mcpTool": [],
@@ -14470,7 +14470,7 @@
       "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
       "status": "accounted; not an MCP business tool",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/mcpRoutes.ts:30"
+      "source": "be/src/routes/mcpRoutes.ts:31"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/meta/status\":3768df83",
@@ -27080,7 +27080,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:107"
+      "source": "be/src/routes/schedules.ts:108"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/lock\":73eb9652",
@@ -27107,7 +27107,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:116"
+      "source": "be/src/routes/schedules.ts:117"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/publish\":b069ca5c",
@@ -27134,7 +27134,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:125"
+      "source": "be/src/routes/schedules.ts:126"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/reopen\":72465f63",
@@ -27161,7 +27161,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:134"
+      "source": "be/src/routes/schedules.ts:135"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/auto-assign\":0407541c",
@@ -27188,7 +27188,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:143"
+      "source": "be/src/routes/schedules.ts:144"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/generate-instances\":8ff8f8b9",
@@ -27215,7 +27215,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:152"
+      "source": "be/src/routes/schedules.ts:153"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/:id/clear-instances\":9995c830",
@@ -27242,7 +27242,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:181"
+      "source": "be/src/routes/schedules.ts:182"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-types\":61dea8cb",
@@ -27271,7 +27271,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:195"
+      "source": "be/src/routes/schedules.ts:196"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-types\":31f9ab02",
@@ -27298,7 +27298,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:204"
+      "source": "be/src/routes/schedules.ts:205"
     },
     {
       "id": "be/src/routes/schedules.ts#router:PATCH:\"/shift-types/:id\":7dba46e8",
@@ -27325,7 +27325,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:225"
+      "source": "be/src/routes/schedules.ts:226"
     },
     {
       "id": "be/src/routes/schedules.ts#router:DELETE:\"/shift-types/:id\":c2c7dd2e",
@@ -27352,7 +27352,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:248"
+      "source": "be/src/routes/schedules.ts:249"
     },
     {
       "id": "be/src/routes/schedules.ts#router:PATCH:\"/shift-types/:id/products\":12b3cda7",
@@ -27379,7 +27379,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:262"
+      "source": "be/src/routes/schedules.ts:263"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-templates\":9dcb7ae8",
@@ -27408,7 +27408,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:278"
+      "source": "be/src/routes/schedules.ts:279"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-templates\":b4413133",
@@ -27435,7 +27435,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:287"
+      "source": "be/src/routes/schedules.ts:288"
     },
     {
       "id": "be/src/routes/schedules.ts#router:PATCH:\"/shift-templates/:id\":2d28f155",
@@ -27462,7 +27462,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:296"
+      "source": "be/src/routes/schedules.ts:297"
     },
     {
       "id": "be/src/routes/schedules.ts#router:DELETE:\"/shift-templates/:id\":d0306045",
@@ -27489,7 +27489,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:305"
+      "source": "be/src/routes/schedules.ts:306"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-instances\":82ef5be2",
@@ -27517,7 +27517,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:314"
+      "source": "be/src/routes/schedules.ts:315"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-assignments/by-date-product\":20b44f06",
@@ -27546,7 +27546,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:324"
+      "source": "be/src/routes/schedules.ts:325"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-instances\":ed3a36bc",
@@ -27573,7 +27573,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:339"
+      "source": "be/src/routes/schedules.ts:340"
     },
     {
       "id": "be/src/routes/schedules.ts#router:PATCH:\"/shift-instances/:id\":a2dec28a",
@@ -27600,7 +27600,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:348"
+      "source": "be/src/routes/schedules.ts:349"
     },
     {
       "id": "be/src/routes/schedules.ts#router:DELETE:\"/shift-instances/:id\":e20de8dc",
@@ -27627,7 +27627,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:357"
+      "source": "be/src/routes/schedules.ts:358"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/availability\":18ebb798",
@@ -27653,7 +27653,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:366"
+      "source": "be/src/routes/schedules.ts:367"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/availability\":e689b8ad",
@@ -27682,7 +27682,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:381"
+      "source": "be/src/routes/schedules.ts:382"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/availability/me\":f4dd4a16",
@@ -27710,7 +27710,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:395"
+      "source": "be/src/routes/schedules.ts:396"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-assignments/review\":7630d995",
@@ -27737,10 +27737,10 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:410"
+      "source": "be/src/routes/schedules.ts:411"
     },
     {
-      "id": "be/src/routes/schedules.ts#router:POST:\"/shift-assignments/bulk\":44b5f3f5",
+      "id": "be/src/routes/schedules.ts#router:POST:\"/shift-assignments/bulk\":febe322f",
       "module": "schedules",
       "pageCandidates": [],
       "action": "POST /api/schedules/shift-assignments/bulk",
@@ -27754,7 +27754,7 @@
         "apiLimiter => rateLimit(…)",
         "authMiddleware",
         "requireRoles(MANAGER_ROLES)",
-        "inline:createShiftAssignmentsBulk,getActorId,json,status"
+        "inline:createShiftAssignmentsBulk,getActorId,getVerifiedMcpWriteContext,json,status"
       ],
       "fields": [],
       "mcpTool": [
@@ -27766,7 +27766,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:418"
+      "source": "be/src/routes/schedules.ts:419"
     },
     {
       "id": "be/src/routes/schedules.ts#router:DELETE:\"/shift-assignments/:id\":4e22d3c4",
@@ -27793,7 +27793,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:433"
+      "source": "be/src/routes/schedules.ts:437"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/swaps\":57e1200d",
@@ -27819,7 +27819,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:442"
+      "source": "be/src/routes/schedules.ts:446"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests/review\":7f8453f2",
@@ -27845,7 +27845,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:468"
+      "source": "be/src/routes/schedules.ts:472"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests/:id/manager-review\":205a21c6",
@@ -27872,7 +27872,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:478"
+      "source": "be/src/routes/schedules.ts:482"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests\":f03d2179",
@@ -27900,7 +27900,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:488"
+      "source": "be/src/routes/schedules.ts:492"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests/:id/partner-response\":58098047",
@@ -27928,7 +27928,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:514"
+      "source": "be/src/routes/schedules.ts:518"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests/:id/cancel\":2a129e3e",
@@ -27956,7 +27956,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:536"
+      "source": "be/src/routes/schedules.ts:540"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/shift-change-requests/:id/manager-decision\":1f70c384",
@@ -27985,7 +27985,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:553"
+      "source": "be/src/routes/schedules.ts:557"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-change-requests\":76136f98",
@@ -28014,7 +28014,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:575"
+      "source": "be/src/routes/schedules.ts:579"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/shift-change-requests/mine\":48b5ab2e",
@@ -28042,7 +28042,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:586"
+      "source": "be/src/routes/schedules.ts:590"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/swaps/:id/partner-response\":792cdcfb",
@@ -28068,7 +28068,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:600"
+      "source": "be/src/routes/schedules.ts:604"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/swaps/:id/cancel\":9473ec64",
@@ -28094,7 +28094,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:619"
+      "source": "be/src/routes/schedules.ts:623"
     },
     {
       "id": "be/src/routes/schedules.ts#router:POST:\"/swaps/:id/manager-decision\":2be9099d",
@@ -28121,34 +28121,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:633"
-    },
-    {
-      "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/generate\":ea2ca133",
-      "module": "schedules",
-      "pageCandidates": [],
-      "action": "POST /api/schedules/weeks/generate",
-      "backend": [],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "requireRoles(MANAGER_ROLES)",
-        "inline:generateWeek,getActorId,includes,json,status,toLowerCase"
-      ],
-      "fields": [],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "write",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/schedules.ts:65"
+      "source": "be/src/routes/schedules.ts:637"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/swaps\":4409c23e",
@@ -28177,7 +28150,34 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:652"
+      "source": "be/src/routes/schedules.ts:656"
+    },
+    {
+      "id": "be/src/routes/schedules.ts#router:POST:\"/weeks/generate\":ea2ca133",
+      "module": "schedules",
+      "pageCandidates": [],
+      "action": "POST /api/schedules/weeks/generate",
+      "backend": [],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "requireRoles(MANAGER_ROLES)",
+        "inline:generateWeek,getActorId,includes,json,status,toLowerCase"
+      ],
+      "fields": [],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "write",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/schedules.ts:66"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/swaps/mine\":196e06b5",
@@ -28205,7 +28205,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:662"
+      "source": "be/src/routes/schedules.ts:666"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/exports\":700671fe",
@@ -28234,7 +28234,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:676"
+      "source": "be/src/routes/schedules.ts:680"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/reports/schedules\":b3c8417d",
@@ -28263,7 +28263,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:686"
+      "source": "be/src/routes/schedules.ts:690"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/weeks\":dc457762",
@@ -28291,7 +28291,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:77"
+      "source": "be/src/routes/schedules.ts:78"
     },
     {
       "id": "be/src/routes/schedules.ts#router:GET:\"/weeks/lookup\":386a5f0b",
@@ -28319,7 +28319,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/schedules.ts:88"
+      "source": "be/src/routes/schedules.ts:89"
     },
     {
       "id": "be/src/routes/searchConsoleRoutes.ts#router:GET:\"/sites\":3a1fb101",

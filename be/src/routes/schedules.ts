@@ -2,6 +2,7 @@ import { Router } from 'express';
 import HttpError from '../errors/HttpError.js';
 import { previewParticipantShiftRequest, previewManagerShiftRequest } from '../services/shiftRequestService.js';
 import { participantShiftRequestReviewSchema, managerShiftRequestReviewSchema, shiftRequestSnapshotSchema } from '../utils/reviewedShiftRequests.js';
+import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
 import { MANAGER_ROLES } from './schedulingRoles.js';
@@ -421,7 +422,10 @@ router.post('/shift-assignments/bulk', authMiddleware, requireRoles(MANAGER_ROLE
       res.status(400).json({error:'A valid reviewed assignment snapshot is required.'});
       return;
     }
-    const assignments = req.body.expectedSnapshot === undefined
+    const mcpContext = getVerifiedMcpWriteContext(req, 'schedules.assign_staff');
+    const assignments = mcpContext
+      ? await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req), req.body.expectedSnapshot, mcpContext)
+      : req.body.expectedSnapshot === undefined
       ? await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req))
       : await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req), req.body.expectedSnapshot);
     res.json(assignments);
