@@ -44,7 +44,31 @@ Timeout, lost response or unexpected failure after an attempt begins means `unkn
 
 `omnilodge_recover` checks the same active connection, account, company, approved operation and current capability permissions, then reconciles only supported committed receipts. A verified receipt can recover a lost successful API response without running the assignment workflow again. An in-flight transaction returns immediately as in-flight. Missing, mismatched, unsupported or unverifiable evidence never establishes rollback or authorizes another attempt. The original error reference and independent audit history remain available.
 
-This adapter covers internal staff-assignment database commits only. It does not claim delivery, charge, public-post or provider rollback evidence. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
+Receipt adapters cover internal staff assignments, queued saved-template emails and event wristband assignment/release database commits. A queued-email receipt does not prove provider delivery. These adapters do not claim a charge, public-post or provider rollback outcome. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
+
+## Reviewed wristband releases and recovery
+
+`counters.release_event_route` reviews the existing reservation, colour,
+departure, guest count and reason. A manager must explicitly confirm that no
+wristbands remain with the guests. The existing API refuses release while any
+guests remain checked in and rechecks the current assignment revision under the
+shared event lock. Cancelled or moved bookings retain their capacity until this
+explicit release; cancellation itself never recycles issued wristbands.
+
+Both assignment and release record the successful API outcome in the same
+transaction as routing history. Receipt failure rolls back the routing change.
+An acknowledged or recovered result proves only the wristband reservation state,
+not attendance, actual band handover or a customer notification. Recovery never
+repeats either workflow. Normal reservation checks keep their existing API call
+shape and do not manufacture MCP receipts. Coco capacity is still shared across
+departures and whole reservations stay together. The 17:00 group has its one
+configured colour; 19:30 uses Yellow for Coco and Pink for Aura.
+
+The real PostgreSQL fixture uses synthetic bookings and normal authenticated
+counter routes. It verifies whole-booking capacity, protected early places,
+colour selection, permission boundaries, confirmation, checked-in refusal,
+atomic history/receipt rollback and recovery after a lost response. It creates
+no production bookings, attendance records, staff shifts or messages.
 
 ## Maintenance, monitoring and retention
 

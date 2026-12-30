@@ -14,6 +14,7 @@ import { bookingMatchesCounterDeparture } from './counterDepartureScope.js';
 import {counterDepartureTimeZone} from './counterDepartureScope.js';
 import { canonicalBookingSql } from './bookings/canonicalBookingScope.js';
 import { chooseReservationRoute,protectedDepartureGuests,type RouteAssignment } from './eventRoutingPolicy.js';
+import type {VerifiedMcpWriteContext} from './mcp/delegation.js';
 dayjs.extend(utc);dayjs.extend(timezone);
 
 type Source = { id: number; productId: number; experienceDate: string; experienceStartAt: Date | null; guests: number; attended: number; departure: string | null; status: string };
@@ -93,12 +94,24 @@ export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,a
   };
   return options.transaction?run(options.transaction):sequelize.transaction(run);
 }
-export async function assignCounterEventRoute(counterId:number,bookingId:number,actorId:number,options:{routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;confirmedNoWristbandsIssued?:boolean}={},assertAccess?:AssertEventAccess){const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));return rule?reserveEventRoute(rule,bookingId,actorId,{...options,counter}):null;}
-export async function releaseCounterEventRoute(counterId:number,bookingId:number,actorId:number,expectedRevision:number,reason:string,assertAccess?:AssertEventAccess){
+export async function assignCounterEventRoute(counterId:number,bookingId:number,actorId:number,options:{routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;confirmedNoWristbandsIssued?:boolean}={},assertAccess?:AssertEventAccess,mcpContext?:VerifiedMcpWriteContext){
+  const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));
+  if(!mcpContext)return rule?reserveEventRoute(rule,bookingId,actorId,{...options,counter}):null;
+  if(!rule)throw new HttpError(409,'This counter no longer has event routing.');
+  const {beginMcpBusinessMutation,recordMcpBusinessReceipt}=await import('./mcp/businessReceipts.js');
+  return sequelize.transaction(async transaction=>{
+    await beginMcpBusinessMutation(mcpContext,transaction);
+    const outcome=await reserveEventRoute(rule,bookingId,actorId,{...options,counter,transaction});
+    await recordMcpBusinessReceipt(mcpContext,{status:200,data:outcome},transaction);
+    return outcome;
+  });
+}
+export async function releaseCounterEventRoute(counterId:number,bookingId:number,actorId:number,expectedRevision:number,reason:string,assertAccess?:AssertEventAccess,mcpContext?:VerifiedMcpWriteContext){
   const {rule}=await counterEvent(counterId);if(!rule)throw new HttpError(409,'This counter has no event routing rule.');
   await assertAccess?.(rule.productIds);
   if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1||typeof reason!=='string'||reason.trim().length<5||reason.length>500)throw new HttpError(400,'Enter the current assignment revision and a release reason (5–500 characters).');
   return sequelize.transaction(async transaction=>{
+    if(mcpContext)await (await import('./mcp/businessReceipts.js')).beginMcpBusinessMutation(mcpContext,transaction);
     await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:event))',{replacements:{event:'event-routing:'+rule.id},transaction});
     const before=(await assignments(rule,transaction)).find(a=>a.bookingId===bookingId);
     if(!before)throw new HttpError(409,'The wristband reservation was already released. Refresh this counter.');
@@ -108,6 +121,7 @@ export async function releaseCounterEventRoute(counterId:number,bookingId:number
     const after={released:true,revision:before.revision+1};
     await sequelize.query('UPDATE event_route_assignments SET released_at=now(),revision=:revision,updated_at=now(),assigned_by=:actor WHERE event_id=:event AND booking_id=:booking',{replacements:{revision:after.revision,actor:actorId,event:rule.id,booking:bookingId},transaction});
     await sequelize.query('INSERT INTO event_route_assignment_history(event_id,booking_id,before_value,after_value,actor_id,reason) VALUES(:event,:booking,CAST(:before AS jsonb),CAST(:after AS jsonb),:actor,:reason)',{replacements:{event:rule.id,booking:bookingId,before:JSON.stringify(before),after:JSON.stringify(after),actor:actorId,reason:reason.trim()},transaction});
+    if(mcpContext)await (await import('./mcp/businessReceipts.js')).recordMcpBusinessReceipt(mcpContext,{status:200,data:after},transaction);
     return after;
   });
 }

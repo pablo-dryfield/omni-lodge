@@ -57,7 +57,7 @@ for(const operation of ['amend','cancel'] as const){
         request:{capability:`bookings.local_${operation}`,method:'POST',path:`/api/bookings/${bookingId}/local-actions/${operation}`,body:{...body,expectedUpdatedAt:revision},write:true}};
     }});
 }
-capabilities.push({name:'counters.assign_event_route',version:1,module:'Counters',description:'Assign/reassign one whole reservation to a configured route. Shared capacity, booking version and revision are rechecked. This reserves wristbands; it does not mark guests attended.',permission:'Existing manager roles and all event product scopes',roles:managerRoles,risk:'high-impact',
+capabilities.push({name:'counters.assign_event_route',version:1,module:'Counters',recovery:'transactional-database-receipt-v1',description:'Assign/reassign one whole reservation to a configured route. Shared capacity, booking version and revision are rechecked. This reserves wristbands; it does not mark guests attended.',permission:'Existing manager roles and all event product scopes',roles:managerRoles,risk:'high-impact',
   input:z.strictObject({counterId:id,bookingId:id,routeKey:z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),reason:z.string().trim().min(5).max(500),confirmedNoWristbandsIssued:z.boolean().default(false).describe('For an existing route/departure change, the manager must verify that no previous wristbands remain with the guests.')}),output:jsonOutput,backend:'POST /api/counters/:id/event-routing/:bookingId',
   preview:async(accessToken,raw)=>{
     const p=z.strictObject({counterId:id,bookingId:id,routeKey:z.string(),reason:z.string(),confirmedNoWristbandsIssued:z.boolean().default(false)}).parse(raw);
@@ -67,6 +67,19 @@ capabilities.push({name:'counters.assign_event_route',version:1,module:'Counters
     if(booking.assignment&&(booking.assignment.routeKey!==p.routeKey||booking.assignment.departure!==booking.departure)&&!p.confirmedNoWristbandsIssued)throw new HttpError(400,'A manager must verify that no previous wristbands remain with these guests before changing their route.');
     return {summary:`Assign booking #${p.bookingId} to ${route.name}`,before,change:{bookingId:p.bookingId,guests:booking.guests,departure:booking.departure,route:route.name,reason:p.reason,confirmedNoWristbandsIssued:p.confirmedNoWristbandsIssued},effects:['The entire booking stays together.','Shared route capacity is checked atomically across departures.','Recorded attendees cannot be moved to another route while their wristbands remain in use.'],guard:before,
       request:{capability:'counters.assign_event_route',method:'POST',path:`/api/counters/${p.counterId}/event-routing/${p.bookingId}`,body:{routeKey:p.routeKey,expectedRevision:booking.assignment?.revision??0,expectedGuests:booking.guests,expectedDeparture:booking.departure,reason:p.reason,confirmedNoWristbandsIssued:p.confirmedNoWristbandsIssued},write:true}};
+  }});
+
+const releaseRouteInput=z.strictObject({counterId:id,bookingId:id,reason:z.string().trim().min(5).max(500),confirmedNoWristbandsIssued:z.literal(true).describe('A manager must verify that no wristbands remain with these guests before capacity is released.')});
+capabilities.push({name:'counters.release_event_route',version:1,module:'Counters',risk:'high-impact',roles:managerRoles,recovery:'transactional-database-receipt-v1',
+  description:'Release an existing whole-booking wristband reservation after the manager verifies that no wristbands remain with the guests. Checked-in guests are refused. Does not cancel a booking, issue a refund or change attendance.',
+  permission:'Existing counter manager role and all event/booking product scopes',backend:'DELETE /api/counters/:id/event-routing/:bookingId',input:releaseRouteInput,output:jsonOutput,
+  preview:async(accessToken,raw)=>{
+    const p=releaseRouteInput.parse(raw);
+    const before=await readData(accessToken,'counters.release_event_route',`/api/counters/${p.counterId}/event-routing`) as {reservations?:Array<{bookingId:number;assignment?:{revision:number;guests:number;departure:string;colour:unknown;routeName:string}|null}>;heldReservations?:Array<{bookingId:number;revision:number;guests:number;departure:string;colour:unknown;routeName:string}>};
+    const assignment=before?.reservations?.find(b=>b.bookingId===p.bookingId)?.assignment??before?.heldReservations?.find(b=>b.bookingId===p.bookingId);
+    if(!assignment)throw new HttpError(409,'Choose an existing active wristband reservation from this event.');
+    return {summary:`Release wristbands for booking #${p.bookingId}`,before,change:{bookingId:p.bookingId,assignment,reason:p.reason,confirmedNoWristbandsIssued:true},effects:['The entire wristband reservation is released.','The API refuses release while any guests remain checked in.','Booking, payment and attendance records are unchanged.'],guard:before,
+      request:{capability:'counters.release_event_route',method:'DELETE',path:`/api/counters/${p.counterId}/event-routing/${p.bookingId}`,body:{expectedRevision:assignment.revision,reason:p.reason,confirmedNoWristbandsIssued:true},write:true}};
   }});
 
 export const capabilityRegistry:ReadonlyMap<string,Capability>=new Map(capabilities.map(c=>[c.name,withCapabilityAccess(c)]));
