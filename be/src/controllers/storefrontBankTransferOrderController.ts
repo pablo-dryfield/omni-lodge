@@ -3,6 +3,7 @@ import HttpError from '../errors/HttpError.js';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { getAllowedProductTypeIds } from '../services/productScopeService.js';
 import { loadStorefrontProducts } from './storefrontController.js';
+import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
 import {
   cancelBankTransferOrder,
   createBankTransferOrder,
@@ -66,10 +67,11 @@ export const createStorefrontBankTransferOrder = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
+    const mcpContext = getVerifiedMcpWriteContext(request, 'bank_transfer.create');
     const result = await createBankTransferOrder({
       actorId: actorId(request),
       allowedProductTypeIds: await getAllowedProductTypeIds(request),
-      clientRequestId: request.body?.clientRequestId,
+      clientRequestId: mcpContext?.operationId ?? request.body?.clientRequestId,
       customer: request.body?.customer,
       cart: request.body?.cart,
       currencyCode: request.body?.currencyCode,
@@ -77,7 +79,12 @@ export const createStorefrontBankTransferOrder = async (
       bankTransferAccountId: request.body?.bankTransferAccountId,
       notifications: request.body?.notifications,
       allowPastExperienceDates: request.body?.allowPastExperienceDates,
+      ...(mcpContext ? { mcpReview: { context: mcpContext, expectedQuoteFingerprint: request.body?.expectedQuoteFingerprint, reason: request.body?.reason } } : {}),
     });
+    if ('mcpOutcome' in result && result.mcpOutcome) {
+      response.status(result.mcpOutcome.status).json(result.mcpOutcome.data);
+      return;
+    }
     response.status(result.created ? 201 : 200).json({
       data: await serializeBankTransferOrder(result.order),
       ...(result.emailError ? { warning: result.emailError } : {}),
@@ -101,6 +108,7 @@ export const previewStorefrontBankTransferOrder = async (
       amountBeforeDiscountOverride: request.body?.amountBeforeDiscountOverride,
       bankTransferAccountId: request.body?.bankTransferAccountId,
       allowPastExperienceDates: request.body?.allowPastExperienceDates,
+      customer: request.body?.customer,
     }));
   } catch (error) {
     next(error);

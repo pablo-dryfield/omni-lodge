@@ -273,6 +273,7 @@ describe('bank-transfer order listing and serialization', () => {
     expect(result).toEqual({
       quote,
       cart: { items: quote.items },
+      quoteFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
       bankTransferAccount: {
         financeAccountId: 4,
         accountName: 'ING EUR',
