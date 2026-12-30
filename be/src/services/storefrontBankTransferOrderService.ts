@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
-import { Op, UniqueConstraintError, type Order, type Transaction, type WhereOptions } from 'sequelize';
+import { Op, Transaction, UniqueConstraintError, type Order, type WhereOptions } from 'sequelize';
 import sequelize from '../config/database.js';
 import HttpError from '../errors/HttpError.js';
 import AuditLog from '../models/AuditLog.js';
@@ -42,6 +42,8 @@ import {
 } from './storefrontOrderEmailService.js';
 import logger from '../utils/logger.js';
 import { parseAmountBeforeDiscountOverride } from './storefrontManualPricing.js';
+import type { VerifiedMcpWriteContext } from './mcp/delegation.js';
+import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from './mcp/businessReceipts.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -66,6 +68,7 @@ export type CreateBankTransferOrderInput = {
   bankTransferAccountId?: unknown;
   notifications?: unknown;
   allowPastExperienceDates?: unknown;
+  mcpReview?: { context: VerifiedMcpWriteContext; expectedQuoteFingerprint: string; reason: string };
 };
 
 export type PreviewBankTransferOrderInput = {
@@ -75,6 +78,7 @@ export type PreviewBankTransferOrderInput = {
   amountBeforeDiscountOverride?: unknown;
   bankTransferAccountId?: unknown;
   allowPastExperienceDates?: unknown;
+  customer?: unknown;
 };
 
 export type ReceiveBankTransferOrderInput = {
@@ -260,7 +264,7 @@ const resolveBankTransferFinanceAccount = async (
   transaction?: Transaction,
 ): Promise<BankTransferAccountSnapshot> => {
   const accountId = parseBankTransferAccountId(accountIdInput);
-  const account = await FinanceAccount.findByPk(accountId, { transaction });
+  const account = await FinanceAccount.findByPk(accountId, { transaction, ...(transaction ? { lock: transaction.LOCK.SHARE } : {}) });
   if (!account) {
     throw new HttpError(400, 'The selected bank account no longer exists.');
   }
@@ -400,6 +404,9 @@ const requestHash = (
     })))
     .digest('hex');
 
+const quoteFingerprint = (quote: StorefrontQuote, account: BankTransferAccountSnapshot): string =>
+  createHash('sha256').update(JSON.stringify(stableValue({ quote, bankTransferAccount: account }))).digest('hex');
+
 const paymentReference = (orderId: number): string => `KTK-BT-${String(orderId).padStart(6, '0')}`;
 
 const loadOrder = async (publicId: string): Promise<StorefrontOrder> => {
@@ -493,16 +500,26 @@ const createOrderTransaction = async (
   currencyCode: string,
   amountBeforeDiscountOverride: number | null,
   bankTransferAccount: BankTransferAccountSnapshot,
-): Promise<{ order: StorefrontOrder; created: boolean }> => sequelize.transaction(async (transaction) => {
+  mcpReview?: CreateBankTransferOrderInput['mcpReview'],
+): Promise<{ order: StorefrontOrder; created: boolean; mcpOutcome?: { status: number; data: unknown } }> => {
+ const mutate = async (transaction: Transaction) => {
+  if (mcpReview) await beginMcpBusinessMutation(mcpReview.context, transaction);
   const existing = await findIdempotentOrder(clientRequestId, hash, transaction);
-  if (existing) return { order: existing, created: false };
+  if (existing) {
+    if (mcpReview) throw new HttpError(409, 'This operation already has an order. Recover its committed receipt instead of creating it again.');
+    return { order: existing, created: false };
+  }
   await lockStorefrontCartReservationResources(cart, transaction);
   // A same-key request may have committed while this transaction waited for a
   // shared stock/promotion lock. Recheck before quoting so the retry returns
   // the first order instead of reporting that its own newly-created hold used
   // the final unit.
   const concurrent = await findIdempotentOrder(clientRequestId, hash, transaction);
-  if (concurrent) return { order: concurrent, created: false };
+  if (concurrent) {
+    if (mcpReview) throw new HttpError(409, 'This operation already has an order. Recover its committed receipt instead of creating it again.');
+    return { order: concurrent, created: false };
+  }
+  if (mcpReview) bankTransferAccount = await resolveBankTransferFinanceAccount(bankTransferAccount.financeAccountId, currencyCode, transaction);
   const quote = await quoteStorefrontCart(cart, transaction, {
     allowPastExperienceDates,
     preserveExperienceLines: true,
@@ -511,6 +528,9 @@ const createOrderTransaction = async (
   });
   if (quote.total <= 0) throw new HttpError(400, 'A bank transfer order must have an amount greater than zero.');
   await assertProductScope(quote.items.map((item) => item.productId), allowedProductTypeIds, transaction);
+  if (mcpReview && quoteFingerprint(quote, bankTransferAccount) !== mcpReview.expectedQuoteFingerprint) {
+    throw new HttpError(409, 'The reviewed price, experience, discounts or receiving account changed. Prepare this booking again.');
+  }
   const now = new Date();
   // Staff-created transfer reservations remain open until payment or manual cancellation.
   const dueAt = null;
@@ -604,6 +624,7 @@ const createOrderTransaction = async (
       bankTransferAccountId: bankTransferAccount.financeAccountId,
       bankTransferAccountName: bankTransferAccount.accountName,
       bookingIds: projection.bookings.map((booking) => Number(booking.id)),
+      ...(mcpReview ? { reason: mcpReview.reason, mcpOperationId: mcpReview.context.operationId } : {}),
     },
   }, { transaction });
   await BookingEvent.bulkCreate(projection.bookings.map((booking) => ({
@@ -620,10 +641,21 @@ const createOrderTransaction = async (
     occurredAt: now,
     processedAt: now,
   })) as never[], { transaction });
+  if (mcpReview) {
+    const serialized = await serializeBankTransferOrder(order, transaction);
+    if (!serialized.items.length || serialized.items.some(item => !Number.isSafeInteger(item.bookingId) || Number(item.bookingId) <= 0)) {
+      throw new HttpError(409, 'The pending bookings could not be verified in this transaction.');
+    }
+    const outcome = { status: 201, data: { data: serialized } };
+    await recordMcpBusinessReceipt(mcpReview.context, outcome, transaction);
+    return { order, created: true, mcpOutcome: outcome };
+  }
   return { order, created: true };
-});
+ };
+ return mcpReview ? sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, mutate) : sequelize.transaction(mutate);
+};
 
-const serializeOrders = async (orders: StorefrontOrder[]) => {
+const serializeOrders = async (orders: StorefrontOrder[], transaction?: Transaction) => {
   const publicIds = orders.map((order) => order.publicId);
   const userIds = [...new Set(orders.flatMap((order) => [
     order.createdByUserId,
@@ -634,10 +666,11 @@ const serializeOrders = async (orders: StorefrontOrder[]) => {
       ? Booking.findAll({
           where: { platform: 'omnilodge', platformOrderId: { [Op.in]: publicIds } },
           attributes: ['id', 'platformOrderId', 'platformBookingId'],
+          ...(transaction ? { transaction } : {}),
         })
       : [],
     userIds.length > 0
-      ? User.findAll({ where: { id: { [Op.in]: userIds } }, attributes: ['id', 'firstName', 'lastName'] })
+      ? User.findAll({ where: { id: { [Op.in]: userIds } }, attributes: ['id', 'firstName', 'lastName'], ...(transaction ? { transaction } : {}) })
       : [],
   ]);
   const bookingIds = new Map(bookings.map((booking) => [booking.platformBookingId, Number(booking.id)]));
@@ -722,8 +755,8 @@ const serializeOrders = async (orders: StorefrontOrder[]) => {
   });
 };
 
-export const serializeBankTransferOrder = async (order: StorefrontOrder) =>
-  (await serializeOrders([order]))[0];
+export const serializeBankTransferOrder = async (order: StorefrontOrder, transaction?: Transaction) =>
+  (await serializeOrders([order], transaction))[0];
 
 const resolveAllowedProductIds = async (
   allowedProductTypeIds: number[] | null,
@@ -825,10 +858,11 @@ export const listBankTransferOrders = async (
 };
 
 export const previewBankTransferOrder = async (input: PreviewBankTransferOrderInput) => {
-  const cart = input.cart as StorefrontCartInput;
+  let cart = input.cart as StorefrontCartInput;
   if (!cart || !Array.isArray(cart.items)) {
     throw new HttpError(400, 'The cart must contain at least one item.');
   }
+  if (input.customer !== undefined) cart = addCustomerToSavedCart(cart, parseCustomer(input.customer));
   const currencyCode = normalizeStorefrontCurrencyCode(input.currencyCode);
   const bankTransferAccount = await resolveBankTransferFinanceAccount(
     input.bankTransferAccountId,
@@ -847,10 +881,15 @@ export const previewBankTransferOrder = async (input: PreviewBankTransferOrderIn
     quote,
     cart: normalizeSavedCartFromQuote(quote),
     bankTransferAccount,
+    quoteFingerprint: quoteFingerprint(quote, bankTransferAccount),
   };
 };
 
 export const createBankTransferOrder = async (input: CreateBankTransferOrderInput) => {
+  if (input.mcpReview && (input.actorId !== input.mcpReview.context.userId || input.clientRequestId !== input.mcpReview.context.operationId
+    || !/^[a-f0-9]{64}$/.test(input.mcpReview.expectedQuoteFingerprint) || typeof input.mcpReview.reason !== 'string' || input.mcpReview.reason.trim().length < 5 || input.mcpReview.reason.length > 2000)) {
+    throw new HttpError(400, 'Use the exact reviewed bank-transfer booking.');
+  }
   const clientRequestId = parseUuid(input.clientRequestId, 'Client request ID');
   const customer = parseCustomer(input.customer);
   const notificationPreferences = parseNotificationPreferences(input.notifications);
@@ -880,12 +919,13 @@ export const createBankTransferOrder = async (input: CreateBankTransferOrderInpu
   );
   const existing = await findIdempotentOrder(clientRequestId, hash);
   if (existing) {
+    if (input.mcpReview) throw new HttpError(409, 'This operation already has an order. Recover its committed receipt instead of creating it again.');
     const order = await loadOrder(existing.publicId);
     await assertProductScope((order.items || []).map((item) => item.productId), input.allowedProductTypeIds);
     return { order: await loadOrder(order.publicId), created: false, emailError: null };
   }
 
-  let result: { order: StorefrontOrder; created: boolean };
+  let result: { order: StorefrontOrder; created: boolean; mcpOutcome?: { status: number; data: unknown } };
   try {
     result = await createOrderTransaction(
       input.actorId,
@@ -899,14 +939,17 @@ export const createBankTransferOrder = async (input: CreateBankTransferOrderInpu
       currencyCode,
       amountBeforeDiscountOverride,
       bankTransferAccount,
+      input.mcpReview,
     );
   } catch (error) {
+    if (input.mcpReview) throw error;
     if (!(error instanceof UniqueConstraintError)) throw error;
     const concurrent = await findIdempotentOrder(clientRequestId, hash);
     if (!concurrent) throw error;
     result = { order: concurrent, created: false };
   }
 
+  if (result.mcpOutcome) return { ...result, emailError: null };
   const createdOrder = await loadOrder(result.order.publicId);
   return { order: createdOrder, created: result.created, emailError: null };
 };

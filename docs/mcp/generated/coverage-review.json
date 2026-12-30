@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "885a14a23b847d400c14751f4cf14c56f0ca3c3d87fcefcf6b06afb83c104b8d",
+  "sourceDigest": "6de8aca9dec42d44f44d483db9bc340b7ed8141c20fc59bf65dcbb77cc1a2683",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -31006,15 +31006,18 @@
         "body.amountBeforeDiscountOverride",
         "body.bankTransferAccountId",
         "body.cart",
-        "body.currencyCode"
+        "body.currencyCode",
+        "body.customer"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "bank_transfer.quote"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "read",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/storefrontBankTransferOrderRoutes.ts:32"
     },
     {
@@ -31045,15 +31048,19 @@
         "body.clientRequestId",
         "body.currencyCode",
         "body.customer",
-        "body.notifications"
+        "body.expectedQuoteFingerprint",
+        "body.notifications",
+        "body.reason"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "bank_transfer.create"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/storefrontBankTransferOrderRoutes.ts:38"
     },
     {

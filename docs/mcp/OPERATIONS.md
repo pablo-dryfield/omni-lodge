@@ -1,5 +1,46 @@
 # Application MCP operation and release guide
 
+## Reviewed bank-transfer booking creation
+
+`bank_transfer.quote` uses the native price preview with the same create
+permission as the staff form. It quotes at most 20 experience lines and returns
+the normalized cart, currency, discounts, manual pre-discount amount and selected
+receiving-account instructions. It creates no booking, stock/promotion hold,
+message or payment.
+
+`bank_transfer.create` reviews the customer, experiences, departures, guests,
+add-ons, receiving account and exact native quote. Both confirmation notification
+choices must be explicit. They are saved for a later paid-order workflow; this
+creation action sends neither bank instructions nor confirmation emails or
+WhatsApp messages. The native workflow creates pending, unpaid operational
+bookings and reserves applicable inventory and promotion uses. These staff
+reservations have no automatic payment-expiry date and stay open until paid or
+manually cancelled. Payment receipt, cancellation and instructions remain
+separate actions rather than implied effects of creation.
+
+The actor and native request identity come from the verified delegation and
+approved operation, never from tool input. The duplicate-intent guard uses the
+normalized quoted cart and receiving account, so changing the reason or
+confirmation preferences or switching connections does not create an independent
+attempt at the same reservation. The reviewed quote and destination account are
+compared again inside a serializable business transaction. A shared
+account lock prevents destination changes through commit; normal pricing,
+product scope, promotion and inventory checks still run. The order, items,
+pending bookings, holds, native audit/events and sixth supported encrypted
+business-receipt adapter commit together. Serialization verifies the linked
+booking IDs before commit. A receipt failure rolls back the transaction.
+Recovery returns a verified committed result without creating another order;
+missing evidence stays uncertain and never authorizes an automatic retry.
+
+The disposable PostgreSQL fixture uses real OAuth, permissions, native pricing,
+order projection, receiving-account foreign keys and transactions. It checks
+discount/FX/manual quotes, read-only previews, approval and permission boundaries,
+price/account races, duplicate execution, lost-response recovery, rollback,
+account lock fencing and competing claims on the last promotion use. Outbound
+delivery and background jobs are disabled. This is not a production payment or
+real-client write acceptance test. Ordinary staff requests retain their native
+idempotency, transaction call shape and response behaviour.
+
 ## Current acceptance state
 
 The authenticated MCP foundation and focused NYE routing have passed initial immutable-release and public-artifact verification. Additional capability delivery and full application acceptance remain in progress. Use the actual release metadata and Control Panel switches to establish current availability; inventory and contract registration alone do not enable an operation. `coverage.csv` and `ui-and-native-surfaces.csv` retain pending semantic and module verification. Full acceptance still requires all eligible operations, provider-specific workflows, permission tests and an actual authenticated ChatGPT connection. SDK and synthetic protocol tests do not establish that client connection.
