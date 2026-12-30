@@ -9,10 +9,11 @@ import {mcpOAuthProvider,mcpActor} from './oauth.js';
 import {getCapability,assertCapabilityAccess,assertCapabilityActorAccess,parseCapabilityInput,type CapabilityPreview} from './capabilities.js';
 import {callMcpApi,McpUncertainOutcome} from './gateway.js';
 import {assertMcpApiRequest,redactMcpResult} from './safety.js';
+import {RECEIPT_CAPABILITIES,decodeBusinessReceipt,type BusinessReceipt} from './businessReceipts.js';
 
 type Cipher=ReturnType<typeof encryptSecret>;
 type StoredPreview=CapabilityPreview&{version:number;previewHash:string};
-type Operation={id:string;grant_id:string;user_id:number;company_id:string;capability:string;idempotency_key:string;input_hash:string;input_encrypted:Cipher;preview_encrypted:Cipher;result_encrypted:Cipher|null;status:string;expires_at:Date;approved_by:number|null;approved_at:Date|null;error_reference:string|null};
+type Operation={id:string;grant_id:string;user_id:number;company_id:string;capability:string;idempotency_key:string;input_hash:string;request_hash:string|null;input_encrypted:Cipher;preview_encrypted:Cipher;result_encrypted:Cipher|null;status:string;expires_at:Date;approved_by:number|null;approved_at:Date|null;error_reference:string|null};
 const encode=(value:unknown)=>JSON.stringify(encryptSecret(canonicalJson(value,{maxBytes:20971520,maxItems:100000})));
 const decode=<T>(value:Cipher):T=>JSON.parse(decryptSecret(value)) as T;
 async function audit(o:Operation,event:string,details:Record<string,unknown>,transaction?:Transaction){await sequelize.query('INSERT INTO mcp_audit_events(grant_id,operation_id,actor_id,event,details) VALUES(:grant,:operation,:user,:event,CAST(:details AS jsonb))',{replacements:{grant:o.grant_id,operation:o.id,user:o.user_id,event,details:JSON.stringify(details)},transaction});}
@@ -70,6 +71,57 @@ export async function approveOwnMcpOperation(id:string,user:number,allow:boolean
     return {id,status:allow?'approved':'rejected'};
   });
 }
+/** Reconcile only an attested commit from a supported business transaction.
+ * Missing evidence never proves rollback, and this function never calls an API. */
+export async function recoverMcpOperation(accessToken: string, id: string) {
+  validId(id);
+  const auth = await mcpOAuthProvider.verifyAccessToken(accessToken), settings = await mcpSettings();
+  const o = await ownOperation(id, Number(auth.extra?.userId), settings.companyId);
+  if (o.grant_id !== auth.extra?.grantId) throw new HttpError(404, 'Operation not found.');
+  const capability = getCapability(o.capability);
+  await assertCapabilityAccess(accessToken, capability); await checkConnection(o);
+  if (!RECEIPT_CAPABILITIES.has(o.capability)) throw new HttpError(409, 'This capability needs its own verified recovery adapter. Do not retry its uncertain business action.');
+  if (!['running', 'unknown'].includes(o.status)) return { ...display(o, settings.origin), recovery: { state: 'not-needed' } };
+  let state = 'no-verified-receipt';
+  try {
+    await sequelize.transaction(async transaction => {
+      const [locked] = await sequelize.query<Operation>('SELECT * FROM mcp_operations WHERE id=:id AND grant_id=:grant AND user_id=:user AND company_id=:company FOR UPDATE NOWAIT', {
+        replacements: { id, grant: o.grant_id, user: o.user_id, company: settings.companyId }, type: QueryTypes.SELECT, transaction,
+      });
+      if (!locked) throw new HttpError(404, 'Operation not found.');
+      if (!['running', 'unknown'].includes(locked.status)) { state = 'not-needed'; return; }
+      if (locked.approved_by !== locked.user_id || !locked.approved_at || !locked.request_hash) throw new HttpError(409, 'This action has no verified approval/request binding.');
+      const [receipt] = await sequelize.query<BusinessReceipt>('SELECT * FROM mcp_business_receipts WHERE operation_id=:id', {
+        replacements: { id }, type: QueryTypes.SELECT, transaction,
+      });
+      if (!receipt) {
+        await audit(locked, 'operation.recovery-no-evidence', { capability: locked.capability, decision: 'leave-uncertain-no-retry' }, transaction);
+        return;
+      }
+      if (receipt.grant_id !== locked.grant_id || receipt.user_id !== locked.user_id || receipt.company_id !== locked.company_id
+        || receipt.capability !== locked.capability || receipt.request_hash !== locked.request_hash) {
+        throw new HttpError(409, 'The business receipt does not match this approved action. Leave it uncertain.');
+      }
+      const outcome = decodeBusinessReceipt(receipt);
+      capability.output.parse(outcome.data);
+      const verified = { ...outcome, recovery: { source: 'transactional-database-receipt', version: receipt.version,
+        businessCommitVerified: true, repeatedBusinessAction: false } };
+      await sequelize.query("UPDATE mcp_operations SET status='succeeded',result_encrypted=CAST(:result AS jsonb),finished_at=now(),updated_at=now() WHERE id=:id AND status IN('running','unknown')", {
+        replacements: { id, result: encode(verified) }, transaction,
+      });
+      await audit(locked, 'operation.recovered', { version: receipt.version, requestHash: receipt.request_hash,
+        outcomeHash: receipt.outcome_hash, source: 'transactional-database-receipt', repeatedBusinessAction: false }, transaction);
+      state = 'committed-result-verified';
+    });
+  } catch (error) {
+    const db = error as { original?: { code?: string }; parent?: { code?: string } };
+    if ((db.original?.code ?? db.parent?.code) !== '55P03') throw error;
+    state = 'business-transaction-in-flight';
+  }
+  return { ...await getMcpOperation(accessToken, id), recovery: { state,
+    repeatedBusinessAction: false, ...(state === 'no-verified-receipt' ? { instruction: 'Keep this action uncertain. Missing evidence does not establish rollback; do not retry it.' } : {}) } };
+}
+
 export async function executeMcpOperation(accessToken:string,id:string){
   validId(id);const auth=await mcpOAuthProvider.verifyAccessToken(accessToken),settings=await mcpSettings();
   const o=await ownOperation(id,Number(auth.extra?.userId),settings.companyId);

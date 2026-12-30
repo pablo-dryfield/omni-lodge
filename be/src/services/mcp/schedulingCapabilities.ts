@@ -11,7 +11,7 @@ const manager={module:'Schedules',pageAnyOf:['scheduling'],moduleAction:['schedu
 const own=(moduleSlug:string)=>({module:'Schedules',pageAnyOf:['scheduling'],moduleAction:[moduleSlug,'view'] as [string,string],permission:'Own account from the existing API authentication; no caller-supplied user identifier'});
 export const schedulingCapabilities:Capability[]=[
   {
-    ...manager,name:'schedules.assign_staff',version:1,risk:'high-impact',
+    ...manager,name:'schedules.assign_staff',version:1,risk:'high-impact',recovery:'transactional-database-receipt-v1',
     moduleActions:[['scheduling-builder','create']],
     description:'Assign staff and guides to one existing unpublished schedule week. Shows exact people, roles and departure times before approval. Existing eligibility, availability, overlap and slot rules remain enforced. This does not publish or notify staff.',
     backend:'POST /api/schedules/shift-assignments/bulk',

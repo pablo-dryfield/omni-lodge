@@ -98,4 +98,4 @@ export async function readCapability(accessToken:string,name:string,input:unknow
   const settings=await (await import('./settings.js')).mcpSettings();canonicalJson(data,{maxBytes:settings.responseBytes,maxItems:100000});
   return {status:response.status,data};
 }
-export function describeCapability(c:Capability){return {name:c.name,module:c.module,description:c.description,permission:c.permission,pageAnyOf:c.pageAnyOf??[],moduleActions:[...(c.moduleAction?[c.moduleAction]:[]),...(c.moduleActions??[])],risk:c.risk,version:c.version,inputSchema:z.toJSONSchema(c.input),outputSchema:z.toJSONSchema(c.output),backend:c.backend};}
+export function describeCapability(c:Capability){return {name:c.name,module:c.module,description:c.description,permission:c.permission,pageAnyOf:c.pageAnyOf??[],moduleActions:[...(c.moduleAction?[c.moduleAction]:[]),...(c.moduleActions??[])],risk:c.risk,version:c.version,inputSchema:z.toJSONSchema(c.input),outputSchema:z.toJSONSchema(c.output),backend:c.backend,...(c.recovery?{recovery:c.recovery}:{})};}
