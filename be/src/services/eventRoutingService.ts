@@ -47,7 +47,8 @@ export async function getEventOverview(date:string,productId:number,assertAccess
   return {date,timeZone,productIds:rule?.productIds??[productId],bookings:bookings.length,guests:bookings.reduce((sum,b)=>sum+b.guests,0),attendedGuests:bookings.reduce((sum,b)=>sum+b.attended,0),
     departures:departures.map(time=>({time,bookings:bookings.filter(b=>b.departure===time).length,guests:bookings.filter(b=>b.departure===time).reduce((sum,b)=>sum+b.guests,0),configured:rule?rule.departures.includes(time):null})),
     unresolved:bookings.filter(b=>!b.departure||rule&&!rule.departures.includes(b.departure)).map(b=>({bookingId:b.id,departure:b.departure,guests:b.guests})),
-    routes:rule?.routes.map(r=>({key:r.key,name:r.name,capacity:r.capacity,reserved:saved.filter(a=>a.routeKey===r.key).reduce((sum,a)=>sum+a.guests,0)+(protectedDepartureGuests(rule,bookings,saved)[r.key]??0)}))??[],
+    routes:rule?.routes.map(r=>({key:r.key,name:r.name,capacity:r.capacity,colours:r.colours,reserved:saved.filter(a=>a.routeKey===r.key).reduce((sum,a)=>sum+a.guests,0)+(protectedDepartureGuests(rule,bookings,saved)[r.key]??0)}))??[],
+    departureRoutes:rule?.departureRoutes??{},
     routingConfigured:Boolean(rule),observedAt:new Date().toISOString()};
 }
 async function assignments(rule:EventRoutingRule,transaction?:Transaction){

@@ -15478,7 +15478,7 @@
     {
       "name": "counters.event_overview",
       "module": "Counters",
-      "description": "Live canonical active booking and guest totals by departure without creating a counter or assigning wristbands. Includes unexpected departure times explicitly.",
+      "description": "Live canonical active booking and guest totals, shared route capacity, configured wristband colours and fixed-departure routing without creating a counter or assigning wristbands. Includes unexpected departure times explicitly.",
       "permission": "All products in a shared event must be accessible",
       "pageAnyOf": [
         "counters"

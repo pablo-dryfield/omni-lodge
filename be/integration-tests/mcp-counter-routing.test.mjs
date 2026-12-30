@@ -62,9 +62,16 @@ test('reviewed counter routes retain shared capacity, manager confirmation and a
     app.use((error,_req,res,_next)=>res.status(error.status??500).json({message:error.message}));
     server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));process.env.PORT=String(server.address().port);
     const {prepareMcpOperation,approveOwnMcpOperation,executeMcpOperation,recoverMcpOperation}=await import('../src/services/mcp/operations.ts');
+    const {readCapability}=await import('../src/services/mcp/capabilities.ts');
     const {assignCounterEventRoute}=await import('../src/services/eventRoutingService.ts');
     const count=async table=>Number((await sequelize.query(`SELECT count(*)::int AS count FROM ${table}`))[0][0].count);
     const input={counterId:Number(counter.id),bookingId:Number(late.id),routeKey:'coco',reason:'Synthetic whole reservation assignment'};
+    const overview=await readCapability(owner,'counters.event_overview',{date:'2026-12-31',productId:Number(product.id)});
+    assert.equal(overview.data.guests,152);assert.deepEqual(overview.data.departureRoutes,{'17:00':'coco'});
+    assert.equal(overview.data.routes.find(route=>route.key==='coco').colours['17:00'].name,'Neon Blue');
+    assert.equal(overview.data.routes.find(route=>route.key==='coco').colours['19:30'].name,'Yellow');
+    assert.equal(overview.data.routes.find(route=>route.key==='aura').colours['19:30'].name,'Pink');
+    assert.equal(await count('event_route_assignments'),0);
     await assert.rejects(prepareMcpOperation(volunteer,'counters.assign_event_route',input,'routing-role-denied'),/current role/);
     await assert.rejects(prepareMcpOperation(owner,'counters.release_event_route',{counterId:Number(counter.id),bookingId:Number(late.id),reason:'Synthetic release',confirmedNoWristbandsIssued:false},'routing-no-confirmation'),/Invalid capability input/);
     const prepared=await prepareMcpOperation(owner,'counters.assign_event_route',input,'routing-first');

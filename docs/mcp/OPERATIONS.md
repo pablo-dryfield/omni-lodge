@@ -70,6 +70,11 @@ colour selection, permission boundaries, confirmation, checked-in refusal,
 atomic history/receipt rollback and recovery after a lost response. It creates
 no production bookings, attendance records, staff shifts or messages.
 
+`counters.event_overview` also returns the configured per-departure colour names,
+hex values and fixed-route mapping before any counter is created. This is a read
+of current configuration; it neither assigns a route nor promises a capacity
+reservation. Shared-event product permissions still apply to the entire result.
+
 ## Maintenance, monitoring and retention
 
 `MCP_MAINTENANCE_INTERVAL_MINUTES`, `MCP_STALE_OPERATION_MINUTES` and `MCP_AUTH_RETENTION_DAYS` live in the existing Control Panel. A fixed UTC minute heartbeat rereads these values; changing them does not require restart. The heartbeat is scheduler infrastructure, not an alternative settings store. `DISABLE_BACKGROUND_JOBS=true` suppresses it in isolated local verification.
