@@ -306,3 +306,27 @@ races, live permission revocation, actual lock fencing and compatible FK checks,
 evidence/points preservation, pending/missed semantics, idempotency, uncertain
 response recovery and receipt-failure rollback. It creates no production staff
 tasks or assignments and is not real ChatGPT approval evidence.
+
+## Channel Numbers retained reports
+
+`channel_numbers.summary`, `channel_numbers.report` and `channel_numbers.details`
+reuse the existing Channel Numbers APIs and require its page permission. Normal
+API middleware still denies external-portal and product-scoped accounts from
+these company-wide records. No extra administrator role is invented for an
+internal user who already has the report page.
+
+Summary dates are explicit and inclusive. The report's trend is different: it
+contains the full year containing the selected end date and the previous year,
+including dates outside the selected summary range. The bootstrap's unrelated
+finance form catalogs are omitted. Product metadata is returned with the summary;
+the summary is not silently filtered to one product. Detail rows support the
+native channel/product/metric filters; explicit null product selects unassigned
+product rows. Add-on metrics need the exact key from returned metadata. Photos
+and other non-people extras retain the service's existing guest-count semantics.
+
+These are retained report reads. They do not reconcile counters, create cash
+collection logs, change attendance, save snapshots or write ledger records.
+The disposable PostgreSQL fixture uses real OAuth, middleware, models and report
+controllers/services, checking independent summary/full-year trend scopes,
+product/null-product and add-on drill-downs, page revocation, external/product
+boundaries, credential exclusion and unchanged business history.
