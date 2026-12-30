@@ -7,6 +7,7 @@ import {
   getCounterByDate,
   getCounterDepartures,
   getCounterById,
+  getCounterSnapshot,
   updateCounter,
   deleteCounter,
   updateCounterStaff,
@@ -37,6 +38,7 @@ router.get('/', authMiddleware, getCounterByDate);
 router.get('/departure-options', authMiddleware, getCounterDepartures);
 router.get('/event-overview', authMiddleware, readEventOverview);
 router.get('/:id', authMiddleware, requireCounterProductScope, getCounterById);
+router.get('/:id/snapshot', authMiddleware, requireCounterProductScope, getCounterSnapshot);
 router.put('/:id', authMiddleware, requireCounterProductScope, updateCounter);
 router.patch('/:id', authMiddleware, requireCounterProductScope, updateCounter);
 router.delete('/:id', authMiddleware, requireCounterProductScope, deleteCounter);

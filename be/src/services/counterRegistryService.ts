@@ -736,6 +736,14 @@ export default class CounterRegistryService {
     return this.buildPayload(context);
   }
 
+  /** Reporting/MCP reads must not submit a did-not-operate report or waive tasks. */
+  static async readCounterSnapshot(counterId: number): Promise<CounterRegistryPayload> {
+    const counter = await this.loadCounterById(counterId);
+    if (!counter) throw new HttpError(404, 'Counter not found');
+    const context = await this.buildContext(counter);
+    return this.buildPayload(context, { allowAutomaticNightReport: false });
+  }
+
   static async updateCounterMetadata(
     counterId: number,
     updates: UpdateMetadataParams,
@@ -1705,7 +1713,7 @@ export default class CounterRegistryService {
     };
   }
 
-  static async buildPayload(context: CounterContext): Promise<CounterRegistryPayload> {
+  static async buildPayload(context: CounterContext, options: { allowAutomaticNightReport?: boolean } = {}): Promise<CounterRegistryPayload> {
     const { counter, channels, addons, product } = context;
 
     const [metricRows, staffRows] = await Promise.all([
@@ -1771,7 +1779,7 @@ export default class CounterRegistryService {
       ? { id: counter.product.id, name: counter.product.name }
       : null;
 
-    await CounterRegistryService.ensureNightReportForCounter(counter, summary);
+    if (options.allowAutomaticNightReport !== false) await CounterRegistryService.ensureNightReportForCounter(counter, summary);
 
     const staffFreeEntries = await staffFreeCounterEntries(counter.id);
     const payload: CounterRegistryPayload = {

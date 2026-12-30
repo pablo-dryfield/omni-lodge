@@ -222,3 +222,24 @@ synthetic data. It verifies permissions and immediate revocation, provider
 denial, pagination, independent summary, live limits, historical warnings,
 inspection and unchanged business history. This does not establish a real
 Google request or ChatGPT connection.
+
+## Read-only counter snapshots
+
+`counters.list` lists existing counter metadata for one explicit experience date,
+including each saved departure and manager. `counters.snapshot` reads a specific
+counter registry's metrics, derived attendance summary, staff and configuration.
+Both retain the Counters page permission and normal API account/product boundaries.
+They do not allocate wristbands or change attendance, payments or counter status.
+
+The normal staff registry payload builder can submit a did-not-operate report
+and synchronize task waivers when a finalized empty counter is opened. MCP
+snapshots use a dedicated read-only API/service path that omits that side effect.
+The existing staff calls retain their prior behaviour. This is a fixed read-only
+contract, not an administrator-configurable switch.
+
+The real PostgreSQL fixture uses actual OAuth, middleware and counter services
+with synthetic 17:00/19:30 counters. It verifies the date list, metrics and staff,
+finalized-empty snapshot, page revocation, denied external/product-scoped
+requests and unchanged counter, attendance, night-report, staff-entry and task
+records. A separate service regression test preserves the normal staff payload
+behaviour. These checks do not create production counters or reports.
