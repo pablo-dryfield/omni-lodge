@@ -86,6 +86,7 @@ type CommitCounterRegistryArgs = {
 };
 
 type AttendanceUpdateInput = {
+  wristbandRevision?: number;
   bookingId: number;
   attendedTotal?: number;
   attendedExtras?: {

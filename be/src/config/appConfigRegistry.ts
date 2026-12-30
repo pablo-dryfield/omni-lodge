@@ -48,6 +48,12 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  {
+    key: 'EVENT_ROUTING_RULES', label: 'Event routes and wristband colours', category: 'Counters',
+    valueType: 'json', defaultValue: '[]', impact: 'high',
+    validation: { required: true, format: 'event-routing-rules', maxLength: 100000 },
+    description: 'Date/product event routes in allocation order. Capacity is shared across all departures and counters for an event; reservations remain together. The final route is the overflow route (capacity null). Configure colour names and hex values for each departure. Saved wristband colours are preserved. Refreshes on the next routing request; does not change bookings or WhatsApp automation.',
+  },
   ...socialGalleryConfigDefinitions,
   ...metaApiConfigDefinitions,
   ...META_REVIEW_CONFIG,

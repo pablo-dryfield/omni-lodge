@@ -1,3 +1,4 @@
+jest.mock('../../services/eventRoutingService.js', () => ({saveBookingAttendanceWithRoute:jest.fn(async booking=>booking.save())}));
 jest.mock('../../services/bookings/bookingBalanceService.js', () => ({assertBookingBalanceAttendance:jest.fn().mockResolvedValue(undefined)}));
 jest.mock('../../services/staffPaidTicketService.js', () => ({ saveStaffPaidTickets: jest.fn().mockResolvedValue(false) }));
 import { saveStaffFreeChanges } from '../../services/staffFreeEntryService';
@@ -51,6 +52,7 @@ import Counter from '../../models/Counter';
 import CounterRegistryService from '../../services/counterRegistryService';
 import { commitCounterRegistry, finalizeCounterReservations } from '../counterController';
 import { validateCounterWalkInNotes } from '../../services/walkInPaymentService';
+import { saveBookingAttendanceWithRoute } from '../../services/eventRoutingService';
 
 const mockBookingFindAll = Booking.findAll as jest.Mock;
 const mockCounterFindByPk = Counter.findByPk as jest.Mock;
@@ -112,6 +114,7 @@ describe('finalizeCounterReservations', () => {
           attendanceUpdates: [
             {
               bookingId: 9918,
+              wristbandRevision: 7,
               attendedTotal: 4,
               attendedExtras: { cocktails: 4, tshirts: 0, photos: 0 },
             },
@@ -123,6 +126,7 @@ describe('finalizeCounterReservations', () => {
     );
 
     expect(booking.save).toHaveBeenCalledTimes(1);
+    expect(saveBookingAttendanceWithRoute).toHaveBeenCalledWith(booking,191,7);
     expect(booking.attendedTotal).toBe(4);
     expect(booking.attendedAddonsSnapshot).toEqual({
       cocktails: 4,

@@ -1,4 +1,8 @@
 import { useCounterDepartureOptions } from '../hooks/useCounterDepartureOptions';
+import { useCounterEventRouting } from '../hooks/useCounterEventRouting';
+import WristbandBadge from '../components/counters/WristbandBadge';
+import HeldWristbands from '../components/counters/HeldWristbands';
+import WristbandNotice,{type WristbandNoticeValue} from '../components/counters/WristbandNotice';
 import { partnerCashOnArrival, reservationChannelId, walkInReservationBaseline } from '../utils/reservationChannel';
 import BookingBalancePayment from '../components/counters/BookingBalancePayment';
 import type {BalanceState} from '../api/bookingBalance';
@@ -156,6 +160,7 @@ type ManifestResponse = {
 };
 
 type BookingAttendancePatchPayload = {
+  wristbandRevision?: number;
   attendedTotal?: number;
   attendedExtras?: Partial<OrderExtras>;
   addonRefundRequests?: Partial<OrderExtras>;
@@ -169,6 +174,7 @@ type BookingAttendancePatchPayload = {
 type AddonRefundDisposition = 'pending_external' | 'customer_declined' | 'already_refunded_external';
 
 type StagedBookingAttendance = {
+  wristbandRevision?: number;
   attendedTotal: number;
   attendedExtras: OrderExtras;
   addonRefundRequests?: Partial<OrderExtras>;
@@ -180,6 +186,7 @@ type StagedBookingAttendance = {
 };
 
 type CounterAttendanceUpdateRow = {
+  wristbandRevision?: number;
   bookingId: number;
   attendedTotal: number;
   attendedExtras: OrderExtras;
@@ -2119,6 +2126,10 @@ const Counters = (props: GenericPageProps) => {
   const [counterPage, setCounterPage] = useState(1);
   const [counterPageSize, setCounterPageSize] = useState(10);
   const [modalMode, setModalMode] = useState<'create' | 'update' | null>(null);
+  const eventRouting = useCounterEventRouting(registry.counter?.counter.id ?? null, modalMode !== null, loggedUserId);
+  const {reserve:reserveEventWristband,getReservedRevision:getWristbandRevision,getReservedAssignment:getWristbandAssignment}=eventRouting;
+  const [wristbandNotice,setWristbandNotice]=useState<WristbandNoticeValue|null>(null);
+  useEffect(()=>{setWristbandNotice(null);},[loggedUserId,registry.counter?.counter.id,modalMode]);
   const [activeRegistryStep, setActiveRegistryStep] = useState<RegistryStep>(
     requestedStep ?? 'details',
   );
@@ -2244,6 +2255,7 @@ const Counters = (props: GenericPageProps) => {
 
       const nextOrder = applyAttendanceToOrder(order, payload);
       const stagedAttendance: StagedBookingAttendance = {
+        wristbandRevision: payload.wristbandRevision ?? getWristbandRevision(bookingId),
         attendedTotal: getOrderAttendedTotal(nextOrder),
         attendedExtras: getOrderAttendedExtras(nextOrder),
         attendedTshirtSizes: payload.attendedTshirtSizes ?? getOrderAttendedTshirtSizes(nextOrder),
@@ -2266,9 +2278,11 @@ const Counters = (props: GenericPageProps) => {
       }));
       setOnlineReservationsNotice(null);
       setOnlineReservationsError(null);
+      const assigned=getWristbandAssignment(bookingId);
+      if(assigned&&getOrderAttendedTotal(nextOrder)>getOrderAttendedTotal(order))setWristbandNotice({assignment:assigned,customerName:order.customerName??''});
       return nextOrder;
     },
-    [],
+    [getWristbandRevision,getWristbandAssignment],
   );
   const applyAddonRefundActionResult = useCallback((bookingId: number, result: AddonRefundActionResponse) => {
     setOnlineReservationOrders((prev) =>
@@ -5419,8 +5433,17 @@ useEffect(() => {
     });
   }, [onlineReservationsByAttendanceView, onlineReservationsSearch, scannedBookingId]);
 
+  const reserveReservationWristband = useCallback(async (order: UnifiedOrder) => {
+    const bookingId=getOrderBookingId(order);
+    if(!bookingId){setOnlineReservationsError('Booking ID is missing for this reservation.');return false;}
+    if(!(await reserveEventWristband(bookingId)))return false;
+    const revision=getWristbandRevision(bookingId);
+    setPendingBookingAttendanceById(previous=>previous[bookingId]?{...previous,[bookingId]:{...previous[bookingId],wristbandRevision:revision}}:previous);
+    return true;
+  },[reserveEventWristband,getWristbandRevision]);
   const handleBookingFullCheckIn = useCallback(
-    (order: UnifiedOrder) => {
+    async (order: UnifiedOrder) => {
+      if (!(await reserveReservationWristband(order))) return;
       const current = getOrderAttendedTotal(order);
       const allowance = getOrderEntryAllowance(order);
       const target = current + allowance;
@@ -5461,7 +5484,7 @@ useEffect(() => {
         }
       }
     },
-    [applyBookingAttendanceLocally, resolveBookingCashCollection, stageBookingCashCollection],
+    [applyBookingAttendanceLocally, resolveBookingCashCollection, stageBookingCashCollection, reserveReservationWristband],
   );
 
   const closePartialCheckInEditor = useCallback(() => {
@@ -5475,12 +5498,13 @@ useEffect(() => {
   }, []);
 
   const openPartialCheckInEditor = useCallback(
-    (order: UnifiedOrder) => {
+    async (order: UnifiedOrder) => {
       const bookingId = getOrderBookingId(order);
       if (!bookingId) {
         setOnlineReservationsError('Booking ID is missing for this reservation.');
         return;
       }
+      if (!(await reserveReservationWristband(order))) return;
       const peopleMax = Math.max(0, getOrderAttendedTotal(order) + getOrderEntryAllowance(order));
       const purchasedExtras: OrderExtras = {
         cocktails: Math.max(0, Math.round(Number(order.extras?.cocktails ?? 0) || 0)),
@@ -5526,7 +5550,7 @@ useEffect(() => {
       setPartialCheckInRefundState(createDefaultPartialCheckInRefundState());
       setOnlineReservationsError(null);
     },
-    [pendingBookingAttendanceById],
+    [pendingBookingAttendanceById, reserveReservationWristband],
   );
 
   const handlePartialEditorPeopleAdjust = useCallback(
@@ -6841,6 +6865,7 @@ useEffect(() => {
       options: {
         status?: CounterStatus;
         attendanceUpdates?: Array<{
+          wristbandRevision?: number;
           bookingId: number;
           attendedTotal: number;
           attendedExtras: OrderExtras;
@@ -6939,6 +6964,7 @@ useEffect(() => {
             finalizeCounterReservations({
               counterId: activeCounterId,
               attendanceUpdates: attendanceUpdates.map((row) => ({
+                wristbandRevision: row.wristbandRevision,
                 bookingId: row.bookingId,
                 attendedTotal: row.attendedTotal,
                 attendedExtras: row.attendedExtras,
@@ -7368,6 +7394,7 @@ useEffect(() => {
               photos: Math.max(0, Math.round(Number(staged.attendedExtras?.photos ?? 0) || 0)),
             },
             attendedTshirtSizes: staged.attendedTshirtSizes,
+            wristbandRevision: staged.wristbandRevision,
             ...(staged.addonRefundRequests
               ? {
                   addonRefundRequests: {
@@ -7826,6 +7853,15 @@ useEffect(() => {
                   />
                 </Box>
                 {onlineReservationsNotice && <Alert severity="success">{onlineReservationsNotice}</Alert>}
+                {eventRouting.error && <Alert severity="error">{eventRouting.error}</Alert>}
+                {eventRouting.data && <Stack spacing={0.75} alignItems="center">
+                  <Stack direction="row" flexWrap="wrap" justifyContent="center" gap={1}>
+                    {eventRouting.data.departures.map(d=><Chip key={d.time} label={`${d.time} · ${d.guests} guests`} />)}
+                    {eventRouting.data.routes.map(r=><Chip key={r.key} label={[r.name,(r.capacity===null?String(r.reserved):`${r.reserved} / ${r.capacity}`)+' reserved'].join(' · ')} color={r.capacity!==null&&r.reserved>r.capacity?'error':'default'} />)}
+                  </Stack>
+                  {eventRouting.data.unresolved.length>0&&<Alert severity="warning">{eventRouting.data.unresolved.length} reservations need their departure checked before wristband assignment.</Alert>}
+                  {counterId!==null&&<HeldWristbands counterId={counterId} reservations={eventRouting.data.heldReservations??[]} canManage={['admin','administrator','owner','manager','assistantmanager'].includes(balanceRole)}/>}
+                </Stack>}
                 {onlineReservationsError && (
                   <Alert severity="warning">
                     {onlineReservationsError}. Manual reservation cards are enabled as fallback.
@@ -7889,7 +7925,8 @@ useEffect(() => {
                         const platformLabel = String(order.platform ?? '').trim();
                         const platformChipLabel = resolvePlatformChipLabel(platformLabel);
                         const platformChipStyle = resolvePlatformChipStyle(platformLabel);
-                        const isSaving = syncingPendingAttendance;
+                        const isSaving = syncingPendingAttendance || eventRouting.busy;
+                        const wristband = eventRouting.data?.reservations.find(r=>r.bookingId===bookingId);
                         const hasAddonCounters = (Object.keys(purchasedExtras) as Array<keyof OrderExtras>).some(
                           (key) => Math.max(0, Number(purchasedExtras[key]) || 0) > 0,
                         );
@@ -7950,6 +7987,7 @@ useEffect(() => {
                                     <Chip size="small" label={isAddonOnlyOrder ? 'Add-on upgrade' : `${currentAttended}/${maxAttended}`} />
                                   </Stack>
                                 </Box>
+                                {wristband && <WristbandBadge assignment={wristband.assignment} needsReview={wristband.needsReview} />}
                                 {hasAddonCounters && (
                                   <Stack
                                     direction="row"
@@ -9802,6 +9840,7 @@ type SummaryRowOptions = {
           </Button>}
         </DialogActions>
       </Dialog>
+      <WristbandNotice value={wristbandNotice} onClose={()=>setWristbandNotice(null)}/>
       <Dialog
         open={Boolean(partialCheckInEditorOrder && partialCheckInEditorDraft)}
         onClose={closePartialCheckInEditor}
@@ -9823,6 +9862,7 @@ type SummaryRowOptions = {
         <DialogContent dividers sx={{ p: { xs: 2, sm: 2.5 } }}>
           {partialCheckInEditorOrder && partialCheckInEditorDraft && (
             <Stack spacing={1.5}>
+              {eventRouting.data?.reservations.filter(r=>r.bookingId===getOrderBookingId(partialCheckInEditorOrder)).map(r=><WristbandBadge key={r.bookingId} assignment={r.assignment} needsReview={r.needsReview} />)}
               <Stack spacing={0.4}>
                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
                   <Typography variant="subtitle1" fontWeight={700}>

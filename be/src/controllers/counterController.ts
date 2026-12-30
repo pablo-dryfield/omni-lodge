@@ -1,4 +1,5 @@
 import { getCounterDepartureOptions } from '../services/counterDepartureOptionsService.js';
+import { saveBookingAttendanceWithRoute } from '../services/eventRoutingService.js';
 import { counterBookingWhere } from '../services/counterDepartureScope.js';
 import { saveStaffPaidTickets } from '../services/staffPaidTicketService.js';
 import { Response } from 'express';
@@ -51,6 +52,7 @@ type BookingAttendanceExtras = {
 type AddonRefundDisposition = 'pending_external' | 'customer_declined' | 'already_refunded_external';
 
 type AttendanceUpdateInput = {
+  wristbandRevision?: number;
   bookingId: number;
   attendedTotal?: number;
   attendedExtras?: Partial<BookingAttendanceExtras>;
@@ -275,6 +277,7 @@ function parseAttendanceUpdates(payload: unknown): AttendanceUpdateInput[] {
 
   return payload.map((item) => {
     const typed = (item ?? {}) as {
+      wristbandRevision?: unknown;
       bookingId?: unknown;
       attendedTotal?: unknown;
       attendedExtras?: unknown;
@@ -300,6 +303,7 @@ function parseAttendanceUpdates(payload: unknown): AttendanceUpdateInput[] {
     }
 
     const update: AttendanceUpdateInput = { bookingId };
+    if(typed.wristbandRevision!==undefined){if(!Number.isSafeInteger(typed.wristbandRevision)||Number(typed.wristbandRevision)<1)throw new HttpError(400,'Use a valid wristband assignment revision.');update.wristbandRevision=Number(typed.wristbandRevision);}
 
     if (hasAttendedTotal) {
       const parsed = Number(typed.attendedTotal);
@@ -607,7 +611,7 @@ async function applyBookingAttendanceUpdate(
   booking.updatedBy = actorId;
   applyExternalAddonRefundRequests(booking, update, actorId, counterId);
 
-  await booking.save();
+  await saveBookingAttendanceWithRoute(booking,actorId,update.wristbandRevision);
 }
 
 function handleError(res: Response, error: unknown): void {
