@@ -41,6 +41,7 @@ import {
   validatePayloadResourceSummary,
   validateReleaseEnvelopeResourceSummary,
   verifyReleaseArchive,
+  validateUiServerStaticImports,
 } from './lib.mjs';
 
 const SOURCE_SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -430,6 +431,33 @@ const rewriteTarType = (archivePath, suffix, typeByte) => {
   gzip[9] = 255;
   writeFileSync(archivePath, gzip);
 };
+
+test('checked-in UI-server static imports are closed over the immutable runtime payload', () => {
+  const root = path.resolve(SCRIPT_DIRECTORY, '../..');
+  const payload = REQUIRED_PAYLOAD_FILES.filter(file => file.startsWith('ui-server/') && file.endsWith('.js'))
+    .map(file => ({path:file,data:readFileSync(path.join(root,file))}));
+  assert.doesNotThrow(() => validateUiServerStaticImports(payload));
+});
+
+test('rejects a UI-server dependency present in source but absent from the shipped runtime', () => {
+  const fixture = makeFixture();
+  try {
+    write(fixture, 'ui-server/unshipped-helper.js', 'export const value = true;\n');
+    write(fixture, 'ui-server/server.js', "import {value} from './unshipped-helper.js';\n");
+    assert.throws(() => packageRelease({repoRoot:fixture,outputDir:path.join(fixture,'output'),metadata:metadata()}), /runtime import is missing from the release payload: ui-server\/server.js -> .\/unshipped-helper.js/);
+  } finally { cleanup(fixture); }
+});
+
+test('checks transitive imports and reexports with the actual ESM parser, without evaluating code', () => {
+  const payload = [
+    {path:'ui-server/server.js',data:Buffer.from("import './reportingSecurity.js';\nthrow new Error('must never execute');")},
+    {path:'ui-server/reportingSecurity.js',data:Buffer.from("export {value} from './telemetrySecurity.js';\nconst text=\"import './phantom.js'\"; // import './also-phantom.js';")},
+    {path:'ui-server/telemetrySecurity.js',data:Buffer.from('export const value = true;')},
+  ];
+  assert.doesNotThrow(() => validateUiServerStaticImports(payload));
+  assert.throws(() => validateUiServerStaticImports(payload.slice(0,2)), /reportingSecurity.js -> .\/telemetrySecurity.js/);
+  assert.throws(() => validateUiServerStaticImports([{path:'ui-server/server.js',data:Buffer.from("import '../be/dist/app.js';")}]), /leaves its component/);
+});
 
 test('packages and verifies one deterministic, allowlisted release archive', () => {
   const fixture = makeFixture();

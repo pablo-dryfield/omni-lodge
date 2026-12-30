@@ -1,5 +1,4 @@
 import express from 'express';
-import { createMcpMetadataProxy } from './mcpMetadataProxy.js';
 import https from 'https';
 import fs from 'fs';
 import path, { dirname }  from 'path';
@@ -28,6 +27,7 @@ import {
 } from './sourceMapArchive.js';
 import {
   buildBrowserReportUrl,
+  createMcpMetadataProxy,
   UI_CONTENT_SECURITY_POLICY,
 } from './reportingSecurity.js';
 import {

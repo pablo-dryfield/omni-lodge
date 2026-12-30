@@ -22,6 +22,7 @@ import { constants as fsConstants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { spawnSync } from 'node:child_process';
 
 export const RELEASE_SCHEMA_VERSION = 1;
 export const CANONICAL_REPOSITORY = 'pablo-dryfield/omni-lodge';
@@ -464,10 +465,50 @@ const readScannedPayloadFile = (repoRoot, descriptor) => {
   return { path: descriptor.path, data };
 };
 
+const uiServerImportCache = new Map();
+/** Parse static ESM dependencies with Node's own parser, without linking or
+ * executing application code. The child flag does not change the host process.
+ * This validates the shipped payload, not the larger repository checkout. */
+export const validateUiServerStaticImports = (payload) => {
+  const files = payload.filter(file => file.path.startsWith('ui-server/') && file.path.endsWith('.js'));
+  if (uiServerImportCache.size > 1000) uiServerImportCache.clear();
+  const missing = new Map();
+  for (const file of files) {
+    const digest = sha256(file.data);
+    if (!uiServerImportCache.has(digest)) missing.set(digest, { digest, path: file.path, source: file.data.toString('utf8') });
+  }
+  if (missing.size) {
+    const script = `import fs from 'node:fs'; import {SourceTextModule} from 'node:vm';
+      const inputs=JSON.parse(fs.readFileSync(0,'utf8'));
+      process.stdout.write(JSON.stringify(inputs.map(file=>({digest:file.digest,imports:[...new SourceTextModule(file.source,{identifier:file.path}).dependencySpecifiers]}))));`;
+    const parsed = spawnSync(process.execPath, ['--max-old-space-size=256', '--experimental-vm-modules', '--input-type=module', '-e', script], {
+      input: JSON.stringify([...missing.values()]), encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024, windowsHide: true,
+    });
+    invariant(!parsed.error && parsed.status === 0, 'UI-server static import parsing failed; check the runtime JavaScript syntax.');
+    const records = JSON.parse(parsed.stdout);
+    for (const record of records) uiServerImportCache.set(record.digest, record.imports);
+  }
+  const paths = new Set(payload.map(file => file.path));
+  for (const file of files) {
+    for (const specifier of uiServerImportCache.get(sha256(file.data)) ?? []) {
+      if (!specifier.startsWith('.')) {
+        invariant(!specifier.startsWith('/') && (!specifier.includes(':') || specifier.startsWith('node:')), `Unsupported UI-server runtime import: ${file.path} -> ${specifier}`);
+        continue;
+      }
+      invariant(!/[?#%\\]/.test(specifier), `Use a plain relative UI-server runtime import: ${file.path} -> ${specifier}`);
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file.path), specifier));
+      invariant(resolved.startsWith('ui-server/'), `UI-server runtime import leaves its component: ${file.path} -> ${specifier}`);
+      invariant(paths.has(resolved), `UI-server runtime import is missing from the release payload: ${file.path} -> ${specifier}`);
+    }
+  }
+};
+
 export const collectPayload = (repoRoot) => {
   const scanned = scanPayload(repoRoot);
   assertRequiredPayloadPaths(scanned.paths);
-  return scanned.files.map((descriptor) => readScannedPayloadFile(scanned.repoRoot, descriptor));
+  const payload = scanned.files.map((descriptor) => readScannedPayloadFile(scanned.repoRoot, descriptor));
+  validateUiServerStaticImports(payload);
+  return payload;
 };
 
 export const preflightPayloadTree = ({ repoRoot, relativePath }) => {

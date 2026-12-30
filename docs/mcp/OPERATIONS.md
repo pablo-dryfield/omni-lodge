@@ -40,6 +40,8 @@ Monitor unknown/running outcomes, grant expiration/revocation, denied operations
 
 ## Release and recovery
 
+The host accepts an explicit UI-server runtime file list. Public MCP metadata forwarding lives in the existing `reportingSecurity.js` runtime module. A helper merely being present in the repository does not ship it. Packaging now parses every shipped UI-server module with Node's static ESM parser and verifies that relative imports/reexports resolve inside the actual payload. It neither links nor executes that source. Dynamic runtime imports and external package resolution still require their own runtime verification. Adding a new fixed runtime path also requires a reviewed host-policy upgrade; do not broaden the host policy or copy files into a live release to repair a missing helper.
+
 1. Complete missing capability and UI mappings, schemas and provider verification; regenerate audit and classification with an explicit developer review.
 2. Run the required backend/UI checks, complete unit suites, fresh PostgreSQL 16/17 protocol/action/maintenance tests, parser/classification tests and any affected runtime/release tests.
 3. Use a same-repository `codex/*` PR and all required prospective-merge checks. Deploy only the immutable trusted-master release through managed production deployment. Never build on the production host or copy generated output into source control.
