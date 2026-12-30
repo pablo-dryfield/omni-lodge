@@ -1,4 +1,5 @@
 import { escapeEmailHtml } from '../emailTemplates/visualEmail.js';
+import { bookingEmailQrBytes } from './bookingEmailQrAttachment.js';
 import type { gmail_v1 } from "googleapis";
 import {
   getGmailClient,
@@ -238,7 +239,7 @@ export async function sendEmail(input: {
     body = p.text,
     htmlBody: string | undefined = p.html;
   let attachments:
-    | Array<{ filename: string; content: Buffer; contentType: string }>
+    | Array<{ filename: string; content: Buffer; contentType: string; contentId?: string }>
     | undefined;
   let replyingTo: string | undefined;
   if (p.mode !== "new") {
@@ -349,6 +350,10 @@ export async function sendEmail(input: {
         .map((l) => "> " + l)
         .join("\n")}`;
     }
+  }
+  if (p.bookingQrAttachment) {
+    if (p.mode !== 'new' || p.emailDraft?.bookingId !== p.bookingQrAttachment.bookingId) throw new HttpError(409, 'The QR attachment does not belong to this booking email.');
+    attachments = [{ filename: p.bookingQrAttachment.filename, content: bookingEmailQrBytes(p.bookingQrAttachment), contentType: 'image/png', contentId: p.bookingQrAttachment.contentId }];
   }
   const result = await sendMessage({
     account,

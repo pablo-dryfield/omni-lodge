@@ -23,6 +23,7 @@ import {
 } from "../bookings/gmailClient.js";
 import { archiveMessage, conversation, rows } from "./store.js";
 import { sendEmail, addressList, emailInbox } from "./email.js";
+import { createHash } from 'node:crypto';
 const send = sendMessage as jest.Mock,
   fetchPayload = fetchMessagePayload as jest.Mock;
 beforeEach(() => {
@@ -163,4 +164,17 @@ it("preserves a designed introduction and a plain-text original when forwarding"
   await sendEmail({payload:{mode:"forward",subject:"Original subject",text:"Designed introduction",html:"<h1>Designed introduction</h1>",conversationId:"c"},address:"forward@example.test",account:"backup",rfcId:"<designed-forward@omni-lodge.com>",actorId:7});
   expect(send).toHaveBeenCalledWith(expect.objectContaining({htmlBody:expect.stringContaining("<h1>Designed introduction</h1>")}));
   expect(send.mock.calls[0][0].htmlBody).toContain("Original &lt;body&gt; &amp; details");
+});
+it('sends the frozen booking QR as an inline related attachment and refuses changed bytes', async () => {
+  const bytes = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('synthetic-unit-attachment')]);
+  const qr = { bookingId: 7, value: 'GYG-SYNTHETIC', field: 'platform_booking_id', platform: 'getyourguide', filename: 'booking-7-qr.png', contentId: 'booking-qr-7@omnilodge',
+    contentBase64: bytes.toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex') };
+  const input = { payload: { mode: 'new' as const, text: 'Reminder', subject: 'Your booking', html: '<p>Reminder</p><img src="cid:booking-qr-7@omnilodge">',
+    emailDraft: { templateType: 'plain_text' as const, subjectTemplate: 'Your booking', bodyTemplate: 'Reminder', bookingId: 7 }, bookingQrAttachment: qr },
+    address: 'guest@example.test', account: 'primary', rfcId: '<synthetic-qr@omni-lodge.com>', actorId: 7 };
+  await sendEmail(input);
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ singleAttempt: true, attachments: [{ filename: qr.filename, content: bytes, contentType: 'image/png', contentId: qr.contentId }] }));
+  send.mockClear();
+  await expect(sendEmail({ ...input, payload: { ...input.payload, bookingQrAttachment: { ...qr, sha256: '0'.repeat(64) } } })).rejects.toThrow('could not be verified');
+  expect(send).not.toHaveBeenCalled();
 });

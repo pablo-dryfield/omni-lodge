@@ -28,10 +28,14 @@ export async function prepareMcpOperation(accessToken:string,name:string,input:u
   if(!/^[A-Za-z0-9_-]{8,160}$/.test(idempotencyKey))throw new HttpError(400,'Use a stable operation idempotency key (8–160 letters, digits, underscores or hyphens).');
   const c=getCapability(name);if(c.risk==='read'||!c.preview)throw new HttpError(400,'Use the read capability for this operation.');
   const auth=await assertCapabilityAccess(accessToken,c),settings=await mcpSettings();if(!settings.writes)throw new HttpError(403,'MCP writes are suspended.');
-  const parsed=parseCapabilityInput(c,input),inputHash=jsonDigest(parsed),grant=String(auth.extra?.grantId),user=Number(auth.extra?.userId);
+  const parsed=parseCapabilityInput(c,input),fullInputHash=jsonDigest(parsed),grant=String(auth.extra?.grantId),user=Number(auth.extra?.userId);
   const [existing]=await sequelize.query<Operation>('SELECT * FROM mcp_operations WHERE grant_id=:grant AND idempotency_key=:key',{replacements:{grant,key:idempotencyKey},type:QueryTypes.SELECT});
-  if(existing){if(existing.capability!==name||existing.input_hash!==inputHash)throw new HttpError(409,'This idempotency key already belongs to a different action.');return display(existing,settings.origin);}
+  if(existing){if(existing.capability!==name||jsonDigest(decode(existing.input_encrypted))!==fullInputHash)throw new HttpError(409,'This idempotency key already belongs to a different action.');return display(existing,settings.origin);}
   const preview=await c.preview(accessToken,parsed);assertMcpApiRequest(preview.request.method,preview.request.path,preview.request.body);
+  // Exact key reuse is bound to the encrypted canonical input. A compiled
+  // business-intent hash may exclude a generated dispatch identity while
+  // retaining the actual normalized recipient and rendered message.
+  const inputHash=c.intent?jsonDigest(c.intent(parsed,preview)):fullInputHash;
   const frozen={...preview,before:redactMcpResult(preview.before),change:redactMcpResult(preview.change),version:c.version};
   const stored:StoredPreview={...frozen,previewHash:jsonDigest(frozen)},id=randomUUID();
   await sequelize.transaction(async transaction=>{
@@ -46,8 +50,8 @@ export async function prepareMcpOperation(accessToken:string,name:string,input:u
       VALUES(:id,:grant,:user,:company,:capability,:key,:hash,CAST(:input AS jsonb),CAST(:preview AS jsonb),'prepared',:expires) ON CONFLICT(grant_id,idempotency_key) DO NOTHING`,
       {replacements:{id,grant,user,company:settings.companyId,capability:name,key:idempotencyKey,hash:inputHash,input:encode(parsed),preview:encode(stored),expires:new Date(Date.now()+settings.approvalMinutes*60000)},transaction});
     const [row]=await sequelize.query<Operation>('SELECT * FROM mcp_operations WHERE grant_id=:grant AND idempotency_key=:key',{replacements:{grant,key:idempotencyKey},type:QueryTypes.SELECT,transaction});
-    if(row.input_hash!==inputHash||row.capability!==name)throw new HttpError(409,'This idempotency key already belongs to a different action.');
-    if(row.id===id)await audit(row,'operation.prepared',{capability:name,version:c.version,inputHash,previewHash:stored.previewHash},transaction);
+    if(jsonDigest(decode(row.input_encrypted))!==fullInputHash||row.capability!==name)throw new HttpError(409,'This idempotency key already belongs to a different action.');
+    if(row.id===id)await audit(row,'operation.prepared',{capability:name,version:c.version,inputHash:fullInputHash,intentHash:inputHash,previewHash:stored.previewHash},transaction);
   });
   return getMcpOperation(accessToken,idempotencyKey,true);
 }

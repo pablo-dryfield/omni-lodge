@@ -1,0 +1,25 @@
+import { createHash } from 'node:crypto';
+import HttpError from '../../errors/HttpError.js';
+import { escapeEmailHtml } from '../emailTemplates/visualEmail.js';
+import { bookingQrPreview } from './whatsappMedia.js';
+import { renderEmailDraft, type EmailDraft } from './emailTemplates.js';
+import type { BookingEmailQrAttachment } from './bookingEmailQrAttachment.js';
+
+/** Freeze the existing scanner-compatible booking QR in the reviewed email.
+ * It is generated locally, never fetched from a supplied URL or uploaded to Meta. */
+export async function renderEmailDispatchDraft(draft: EmailDraft, includeBookingQr = false, sample = false) {
+  const rendered = await renderEmailDraft(draft, undefined, sample);
+  if (!includeBookingQr) return rendered;
+  if (!draft.bookingId || sample) throw new HttpError(400, 'Choose an actual booking before adding its QR code.');
+  const preview = await bookingQrPreview(draft.bookingId);
+  if (preview.qr.bookingId !== draft.bookingId) throw new HttpError(409, 'The QR code does not belong to this booking.');
+  const contentId = `booking-qr-${draft.bookingId}@omnilodge`;
+  const bookingQrAttachment: BookingEmailQrAttachment = {
+    ...preview.qr, filename: `booking-${draft.bookingId}-qr.png`, contentId,
+    contentBase64: preview.buffer.toString('base64'), sha256: createHash('sha256').update(preview.buffer).digest('hex'),
+  };
+  const html = `<div style="margin:24px auto;text-align:center"><p>Have this booking QR code ready for check-in.</p><img src="cid:${contentId}" alt="Booking QR code" width="256" height="256" style="display:block;margin:0 auto;width:256px;height:256px;max-width:100%;border:0"><p>${escapeEmailHtml(preview.qr.value)}</p></div>`;
+  const body = rendered.htmlBody ?? `<div style="white-space:pre-wrap">${escapeEmailHtml(rendered.textBody)}</div>`;
+  return { ...rendered, textBody: rendered.textBody + `\n\nBooking QR reference: ${preview.qr.value}\nHave the QR code in this email ready for check-in.`,
+    htmlBody: /<\/body\s*>/i.test(body) ? body.replace(/<\/body\s*>/i, html + '</body>') : body + html, bookingQrAttachment };
+}

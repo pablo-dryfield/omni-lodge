@@ -285,7 +285,11 @@ export async function bookingCommunicationContact(bookingId: number) {
   if (!b) throw new HttpError(404, "Booking not found.");
   return b;
 }
-export async function bookingMailboxContact(bookingId: number) {
+export async function bookingMailboxContact(bookingId: number, includeSourceSnapshot = false) {
+  if (includeSourceSnapshot) {
+    const snapshot = await (await import('./emailSourceSnapshot.js')).bookingEmailSourceSnapshot(bookingId);
+    return { ...snapshot, mailboxes: ['primary', ...(hasBackupGmailAccount() ? ['backup'] : [])] };
+  }
   const b = await bookingCommunicationContact(bookingId);
   return { contact: { email: b.email, phone: b.phone }, mailboxes: ['primary', ...(hasBackupGmailAccount() ? ['backup'] : [])] };
 }
