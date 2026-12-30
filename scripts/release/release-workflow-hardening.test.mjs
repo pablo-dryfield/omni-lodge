@@ -1,10 +1,51 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 const workflowPath = new URL('../../.github/workflows/release.yml', import.meta.url);
 const workflow = fs.readFileSync(workflowPath, 'utf8');
+
+test('CI keeps full validation when a force-push predecessor is unavailable', () => {
+  const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const scope = ci.match(/- name: Decide validation scope[\s\S]+?        run: \|\n([\s\S]+?)\n  backend:/)?.[1]
+    .split('\n').map(line => line.replace(/^          /, '')).join('\n');
+  assert.ok(scope, 'The actual CI scope step must be tested.');
+  const parent = fs.realpathSync(os.tmpdir());
+  const directory = fs.mkdtempSync(path.join(parent, 'omnilodge-ci-scope-'));
+  const emptyConfig = path.join(directory, 'empty.gitconfig');
+  fs.writeFileSync(emptyConfig, '');
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyConfig,
+    GIT_AUTHOR_NAME: 'Synthetic CI', GIT_AUTHOR_EMAIL: 'synthetic@example.invalid',
+    GIT_COMMITTER_NAME: 'Synthetic CI', GIT_COMMITTER_EMAIL: 'synthetic@example.invalid' };
+  const git = (...args) => execFileSync('git', args, { cwd: directory, env, encoding: 'utf8', windowsHide: true }).trim();
+  try {
+    git('init', '-q');
+    fs.writeFileSync(path.join(directory, 'application.js'), 'export const value = 1;\n');
+    git('add', 'application.js'); git('-c', 'commit.gpgSign=false', 'commit', '-qm', 'Initial source');
+    const first = git('rev-parse', 'HEAD');
+    fs.mkdirSync(path.join(directory, 'docs')); fs.writeFileSync(path.join(directory, 'docs', 'note.md'), 'Documentation\n');
+    git('add', 'docs/note.md'); git('-c', 'commit.gpgSign=false', 'commit', '-qm', 'Documentation');
+    const documentation = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(directory, 'application.js'), 'export const value = 2;\n');
+    git('add', 'application.js'); git('-c', 'commit.gpgSign=false', 'commit', '-qm', 'Source change');
+    const source = git('rev-parse', 'HEAD');
+    const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+    for (const [before, after, required] of [[first, documentation, false], [documentation, source, true], ['f'.repeat(40), documentation, true]]) {
+      const output = path.join(directory, 'scope-output'); fs.writeFileSync(output, '');
+      const result = spawnSync(bash, ['--noprofile', '--norc', '-c', scope], { cwd: directory, env: { ...env,
+        EVENT_NAME: 'push', PUSH_BEFORE_SHA: before, PUSH_AFTER_SHA: after, GITHUB_OUTPUT: output }, encoding: 'utf8', windowsHide: true });
+      assert.ifError(result.error); assert.equal(result.status, 0, result.stderr);
+      assert.match(fs.readFileSync(output, 'utf8'), new RegExp(`run_full_ci=${required}`));
+    }
+  } finally {
+    const resolved = fs.realpathSync(directory);
+    assert.equal(path.dirname(resolved), parent); assert.ok(path.basename(resolved).startsWith('omnilodge-ci-scope-'));
+    fs.rmSync(resolved, { recursive: true, force: true });
+  }
+});
 
 const packageJobStart = workflow.indexOf('\n  package:');
 const packageJob = packageJobStart === -1 ? '' : workflow.slice(packageJobStart);
