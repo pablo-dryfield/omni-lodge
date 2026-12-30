@@ -1,4 +1,5 @@
 import { counterBookingWhere } from '../services/counterDepartureScope.js';
+import { saveBookingAttendanceWithRoute } from '../services/eventRoutingService.js';
 import { buildConfiguredCartFollowupExample } from '../services/storefrontCartFollowupPreview.js';
 import { validateEmailBody } from '../services/messageCenter/emailTemplates.js';
 import { excludeMergedBookings } from '../services/bookings/canonicalBookingScope.js';
@@ -195,6 +196,7 @@ type BookingCommissionEnrichment = {
 };
 
 type UpdateBookingAttendanceBody = {
+  wristbandRevision?: unknown;
   attendedTotal?: unknown;
   attendedExtras?: Partial<Record<keyof OrderExtras, unknown>>;
 };
@@ -1735,7 +1737,7 @@ const applyBookingAttendanceUpdate = async (
   booking.checkedInBy = hasAttendance ? (actorId ?? booking.checkedInBy ?? null) : null;
   booking.updatedBy = actorId ?? booking.updatedBy;
 
-  await booking.save();
+  await saveBookingAttendanceWithRoute(booking,Number(actorId),payload.wristbandRevision);
 
   return {
     bookingId: booking.id,
