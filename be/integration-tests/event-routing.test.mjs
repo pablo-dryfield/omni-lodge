@@ -46,6 +46,7 @@ test('real PostgreSQL serializes the shared capacity, retries and audit rollback
     let authorizedProducts;
     const overview=await getEventOverview('2026-12-31',32,async ids=>{authorizedProducts=ids;});assert.deepEqual(authorizedProducts,[32]);
     assert.equal(overview.bookings,4);assert.equal(overview.guests,156);assert.deepEqual(overview.departures.map(d=>[d.time,d.guests]),[['17:00',146],['19:30',8],['21:00',2]]);
+    assert.deepEqual(overview.routes.find(route=>route.key==='coco').colours,colours);assert.deepEqual(overview.departureRoutes,{});
     assert.deepEqual(overview.unresolved,[{bookingId:4,departure:'21:00',guests:2}]);
     await assert.rejects(getEventOverview('2026-12-31',32,async()=>{throw new Error('Synthetic scope denied');}),/scope denied/);
     await assert.rejects(reserveEventRoute(rule,1,1,{expectedGuests:145,expectedDeparture:'17:00'}),/guests or departure changed/);
