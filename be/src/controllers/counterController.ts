@@ -801,6 +801,16 @@ export const getCounterById = async (req: AuthenticatedRequest, res: Response): 
   }
 };
 
+export const getCounterSnapshot = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const counterId = Number(req.params.id);
+    if (!Number.isSafeInteger(counterId) || counterId <= 0) throw new HttpError(400, 'Invalid counter id');
+    // The route runs requireCounterProductScope before this read-only service.
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).json(await CounterRegistryService.readCounterSnapshot(counterId));
+  } catch (error) { handleError(res, error); }
+};
+
 export const updateCounter = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const format = resolveFormat(req);
 

@@ -192,3 +192,54 @@ controllers with synthetic data. It checks pagination, language-variant search,
 custom sources, shared/manual/deleted credit, lock reads, credential redaction,
 immediate permission revocation and unchanged review/assignment/snapshot records.
 It does not claim a new provider sync or live ChatGPT acceptance.
+
+## Search Console reads
+
+`search_console.properties`, `search_console.performance`,
+`search_console.actions` and `search_console.inspect_url` reuse the existing
+Search Console controllers and services. They require the Search Console page
+and the API's administrator, owner or manager role. The normal external-portal
+and product-scope boundaries still run; granting a menu permission alone cannot
+open company-wide reports. There is no separate Search Console module grant in
+the existing page, so the adapter does not invent one.
+
+Performance preserves the independent native summary, identical summary/detail
+filters, lookahead pagination, Pacific reporting dates, retained-history
+warnings and live Control Panel page-size limit. Follow coverage.nextStartRow
+when hasMore is true. Historic requested dates remain visible with coverage
+warnings. Detail-row totals must not replace the independently requested summary.
+
+URL Inspection uses Google's read-only index-inspection API via the existing
+POST controller. It consumes inspection quota but does not request indexing or
+fetch the supplied page directly. SEO action history is retained data only;
+creating an action and paid SERP analysis are separate pending write workflows.
+Neither this adapter nor its tests change Google settings, advertising or website
+content.
+
+The isolated PostgreSQL fixture uses real OAuth, middleware, controllers,
+reporting logic and configuration refresh with a fake Google client and
+synthetic data. It verifies permissions and immediate revocation, provider
+denial, pagination, independent summary, live limits, historical warnings,
+inspection and unchanged business history. This does not establish a real
+Google request or ChatGPT connection.
+
+## Read-only counter snapshots
+
+`counters.list` lists existing counter metadata for one explicit experience date,
+including each saved departure and manager. `counters.snapshot` reads a specific
+counter registry's metrics, derived attendance summary, staff and configuration.
+Both retain the Counters page permission and normal API account/product boundaries.
+They do not allocate wristbands or change attendance, payments or counter status.
+
+The normal staff registry payload builder can submit a did-not-operate report
+and synchronize task waivers when a finalized empty counter is opened. MCP
+snapshots use a dedicated read-only API/service path that omits that side effect.
+The existing staff calls retain their prior behaviour. This is a fixed read-only
+contract, not an administrator-configurable switch.
+
+The real PostgreSQL fixture uses actual OAuth, middleware and counter services
+with synthetic 17:00/19:30 counters. It verifies the date list, metrics and staff,
+finalized-empty snapshot, page revocation, denied external/product-scoped
+requests and unchanged counter, attendance, night-report, staff-entry and task
+records. A separate service regression test preserves the normal staff payload
+behaviour. These checks do not create production counters or reports.

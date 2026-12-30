@@ -618,3 +618,21 @@ describe('CounterRegistryService departure creation', () => {
     expect(Counter.findOrCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('read-only counter snapshots', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('omits automatic night reports on snapshots and preserves the normal staff payload behaviour', async () => {
+    jest.clearAllMocks();
+    const counter={id:800,date:'2026-12-31',status:'final',notes:null,productId:null};
+    const methods=CounterRegistryService as unknown as {ensureNightReportForCounter:(...args:unknown[])=>Promise<void>};
+    jest.spyOn(CounterRegistryService,'loadCounterById').mockResolvedValue(counter as never);
+    jest.spyOn(CounterRegistryService,'buildContext').mockResolvedValue({counter,channels:[],addons:[],product:null} as never);
+    const ensure=jest.spyOn(methods,'ensureNightReportForCounter').mockResolvedValue();
+    mockMetricFindAll.mockResolvedValue([]);(CounterUser.findAll as jest.Mock).mockResolvedValue([]);
+    const snapshot=await CounterRegistryService.readCounterSnapshot(800);
+    expect(snapshot.counter.status).toBe('final');expect(snapshot.counter.notes).toBeNull();
+    expect(ensure).not.toHaveBeenCalled();expect(mockTransaction).not.toHaveBeenCalled();
+    await CounterRegistryService.getCounterById(800);
+    expect(ensure).toHaveBeenCalledTimes(1);
+  });
+});
