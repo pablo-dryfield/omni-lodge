@@ -2127,6 +2127,7 @@ const Counters = (props: GenericPageProps) => {
   const [counterPageSize, setCounterPageSize] = useState(10);
   const [modalMode, setModalMode] = useState<'create' | 'update' | null>(null);
   const eventRouting = useCounterEventRouting(registry.counter?.counter.id ?? null, modalMode !== null, loggedUserId);
+  const {reserve:reserveEventWristband,getReservedRevision:getWristbandRevision,getReservedAssignment:getWristbandAssignment}=eventRouting;
   const [wristbandNotice,setWristbandNotice]=useState<WristbandNoticeValue|null>(null);
   useEffect(()=>{setWristbandNotice(null);},[loggedUserId,registry.counter?.counter.id,modalMode]);
   const [activeRegistryStep, setActiveRegistryStep] = useState<RegistryStep>(
@@ -2254,7 +2255,7 @@ const Counters = (props: GenericPageProps) => {
 
       const nextOrder = applyAttendanceToOrder(order, payload);
       const stagedAttendance: StagedBookingAttendance = {
-        wristbandRevision: payload.wristbandRevision ?? eventRouting.getReservedRevision(bookingId),
+        wristbandRevision: payload.wristbandRevision ?? getWristbandRevision(bookingId),
         attendedTotal: getOrderAttendedTotal(nextOrder),
         attendedExtras: getOrderAttendedExtras(nextOrder),
         attendedTshirtSizes: payload.attendedTshirtSizes ?? getOrderAttendedTshirtSizes(nextOrder),
@@ -2277,11 +2278,11 @@ const Counters = (props: GenericPageProps) => {
       }));
       setOnlineReservationsNotice(null);
       setOnlineReservationsError(null);
-      const assigned=eventRouting.getReservedAssignment(bookingId);
+      const assigned=getWristbandAssignment(bookingId);
       if(assigned&&getOrderAttendedTotal(nextOrder)>getOrderAttendedTotal(order))setWristbandNotice({assignment:assigned,customerName:order.customerName??''});
       return nextOrder;
     },
-    [eventRouting.getReservedRevision,eventRouting.getReservedAssignment],
+    [getWristbandRevision,getWristbandAssignment],
   );
   const applyAddonRefundActionResult = useCallback((bookingId: number, result: AddonRefundActionResponse) => {
     setOnlineReservationOrders((prev) =>
@@ -5435,11 +5436,11 @@ useEffect(() => {
   const reserveReservationWristband = useCallback(async (order: UnifiedOrder) => {
     const bookingId=getOrderBookingId(order);
     if(!bookingId){setOnlineReservationsError('Booking ID is missing for this reservation.');return false;}
-    if(!(await eventRouting.reserve(bookingId)))return false;
-    const revision=eventRouting.getReservedRevision(bookingId);
+    if(!(await reserveEventWristband(bookingId)))return false;
+    const revision=getWristbandRevision(bookingId);
     setPendingBookingAttendanceById(previous=>previous[bookingId]?{...previous,[bookingId]:{...previous[bookingId],wristbandRevision:revision}}:previous);
     return true;
-  },[eventRouting.reserve,eventRouting.getReservedRevision]);
+  },[reserveEventWristband,getWristbandRevision]);
   const handleBookingFullCheckIn = useCallback(
     async (order: UnifiedOrder) => {
       if (!(await reserveReservationWristband(order))) return;
