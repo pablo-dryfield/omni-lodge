@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "8fcd6c256c09acfb0d12704ecc406341a27e9f6ce713340e0d386702c2c90cb2",
+  "sourceDigest": "db13b58f085bdd0e87618e527b9abfba87c3707c75509cfd765320ee0a5baca0",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -27262,13 +27262,15 @@
         "inline:json,listShiftTypes,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.shift_types"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:191"
     },
     {
@@ -27397,13 +27399,15 @@
         "inline:json,listShiftTemplates,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.shift_templates"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:274"
     },
     {
@@ -27504,13 +27508,15 @@
         "inline:Number,json,listShiftInstances,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.instances"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:310"
     },
     {
@@ -27667,13 +27673,15 @@
         "inline:Number,getAvailabilityForWeek,isFinite,json,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.availability"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:377"
     },
     {
@@ -27693,13 +27701,15 @@
         "inline:Number,getAvailabilityForUser,json,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.my_availability"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:391"
     },
     {
@@ -27905,13 +27915,15 @@
         "inline:json,listShiftChangeRequests,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.change_requests"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:531"
     },
     {
@@ -27931,13 +27943,15 @@
         "inline:json,listShiftChangeRequestsForUser,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.my_change_requests"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:542"
     },
     {
@@ -28037,13 +28051,15 @@
         "inline:json,listSwapsByStatus,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.swaps"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:608"
     },
     {
@@ -28090,13 +28106,15 @@
         "inline:json,listSwapsForUser,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.my_swaps"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:618"
     },
     {
@@ -28117,13 +28135,15 @@
         "inline:Number,json,listExports,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.exports"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:632"
     },
     {
@@ -28144,13 +28164,15 @@
         "inline:Number,json,listHistoricalAssignments,split,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.assignment_history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:642"
     },
     {
@@ -28198,13 +28220,15 @@
         "inline:findOne,json,parseWeekParam,status"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "schedules.lookup_week"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/schedules.ts:84"
     },
     {
