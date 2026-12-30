@@ -1,6 +1,6 @@
 # Application audit and coverage review
 
-Source digest: `6de8aca9dec42d44f44d483db9bc340b7ed8141c20fc59bf65dcbb77cc1a2683`. Inventory and contract registration do not enable operations or establish production readiness.
+Source digest: `546b4b63124033d61dffd82dac1289d01e77687cf642f5c57e09b3f96fa14118`. Inventory and contract registration do not enable operations or establish production readiness.
 
 All active TS/JS application sources, frontend routes and controls, controller/service call sites, models/relationships, jobs, configuration definitions and native/operations supporting files were scanned. The standalone management server and Go adapter are included. Historical copies, dependencies, tests and compiled output are excluded from active runtime actions.
 
@@ -11,7 +11,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 - Existing services own transactions and provider outcomes. A tool wrapper cannot promise rollback of delivered messages, completed charges or public posts.
 - SQL Helper, arbitrary database/host controls, secret reveal and personal authentication/signature steps are accounted but excluded. Protocol routes stay under their existing provider authentication.
 - UI filters, search, pagination, sorting and export scopes are part of the corresponding operation contract. UI-only disclosure/navigation controls do not create duplicate business tools.
-- NYE routing has shared Coco capacity of 150 across departures, whole-reservation allocation, protected unsplit early places, durable reservations and visible colour names/swatches. Confirmed configuration is 17:00 Neon Blue on Coco, 19:30 Yellow on Coco and Pink on Aura. See docs/event-wristbands.md for enablement and recovery; this audit does not prove a production release.
+- Event routing supports default event-wide or explicitly configured non-overlapping departure capacity pools, shared across counters and products within each pool. Whole reservations keep stable preassigned colours, protected fixed-route places and durable capacity. The confirmed non-overlapping NYE departures use independent Coco limits of 150, with colour swatches and venue labels on customer cards. Confirmed configuration is 17:00 Neon Blue on Coco, 19:30 Yellow on Coco and Pink on Aura. See docs/event-wristbands.md for enablement and recovery; this audit does not prove a production release.
 
 ## Backend modules
 
@@ -38,7 +38,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | competitor | 4 | 4 | 0 | 0 |
 | config | 18 | 16 | 0 | 2 |
 | counterProduct | 6 | 6 | 0 | 0 |
-| counter | 21 | 21 | 0 | 0 |
+| counter | 23 | 23 | 0 | 0 |
 | counterUser | 6 | 6 | 0 | 0 |
 | currency | 6 | 6 | 0 | 0 |
 | customerEnquiry | 8 | 8 | 0 | 0 |
@@ -235,24 +235,24 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 
 | Surface | Count |
 | --- | ---: |
-| files | 2238 |
+| files | 2240 |
 | supportingFiles | 100 |
-| routes | 1154 |
+| routes | 1156 |
 | mounts | 173 |
 | pages | 106 |
-| uiActions | 2446 |
-| uiControls | 4395 |
-| apiCalls | 954 |
+| uiActions | 2448 |
+| uiControls | 4396 |
+| apiCalls | 953 |
 | models | 206 |
 | relationships | 198 |
 | jobs | 52 |
-| permissions | 412 |
+| permissions | 414 |
 | configuration | 365 |
 | nonExpressOperations | 53 |
-| handlers | 13296 |
+| handlers | 13307 |
 
 ## Verification status
 
-There are 161 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
+There are 162 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
 
 The inventory parser regression test covers exported router selection, re-export barrels, router factories, middleware path and order, management UI controls and non-Express supporting files. The isolated OAuth and MCP client harness covers PKCE, account/company boundaries, one-use delegation, explicit approval, stale previews, duplicate attempts and uncertain outcomes. Every eligible row remains pending final contract/module/live verification until its adapter and safeguards are verified.

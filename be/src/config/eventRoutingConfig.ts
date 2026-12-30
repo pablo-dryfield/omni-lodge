@@ -1,7 +1,7 @@
 export const EVENT_ROUTING_KEY = 'EVENT_ROUTING_RULES';
 export type WristbandColour = { name: string; hex: string };
 export type EventRoute = { key: string; name: string; capacity: number | null; colours: Record<string, WristbandColour> };
-export type EventRoutingRule = { id: string; enabled: boolean; date: string; productIds: number[]; timeZone: string; departures: string[]; routes: EventRoute[];departureRoutes?:Record<string,string> };
+export type EventRoutingRule = { id: string; enabled: boolean; date: string; productIds: number[]; timeZone: string; departures: string[]; routes: EventRoute[];departureRoutes?:Record<string,string>;capacityScope?:'event'|'departure' };
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(value);
@@ -21,6 +21,7 @@ export function parseEventRoutingRules(value: unknown): EventRoutingRule[] {
     if (!Array.isArray(raw.productIds) || !raw.productIds.length || raw.productIds.length>100 || raw.productIds.some(p=>!Number.isSafeInteger(p)||p<1) || new Set(raw.productIds).size!==raw.productIds.length) throw new Error('Choose unique event product IDs.');
     if (!Array.isArray(raw.departures) || !raw.departures.length || raw.departures.length>24 || raw.departures.some(d=>!time(d)) || new Set(raw.departures).size!==raw.departures.length) throw new Error('Choose unique event departure times.');
     const departures = raw.departures as string[];
+    if(raw.capacityScope!==undefined&&raw.capacityScope!=='event'&&raw.capacityScope!=='departure')throw new Error('Capacity scope must be event or departure. Use departure only when groups do not overlap at the venue.');
     if (raw.enabled) for (const product of raw.productIds) { const scope=raw.date+':'+product; if(scopes.has(scope))throw new Error('An enabled event already covers this product and date.'); scopes.add(scope); }
     if (!Array.isArray(raw.routes) || raw.routes.length<2 || raw.routes.length>10) throw new Error('Configure two to ten routes in allocation order.');
     const rawRoutes=raw.routes;
@@ -46,6 +47,6 @@ export function parseEventRoutingRules(value: unknown): EventRoutingRule[] {
         departureRoutes[departure]=route;
       }
     }
-    return {id:raw.id,enabled:raw.enabled,date:raw.date,productIds:raw.productIds as number[],timeZone:raw.timeZone,departures,routes,...(raw.departureRoutes!==undefined?{departureRoutes}:{})};
+    return {id:raw.id,enabled:raw.enabled,date:raw.date,productIds:raw.productIds as number[],timeZone:raw.timeZone,departures,routes,...(raw.departureRoutes!==undefined?{departureRoutes}:{}),...(raw.capacityScope!==undefined?{capacityScope:raw.capacityScope}:{})};
   });
 }

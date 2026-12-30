@@ -1,8 +1,13 @@
-import { partnerCashOnArrival, reservationChannelId, walkInReservationBaseline } from './reservationChannel';
+import { partnerCashOnArrival, reservationChannelId, reservationChannelIds, walkInReservationBaseline } from './reservationChannel';
 
 it('keeps partner attribution instead of placing every storefront booking in OmniLodge', () => {
   expect(reservationChannelId({ platform: 'omnilodge', rawData: { channelId: 25 } } as never, new Map([['omnilodge', 7]]))).toBe(25);
   expect(reservationChannelId({ platform: 'GetYourGuide', rawData: {} } as never, new Map([['getyourguide', 3]]))).toBe(3);
+});
+it('keeps legacy website bookings visible in reservation check without overwriting explicit partner channels',()=>{
+  const channels=new Map([['omnilodge',15],['getyourguide',3]]);
+  const orders=[{platform:'omnilodge',rawData:{}},{platform:'omnilodge',rawData:{channelId:25}},{platform:'GetYourGuide',rawData:{channelId:3}},{platform:'unknown',rawData:{}},{platform:'omnilodge',rawData:{channelId:99}}] as never;
+  expect(reservationChannelIds(orders,channels,new Set([3,15,25]))).toEqual([15,25,3]);
 });
 it('collects partner arrival cash through the reservation flow only while unpaid', () => {
   expect(partnerCashOnArrival({ platform: 'omnilodge', paymentStatus: 'unpaid', rawData: { paymentMethod: 'cash' } } as never)).toBe(true);

@@ -107,6 +107,34 @@ test('real PostgreSQL serializes the shared capacity, retries and audit rollback
     await assert.rejects(reserveEventRoute(fixedRule,101,1,{routeKey:'aura',expectedRevision:1,reason:'Synthetic attempted checked-in reassignment',confirmedNoWristbandsIssued:true}),/Checked-in guests/);
     const [retained]=await sequelize.query('SELECT route_key,revision FROM event_route_assignments WHERE event_id=:event AND booking_id=101',{replacements:{event:fixedRule.id}});
     assert.equal(retained[0].route_key,'coco');assert.equal(retained[0].revision,1);
+    // Sequential venue visits use independent departure pools. Early issued
+    // bands and protected early places cannot reduce the later group's limit.
+    await sequelize.query(`INSERT INTO products VALUES(34,'{}');INSERT INTO bookings(id,product_id,experience_date,experience_start_at,party_size_total,status) VALUES
+      (200,34,'2026-12-31','2026-12-31T16:00:00Z',146,'confirmed'),
+      (201,34,'2026-12-31','2026-12-31T18:30:00Z',150,'confirmed'),
+      (202,34,'2026-12-31','2026-12-31T18:30:00Z',1,'confirmed'),
+      (203,34,'2026-12-31','2026-12-31T16:00:00Z',5,'confirmed');`);
+    const separateRule={...fixedRule,id:'synthetic-separate',productIds:[34],capacityScope:'departure'};
+    // Cancel the excess fixed early booking until testing its own capacity.
+    await sequelize.query("UPDATE bookings SET status='cancelled' WHERE id=203");
+    await sequelize.query('UPDATE config_values SET value=:value WHERE key=:key',{replacements:{key:'EVENT_ROUTING_RULES',value:JSON.stringify([rule,fixedRule,separateRule])}});
+    assert.equal((await reserveEventRoute(separateRule,201,1)).routeKey,'coco');
+    assert.equal((await reserveEventRoute(separateRule,200,1)).colour.name,'Neon Blue');
+    assert.equal((await reserveEventRoute(separateRule,202,1)).colour.name,'Pink');
+    let separateOverview=await getEventOverview('2026-12-31',34);
+    assert.deepEqual(separateOverview.routes.find(r=>r.key==='coco').pools,[{departure:'17:00',reserved:146},{departure:'19:30',reserved:150}]);
+    await sequelize.query("UPDATE bookings SET status='confirmed' WHERE id=203");
+    await assert.rejects(reserveEventRoute(separateRule,203,1),/cannot be split/);
+    await sequelize.query("UPDATE bookings SET status='cancelled' WHERE id=201 OR id=203");
+    separateOverview=await getEventOverview('2026-12-31',34);
+    assert.equal(separateOverview.routes.find(r=>r.key==='coco').pools.find(p=>p.departure==='19:30').reserved,150,'Cancellation retains issued capacity within its departure pool');
+    await sequelize.query("INSERT INTO counters(id,date,departure_time,departure_time_zone,\"userId\",product_id,status,\"createdBy\") VALUES(3,'2026-12-31','19:30','Europe/Warsaw',1,34,'reservations',1)");
+    await releaseCounterEventRoute(3,201,1,1,'Synthetic release of unissued late wristbands');
+    await sequelize.query(`INSERT INTO bookings(id,product_id,experience_date,experience_start_at,party_size_total,status) VALUES
+      (204,34,'2026-12-31','2026-12-31T18:30:00Z',149,'confirmed'),
+      (205,34,'2026-12-31','2026-12-31T18:30:00Z',2,'confirmed');`);
+    const sequential=await Promise.all([reserveEventRoute(separateRule,204,1),reserveEventRoute(separateRule,205,1)]);
+    assert.deepEqual(sequential.map(a=>a.routeKey).sort(),['aura','coco']);
     await assert.rejects(down({context:sequelize.getQueryInterface()}),/Preserve event wristband/);
   }finally{
     if(sequelize)await sequelize.close();

@@ -1,5 +1,28 @@
 # Application MCP operation and release guide
 
+## Reviewed wristband preassignment
+
+`counters.prepare_event_routes` reviews all missing wristband assignments for
+one existing counter departure, in booking creation order. Its pure preview
+shows the exact booking IDs, whole-booking guest counts, venues, colours and
+bookings needing manual review. Existing colours and reservations stay intact.
+Native counter and all event-product permissions apply. The model cannot supply
+an actor, arbitrary route, assigned colour or approval record.
+
+Execution checks the reviewed booking/configuration/counter source under the
+shared event lock and holds the configuration, counter and booking sources
+through the transaction. Assignments, append-only routing history and encrypted
+recovery receipt commit together. A lost response can be recovered without
+allocating twice; a missing receipt remains uncertain. This reserves capacity,
+but does not mark attendance, release held bands, send messages or change WhatsApp.
+
+The native reservation screen prepares missing assignments when opened through
+an explicit POST. Each card displays its saved colour and venue, with a matching
+background tint and no wristband popup. GET reads never allocate. Configured
+non-overlapping departures use separate capacity pools; existing event-wide
+rules keep their shared limit. The NYE 17:00 group therefore does not consume
+19:30 Coco places when `capacityScope: "departure"` is enabled after release.
+
 ## Reviewed bank-transfer booking creation
 
 `bank_transfer.quote` uses the native price preview with the same create

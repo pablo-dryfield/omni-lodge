@@ -1,7 +1,7 @@
 import type { Response, NextFunction } from 'express';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import HttpError from '../errors/HttpError.js';
-import { getCounterEventRouting, assignCounterEventRoute, releaseCounterEventRoute,getEventOverview } from '../services/eventRoutingService.js';
+import { getCounterEventRouting, assignCounterEventRoute, releaseCounterEventRoute,getEventOverview,reviewCounterEventPreparation,prepareCounterEventRoutes } from '../services/eventRoutingService.js';
 import { requireProductAccess } from '../services/productScopeService.js';
 import Booking from '../models/Booking.js';
 import {getVerifiedMcpWriteContext} from '../services/mcp/delegation.js';
@@ -12,6 +12,14 @@ export async function readEventOverview(req:AuthenticatedRequest,res:Response,ne
   res.setHeader('Cache-Control','private, no-store');res.json(await getEventOverview(req.query.date,productId,async ids=>{for(const scopedId of ids)await requireProductAccess(req,scopedId);}));
 }catch(error){next(error);}}
 export async function readCounterEventRouting(req:AuthenticatedRequest,res:Response,next:NextFunction){try{const counterId=id(req.params.id);res.json(await getCounterEventRouting(counterId,async ids=>{for(const productId of ids)await requireProductAccess(req,productId);}));}catch(error){next(error);}}
+export async function reviewEventPreparation(req:AuthenticatedRequest,res:Response,next:NextFunction){try{res.json(await reviewCounterEventPreparation(id(req.params.id),async ids=>{for(const productId of ids)await requireProductAccess(req,productId);}));}catch(error){next(error);}}
+export async function prepareEventRoutes(req:AuthenticatedRequest,res:Response,next:NextFunction){try{
+  const body=req.body??{};
+  if(Object.keys(body).some(k=>!['expectedSourceHash','reason'].includes(k))||body.expectedSourceHash!==undefined&&(typeof body.expectedSourceHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedSourceHash))||body.reason!==undefined&&(typeof body.reason!=='string'||body.reason.trim().length<5||body.reason.length>500))throw new HttpError(400,'Use a valid wristband preparation review and reason.');
+  const context=getVerifiedMcpWriteContext(req,'counters.prepare_event_routes');
+  if(context&&!body.expectedSourceHash)throw new HttpError(400,'Review the exact wristband preparation first.');
+  res.json(await prepareCounterEventRoutes(id(req.params.id),req.authContext!.id,body,async ids=>{for(const productId of ids)await requireProductAccess(req,productId);},context));
+}catch(error){next(error);}}
 export async function reserveCounterEventRoute(req:AuthenticatedRequest,res:Response,next:NextFunction){
   try{
     const body=req.body??{};

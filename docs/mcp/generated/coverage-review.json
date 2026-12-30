@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "6de8aca9dec42d44f44d483db9bc340b7ed8141c20fc59bf65dcbb77cc1a2683",
+  "sourceDigest": "546b4b63124033d61dffd82dac1289d01e77687cf642f5c57e09b3f96fa14118",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -8812,6 +8812,80 @@
       "source": "be/src/routes/counterRoutes.ts:25"
     },
     {
+      "id": "be/src/routes/counterRoutes.ts#router:GET:\"/:id/event-routing/preparation\":88a4b5bf",
+      "module": "counter",
+      "pageCandidates": [],
+      "action": "GET /api/counters/:id/event-routing/preparation",
+      "backend": [
+        "be/src/services/productScopeService.ts#requireCounterProductScope",
+        "be/src/controllers/eventRoutingController.ts#reviewEventPreparation"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "requireCounterProductScope",
+        "reviewEventPreparation",
+        "requireProductAccess(req, …)",
+        "requireProductAccess(req, productId)",
+        "assertAccess(…)",
+        "requireProductTypeAccess(req, …)"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/counterRoutes.ts:26"
+    },
+    {
+      "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/event-routing/prepare\":e5bdf55c",
+      "module": "counter",
+      "pageCandidates": [],
+      "action": "POST /api/counters/:id/event-routing/prepare",
+      "backend": [
+        "be/src/services/productScopeService.ts#requireCounterProductScope",
+        "be/src/controllers/eventRoutingController.ts#prepareEventRoutes"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "requireCounterProductScope",
+        "prepareEventRoutes",
+        "requireProductAccess(req, …)",
+        "requireProductAccess(req, productId)",
+        "assertAccess(…)",
+        "requireProductTypeAccess(req, …)"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [
+        "counters.prepare_event_routes"
+      ],
+      "eligibility": "eligible",
+      "risk": "write",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/counterRoutes.ts:27"
+    },
+    {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/event-routing/:bookingId\":72a539b3",
       "module": "counter",
       "pageCandidates": [],
@@ -8849,7 +8923,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:26"
+      "source": "be/src/routes/counterRoutes.ts:28"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:DELETE:\"/:id/event-routing/:bookingId\":214ed295",
@@ -8889,7 +8963,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:28"
+      "source": "be/src/routes/counterRoutes.ts:30"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/:id/staff-free-entries\":b2686814",
@@ -8922,7 +8996,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:30"
+      "source": "be/src/routes/counterRoutes.ts:32"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/:id/staff-free-entries/history/:userId\":96f25c15",
@@ -8955,7 +9029,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:31"
+      "source": "be/src/routes/counterRoutes.ts:33"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/staff-free-entries\":51909fd5",
@@ -8988,7 +9062,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:32"
+      "source": "be/src/routes/counterRoutes.ts:34"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/staff-free-entries/:entryId/cancel\":582628c7",
@@ -9021,7 +9095,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:33"
+      "source": "be/src/routes/counterRoutes.ts:35"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/\":b26cde38",
@@ -9059,7 +9133,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:35"
+      "source": "be/src/routes/counterRoutes.ts:37"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/setup\":28b0572e",
@@ -9089,7 +9163,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:36"
+      "source": "be/src/routes/counterRoutes.ts:38"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/\":8c6f9a4a",
@@ -9126,7 +9200,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:37"
+      "source": "be/src/routes/counterRoutes.ts:39"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/departure-options\":045ec7ca",
@@ -9161,7 +9235,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:38"
+      "source": "be/src/routes/counterRoutes.ts:40"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/event-overview\":e7c82ff2",
@@ -9197,7 +9271,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:39"
+      "source": "be/src/routes/counterRoutes.ts:41"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/:id\":5cc5682b",
@@ -9233,7 +9307,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:40"
+      "source": "be/src/routes/counterRoutes.ts:42"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:GET:\"/:id/snapshot\":24c5146b",
@@ -9268,7 +9342,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/counterRoutes.ts:41"
+      "source": "be/src/routes/counterRoutes.ts:43"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:PUT:\"/:id\":80599afa",
@@ -9307,7 +9381,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:42"
+      "source": "be/src/routes/counterRoutes.ts:44"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:PATCH:\"/:id\":80599afa",
@@ -9346,7 +9420,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:43"
+      "source": "be/src/routes/counterRoutes.ts:45"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:DELETE:\"/:id\":3a4478c1",
@@ -9380,7 +9454,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:44"
+      "source": "be/src/routes/counterRoutes.ts:46"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:PATCH:\"/:id/staff\":67048460",
@@ -9415,7 +9489,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:45"
+      "source": "be/src/routes/counterRoutes.ts:47"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/commit\":c2377abe",
@@ -9449,7 +9523,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:46"
+      "source": "be/src/routes/counterRoutes.ts:48"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:POST:\"/:id/finalize-reservations\":643adb4f",
@@ -9483,7 +9557,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:47"
+      "source": "be/src/routes/counterRoutes.ts:49"
     },
     {
       "id": "be/src/routes/counterRoutes.ts#router:PUT:\"/:id/metrics\":389a71dc",
@@ -9517,7 +9591,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/counterRoutes.ts:48"
+      "source": "be/src/routes/counterRoutes.ts:50"
     },
     {
       "id": "be/src/routes/counterUserRoutes.ts#router:GET:\"/\":d6767d0e",

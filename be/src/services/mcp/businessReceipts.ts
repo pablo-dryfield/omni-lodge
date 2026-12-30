@@ -8,7 +8,7 @@ import { redactMcpResult } from './safety.js';
 import { getConfigValue } from '../configService.js';
 
 const begun = new WeakMap<Transaction, Set<string>>();
-export const RECEIPT_CAPABILITIES: ReadonlySet<string> = new Set(['schedules.assign_staff','messages.send_saved_email','counters.assign_event_route','counters.release_event_route','tasks.reassign_staff_followup','bank_transfer.create']);
+export const RECEIPT_CAPABILITIES: ReadonlySet<string> = new Set(['schedules.assign_staff','messages.send_saved_email','counters.assign_event_route','counters.release_event_route','counters.prepare_event_routes','tasks.reassign_staff_followup','bank_transfer.create']);
 type Cipher = ReturnType<typeof encryptSecret>;
 export type BusinessReceipt = {
   operation_id: string; grant_id: string; user_id: number; company_id: string;

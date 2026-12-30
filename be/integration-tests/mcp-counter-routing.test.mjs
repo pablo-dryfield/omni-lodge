@@ -54,7 +54,8 @@ test('reviewed counter routes retain shared capacity, manager confirmation and a
     const owner=await connect(1),volunteer=await connect(2),scoped=await connect(3);
     const {runInRequestContext}=await import('../src/services/requestContextService.ts');
     const app=express();app.use(express.json());app.use(cookieParser());app.use((_req,_res,next)=>runInRequestContext(()=>next()));
-    let loseResponse=false;
+    let loseResponse=false,beforePreparation=null;
+    app.use(async(req,_res,next)=>{try{if(beforePreparation&&req.method==='POST'&&req.path.endsWith('/event-routing/prepare')){const change=beforePreparation;beforePreparation=null;await change();}next();}catch(error){next(error);}});
     app.use((req,res,next)=>{if(loseResponse&&['POST','DELETE'].includes(req.method)&&req.path.includes('/event-routing/')&&req.get('user-agent')==='OmniLodge-MCP/1'){
       const send=res.json.bind(res);res.json=data=>{if(res.statusCode!==200)return send(data);res.status(500);return send({message:'Synthetic acknowledgement lost after route commit'});};
     }next();});
@@ -103,10 +104,45 @@ test('reviewed counter routes retain shared capacity, manager confirmation and a
     const assignment=(await sequelize.query('SELECT released_at FROM event_route_assignments WHERE booking_id=:id',{replacements:{id:late.id}}))[0][0];assert.ok(assignment.released_at);
     const noReceipt=await recoverMcpOperation(owner,rollback.id);assert.equal(noReceipt.status,'unknown');
     await sequelize.query('DROP TRIGGER synthetic_receipt_failure ON mcp_business_receipts; DROP FUNCTION synthetic_receipt_failure()');
+    const prepProduct=await models.Product.create({name:'Synthetic sequential venue visits',price:250,productTypeId:700,createdBy:1,storefrontConfig:{timeZone:'Europe/Warsaw'}});
+    const prepCounter=await models.Counter.create({date:'2026-12-31',departureTime:'19:30',departureTimeZone:'Europe/Warsaw',userId:1,productId:prepProduct.id,status:'reservations',createdBy:1});
+    const prepRule={...rule,id:'synthetic-preparation',productIds:[prepProduct.id],capacityScope:'departure'};
+    await models.ConfigValue.update({value:JSON.stringify([rule,prepRule])},{where:{key:'EVENT_ROUTING_RULES'}});
+    await models.Booking.bulkCreate([
+      {platform:'direct',platformBookingId:'PREP-EARLY',productId:prepProduct.id,experienceDate:'2026-12-31',experienceStartAt:'2026-12-31T16:00:00Z',partySizeTotal:146,status:'confirmed',paymentStatus:'paid'},
+      {platform:'direct',platformBookingId:'PREP-LATE',productId:prepProduct.id,experienceDate:'2026-12-31',experienceStartAt:'2026-12-31T18:30:00Z',partySizeTotal:148,status:'confirmed',paymentStatus:'paid'},
+      {platform:'direct',platformBookingId:'PREP-OVERFLOW',productId:prepProduct.id,experienceDate:'2026-12-31',experienceStartAt:'2026-12-31T18:30:00Z',partySizeTotal:3,status:'confirmed',paymentStatus:'paid'},
+    ]);
+    const prepInput={counterId:Number(prepCounter.id),reason:'Synthetic stable card colours before attendance'};
+    const beforeHistory=await count('event_route_assignment_history'),beforeReceipts=await count('mcp_business_receipts');
+    const prep=await prepareMcpOperation(owner,'counters.prepare_event_routes',prepInput,'preassign-reviewed-first');
+    assert.equal(prep.change.assignments.length,2);assert.deepEqual(prep.change.assignments.map(a=>a.routeKey),['coco','aura']);
+    assert.equal(await count('event_route_assignment_history'),beforeHistory,'Read-only review must not allocate any wristbands');
+    await assert.rejects(executeMcpOperation(owner,prep.id),/Approve/);await approveOwnMcpOperation(prep.id,1,true,prep.previewHash);
+    loseResponse=true;const prepLost=await executeMcpOperation(owner,prep.id);loseResponse=false;assert.equal(prepLost.status,'unknown',JSON.stringify(prepLost));
+    const prepRecovered=await recoverMcpOperation(owner,prep.id);assert.equal(prepRecovered.status,'succeeded',JSON.stringify(prepRecovered));
+    assert.equal(prepRecovered.result.data.assigned.length,2);assert.equal(await count('mcp_business_receipts'),beforeReceipts+1);
+    await executeMcpOperation(owner,prep.id);assert.equal(await count('event_route_assignment_history'),beforeHistory+2);
+    const extra=await models.Booking.create({platform:'direct',platformBookingId:'PREP-NEW',productId:prepProduct.id,experienceDate:'2026-12-31',experienceStartAt:'2026-12-31T18:30:00Z',partySizeTotal:1,status:'confirmed',paymentStatus:'paid'});
+    const raced=await prepareMcpOperation(owner,'counters.prepare_event_routes',prepInput,'preassign-source-race');await approveOwnMcpOperation(raced.id,1,true,raced.previewHash);
+    beforePreparation=async()=>models.Booking.update({partySizeTotal:2},{where:{id:extra.id}});
+    const raceResult=await executeMcpOperation(owner,raced.id);assert.equal(raceResult.status,'failed');assert.equal(raceResult.result.status,409);assert.equal(await count('event_route_assignment_history'),beforeHistory+2);
+    await sequelize.query(`CREATE FUNCTION synthetic_prep_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic preparation receipt failure'; END $$;
+      CREATE TRIGGER synthetic_prep_receipt_failure BEFORE INSERT ON mcp_business_receipts FOR EACH ROW EXECUTE FUNCTION synthetic_prep_receipt_failure()`);
+    const prepRollback=await prepareMcpOperation(owner,'counters.prepare_event_routes',prepInput,'preassign-receipt-rollback');await approveOwnMcpOperation(prepRollback.id,1,true,prepRollback.previewHash);
+    assert.equal((await executeMcpOperation(owner,prepRollback.id)).status,'unknown');assert.equal(await count('event_route_assignment_history'),beforeHistory+2);
+    assert.equal((await recoverMcpOperation(owner,prepRollback.id)).status,'unknown');
+    await sequelize.query('DROP TRIGGER synthetic_prep_receipt_failure ON mcp_business_receipts; DROP FUNCTION synthetic_prep_receipt_failure()');
+    const {prepareCounterEventRoutes}=await import('../src/services/eventRoutingService.ts');
+    const native=await prepareCounterEventRoutes(prepCounter.id,1);assert.equal(native.assigned.length,1);assert.equal(native.assigned[0].colour.name,'Yellow');
+    const repeats=await Promise.all([prepareCounterEventRoutes(prepCounter.id,1),prepareCounterEventRoutes(prepCounter.id,1)]);assert.ok(repeats.every(r=>r.assigned.length===0));
+    assert.equal(await count('event_route_assignment_history'),beforeHistory+3);
+    assert.equal(Number((await models.Booking.findByPk(extra.id)).attendedTotal??0),0,'Preassignment does not check in a customer');
     // Shared events require permission for every product, not just this counter.
     const other=await models.Product.create({name:'Synthetic different scope',price:250,productTypeId:701,createdBy:1});rule.productIds.push(other.id);
     await models.ConfigValue.update({value:JSON.stringify([rule])},{where:{key:'EVENT_ROUTING_RULES'}});
     await assert.rejects(prepareMcpOperation(scoped,'counters.assign_event_route',input,'routing-other-scope'),/authorize|complete|scope/i);
+    await assert.rejects(prepareMcpOperation(scoped,'counters.prepare_event_routes',{counterId:Number(counter.id),reason:'Synthetic unauthorized shared scope'},'preassign-other-scope'),/authorize|complete|scope/i);
     await models.RolePagePermission.update({canView:false},{where:{userTypeId:1,pageId:page.id}});
     await assert.rejects(prepareMcpOperation(owner,'counters.assign_event_route',input,'routing-page-revoked'),/page permission/);
     assert.equal(Number((await models.Booking.findByPk(early.id)).attendedTotal??0),0);

@@ -30,6 +30,7 @@ import ShiftAssignment from '../models/ShiftAssignment.js';
 import ShiftRole from '../models/ShiftRole.js';
 import UserShiftRole from '../models/UserShiftRole.js';
 import HttpError from '../errors/HttpError.js';
+import { normalizeRoleSlug } from '../utils/normalizeRoleSlug.js';
 import NightReport from '../models/NightReport.js';
 import Booking from '../models/Booking.js';
 import { DID_NOT_OPERATE_NOTE, isDidNotOperateNote } from '../constants/nightReports.js';
@@ -793,9 +794,9 @@ export default class CounterRegistryService {
         throw new HttpError(400, 'Manager not found');
       }
       const role = getUserRole(manager);
-      const slug = role?.slug ?? '';
-      if (!['manager', 'assistant-manager'].includes(slug)) {
-        throw new HttpError(400, 'Manager must have manager or assistant-manager role');
+      const slug = normalizeRoleSlug(role?.slug) ?? '';
+      if (!['admin', 'owner', 'manager', 'assistant-manager'].includes(slug)) {
+        throw new HttpError(400, 'Counter manager must be an administrator, owner, manager or assistant manager');
       }
       if (counter.userId !== updates.userId) {
         delta.userId = updates.userId;
