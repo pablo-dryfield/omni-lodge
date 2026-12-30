@@ -35668,35 +35668,6 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/schedules.ts",
-      "key": "endpoint:be/src/routes/schedules.ts:58b4c41389773cc18b08",
-      "detail": {
-        "method": "POST",
-        "path": "/shift-change-requests/:id/cancel",
-        "paths": [
-          "/api/schedules/shift-change-requests/:id/cancel"
-        ],
-        "handlers": [
-          "authMiddleware",
-          "inline:Number,cancelShiftChangeRequest,json,status"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/schedules.ts",
       "key": "endpoint:be/src/routes/schedules.ts:5cf20c3df016f80dc202",
       "detail": {
         "method": "PATCH",
@@ -35708,35 +35679,6 @@
           "authMiddleware",
           "requireRoles(MANAGER_ROLES)",
           "inline:Number,filter,getActorId,isArray,isFinite,json,map,status,updateShiftTypeProducts"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/schedules.ts",
-      "key": "endpoint:be/src/routes/schedules.ts:6603c6260fb9d77d7101",
-      "detail": {
-        "method": "POST",
-        "path": "/shift-change-requests",
-        "paths": [
-          "/api/schedules/shift-change-requests"
-        ],
-        "handlers": [
-          "authMiddleware",
-          "inline:createShiftChangeRequest,json,status"
         ],
         "guards": [
           "cookieParser()",
@@ -35932,6 +35874,35 @@
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:811d7a1683d6efa1dde4",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-change-requests",
+        "paths": [
+          "/api/schedules/shift-change-requests"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "inline:createShiftChangeRequest,expectedShiftRequestSnapshot,json,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -36205,6 +36176,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:bc78b58c9c6df8f43b21",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-change-requests/:id/manager-decision",
+        "paths": [
+          "/api/schedules/shift-change-requests/:id/manager-decision"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireRoles(MANAGER_ROLES)",
+          "inline:Number,decideShiftChangeRequest,expectedShiftRequestSnapshot,getActorId,json,parseStrictBoolean,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
       "key": "endpoint:be/src/routes/schedules.ts:bce3accedea6c8cc800d",
       "detail": {
         "method": "GET",
@@ -36265,46 +36266,17 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/schedules.ts",
-      "key": "endpoint:be/src/routes/schedules.ts:c3eb0f5cf5c533ca2602",
+      "key": "endpoint:be/src/routes/schedules.ts:d50b197b0181891c9821",
       "detail": {
         "method": "POST",
-        "path": "/shift-change-requests/:id/manager-decision",
+        "path": "/shift-change-requests/:id/manager-review",
         "paths": [
-          "/api/schedules/shift-change-requests/:id/manager-decision"
+          "/api/schedules/shift-change-requests/:id/manager-review"
         ],
         "handlers": [
           "authMiddleware",
           "requireRoles(MANAGER_ROLES)",
-          "inline:Number,decideShiftChangeRequest,getActorId,json,parseStrictBoolean,status"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/schedules.ts",
-      "key": "endpoint:be/src/routes/schedules.ts:c472e634471b36a6f051",
-      "detail": {
-        "method": "POST",
-        "path": "/shift-change-requests/:id/partner-response",
-        "paths": [
-          "/api/schedules/shift-change-requests/:id/partner-response"
-        ],
-        "handlers": [
-          "authMiddleware",
-          "inline:Number,json,parseStrictBoolean,respondToShiftChangeRequest,status"
+          "inline:Number,getActorId,json,previewManagerShiftRequest,safeParse,status"
         ],
         "guards": [
           "cookieParser()",
@@ -36413,6 +36385,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:dde5c326b4e7ebb2addd",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-change-requests/:id/cancel",
+        "paths": [
+          "/api/schedules/shift-change-requests/:id/cancel"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "inline:Number,cancelShiftChangeRequest,expectedShiftRequestSnapshot,json,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
       "key": "endpoint:be/src/routes/schedules.ts:dfc3745cf9df1e5c5431",
       "detail": {
         "method": "DELETE",
@@ -36443,6 +36444,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:e7e196235415102dc568",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-change-requests/:id/partner-response",
+        "paths": [
+          "/api/schedules/shift-change-requests/:id/partner-response"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "inline:Number,expectedShiftRequestSnapshot,json,parseStrictBoolean,respondToShiftChangeRequest,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
       "key": "endpoint:be/src/routes/schedules.ts:e7e672c2a31e74a018b7",
       "detail": {
         "method": "POST",
@@ -36453,6 +36483,35 @@
         "handlers": [
           "authMiddleware",
           "inline:Number,cancelSwapRequest,json,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:eb3cc38905c38797cfaa",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-change-requests/review",
+        "paths": [
+          "/api/schedules/shift-change-requests/review"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "inline:getActorId,json,previewParticipantShiftRequest,safeParse,status"
         ],
         "guards": [
           "cookieParser()",

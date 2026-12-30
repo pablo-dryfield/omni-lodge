@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import HttpError from '../errors/HttpError.js';
+import { previewParticipantShiftRequest, previewManagerShiftRequest } from '../services/shiftRequestService.js';
+import { participantShiftRequestReviewSchema, managerShiftRequestReviewSchema, shiftRequestSnapshotSchema } from '../utils/reviewedShiftRequests.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
 import { MANAGER_ROLES } from './schedulingRoles.js';
@@ -455,6 +458,33 @@ router.post('/swaps', authMiddleware, async (req, res) => {
   }
 });
 
+const expectedShiftRequestSnapshot = (raw: unknown): string | undefined => {
+  if (raw === undefined) return undefined;
+  const parsed = shiftRequestSnapshotSchema.safeParse(raw);
+  if (!parsed.success) throw new HttpError(400, 'expectedSnapshot must be a SHA-256 review digest');
+  return parsed.data;
+};
+
+router.post('/shift-change-requests/review', authMiddleware, async (req, res) => {
+  try {
+    const parsed = participantShiftRequestReviewSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, 'Invalid shift-request review input');
+    res.json(await previewParticipantShiftRequest(parsed.data, getActorId(req) ?? 0));
+  } catch (error) {
+    res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
+  }
+});
+
+router.post('/shift-change-requests/:id/manager-review', authMiddleware, requireRoles(MANAGER_ROLES), async (req, res) => {
+  try {
+    const parsed = managerShiftRequestReviewSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, 'Invalid manager review input');
+    res.json(await previewManagerShiftRequest(Number(req.params.id), getActorId(req) ?? 0, parsed.data.approve, parsed.data.reason));
+  } catch (error) {
+    res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
+  }
+});
+
 router.post('/shift-change-requests', authMiddleware, async (req, res) => {
   try {
     const requesterId = req.authContext?.id;
@@ -462,7 +492,7 @@ router.post('/shift-change-requests', authMiddleware, async (req, res) => {
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
-    const shiftRequest = await createShiftChangeRequest({
+    const payload = {
       requesterId,
       requestType: req.body?.type ?? req.body?.requestType,
       assignmentId: req.body?.assignmentId,
@@ -470,7 +500,11 @@ router.post('/shift-change-requests', authMiddleware, async (req, res) => {
       toAssignmentId: req.body?.toAssignmentId,
       roles: req.body?.roles,
       requestNote: req.body?.requestNote ?? req.body?.note,
-    });
+    };
+    const expectedSnapshot = expectedShiftRequestSnapshot(req.body?.expectedSnapshot);
+    const shiftRequest = expectedSnapshot === undefined
+      ? await createShiftChangeRequest(payload)
+      : await createShiftChangeRequest(payload, expectedSnapshot);
     res.status(201).json(shiftRequest);
   } catch (error) {
     res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
@@ -489,12 +523,10 @@ router.post('/shift-change-requests/:id/partner-response', authMiddleware, async
       res.status(400).json({ error: 'accept must be a boolean' });
       return;
     }
-    const shiftRequest = await respondToShiftChangeRequest(
-      Number(req.params.id),
-      partnerId,
-      accept,
-      req.body?.note,
-    );
+    const expectedSnapshot = expectedShiftRequestSnapshot(req.body?.expectedSnapshot);
+    const shiftRequest = expectedSnapshot === undefined
+      ? await respondToShiftChangeRequest(Number(req.params.id), partnerId, accept, req.body?.note)
+      : await respondToShiftChangeRequest(Number(req.params.id), partnerId, accept, req.body?.note, expectedSnapshot);
     res.json(shiftRequest);
   } catch (error) {
     res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
@@ -508,11 +540,10 @@ router.post('/shift-change-requests/:id/cancel', authMiddleware, async (req, res
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
-    const shiftRequest = await cancelShiftChangeRequest(
-      Number(req.params.id),
-      actorId,
-      req.body?.note,
-    );
+    const expectedSnapshot = expectedShiftRequestSnapshot(req.body?.expectedSnapshot);
+    const shiftRequest = expectedSnapshot === undefined
+      ? await cancelShiftChangeRequest(Number(req.params.id), actorId, req.body?.note)
+      : await cancelShiftChangeRequest(Number(req.params.id), actorId, req.body?.note, expectedSnapshot);
     res.json(shiftRequest);
   } catch (error) {
     res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
@@ -530,12 +561,10 @@ router.post(
         res.status(400).json({ error: 'approve must be a boolean' });
         return;
       }
-      const shiftRequest = await decideShiftChangeRequest(
-        Number(req.params.id),
-        getActorId(req) ?? 0,
-        approve,
-        req.body?.reason ?? req.body?.note,
-      );
+      const expectedSnapshot = expectedShiftRequestSnapshot(req.body?.expectedSnapshot);
+      const shiftRequest = expectedSnapshot === undefined
+        ? await decideShiftChangeRequest(Number(req.params.id), getActorId(req) ?? 0, approve, req.body?.reason ?? req.body?.note)
+        : await decideShiftChangeRequest(Number(req.params.id), getActorId(req) ?? 0, approve, req.body?.reason ?? req.body?.note, expectedSnapshot);
       res.json(shiftRequest);
     } catch (error) {
       res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
