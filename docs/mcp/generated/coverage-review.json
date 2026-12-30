@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "73f4d7cd8282446122457c0eacf38cf2fe669b9913854b448415ff68d7c12773",
+  "sourceDigest": "865057a0e3c0f4554bcbe989dc39f8e97420a3560d9ad8a99176bd77ac9ddfe0",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -3150,13 +3150,15 @@
         "query.page",
         "query.to"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "tasks.stationary"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/assistantManagerTaskRoutes.ts:43"
     },
     {
@@ -3182,13 +3184,15 @@
         "requireProductTypeAccess(req, …)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "tasks.stationary_reassignment_options"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/assistantManagerTaskRoutes.ts:44"
     },
     {
@@ -3553,13 +3557,15 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "tasks.assignments"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/assistantManagerTaskRoutes.ts:58"
     },
     {

@@ -243,3 +243,28 @@ finalized-empty snapshot, page revocation, denied external/product-scoped
 requests and unchanged counter, attendance, night-report, staff-entry and task
 records. A separate service regression test preserves the normal staff payload
 behaviour. These checks do not create production counters or reports.
+
+## Task Planner retained-data reads
+
+`tasks.stationary` reads the existing follow-up list with zero-based pages of 50
+tasks and an inclusive date range of at most 94 days. Status counts cover the
+whole selected range, not just the current page. Managers retain their normal
+company-wide view; assistant managers see their own and unassigned stationary
+tasks. Detailed rule configuration stays administrator/owner-only, and diagnostics
+retain the API's manager boundary. Company-wide Task Planner APIs remain denied
+to external-portal and product-scoped accounts under the existing middleware.
+
+`tasks.assignments` reads saved template assignments, including inactive entries,
+under the API's administrator/owner/manager restriction. The read-only
+`tasks.stationary_reassignment_options` provides current date/owner/source revision
+and active approved person choices. It additionally requires the existing module
+update permission used by the reassignment form. Neither operation reassigns a
+task, changes its date or modifies its source booking or schedule.
+
+These reads do not synchronize queues, retry failures, create logs, complete or
+waive tasks, generate a schedule or send messages. Mutations need their separate
+reviewed adapters and do not become available through a read's input fields.
+The real PostgreSQL fixture uses the actual task-automation migrations, OAuth,
+middleware and controllers. It verifies a multi-page retained task cohort,
+independent counts, assistant-manager visibility, current module/page revocation,
+assignment choices and unchanged task, queue, assignment and log history.
