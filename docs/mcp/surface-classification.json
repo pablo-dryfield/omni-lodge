@@ -16769,6 +16769,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/counterRoutes.ts",
+      "key": "endpoint:be/src/routes/counterRoutes.ts:6c203076f8245c5b2d1c",
+      "detail": {
+        "method": "GET",
+        "path": "/:id/snapshot",
+        "paths": [
+          "/api/counters/:id/snapshot"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireCounterProductScope",
+          "getCounterSnapshot"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/counterRoutes.ts",
       "key": "endpoint:be/src/routes/counterRoutes.ts:6ebb7a08c3f2285e33da",
       "detail": {
         "method": "POST",
