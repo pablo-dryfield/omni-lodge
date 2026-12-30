@@ -19,8 +19,11 @@ manually cancelled. Payment receipt, cancellation and instructions remain
 separate actions rather than implied effects of creation.
 
 The actor and native request identity come from the verified delegation and
-approved operation, never from tool input. The reviewed quote and destination
-account are compared again inside a serializable business transaction. A shared
+approved operation, never from tool input. The duplicate-intent guard uses the
+normalized quoted cart and receiving account, so changing the reason or
+confirmation preferences or switching connections does not create an independent
+attempt at the same reservation. The reviewed quote and destination account are
+compared again inside a serializable business transaction. A shared
 account lock prevents destination changes through commit; normal pricing,
 product scope, promotion and inventory checks still run. The order, items,
 pending bookings, holds, native audit/events and sixth supported encrypted

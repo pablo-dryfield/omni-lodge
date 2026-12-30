@@ -42,6 +42,7 @@ export const cartCapabilities:Capability[]=[
   {name:'bank_transfer.create',version:1,module:'Bank Transfer Bookings',risk:'high-impact',recovery:'transactional-database-receipt-v1',
     description:'Create a reviewed unpaid bank-transfer reservation using native commerce pricing, stock/promotion reservations and booking projection. Review customer, exact experience/date/time/guests/add-ons, currency, discount/manual amount and receiving account. Does not mark payment received or send instructions. Confirmation choices are saved for a later paid-order workflow. Reservations remain open until payment or staff cancellation.',
     permission:'bank-transfer-booking-management.create, Bookings page and normal API account/product boundaries',moduleAction:['bank-transfer-booking-management','create'],backend:'POST /api/storefront-bank-transfer-orders',input:bankCreateInput,output:bankCreatedOutput,
+    intent:(raw,preview)=>{const p=bankCreateInput.parse(raw),change=preview.change as {cart:unknown;quote:unknown};return {cart:change.cart,quote:change.quote,bankTransferAccountId:p.bankTransferAccountId};},
     preview:async(accessToken,raw)=>{
       const p=bankCreateInput.parse(raw),{notifications,reason,...pricedInput}=p;
       const response=await callMcpApi(accessToken,{capability:'bank_transfer.create',method:'POST',path:'/api/storefront-bank-transfer-orders/preview',body:pricedInput,write:false});

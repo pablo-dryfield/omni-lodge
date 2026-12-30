@@ -79,24 +79,26 @@ test('bank-transfer MCP quotes and reviewed unpaid bookings use native pricing a
     assert.equal(await count('storefront_orders'),1);assert.equal(await count('bookings'),1);assert.equal(await count('mcp_business_receipts'),1);
     const row=await models.Booking.findByPk(saved.items[0].bookingId);assert.equal(row.status,'pending');assert.equal(row.paymentStatus,'unpaid');assert.equal(row.partySizeTotal,2);
     const repeat=await executeMcpOperation(writer,prepared.id);assert.equal(repeat.result.data.data.publicId,saved.publicId);assert.equal(await count('storefront_orders'),1);
+    const secondConnection=await connect(1,['app:read','app:write']);
+    await assert.rejects(prepareMcpOperation(secondConnection,cap,{...bookingInput,reason:'Synthetic duplicate through another connection',notifications:{customerConfirmation:true,internalConfirmation:true}},'bank-cross-connection-duplicate'),error=>error.status===409);assert.equal(await count('storefront_orders'),1);
     const lost=await prepareMcpOperation(writer,cap,{...bookingInput,customer:{...customer,email:'synthetic-bank-lost@example.invalid'},reason:'Synthetic lost-response reservation'},'bank-create-lost');await approveOwnMcpOperation(lost.id,1,true,lost.previewHash);loseResponse=true;
     const uncertain=await executeMcpOperation(writer,lost.id);assert.equal(uncertain.status,'unknown',JSON.stringify(uncertain));assert.equal(await count('storefront_orders'),2);
     const recovered=await recoverMcpOperation(writer,lost.id);assert.equal(recovered.status,'succeeded');assert.equal(recovered.result.recovery.repeatedBusinessAction,false);assert.equal(await count('storefront_orders'),2);
     const committed=await snapshot();
     for(const kind of ['price','account']){
-      const stale=await prepareMcpOperation(writer,cap,{...bookingInput,reason:'Synthetic '+kind+' source race'},'bank-race-'+kind);await approveOwnMcpOperation(stale.id,1,true,stale.previewHash);
+      const stale=await prepareMcpOperation(writer,cap,{...bookingInput,customer:{...customer,email:`synthetic-${kind}-race@example.invalid`},reason:'Synthetic '+kind+' source race'},'bank-race-'+kind);await approveOwnMcpOperation(stale.id,1,true,stale.previewHash);
       if(kind==='price')racePrice=true;else raceAccount=true;
       const refused=await executeMcpOperation(writer,stale.id);assert.equal(refused.status,'failed',JSON.stringify(refused));assert.equal(refused.result.status,409);assert.equal(await snapshot(),committed);assert.equal(await count('mcp_business_receipts'),2);
       await product.update({price:120});await accounts[0].update({accountNumber:'PL00112233445566778899001122'});
     }
-    const revoked=await prepareMcpOperation(writer,cap,{...bookingInput,reason:'Synthetic permission revocation'},'bank-permission-revoked');await approveOwnMcpOperation(revoked.id,1,true,revoked.previewHash);
+    const revoked=await prepareMcpOperation(writer,cap,{...bookingInput,customer:{...customer,email:'synthetic-revoked@example.invalid'},reason:'Synthetic permission revocation'},'bank-permission-revoked');await approveOwnMcpOperation(revoked.id,1,true,revoked.previewHash);
     await models.RoleModulePermission.update({allowed:false},{where:{userTypeId:1,moduleId:module.id,actionId:create.id}});await assert.rejects(executeMcpOperation(writer,revoked.id),/module permission/);await models.RoleModulePermission.update({allowed:true},{where:{userTypeId:1,moduleId:module.id,actionId:create.id}});
-    const rollback=await prepareMcpOperation(writer,cap,{...bookingInput,reason:'Synthetic receipt rollback'},'bank-receipt-rollback');await approveOwnMcpOperation(rollback.id,1,true,rollback.previewHash);
+    const rollback=await prepareMcpOperation(writer,cap,{...bookingInput,customer:{...customer,email:'synthetic-rollback@example.invalid'},reason:'Synthetic receipt rollback'},'bank-receipt-rollback');await approveOwnMcpOperation(rollback.id,1,true,rollback.previewHash);
     await sequelize.query(`CREATE FUNCTION refuse_bank_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.capability='bank_transfer.create' THEN RAISE EXCEPTION 'synthetic bank receipt persistence failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER refuse_bank_receipt BEFORE INSERT ON mcp_business_receipts FOR EACH ROW EXECUTE FUNCTION refuse_bank_receipt()`);
     const rolledBack=await executeMcpOperation(writer,rollback.id);assert.equal(rolledBack.status,'unknown',JSON.stringify(rolledBack));assert.equal(await snapshot(),committed);assert.equal(await count('mcp_business_receipts'),2);
     const unresolved=await recoverMcpOperation(writer,rollback.id);assert.equal(unresolved.status,'unknown');assert.equal(unresolved.recovery.state,'no-verified-receipt');await executeMcpOperation(writer,rollback.id);assert.equal(await snapshot(),committed);
     await sequelize.query('DROP TRIGGER refuse_bank_receipt ON mcp_business_receipts; DROP FUNCTION refuse_bank_receipt()');
-    const fenced=await prepareMcpOperation(writer,cap,{...bookingInput,reason:'Synthetic receiving account lock'},'bank-account-fence');await approveOwnMcpOperation(fenced.id,1,true,fenced.previewHash);
+    const fenced=await prepareMcpOperation(writer,cap,{...bookingInput,customer:{...customer,email:'synthetic-account-fence@example.invalid'},reason:'Synthetic receiving account lock'},'bank-account-fence');await approveOwnMcpOperation(fenced.id,1,true,fenced.previewHash);
     const blocker=new pg.Client({...localPgOptions(),database}),probe=new pg.Client({...localPgOptions(),database});await blocker.connect();await probe.connect();let inFlight;
     try{
       await blocker.query('BEGIN');await blocker.query('LOCK TABLE mcp_business_receipts IN SHARE MODE');inFlight=executeMcpOperation(writer,fenced.id);

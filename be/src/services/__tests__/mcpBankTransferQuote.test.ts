@@ -19,6 +19,7 @@ test('bank create reviews a fixed quote with explicit deferred notification choi
   expect(reviewed.change).toMatchObject({customer:parsed.customer,notifications:parsed.notifications,quote:priced.quote});
   expect(reviewed.request).toMatchObject({capability:'bank_transfer.create',method:'POST',path:'/api/storefront-bank-transfer-orders',write:true,body:{...parsed,expectedQuoteFingerprint:priced.quoteFingerprint}});
   expect(reviewed.request.body).not.toHaveProperty('clientRequestId');
+  expect(create.intent!(parsed,reviewed)).toEqual(create.intent!({...parsed,reason:'Another reason',notifications:{customerConfirmation:true,internalConfirmation:true}},reviewed));
   expect(reviewed.effects.some(effect=>effect.includes('No email or WhatsApp'))).toBe(true);
   for(const extra of [{actorId:1},{clientRequestId:'forged'},{mcpReview:{}},{paymentStatus:'paid'}])expect(create.input.safeParse({...parsed,...extra}).success).toBe(false);
   expect(create.input.safeParse({...parsed,notifications:undefined}).success).toBe(false);
