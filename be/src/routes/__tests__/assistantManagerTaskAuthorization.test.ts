@@ -68,7 +68,7 @@ jest.mock('../../controllers/assistantManagerTaskPushController.js', () => {
 
 jest.mock('../../controllers/taskAutomationController.js', () => {
   const respond = jest.fn((_req: AuthenticatedRequest, res: Response) => res.status(204).send());
-  return { listAutomationTasks: respond, updateAutomationTask: respond, refreshAutomationTasks: respond, saveAutomationRules: respond, getAutomationTaskReassignment: respond };
+  return { listAutomationTasks: respond, updateAutomationTask: respond, refreshAutomationTasks: respond, saveAutomationRules: respond, getAutomationTaskReassignment: respond, getStaffTaskReassignmentReview: respond };
 });
 
 import { getTaskPlannerBootstrap } from '../../controllers/assistantManagerTaskController';

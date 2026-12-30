@@ -44,7 +44,7 @@ Timeout, lost response or unexpected failure after an attempt begins means `unkn
 
 `omnilodge_recover` checks the same active connection, account, company, approved operation and current capability permissions, then reconciles only supported committed receipts. A verified receipt can recover a lost successful API response without running the assignment workflow again. An in-flight transaction returns immediately as in-flight. Missing, mismatched, unsupported or unverifiable evidence never establishes rollback or authorizes another attempt. The original error reference and independent audit history remain available.
 
-Receipt adapters cover internal staff assignments, queued saved-template emails and event wristband assignment/release database commits. A queued-email receipt does not prove provider delivery. These adapters do not claim a charge, public-post or provider rollback outcome. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
+Receipt adapters cover internal staff assignments, queued saved-template emails, event wristband assignment/release and incoming-staff follow-up reassignment database commits. A queued-email receipt does not prove provider delivery. These adapters do not claim a charge, public-post or provider rollback outcome. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
 
 ## Reviewed wristband releases and recovery
 
@@ -268,3 +268,41 @@ The real PostgreSQL fixture uses the actual task-automation migrations, OAuth,
 middleware and controllers. It verifies a multi-page retained task cohort,
 independent counts, assistant-manager visibility, current module/page revocation,
 assignment choices and unchanged task, queue, assignment and log history.
+
+## Reviewed incoming-staff task reassignment
+
+`tasks.reassign_staff_followup` changes the person and/or date of one pending
+incoming-staff approval task. It retains the existing Task Planner page,
+view/update module permissions, manager role and company-wide scope. It requires
+an active standard template explicitly included by the enabled staff rule, the
+current staff approval and an active approved target person. Booking follow-ups,
+completed/waived dashboard tasks and stale source/manual dates are refused.
+
+The preview displays the source person and approval, template configuration,
+current responsibility/date and evidence count/points without exposing private
+evidence paths. It discloses creation of a dashboard log if one does not yet
+exist. Human approval binds the exact review hash and reason. The controller
+rechecks the same source inside its business transaction with shared locks on
+configuration, people, staff profile, approval and template, followed by task/log
+row locks. Saved automation rules and Task Planner timezone are required so
+configuration changes cannot race a missing-row fallback. Transactional snapshots
+use the existing configuration service and never reveal secrets or change caches.
+
+An existing dashboard log keeps its evidence and points. This action records a
+manual person override rather than changing the schedule. Changing the date adds
+a manual date override; leaving the date unchanged preserves its existing policy
+and a missed dashboard status. It does not complete a task or send email/WhatsApp;
+normal Task Planner push reminders may notify the new assignee.
+
+The task change, dashboard log, native audit and fifth supported transactional
+business-receipt adapter commit together. Lost acknowledgement recovery checks
+that receipt without replaying the change; no receipt leaves an uncertain action
+unresolved. Receipt failure rolls back the task/log/audit transaction. Ordinary
+non-MCP task actions retain their prior response and behaviour.
+
+The disposable PostgreSQL fixture uses real migrations, OAuth, middleware,
+controllers and foreign keys with outbound jobs disabled. It verifies source
+races, live permission revocation, actual lock fencing and compatible FK checks,
+evidence/points preservation, pending/missed semantics, idempotency, uncertain
+response recovery and receipt-failure rollback. It creates no production staff
+tasks or assignments and is not real ChatGPT approval evidence.

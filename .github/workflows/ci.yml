@@ -160,7 +160,7 @@ jobs:
       - name: Test authenticated MCP and event routing against isolated PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
-        run: node --import tsx --test --test-concurrency=1 integration-tests/mcp-oauth.test.mjs integration-tests/mcp-actions.test.mjs integration-tests/mcp-maintenance.test.mjs integration-tests/mcp-catalog.test.mjs integration-tests/mcp-scheduling.test.mjs integration-tests/mcp-scheduling-writes.test.mjs integration-tests/mcp-shift-requests.test.mjs integration-tests/mcp-finance.test.mjs integration-tests/mcp-messages.test.mjs integration-tests/mcp-counter-routing.test.mjs integration-tests/mcp-reviews.test.mjs integration-tests/mcp-search-console.test.mjs integration-tests/mcp-counter-snapshots.test.mjs integration-tests/mcp-task-planner.test.mjs integration-tests/event-routing.test.mjs
+        run: node --import tsx --test --test-concurrency=1 integration-tests/mcp-oauth.test.mjs integration-tests/mcp-actions.test.mjs integration-tests/mcp-maintenance.test.mjs integration-tests/mcp-catalog.test.mjs integration-tests/mcp-scheduling.test.mjs integration-tests/mcp-scheduling-writes.test.mjs integration-tests/mcp-shift-requests.test.mjs integration-tests/mcp-finance.test.mjs integration-tests/mcp-messages.test.mjs integration-tests/mcp-counter-routing.test.mjs integration-tests/mcp-reviews.test.mjs integration-tests/mcp-search-console.test.mjs integration-tests/mcp-counter-snapshots.test.mjs integration-tests/mcp-task-planner.test.mjs integration-tests/mcp-staff-task-reassignment.test.mjs integration-tests/event-routing.test.mjs
 
       - name: Test storefront cache queue against isolated PostgreSQL
         env:

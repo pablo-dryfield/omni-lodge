@@ -25,6 +25,8 @@ test('reviewed staff follow-up reassignment preserves evidence, source guards an
     }
     const qi=sequelize.getQueryInterface();await up({context:qi});await receiptUp({context:qi});await taskUp({context:qi});await dashboardUp({context:qi});
     await sequelize.query('ALTER TABLE am_task_logs ADD CONSTRAINT synthetic_log_user_fk FOREIGN KEY(user_id) REFERENCES users(id), ADD CONSTRAINT synthetic_log_template_fk FOREIGN KEY(template_id) REFERENCES am_task_templates(id)');
+    const {readConfigValueSnapshot}=await import('../src/services/configService.ts');
+    await sequelize.transaction(async transaction=>{const fallback=await readConfigValueSnapshot('SCHED_TZ',transaction);assert.equal(fallback.source.stored,false);assert.equal(typeof fallback.value,'string');await assert.rejects(readConfigValueSnapshot('GOOGLE_REFRESH_TOKEN',transaction),error=>error.status===403);});
     for(const [id,slug]of [[1,'admin'],[2,'manager'],[3,'assistant-manager'],[4,'volunteer'],[5,'partner'],[6,'owner']]){
       await models.UserType.create({id,slug,name:slug,status:true});await models.User.create({id,username:'synthetic-staff-move-'+id,firstName:'Synthetic',lastName:String(id),email:`synthetic-staff-move-${id}@example.invalid`,password:randomBytes(32).toString('base64url'),status:true,approved:true,userTypeId:id});
     }
@@ -34,7 +36,7 @@ test('reviewed staff follow-up reassignment preserves evidence, source guards an
     const view=await models.Action.create({name:'View',key:'view'}),update=await models.Action.create({name:'Update',key:'update'});
     for(const userTypeId of [1,2,3,4,5,6]){await models.RolePagePermission.create({userTypeId,pageId:page.id,canView:true,status:true});for(const actionId of [view.id,update.id])await models.RoleModulePermission.create({userTypeId,moduleId:module.id,actionId,allowed:true,status:true});}
     await models.UserTypeProductType.create({userTypeId:6,productTypeId:700});
-    for(const [key,value]of [['MCP_INTEGRATION_ENABLED','true'],['MCP_WRITES_ENABLED','true'],['MCP_COMPANY_ID',randomUUID()]])await models.ConfigValue.create({key,value});
+    for(const [key,value]of [['MCP_INTEGRATION_ENABLED','true'],['MCP_WRITES_ENABLED','true'],['MCP_COMPANY_ID',randomUUID()],['SCHED_TZ','Europe/Warsaw']])await models.ConfigValue.create({key,value});
     const templates=[];for(const name of ['Synthetic arrival follow-up','Synthetic second follow-up'])templates.push(await models.AssistantManagerTaskTemplate.create({name,scheduleConfig:{requireShift:false,points:3},createdBy:1}));
     const rule={id:'synthetic-arrival-rule',name:'Synthetic arrival tasks',enabled:true,kind:'staff_approval',startDate:'2026-12-01',platforms:[],productIds:[],staffTypes:['volunteer'],offsetDays:3,shiftTemplateIds:[99],shiftRoleSlugs:['manager'],instructions:'Synthetic internal follow-up',dateAnchor:'arrival',taskTemplates:templates.map(t=>({templateId:Number(t.id),titleSuffix:'Follow-up'}))};
     await models.ConfigValue.create({key:'TASK_AUTOMATION_RULES',value:JSON.stringify([rule])});
@@ -60,6 +62,9 @@ test('reviewed staff follow-up reassignment preserves evidence, source guards an
     const cap='tasks.reassign_staff_followup',input={taskId:Number(tasks[0].id),userId:3,taskDate:'2027-01-03',reason:'Synthetic planned person and date change'};
     const count=async(table,where='')=>Number((await sequelize.query(`SELECT count(*)::int AS count FROM ${table}${where}`))[0][0].count);
     for(const token of [readOnly,...tokens.slice(2)])await assert.rejects(prepareMcpOperation(token,cap,input,randomUUID()),/scope|allow|role|authorize|permission/);
+    await models.ConfigValue.destroy({where:{key:'SCHED_TZ'}});
+    await assert.rejects(prepareMcpOperation(tokens[0],cap,input,'staff-task-missing-saved-timezone'),error=>error.status===409);assert.equal(await count('am_task_logs'),0);assert.equal(await count('mcp_business_receipts'),0);
+    await models.ConfigValue.create({key:'SCHED_TZ',value:'Europe/Warsaw'});
     const prepared=await prepareMcpOperation(tokens[0],cap,input,'staff-task-first');assert.equal(await count('am_task_logs'),0);assert.equal(await count('mcp_business_receipts'),0);
     assert.equal(prepared.before.sourcePerson.name,'Synthetic Arrival');
     await assert.rejects(executeMcpOperation(tokens[0],prepared.id),/approv/i);await approveOwnMcpOperation(prepared.id,1,true,prepared.previewHash);
@@ -97,6 +102,7 @@ test('reviewed staff follow-up reassignment preserves evidence, source guards an
         `UPDATE am_task_templates SET is_active=false WHERE id=${templates[0].id}`,
         `UPDATE task_automation_approvals SET staff_type='long_term' WHERE id=${approval.id}`,
         "UPDATE config_values SET value='[]' WHERE key='TASK_AUTOMATION_RULES'",
+        "UPDATE config_values SET value='Europe/London' WHERE key='SCHED_TZ'",
         `UPDATE task_automation_items SET task_date='2027-01-08' WHERE id=${tasks[0].id}`,
         `UPDATE am_task_logs SET meta='{}' WHERE id=${logId}`,
       ])await assert.rejects(probe.query(sql),error=>error.code==='55P03');
@@ -110,6 +116,11 @@ test('reviewed staff follow-up reassignment preserves evidence, source guards an
     await sequelize.query("UPDATE task_automation_items SET kind='booking_review' WHERE id=:id",{replacements:{id:tasks[1].id}});
     await assert.rejects(prepareMcpOperation(tokens[0],cap,{...input,taskId:Number(tasks[1].id),reason:'Synthetic booking task refusal'},'staff-task-booking-refused'),error=>error.status===409);
     await sequelize.query("UPDATE task_automation_items SET kind='staff_approval' WHERE id=:id",{replacements:{id:tasks[1].id}});assert.equal(await count('mcp_business_receipts'),3);await log.reload();assert.deepEqual(log.meta.evidenceItems,[evidence]);assert.equal(log.meta.points,3);
+    await sequelize.query("UPDATE task_automation_items SET meta=meta || '{\"sourceTaskDate\":\"2027-01-10\"}'::jsonb WHERE id=:id",{replacements:{id:tasks[1].id}});
+    await assert.rejects(prepareMcpOperation(tokens[0],cap,{...input,taskId:Number(tasks[1].id),taskDate:'2027-01-02',reason:'Synthetic inconsistent date refusal'},'staff-task-source-date-refused'),error=>error.status===409);assert.equal(await count('mcp_business_receipts'),3);
+    await log.update({status:'missed'});const ownerOnly=await prepareMcpOperation(tokens[0],cap,{...input,userId:2,taskDate:'2027-01-07',reason:'Synthetic owner-only missed-task change'},'staff-task-owner-only');
+    assert.equal(ownerOnly.before.dashboard.status,'missed');assert.ok(ownerOnly.effects.some(effect=>effect.includes('keeps its existing source/manual policy')));await approveOwnMcpOperation(ownerOnly.id,1,true,ownerOnly.previewHash);
+    const assigned=await executeMcpOperation(tokens[0],ownerOnly.id);assert.equal(assigned.status,'succeeded',JSON.stringify(assigned));assert.equal(assigned.result.data.task.dashboard.status,'missed');assert.equal(assigned.result.data.task.dashboard.userId,2);assert.equal(assigned.result.data.task.taskDate,'2027-01-07');assert.equal(await count('mcp_business_receipts'),4);await log.reload();assert.deepEqual(log.meta.evidenceItems,[evidence]);assert.equal(log.meta.points,3);
   }finally{
     if(server)await new Promise(resolve=>server.close(resolve));if(sequelize)await sequelize.close();await admin.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid()',[database]);await admin.query(`DROP DATABASE IF EXISTS "${database}"`);await admin.end();
   }

@@ -10,7 +10,7 @@ test('staff reassignment requires current manager/page/view/update and has a tra
   expect(capability.moduleAction).toEqual(['am-task-management','view']);expect(capability.moduleActions).toEqual([['am-task-management','update']]);
   expect(capability.risk).toBe('high-impact');expect(capability.recovery).toBe('transactional-database-receipt-v1');
   for(const extra of [{actorId:1},{ownerMode:'schedule'},{resetDate:true},{meta:{}},{expectedReviewHash:'forged'},{status:'completed'},{approved:true}])expect(capability.input.safeParse({...input,...extra}).success).toBe(false);
-  for(const change of [{taskDate:'2026-02-29'},{userId:0},{taskId:-1},{reason:'no'}])expect(capability.input.safeParse({...input,...change}).success).toBe(false);
+  for(const change of [{taskDate:'2026-02-29'},{taskDate:'0000-01-01'},{userId:0},{taskId:-1},{reason:'no'}])expect(capability.input.safeParse({...input,...change}).success).toBe(false);
 });
 
 test('preview fixes the request and source guard, and discloses dashboard creation and future push reminders',async()=>{
@@ -21,7 +21,7 @@ test('preview fixes the request and source guard, and discloses dashboard creati
 });
 
 test('existing evidence stays on the linked log and an incomplete source review cannot prepare a mutation',async()=>{
-  jest.mocked(callMcpApi).mockResolvedValueOnce({status:200,data:{...source,before:{taskId:10,dashboard:{id:5,evidenceCount:1,points:3}}}});
-  expect((await capability.preview!('synthetic-access',input)).effects[0]).toMatch(/same dashboard log/);
+  jest.mocked(callMcpApi).mockResolvedValueOnce({status:200,data:{...source,before:{taskId:10,taskDate:input.taskDate,dashboard:{id:5,evidenceCount:1,points:3}}}});
+  const preview=await capability.preview!('synthetic-access',input);expect(preview.effects[0]).toMatch(/same dashboard log/);expect(preview.effects.join(' ')).toMatch(/keeps its existing source\/manual policy/);
   jest.mocked(callMcpApi).mockResolvedValueOnce({status:200,data:{...source,sourceHash:'invalid'}});await expect(capability.preview!('synthetic-access',input)).rejects.toThrow('usable source review');
 });
