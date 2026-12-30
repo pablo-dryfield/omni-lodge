@@ -43,3 +43,12 @@ it('does not offer approval or execution for an uncertain previous attempt',asyn
   show('/mcp/actions/'+operation);expect(await screen.findByText(/Do not repeat this action/)).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Approve This Exact Action'})).not.toBeInTheDocument();expect(api.post).not.toHaveBeenCalled();
 });
+it('shows the actual saved email in an isolated preview without sending or auto-approving it',async()=>{
+  api.get.mockResolvedValue({data:{id:operation,capability:'messages.send_saved_email',status:'prepared',expiresAt:'2099-12-31T12:00:00Z',previewHash:'b'.repeat(64),summary:'Queue saved email for booking #7',before:{},change:{recipient:'guest@example.test',account:'primary',bookingId:7,subject:'Your meeting point',textBody:'Meet at the confirmed point',htmlBody:'<html><body><script>window.parent.alert(1)</script><img src="https://tracker.invalid/private"><p>Meet at the confirmed point</p></body></html>',reason:'Requested reminder'},effects:[],errorReference:null}});
+  show('/mcp/actions/'+operation);
+  const frame=await screen.findByTitle('Reviewed Email Preview');
+  expect(frame).toHaveAttribute('sandbox','');expect(frame).toHaveAttribute('referrerpolicy','no-referrer');
+  expect(frame.getAttribute('srcdoc')).toContain("default-src 'none'");expect(frame.getAttribute('srcdoc')).toContain('img-src data:');
+  expect(screen.getByText('guest@example.test')).toBeInTheDocument();expect(screen.getByText('Your meeting point')).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();expect(screen.queryByRole('img',{hidden:true})).not.toBeInTheDocument();
+});

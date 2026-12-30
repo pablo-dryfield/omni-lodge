@@ -1,5 +1,6 @@
 import type { WhatsAppMessageDraft } from './whatsappMessagePolicy.js';
 import type { EmailDraft } from './emailTemplates.js';
+import type { BookingEmailQrAttachment } from './bookingEmailQrAttachment.js';
 export type MessageChannel = "email" | "whatsapp";
 export type MetaInboxChannel = "messenger" | "instagram";
 export type InboxChannel = MessageChannel | MetaInboxChannel;
@@ -51,6 +52,8 @@ export type MessageContent = {
   revoked?: boolean;
 };
 export type DispatchPayload = {
+  // Server-generated, frozen with the reviewed rendered individual email.
+  bookingQrAttachment?: BookingEmailQrAttachment;
   whatsapp?: WhatsAppMessageDraft;
   whatsappBookingId?: number;
   templateDelivery?: Record<string,unknown>;

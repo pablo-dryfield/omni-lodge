@@ -65,6 +65,7 @@ The host accepts an explicit UI-server runtime file list. Public MCP metadata fo
 5. Complete actual ChatGPT acceptance, including denied cross-account/product access, source-change rejection, disconnect and uncertain-outcome handling. Static schemas and SDK tests are not live ChatGPT evidence.
 
 Emergency suspension uses `MCP_INTEGRATION_ENABLED=false` or the separate write switch. Preserve state while investigating; no automatic replay is part of recovery. The migration refuses rollback if connection, operation or audit history exists. Database restore and host rollback remain in the separately authorized management workflow, never an AI SQL/shell capability.
+
 ## Finance read capabilities
 
 Finance adapters use the existing `/api/finance` controllers through single-use
@@ -94,3 +95,44 @@ Finance API middleware/controllers in a fresh disposable PostgreSQL database to
 verify pagination, permission revocation, redaction, product-scoped reporting and
 absence of business writes. This does not claim live ChatGPT acceptance or
 coverage of Finance write workflows.
+
+## Message Center reads and reviewed individual email
+
+Retained conversation, ingestion, delivery, group, automation and invitation reads
+use the existing company-wide Message Center permission boundary. They do not
+mark messages read, change opt-in, import Gmail history or refresh Meta inboxes.
+Provider refresh, files, replies, broadcasts and automation mutation still need
+their corresponding reviewed adapters; the new reads are not those workflows.
+
+`messages.preview_saved_email` renders one active saved template for one actual
+booking without a campaign or provider send. The tool input cannot contain React
+source. `messages.send_saved_email` prepares an immutable review showing the real
+recipient, subject, rendered message and optional existing booking QR. The
+browser preview uses an isolated sandbox and a policy blocking external resources
+and scripts. Human approval remains separate from execution.
+
+`includeBookingQr` is optional and defaults to false. When enabled, the existing
+platform-specific QR policy generates the image locally. Preview and submission
+check the same rendered hash; a PNG with a verified digest is frozen in the
+encrypted campaign and sent as a related inline MIME attachment. Nothing is
+uploaded to Meta. This does not change WhatsApp reminders or their scheduling.
+
+The reviewed queue transaction locks/rechecks the booking, contact, product and
+saved-template snapshots and stores the queue result receipt in the same commit.
+Normal UI requests retain their previous call shape and do not manufacture MCP
+receipts. A recovered result proves **queued**, never sent/delivered/read. The
+existing queue retains its provider restrictions, unique message identity and
+non-retry behaviour for ambiguous sends.
+
+For capabilities with a compiled business-intent projection, `input_hash` stores
+that intent while the encrypted canonical input binds exact idempotency-key
+reuse. The saved-email intent includes the normalized recipient, account, booking
+and rendered-content hash, excluding generated dispatch IDs and internal labels.
+Changing only those IDs/labels cannot bypass pending/unknown or recent-completion
+duplicate protection. Existing capabilities keep their prior complete-input hash.
+
+Local verification uses synthetic bookings, actual OAuth and Message Center API
+middleware, local QR generation and a simulated lost acknowledgement after queue
+commit. It checks read access, immediate permission revocation, source races,
+duplicate identities, exact approval, unchanged read state and receipt recovery.
+Provider sends and background jobs remain disabled in that fixture.

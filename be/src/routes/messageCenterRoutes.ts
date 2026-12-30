@@ -1,4 +1,7 @@
 import {withMediaCapacity} from '../services/messageCenter/mediaCapacity.js';
+import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
+import { renderEmailDispatchDraft } from '../services/messageCenter/emailBookingQr.js';
+import EmailTemplate from '../models/EmailTemplate.js';
 import {metaInboxConfig,metaInboxAsset} from '../services/messageCenter/metaInboxStore.js';
 import {metaInboxContext,metaInboxConnectionHealth,assertMetaConversation,syncMetaInboxConversations,syncMetaInboxConversation} from '../services/messageCenter/metaInboxRead.js';
 import {prepareMetaInboxReply,sendMetaInboxReply,metaInboxReplyResult,reviewMetaInboxReply,metaInboxReplyAttempts} from '../services/messageCenter/metaInboxSend.js';
@@ -11,7 +14,7 @@ import multer from 'multer';
 import {storeWhatsAppMedia,readWhatsAppMedia,bookingQrPreview,whatsAppUploadLimit} from '../services/messageCenter/whatsappMedia.js';
 import {renderWhatsAppDraft} from '../services/messageCenter/whatsappDraft.js';
 import {whatsappConnection} from '../services/messageCenter/whatsapp.js';
-import { emailVariableFields, searchEmailTemplateBookings, normalizeEmailDraft, renderEmailDraft } from '../services/messageCenter/emailTemplates.js';
+import { emailVariableFields, searchEmailTemplateBookings, normalizeEmailDraft } from '../services/messageCenter/emailTemplates.js';
 import { Router, type Response, type NextFunction } from "express";
 import { randomUUID } from "node:crypto";
 import authMiddleware from "../middleware/authMiddleware.js";
@@ -224,13 +227,23 @@ router.patch('/templates/email/:templateId',route('update',async(req,res)=>updat
 router.get('/templates/email/variables',route('view',async(_req,res)=>res.json({fields:emailVariableFields()})));
 router.get('/templates/email/bookings',route('view',async(req,res)=>res.json(await searchEmailTemplateBookings(textField(req.query.q,100,'Booking search')))));
 router.post('/templates/email/preview',route('view',async(req,res)=>{
-  const draft=await normalizeEmailDraft(req,{...req.body.template,bookingId:req.body.bookingId});
-  const rendered=await renderEmailDraft(draft,undefined,!draft.bookingId);
+  let template = req.body.template;
+  if (!template && req.body.templateId !== undefined) {
+    const id = Number(req.body.templateId);
+    if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400,'Choose an existing email template.');
+    const saved = await EmailTemplate.findByPk(id);
+    if (!saved?.isActive) throw new HttpError(409,'This email template is inactive or missing.');
+    template = { templateId: id, templateType: saved.templateType, subjectTemplate: saved.subjectTemplate, bodyTemplate: saved.bodyTemplate };
+  }
+  const draft=await normalizeEmailDraft(req,{...template,bookingId:req.body.bookingId});
+  if (req.body.includeBookingQr !== undefined && typeof req.body.includeBookingQr !== 'boolean') throw new HttpError(400,'Choose whether to include a booking QR.');
+  const rendered=await renderEmailDispatchDraft(draft,req.body.includeBookingQr===true,!draft.bookingId);
   res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
 }));
 router.post('/templates/email/draft-preview',route('view',async(req,res)=>{
   const draft=await normalizeEmailDraft(req,req.body.draft);
-  const rendered=await renderEmailDraft(draft,undefined,!draft.bookingId);
+  if (req.body.includeBookingQr !== undefined && typeof req.body.includeBookingQr !== 'boolean') throw new HttpError(400,'Choose whether to include a booking QR.');
+  const rendered=await renderEmailDispatchDraft(draft,req.body.includeBookingQr===true,!draft.bookingId);
   res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
 }));
 router.get(
@@ -299,7 +312,7 @@ router.get(
 router.get('/booking-contact/:id', route('view', async (req,res) => {
   const id=Number(req.params.id);
   if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,'Invalid booking.');
-  res.json(await bookingMailboxContact(id));
+  res.json(await bookingMailboxContact(id,req.query.includeSourceSnapshot==='1'));
 }));
 router.get(
   "/booking-conversations/:id",
@@ -653,7 +666,8 @@ router.get(
 router.post(
   "/campaigns",
   route("create", async (req, res) => {
-    const result = await submitDispatch(req, req.body);
+    const mcpContext = getVerifiedMcpWriteContext(req, 'messages.send_saved_email');
+    const result = mcpContext ? await submitDispatch(req, req.body, mcpContext) : await submitDispatch(req, req.body);
     await audit(req, "dispatch.submitted", result.id, {
       status: result.status,
     });

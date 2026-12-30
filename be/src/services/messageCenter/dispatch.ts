@@ -1,6 +1,12 @@
 import { normalizeWhatsAppMessage } from './whatsappMessagePolicy.js';
+import type { VerifiedMcpWriteContext } from '../mcp/delegation.js';
+import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from '../mcp/businessReceipts.js';
 import { normalizeTemplateDelivery } from './whatsappDraft.js';
 import { normalizeEmailDraft, renderEmailDraft } from './emailTemplates.js';
+import { renderEmailDispatchDraft } from './emailBookingQr.js';
+import EmailTemplate from '../../models/EmailTemplate.js';
+import { bookingEmailSourceSnapshot } from './emailSourceSnapshot.js';
+import { emailTemplateSourceDigest } from './emailTemplateSnapshot.js';
 import { randomUUID } from "node:crypto";
 import sequelize from "../../config/database.js";
 import HttpError from "../../errors/HttpError.js";
@@ -68,7 +74,12 @@ export const audienceFingerprint = (recipients: AudienceRecipient[]) =>
 export async function submitDispatch(
   req: AuthenticatedRequest,
   raw: Record<string, unknown>,
+  mcpContext?: VerifiedMcpWriteContext,
 ) {
+  if (mcpContext && (mcpContext.capability !== 'messages.send_saved_email' || mcpContext.userId !== req.authContext?.id
+    || raw.channel !== 'email' || raw.kind !== 'individual')) {
+    throw new HttpError(403, 'Use the exact reviewed individual email action.');
+  }
   const id = requireUuid(raw.id),
     channel = channelOf(raw.channel),
     criteria = normalizeCriteria(raw.criteria ?? {}),
@@ -104,6 +115,10 @@ export async function submitDispatch(
     payload.emailDraft = await normalizeEmailDraft(req, value.emailDraft);
     if (kind === 'broadcast') delete payload.emailDraft.bookingId;
     if (kind === 'individual') payload.emailPreviewHash=textField(value.emailPreviewHash,100,'Email preview',true);
+  }
+  if (value.includeBookingQr !== undefined && (typeof value.includeBookingQr !== 'boolean'
+    || channel !== 'email' || kind !== 'individual' || mode !== 'new' || !payload.emailDraft?.bookingId)) {
+    throw new HttpError(400, 'Booking QR attachments require a new individual email with an actual booking.');
   }
   if (!payload.whatsapp && !payload.emailDraft && !payload.text && !payload.templateId && !payload.templateName)
     throw new HttpError(400, "Write a message or choose a WhatsApp template.");
@@ -159,9 +174,10 @@ export async function submitDispatch(
     return { id, status: previous.status };
   }
   if (payload.emailDraft && kind === 'individual') {
-    const rendered=await renderEmailDraft(payload.emailDraft);
+    const rendered=await renderEmailDispatchDraft(payload.emailDraft, value.includeBookingQr === true);
     if (payload.emailPreviewHash!==payloadHash(rendered)) throw new HttpError(409,'The template or booking details changed. Preview the email again before sending.');
     payload.text=rendered.textBody;payload.html=rendered.htmlBody??undefined;payload.subject=rendered.subject;
+    if ('bookingQrAttachment' in rendered) payload.bookingQrAttachment = rendered.bookingQrAttachment;
   }
   let recipients: AudienceRecipient[];
   if (kind === "broadcast") {
@@ -224,6 +240,18 @@ export async function submitDispatch(
   )
     throw new HttpError(400, "Recipient group not found.");
   await sequelize.transaction(async (transaction) => {
+    if (mcpContext) {
+      await beginMcpBusinessMutation(mcpContext, transaction);
+      const draft = payload.emailDraft;
+      if (!draft?.bookingId || !draft.templateId || !/^[a-f0-9]{64}$/.test(String(value.expectedBookingSourceDigest))
+        || !/^[a-f0-9]{64}$/.test(String(value.expectedTemplateSourceDigest))) throw new HttpError(400, 'Use the exact reviewed booking and saved email template.');
+      const snapshot = await bookingEmailSourceSnapshot(draft.bookingId, transaction);
+      const template = await EmailTemplate.findByPk(draft.templateId, { transaction, lock: transaction.LOCK.UPDATE });
+      if (snapshot.sourceDigest !== value.expectedBookingSourceDigest || !template?.isActive
+        || emailTemplateSourceDigest(template) !== value.expectedTemplateSourceDigest) {
+        throw new HttpError(409, 'The booking, contact, meeting-point product or saved template changed. Review a fresh email preview.');
+      }
+    }
     await rows(
       `INSERT INTO message_center_campaigns(id,name,channel,account_key,kind,group_id,criteria,payload_encrypted,request_hash,status,created_by) VALUES(:id,:name,:channel,:account,:kind,:group,CAST(:criteria AS jsonb),CAST(:payload AS jsonb),:hash,'queued',:actor) RETURNING id`,
       {
@@ -253,6 +281,7 @@ export async function submitDispatch(
         },
         transaction,
       );
+    if (mcpContext) await recordMcpBusinessReceipt(mcpContext, { status: 202, data: { id, status: 'queued' } }, transaction);
   });
   return { id, status: "queued" };
 }
