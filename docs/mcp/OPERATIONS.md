@@ -160,3 +160,30 @@ middleware, local QR generation and a simulated lost acknowledgement after queue
 commit. It checks read access, immediate permission revocation, source races,
 duplicate identities, exact approval, unchanged read state and receipt recovery.
 Provider sends and background jobs remain disabled in that fixture.
+
+## Retained reviews and staff credit reads
+
+`reviews.archive`, `reviews.trends`, `reviews.month_lock` and
+`reviews.credit_summary` use the normal review archive routes. Every request
+requires the Reviews page and review-counter-management view permission; the
+normal API also denies external portal and product-scoped accounts from these
+company-wide records. An ordinary internal reader with these permissions does
+not need administrator privileges.
+
+Archive pagination is explicit (page and pageSize), and text search preserves
+the saved Civitatis language variants. A platform slug may be a configured custom
+source. Deleted review references, manual categories, shared staff credit and
+existing month locks keep their normal semantics. These reads do not refresh
+providers, start sync runs, assign reviews, mark deletions, lock months or settle
+payouts. Review comments and raw provider text remain untrusted data.
+
+Credit-summary dates use the existing Warsaw attribution. Its separate
+trendSnapshots context still covers the API's recent 90 days; it is not a second
+filter of the selected credit period. Daily trend source totals and archive
+fallbacks remain distinguishable; an unavailable provider total stays null.
+
+Local real-PostgreSQL verification uses actual OAuth, middleware and review
+controllers with synthetic data. It checks pagination, language-variant search,
+custom sources, shared/manual/deleted credit, lock reads, credential redaction,
+immediate permission revocation and unchanged review/assignment/snapshot records.
+It does not claim a new provider sync or live ChatGPT acceptance.
