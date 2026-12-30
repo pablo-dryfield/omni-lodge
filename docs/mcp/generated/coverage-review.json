@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "6d593b4210154994c02108f577f4f996918ca075f5f970b3f091285d5d7b466c",
+  "sourceDigest": "e9ff1dbe3a859954234ee59254f27869d27447da9be1326f5898bd523d2fa9e2",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -14550,14 +14550,16 @@
         "route(\"view\", inline:Boolean,json,map,metaInboxConfig,metaInboxConnectionHealth,readMetaApiConfig)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.meta_status"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:110"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:113"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/sync\":a916ccc0",
@@ -14584,7 +14586,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:116"
+      "source": "be/src/routes/messageCenterRoutes.ts:119"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/conversations/:id/refresh\":25870108",
@@ -14611,7 +14613,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:120"
+      "source": "be/src/routes/messageCenterRoutes.ts:123"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/meta/conversations/:id\":0263fea1",
@@ -14638,7 +14640,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:123"
+      "source": "be/src/routes/messageCenterRoutes.ts:126"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/meta/conversations/:id/replies\":5eee5ec9",
@@ -14658,14 +14660,16 @@
         "route(\"view\", inline:json,metaInboxReplyAttempts,offset,requireUuid)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.meta_reply_attempts"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:130"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:133"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/replies/prepare\":26e1cf84",
@@ -14692,7 +14696,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:131"
+      "source": "be/src/routes/messageCenterRoutes.ts:134"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/meta/replies/:id\":494396ae",
@@ -14719,7 +14723,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:132"
+      "source": "be/src/routes/messageCenterRoutes.ts:135"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/replies/:id/send\":997de427",
@@ -14746,7 +14750,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:133"
+      "source": "be/src/routes/messageCenterRoutes.ts:136"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/replies/:id/review\":1cc9b23a",
@@ -14773,7 +14777,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:134"
+      "source": "be/src/routes/messageCenterRoutes.ts:137"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/media\":9e84310b",
@@ -14800,7 +14804,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:135"
+      "source": "be/src/routes/messageCenterRoutes.ts:138"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/meta/conversations/:id/messages/:provider/attachments/:index\":4de951be",
@@ -14827,7 +14831,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:142"
+      "source": "be/src/routes/messageCenterRoutes.ts:145"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/conversations/:id/bookings/preview\":27d92ed8",
@@ -14854,7 +14858,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:147"
+      "source": "be/src/routes/messageCenterRoutes.ts:150"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/meta/conversations/:id/bookings\":c0cd12d4",
@@ -14881,7 +14885,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:148"
+      "source": "be/src/routes/messageCenterRoutes.ts:151"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:DELETE:\"/meta/conversations/:id/bookings/:bookingId\":539c9af0",
@@ -14908,7 +14912,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:149"
+      "source": "be/src/routes/messageCenterRoutes.ts:152"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/staff-invitations\":800d0d91",
@@ -14928,14 +14932,16 @@
         "route(\"view\", inline:json,offset,staffInvitationSettings)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.staff_invitations"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:150"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:153"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:PUT:\"/staff-invitations\":6f912ca8",
@@ -14962,7 +14968,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:153"
+      "source": "be/src/routes/messageCenterRoutes.ts:156"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/staff-invitations/template\":f141869c",
@@ -14991,7 +14997,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:156"
+      "source": "be/src/routes/messageCenterRoutes.ts:159"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/automations/fields\":07be051e",
@@ -15011,14 +15017,16 @@
         "route(\"view\", inline:filter,getTaskAutomationRules,json,map)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.automation_fields"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:160"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:163"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/automations\":49a894ea",
@@ -15038,14 +15046,16 @@
         "route(\"view\", inline:json,offset,rows,slice)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.automations"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:164"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:167"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/automations/preview\":c32c0551",
@@ -15072,7 +15082,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:168"
+      "source": "be/src/routes/messageCenterRoutes.ts:171"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/automations\":82def618",
@@ -15099,7 +15109,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:173"
+      "source": "be/src/routes/messageCenterRoutes.ts:176"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:PATCH:\"/automations/:id\":540a2b04",
@@ -15126,7 +15136,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:176"
+      "source": "be/src/routes/messageCenterRoutes.ts:179"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/automations/:id/history\":24b0afa0",
@@ -15146,14 +15156,16 @@
         "route(\"view\", inline:json,listAutomationHistory,offset)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.automation_history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:181"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:184"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/whatsapp/usage\":08846007",
@@ -15180,7 +15192,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:184"
+      "source": "be/src/routes/messageCenterRoutes.ts:187"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/whatsapp/media\":3726aec0",
@@ -15207,7 +15219,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:185"
+      "source": "be/src/routes/messageCenterRoutes.ts:188"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/whatsapp/media/:id\":29a6f4c9",
@@ -15234,7 +15246,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:191"
+      "source": "be/src/routes/messageCenterRoutes.ts:194"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/whatsapp/preview\":5f735d7e",
@@ -15261,7 +15273,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:196"
+      "source": "be/src/routes/messageCenterRoutes.ts:199"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/whatsapp/meta-media/:id\":24be7f2d",
@@ -15288,7 +15300,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:201"
+      "source": "be/src/routes/messageCenterRoutes.ts:204"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/whatsapp/bookings/:id/qr\":f3f8a790",
@@ -15317,7 +15329,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/messageCenterRoutes.ts:209"
+      "source": "be/src/routes/messageCenterRoutes.ts:212"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/conversations/:id/messages/:provider/read\":3e872def",
@@ -15344,7 +15356,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:212"
+      "source": "be/src/routes/messageCenterRoutes.ts:215"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/templates/email\":c4b01f27",
@@ -15373,7 +15385,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/messageCenterRoutes.ts:221"
+      "source": "be/src/routes/messageCenterRoutes.ts:224"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email\":7026dfcc",
@@ -15400,7 +15412,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:222"
+      "source": "be/src/routes/messageCenterRoutes.ts:225"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:PATCH:\"/templates/email/:templateId\":cf06a074",
@@ -15427,7 +15439,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:223"
+      "source": "be/src/routes/messageCenterRoutes.ts:226"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/templates/email/variables\":87ca833d",
@@ -15447,14 +15459,16 @@
         "route(\"view\", inline:emailVariableFields,json)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.email_variables"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:224"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:227"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/templates/email/bookings\":51803797",
@@ -15474,17 +15488,19 @@
         "route(\"view\", inline:json,searchEmailTemplateBookings,textField)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.email_booking_search"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:225"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:228"
     },
     {
-      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/preview\":82e95ff6",
+      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/preview\":b9baa5d2",
       "module": "messageCenter",
       "pageCandidates": [],
       "action": "POST /api/message-center/templates/email/preview",
@@ -15498,20 +15514,22 @@
         "apiLimiter => rateLimit(…)",
         "authMiddleware",
         "inline:next,setHeader",
-        "route(\"view\", inline:json,normalizeEmailDraft,payloadHash,renderEmailDraft)"
+        "route(\"view\", inline:Number,findByPk,isSafeInteger,json,normalizeEmailDraft,payloadHash,renderEmailDispatchDraft)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.preview_saved_email"
+      ],
       "eligibility": "eligible",
-      "risk": "high-impact",
+      "risk": "read",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:226"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:229"
     },
     {
-      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/draft-preview\":82e95ff6",
+      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/draft-preview\":407383ce",
       "module": "messageCenter",
       "pageCandidates": [],
       "action": "POST /api/message-center/templates/email/draft-preview",
@@ -15525,7 +15543,7 @@
         "apiLimiter => rateLimit(…)",
         "authMiddleware",
         "inline:next,setHeader",
-        "route(\"view\", inline:json,normalizeEmailDraft,payloadHash,renderEmailDraft)"
+        "route(\"view\", inline:json,normalizeEmailDraft,payloadHash,renderEmailDispatchDraft)"
       ],
       "fields": [],
       "mcpTool": [],
@@ -15535,7 +15553,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:231"
+      "source": "be/src/routes/messageCenterRoutes.ts:243"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/options\":661d62a4",
@@ -15555,14 +15573,16 @@
         "route(\"view\", inline:getWhatsAppSourceStatus,hasBackupGmailAccount,json,options)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.options"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:236"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:249"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/whatsapp/templates\":627eca44",
@@ -15582,14 +15602,16 @@
         "route(\"view\", inline:json,whatsappTemplates)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.whatsapp_templates"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:246"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:259"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/email/imports\":022e4abf",
@@ -15609,14 +15631,16 @@
         "route(\"view\", inline:importInbox,json,mailbox,textField)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.email_imports"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:252"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:265"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/email/imports/:id\":c2a3e0ad",
@@ -15636,14 +15660,16 @@
         "route(\"view\", inline:Number,importPreview,isSafeInteger,json)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.email_import"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:267"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:280"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/email/open\":9c62bbb5",
@@ -15670,7 +15696,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:276"
+      "source": "be/src/routes/messageCenterRoutes.ts:289"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/conversations/:id/bookings\":7b9024cc",
@@ -15690,14 +15716,16 @@
         "route(\"view\", inline:conversationBookings,json,offset,requireUuid)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.conversation_bookings"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:288"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:301"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/booking-contact/:id\":421ddd6d",
@@ -15717,14 +15745,16 @@
         "route(\"view\", inline:Number,bookingMailboxContact,isSafeInteger,json)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.booking_contact"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:299"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:312"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/booking-conversations/:id\":082929f2",
@@ -15753,7 +15783,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/messageCenterRoutes.ts:304"
+      "source": "be/src/routes/messageCenterRoutes.ts:317"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/booking-conversations/:id/refresh\":58669888",
@@ -15780,7 +15810,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:320"
+      "source": "be/src/routes/messageCenterRoutes.ts:333"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/booking-deliveries/:id\":6a253d7d",
@@ -15800,14 +15830,16 @@
         "route(\"view\", inline:Number,bookingDeliveryHistory,channelOf,isSafeInteger,json,offset)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.booking_deliveries"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:325"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:338"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/task-context/:id\":f4f893c9",
@@ -15827,14 +15859,16 @@
         "route(\"view\", inline:Number,assertAutomationLogAccess,findByPk,isSafeInteger,json,requireUuid,rows)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.task_context"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:330"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:343"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/conversations\":2934f72d",
@@ -15854,14 +15888,16 @@
         "route(\"view\", inline:contactKey,inboxChannelOf,isMetaInboxChannel,join,json,map,metaAccount,metaInboxAsset,metaInboxContext,normalizeAddress,offset,push,replace,rows,slice,textField)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.conversations"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:342"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:355"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/email/sync\":fe2e5d1a",
@@ -15888,7 +15924,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:388"
+      "source": "be/src/routes/messageCenterRoutes.ts:401"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/conversations/:id\":c908d2aa",
@@ -15908,14 +15944,16 @@
         "route(\"view\", inline:assertMetaConversation,conversation,conversationDetail,emailOriginalUrl,find,ingestionDetails,isFinite,isMetaInboxChannel,json,mailbox,map,metaInboxContext,parse,push,requireUuid,syncEmailThread,textField)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.conversation"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "read",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:433"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:446"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/conversations/:id/read\":c6f3586d",
@@ -15942,7 +15980,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:515"
+      "source": "be/src/routes/messageCenterRoutes.ts:528"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:PATCH:\"/conversations/:id/contact\":2cb61e59",
@@ -15969,7 +16007,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:527"
+      "source": "be/src/routes/messageCenterRoutes.ts:540"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/conversations/:id/attachments/:messageId/:attachmentId\":6eb4c004",
@@ -15996,7 +16034,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:549"
+      "source": "be/src/routes/messageCenterRoutes.ts:562"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/audience/preview\":f8559068",
@@ -16023,7 +16061,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:566"
+      "source": "be/src/routes/messageCenterRoutes.ts:579"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/groups\":ea93f62b",
@@ -16043,14 +16081,16 @@
         "route(\"view\", inline:channelOf,json,rows)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.recipient_groups"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:579"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:592"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/groups\":69c40293",
@@ -16077,7 +16117,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:590"
+      "source": "be/src/routes/messageCenterRoutes.ts:603"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:PUT:\"/groups/:id\":adf0fea1",
@@ -16104,7 +16144,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:611"
+      "source": "be/src/routes/messageCenterRoutes.ts:624"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:DELETE:\"/groups/:id\":39e0bbde",
@@ -16131,7 +16171,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:626"
+      "source": "be/src/routes/messageCenterRoutes.ts:639"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/campaigns\":07a605c7",
@@ -16160,7 +16200,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/messageCenterRoutes.ts:637"
+      "source": "be/src/routes/messageCenterRoutes.ts:650"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:GET:\"/campaigns/:id\":20d7282a",
@@ -16189,10 +16229,10 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/messageCenterRoutes.ts:647"
+      "source": "be/src/routes/messageCenterRoutes.ts:660"
     },
     {
-      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/campaigns\":7c52e896",
+      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/campaigns\":a1fa3e52",
       "module": "messageCenter",
       "pageCandidates": [],
       "action": "POST /api/message-center/campaigns",
@@ -16206,17 +16246,19 @@
         "apiLimiter => rateLimit(…)",
         "authMiddleware",
         "inline:next,setHeader",
-        "route(\"create\", inline:audit,json,status,submitDispatch)"
+        "route(\"create\", inline:audit,getVerifiedMcpWriteContext,json,status,submitDispatch)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "messages.send_saved_email"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:653"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/messageCenterRoutes.ts:666"
     },
     {
       "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/campaigns/:id/action\":7a4578b3",
@@ -16243,7 +16285,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/messageCenterRoutes.ts:663"
+      "source": "be/src/routes/messageCenterRoutes.ts:677"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/status\":d54dbb38",

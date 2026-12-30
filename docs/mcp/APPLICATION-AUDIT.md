@@ -1,6 +1,6 @@
 # Application audit and coverage review
 
-Source digest: `6d593b4210154994c02108f577f4f996918ca075f5f970b3f091285d5d7b466c`. Inventory and contract registration do not enable operations or establish production readiness.
+Source digest: `e9ff1dbe3a859954234ee59254f27869d27447da9be1326f5898bd523d2fa9e2`. Inventory and contract registration do not enable operations or establish production readiness.
 
 All active TS/JS application sources, frontend routes and controls, controller/service call sites, models/relationships, jobs, configuration definitions and native/operations supporting files were scanned. The standalone management server and Go adapter are included. Historical copies, dependencies, tests and compiled output are excluded from active runtime actions.
 
@@ -235,7 +235,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 
 | Surface | Count |
 | --- | ---: |
-| files | 2225 |
+| files | 2231 |
 | supportingFiles | 100 |
 | routes | 1151 |
 | mounts | 173 |
@@ -249,10 +249,10 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | permissions | 411 |
 | configuration | 365 |
 | nonExpressOperations | 53 |
-| handlers | 13271 |
+| handlers | 13281 |
 
 ## Verification status
 
-There are 118 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
+There are 139 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
 
 The inventory parser regression test covers exported router selection, re-export barrels, router factories, middleware path and order, management UI controls and non-Express supporting files. The isolated OAuth and MCP client harness covers PKCE, account/company boundaries, one-use delegation, explicit approval, stale previews, duplicate attempts and uncertain outcomes. Every eligible row remains pending final contract/module/live verification until its adapter and safeguards are verified.
