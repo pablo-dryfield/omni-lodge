@@ -5,6 +5,7 @@ import sequelize from '../config/database.js';
 import Booking from '../models/Booking.js';
 import Product from '../models/Product.js';
 import AssistantManagerTaskTemplate from '../models/AssistantManagerTaskTemplate.js';
+import AssistantManagerTaskLog from '../models/AssistantManagerTaskLog.js';
 import AuditLog from '../models/AuditLog.js';
 import User from '../models/User.js';
 import HttpError from '../errors/HttpError.js';
@@ -17,7 +18,10 @@ import { automationTaskDate, validTaskDate } from '../services/taskAutomationRea
 import { getTaskAutomationRules, getTaskOwnerCandidates, processTaskAutomationQueue, synchronizeBookingTasksNow,
   type AutomationTask } from '../services/taskAutomationService.js';
 import { updateConfigValue } from '../services/configService.js';
-import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY } from '../config/taskAutomationConfig.js';
+import { parseTaskAutomationRules, TASK_AUTOMATION_RULES_KEY, type TaskAutomationRule } from '../config/taskAutomationConfig.js';
+import {getVerifiedMcpWriteContext} from '../services/mcp/delegation.js';
+import {beginMcpBusinessMutation,recordMcpBusinessReceipt} from '../services/mcp/businessReceipts.js';
+import {readStaffTaskReassignmentReview,reviewStaffTaskReassignment} from '../services/staffTaskReassignmentReviewService.js';
 
 const roleKey = (req: AuthenticatedRequest) => (req.authContext?.roleSlug ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
 const manager = (req: AuthenticatedRequest) => ['admin', 'administrator', 'owner', 'manager', 'mgr'].includes(roleKey(req));
@@ -81,19 +85,33 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
     const [initial] = await select<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id', { id });
     if (!initial) throw new HttpError(404, 'Task not found.');
     await assertTaskScope(req, initial);
-    await sequelize.transaction(async transaction => {
-      if (initial.booking_id) {
-        const source = await Booking.findByPk(initial.booking_id, { transaction, lock: transaction.LOCK.UPDATE });
-        if (source?.productId != null) await requireProductAccess(req, source.productId);
-        else if (await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'The booking is outside your current product scope.');
-        if (body.action === 'complete') await synchronizeBookingTasksNow(Number(initial.booking_id), transaction);
+    const mcpContext=getVerifiedMcpWriteContext(req,'tasks.reassign_staff_followup');
+    const outcome=await sequelize.transaction(async transaction => {
+      let task:AutomationTask,rule:TaskAutomationRule|undefined;
+      if(mcpContext){
+        if(!manager(req)||body.action!=='reschedule'||body.ownerMode!=='person'||body.resetDate!==undefined
+          ||Object.keys(body).some(key=>!['action','ownerMode','userId','taskDate','reason','expectedUpdatedAt','expectedReviewHash'].includes(key))
+          ||typeof body.expectedReviewHash!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedReviewHash)
+          ||typeof body.reason!=='string'||body.reason.trim().length<5||body.reason.length>2000)
+          throw new HttpError(400,'Use the exact reviewed staff-task reassignment.');
+        await beginMcpBusinessMutation(mcpContext,transaction);
+        const reviewed=await reviewStaffTaskReassignment({taskId:id,userId:body.userId,taskDate:body.taskDate},transaction,true);
+        if(reviewed.review.sourceHash!==body.expectedReviewHash)throw new HttpError(409,'This staff task or its source changed. Prepare it again.');
+        task=reviewed.task;rule=reviewed.rule;
+      }else{
+        if (initial.booking_id) {
+          const source = await Booking.findByPk(initial.booking_id, { transaction, lock: transaction.LOCK.UPDATE });
+          if (source?.productId != null) await requireProductAccess(req, source.productId);
+          else if (await getAllowedProductTypeIds(req) !== null) throw new HttpError(403, 'The booking is outside your current product scope.');
+          if (body.action === 'complete') await synchronizeBookingTasksNow(Number(initial.booking_id), transaction);
+        }
+        const [existing] = await sequelize.query<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id FOR UPDATE', { type: QueryTypes.SELECT, replacements: { id }, transaction });
+        if (!existing) throw new HttpError(404, 'Task not found.');
+        task=existing;
       }
-      const [task] = await sequelize.query<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id FOR UPDATE', { type: QueryTypes.SELECT, replacements: { id }, transaction });
-      if (!task) throw new HttpError(404, 'Task not found.');
       await assertTaskScope(req, task);
       if (String(body.expectedUpdatedAt) !== new Date(task.updated_at).toISOString()) throw new HttpError(409, 'This task changed. Refresh before trying again.');
-      const rules = await getTaskAutomationRules();
-      const rule = rules.find(r => r.id === task.rule_id && r.enabled);
+      if(!mcpContext){const rules=await getTaskAutomationRules();rule=rules.find(r=>r.id===task.rule_id&&r.enabled);}
       if (!rule) throw new HttpError(409, 'This automation rule is disabled. Enable it before changing its tasks.');
       let status = task.status, meta = { ...task.meta }, owner = task.owner_id, assignment = task.shift_assignment_id, taskDate = task.task_date;
       const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
@@ -138,13 +156,31 @@ export async function updateAutomationTask(req: AuthenticatedRequest, res: Respo
       } else throw new HttpError(400, 'Unknown task action.');
       await sequelize.query('UPDATE task_automation_items SET status=:status,task_date=:taskDate,meta=CAST(:meta AS jsonb),owner_id=:owner,shift_assignment_id=:assignment,completed_at=CASE WHEN :status = \'completed\' THEN NOW() ELSE NULL END,completed_by=CASE WHEN :status = \'completed\' THEN :actor ELSE NULL END,updated_at=NOW() WHERE id=:id',
         { replacements: { id, status, taskDate, meta: JSON.stringify(meta), owner, assignment, actor }, transaction });
-      await syncAutomationTaskLog({ ...task, status, task_date: taskDate, meta, owner_id: owner, shift_assignment_id: assignment }, rule, transaction);
+      const nextTask={ ...task, status, task_date: taskDate, meta, owner_id: owner, shift_assignment_id: assignment };
+      await syncAutomationTaskLog(nextTask, rule, transaction);
       await AuditLog.create({ actorId: actor, action: 'task-automation.' + body.action, entity: 'task_automation_item', entityId: String(id),
         metaJson: { previousStatus: task.status, status, previousOwnerId: task.owner_id, ownerId: owner, previousDate: task.task_date, taskDate, reason } }, { transaction });
       if (task.booking_id) await synchronizeBookingTasksNow(Number(task.booking_id), transaction);
+      const dashboard=mcpContext&&nextTask.task_log_id?await AssistantManagerTaskLog.findByPk(nextTask.task_log_id,{attributes:['id','status','userId','taskDate'],transaction}):null;
+      if(mcpContext&&!dashboard)throw new HttpError(409,'The reassigned dashboard task could not be verified.');
+      const result=mcpContext?{success:true,task:{id:String(id),taskDate,ownerId:owner,ownerMode:'person',status,taskLogId:nextTask.task_log_id??null,dashboard:dashboard?.get({plain:true})}}:{success:true};
+      if(mcpContext)await recordMcpBusinessReceipt(mcpContext,{status:200,data:result},transaction);
+      return result;
     });
-    res.json({ success: true });
+    res.json(outcome);
   } catch (error) { fail(res, error); }
+}
+
+export async function getStaffTaskReassignmentReview(req:AuthenticatedRequest,res:Response):Promise<void>{
+  try{
+    if(!manager(req))throw new HttpError(403,'A manager must review a staff-task reassignment.');
+    if(Object.keys(req.query).some(key=>!['userId','taskDate'].includes(key))||typeof req.query.userId!=='string'
+      ||!/^[1-9]\d*$/.test(req.query.userId)||typeof req.query.taskDate!=='string')throw new HttpError(400,'Choose an existing person and task date.');
+    const id=idOf(req),[task]=await select<AutomationTask>('SELECT * FROM task_automation_items WHERE id=:id',{id});
+    if(!task)throw new HttpError(404,'Task not found.');await assertTaskScope(req,task);
+    res.setHeader('Cache-Control','private, no-store');
+    res.json(await readStaffTaskReassignmentReview({taskId:id,userId:Number(req.query.userId),taskDate:req.query.taskDate}));
+  }catch(error){fail(res,error);}
 }
 
 export async function getAutomationTaskReassignment(req: AuthenticatedRequest, res: Response): Promise<void> {

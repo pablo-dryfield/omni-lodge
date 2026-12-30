@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "865057a0e3c0f4554bcbe989dc39f8e97420a3560d9ad8a99176bd77ac9ddfe0",
+  "sourceDigest": "22a6092fe971fb5519a332ad8ba6e448de171ca7e8a9d9b5a52cf876d1bad719",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -3196,6 +3196,39 @@
       "source": "be/src/routes/assistantManagerTaskRoutes.ts:44"
     },
     {
+      "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/automations/tasks/:id/staff-reassignment-review\":f2c8ec23",
+      "module": "assistantManagerTask",
+      "pageCandidates": [],
+      "action": "GET /api/assistantManagerTasks/automations/tasks/:id/staff-reassignment-review",
+      "backend": [
+        "be/src/controllers/taskAutomationController.ts#getStaffTaskReassignmentReview"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "managerGuard => requireRoles([\"admin\",\"owner\",\"manager\",\"assistant-manager\"])",
+        "getStaffTaskReassignmentReview",
+        "assertTaskScope(req, task)"
+      ],
+      "fields": [
+        "query.taskDate",
+        "query.userId"
+      ],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:45"
+    },
+    {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PATCH:\"/automations/tasks/:id\":85e41299",
       "module": "assistantManagerTask",
       "pageCandidates": [],
@@ -3216,17 +3249,20 @@
         "assertTaskScope(req, initial)",
         "assertTaskScope(req, task)",
         "requireProductAccess(req, …)",
+        "requireId(…)",
         "requireProductTypeAccess(req, …)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "tasks.reassign_staff_followup"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:45"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:46"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/automations/synchronize\":8ff93e52",
@@ -3257,7 +3293,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:46"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:47"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PUT:\"/automations/rules\":83ed1f3f",
@@ -3289,7 +3325,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:47"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:48"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/bootstrap\":6c101da8",
@@ -3321,7 +3357,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:49"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:50"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/templates\":e70b7bf5",
@@ -3352,7 +3388,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:50"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:51"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/cerebro-links/options\":0fe6a23f",
@@ -3381,7 +3417,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:51"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:52"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/cerebro-links/item\":c6c31f1b",
@@ -3413,7 +3449,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:52"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:53"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/templates\":f8544e76",
@@ -3442,7 +3478,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:53"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:54"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PATCH:\"/templates/bulk-options\":a1c3562e",
@@ -3471,7 +3507,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:54"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:55"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PUT:\"/templates/:id\":18e8f2dd",
@@ -3502,7 +3538,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:55"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:56"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:DELETE:\"/templates/:id\":8097d37c",
@@ -3533,7 +3569,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:56"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:57"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/templates/:id/assignments\":020bd014",
@@ -3566,7 +3602,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:58"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:59"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/templates/:id/assignments\":6fd1bfdb",
@@ -3597,7 +3633,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:59"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:60"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/templates/assignments/bulk\":d77a2db6",
@@ -3629,7 +3665,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:60"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:61"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PUT:\"/templates/:id/assignments/:assignmentId\":5429db2c",
@@ -3661,7 +3697,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:61"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:62"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:DELETE:\"/templates/:id/assignments/:assignmentId\":e7b40ec3",
@@ -3693,7 +3729,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:62"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:63"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/logs\":61fcd56a",
@@ -3724,7 +3760,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:64"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:65"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/generate-preview\":df73f0a4",
@@ -3757,7 +3793,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:65"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:66"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/generate\":0c3e6d88",
@@ -3790,7 +3826,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:66"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:67"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/clear\":da10de06",
@@ -3822,7 +3858,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:67"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:68"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/sync-template-config\":0e93536e",
@@ -3855,7 +3891,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:68"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:69"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PUT:\"/logs/:id\":6a71c4fc",
@@ -3893,7 +3929,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:69"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:70"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:DELETE:\"/logs/:id\":bba4448e",
@@ -3925,7 +3961,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:70"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:71"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/manual\":fb493377",
@@ -3955,7 +3991,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:71"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:72"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PATCH:\"/logs/:id/manage\":de77662b",
@@ -3988,7 +4024,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:72"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:73"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PATCH:\"/logs/:id/meta\":13650018",
@@ -4021,7 +4057,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:73"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:74"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/logs/:id/evidence-files\":fb5c4886",
@@ -4059,7 +4095,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:74"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:75"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/logs/:id/evidence-files/:itemId/download\":066df8b4",
@@ -4093,7 +4129,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:75"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:76"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:GET:\"/push/config\":c2c1145b",
@@ -4122,7 +4158,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:77"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:78"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:PUT:\"/push/subscription\":499a417d",
@@ -4151,7 +4187,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:78"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:79"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:DELETE:\"/push/subscription\":c31ac3fc",
@@ -4180,7 +4216,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:79"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:80"
     },
     {
       "id": "be/src/routes/assistantManagerTaskRoutes.ts#router:POST:\"/push/test\":47aca2d2",
@@ -4209,7 +4245,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/assistantManagerTaskRoutes.ts:80"
+      "source": "be/src/routes/assistantManagerTaskRoutes.ts:81"
     },
     {
       "id": "be/src/routes/bookingBalancePublicRoutes.ts#router:GET:\"/result\":9033db6e",

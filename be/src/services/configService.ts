@@ -651,6 +651,21 @@ export const getConfigValue = (key: string): unknown => {
   return parseValue(definition, raw);
 };
 
+/** A transaction-bound, non-secret source snapshot for reviewed business actions.
+ * Uses the same registry, parsing and bootstrap/default fallbacks as ordinary
+ * configuration reads; it does not change the process cache or create overrides. */
+export const readConfigValueSnapshot = async (key: string, transaction: Transaction, lock = false): Promise<{
+  value: unknown; source: { key: string; stored: boolean; updatedAt: string | null; valueHash: string };
+}> => {
+  const definition = resolveDefinition(key);
+  if (definition.isSecret) throw new HttpError(403, 'Transactional business snapshots cannot expose credentials.');
+  const record = await ConfigValue.findByPk(key, { transaction, ...(lock ? { lock: transaction.LOCK.SHARE } : {}) });
+  const raw = record ? record.value : resolveFallbackRaw(definition);
+  return { value: parseValue(definition, raw), source: { key, stored: Boolean(record),
+    updatedAt: record?.updatedAt?.toISOString() ?? null,
+    valueHash: createHash('sha256').update(JSON.stringify(raw)).digest('hex') } };
+};
+
 const hasStoredConfigValue = (
   valueRecord: ConfigValue | null | undefined,
   isSecret: boolean,

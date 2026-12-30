@@ -1,5 +1,5 @@
 import express, { Router } from 'express';
-import { listAutomationTasks, updateAutomationTask, refreshAutomationTasks, saveAutomationRules, getAutomationTaskReassignment } from '../controllers/taskAutomationController.js';
+import { listAutomationTasks, updateAutomationTask, refreshAutomationTasks, saveAutomationRules, getAutomationTaskReassignment, getStaffTaskReassignmentReview } from '../controllers/taskAutomationController.js';
 import multer from 'multer';
 import authMiddleware from '../middleware/authMiddleware.js';
 import { requireRoles } from '../middleware/authorizationMiddleware.js';
@@ -42,6 +42,7 @@ const managerGuard = requireRoles(['admin', 'owner', 'manager', 'assistant-manag
 const upload = multer({ storage: multer.memoryStorage() });
 router.get('/automations/tasks', authMiddleware, managerGuard, listAutomationTasks);
 router.get('/automations/tasks/:id/reassignment', authMiddleware, managerGuard, getAutomationTaskReassignment);
+router.get('/automations/tasks/:id/staff-reassignment-review', authMiddleware, managerGuard, getStaffTaskReassignmentReview);
 router.patch('/automations/tasks/:id', authMiddleware, managerGuard, updateAutomationTask);
 router.post('/automations/synchronize', authMiddleware, managerGuard, refreshAutomationTasks);
 router.put('/automations/rules', authMiddleware, managerGuard, saveAutomationRules);

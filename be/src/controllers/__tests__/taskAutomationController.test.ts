@@ -1,4 +1,7 @@
 jest.mock('../../services/taskAutomationLogService.js', () => ({ syncAutomationTaskLog: jest.fn() }));
+jest.mock('../../services/mcp/delegation.js', () => ({ getVerifiedMcpWriteContext: jest.fn() }));
+jest.mock('../../services/mcp/businessReceipts.js', () => ({ beginMcpBusinessMutation: jest.fn(), recordMcpBusinessReceipt: jest.fn() }));
+jest.mock('../../services/staffTaskReassignmentReviewService.js', () => ({ readStaffTaskReassignmentReview: jest.fn(), reviewStaffTaskReassignment: jest.fn() }));
 jest.mock('../../config/database.js', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 jest.mock('../../models/Booking.js', () => ({ __esModule: true, default: { findByPk: jest.fn(), update: jest.fn() } }));
 jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findAll: jest.fn() } }));

@@ -11454,6 +11454,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/assistantManagerTaskRoutes.ts",
+      "key": "endpoint:be/src/routes/assistantManagerTaskRoutes.ts:4c7315ec240f99eae36e",
+      "detail": {
+        "method": "GET",
+        "path": "/automations/tasks/:id/staff-reassignment-review",
+        "paths": [
+          "/api/assistantManagerTasks/automations/tasks/:id/staff-reassignment-review"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "managerGuard => requireRoles([\"admin\",\"owner\",\"manager\",\"assistant-manager\"])",
+          "getStaffTaskReassignmentReview"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/assistantManagerTaskRoutes.ts",
       "key": "endpoint:be/src/routes/assistantManagerTaskRoutes.ts:4e1f48ca067437e8287e",
       "detail": {
         "method": "PUT",
