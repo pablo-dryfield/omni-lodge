@@ -3174,6 +3174,180 @@
       "backend": "GET /api/storefront-bank-transfer-orders"
     },
     {
+      "name": "counters.create_or_load",
+      "module": "Counters",
+      "description": "Review and create one exact departure counter, or open the same manager’s existing counter without changing it. Uses configured and canonical booking departure choices, timezone and daily-counter overlap rules. Requires an explicit product/date/time/manager. Does not change attendance, assign guides/wristbands, finalize a counter, submit a Night Report or waive tasks. Existing counter status and notes stay unchanged.",
+      "permission": "Existing Counters page and normal counter product/actor API boundaries; active approved target account",
+      "pageAnyOf": [
+        "counters"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "productId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "departureTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "date",
+          "productId",
+          "departureTime",
+          "userId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "counter": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "userId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "productId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "departureTime": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "departureTimeZone": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "platforms",
+                  "reservations",
+                  "final"
+                ]
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "date",
+              "userId",
+              "productId",
+              "departureTime",
+              "departureTimeZone",
+              "status",
+              "notes"
+            ],
+            "additionalProperties": false
+          },
+          "manager": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "product": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "created",
+          "counter",
+          "manager",
+          "product"
+        ],
+        "additionalProperties": false
+      },
+      "backend": "POST /api/counters",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
       "name": "catalog.addons",
       "module": "Add-Ons",
       "description": "Search and filter the permitted catalog with all/any conditions, stable multi-column sorting and selected columns. Pagination applies after filtering. Large API responses fail explicitly rather than reporting incomplete totals.",

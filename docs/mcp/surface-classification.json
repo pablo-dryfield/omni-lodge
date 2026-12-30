@@ -17070,6 +17070,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/counterRoutes.ts",
+      "key": "endpoint:be/src/routes/counterRoutes.ts:f7e35bfe7a445a29f58a",
+      "detail": {
+        "method": "POST",
+        "path": "/creation-preview",
+        "paths": [
+          "/api/counters/creation-preview"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "previewCounterCreation"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/counterRoutes.ts",
       "key": "endpoint:be/src/routes/counterRoutes.ts:fd391f1d0d650db9560c",
       "detail": {
         "method": "POST",

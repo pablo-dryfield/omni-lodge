@@ -123,7 +123,7 @@ Timeout, lost response or unexpected failure after an attempt begins means `unkn
 
 `omnilodge_recover` checks the same active connection, account, company, approved operation and current capability permissions, then reconciles only supported committed receipts. A verified receipt can recover a lost successful API response without running the assignment workflow again. An in-flight transaction returns immediately as in-flight. Missing, mismatched, unsupported or unverifiable evidence never establishes rollback or authorizes another attempt. The original error reference and independent audit history remain available.
 
-Receipt adapters cover internal staff assignments, queued saved-template emails, event wristband assignment/release and incoming-staff follow-up reassignment database commits. A queued-email receipt does not prove provider delivery. These adapters do not claim a charge, public-post or provider rollback outcome. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
+Receipt adapters cover internal staff assignments, queued saved-template emails, event wristband assignment/release, incoming-staff follow-up reassignment, unpaid bank-transfer booking creation and reviewed counter creation/opening database commits. A queued-email receipt does not prove provider delivery. These adapters do not claim a charge, public-post or provider rollback outcome. Other capabilities remain under their own pending recovery requirements. Receipt history is retained, and the migration refuses destructive rollback when receipts exist.
 
 ## Reviewed wristband releases and recovery
 
