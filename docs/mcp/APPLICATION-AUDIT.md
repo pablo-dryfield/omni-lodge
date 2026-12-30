@@ -1,6 +1,6 @@
 # Application audit and coverage review
 
-Source digest: `8fcd6c256c09acfb0d12704ecc406341a27e9f6ce713340e0d386702c2c90cb2`. Inventory and contract registration do not enable operations or establish production readiness.
+Source digest: `db13b58f085bdd0e87618e527b9abfba87c3707c75509cfd765320ee0a5baca0`. Inventory and contract registration do not enable operations or establish production readiness.
 
 All active TS/JS application sources, frontend routes and controls, controller/service call sites, models/relationships, jobs, configuration definitions and native/operations supporting files were scanned. The standalone management server and Go adapter are included. Historical copies, dependencies, tests and compiled output are excluded from active runtime actions.
 
@@ -235,7 +235,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 
 | Surface | Count |
 | --- | ---: |
-| files | 2218 |
+| files | 2219 |
 | supportingFiles | 100 |
 | routes | 1148 |
 | mounts | 173 |
@@ -249,10 +249,10 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | permissions | 408 |
 | configuration | 363 |
 | nonExpressOperations | 53 |
-| handlers | 13244 |
+| handlers | 13245 |
 
 ## Verification status
 
-There are 71 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
+There are 83 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
 
 The inventory parser regression test covers exported router selection, re-export barrels, router factories, middleware path and order, management UI controls and non-Express supporting files. The isolated OAuth and MCP client harness covers PKCE, account/company boundaries, one-use delegation, explicit approval, stale previews, duplicate attempts and uncertain outcomes. Every eligible row remains pending final contract/module/live verification until its adapter and safeguards are verified.
