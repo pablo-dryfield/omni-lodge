@@ -1,4 +1,5 @@
 import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP } from './storefrontCartFollowupConfig.js';
+import { MCP_CONFIG } from './mcpConfig.js';
 import {socialGalleryConfigDefinitions} from './socialGalleryConfig.js';
 import {metaApiConfigDefinitions} from './metaApiConfig.js';
 import {META_REVIEW_CONFIG} from './metaReviewConfig.js';
@@ -48,6 +49,7 @@ export type ConfigDefinition = {
 };
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
+  ...MCP_CONFIG,
   {
     key: 'EVENT_ROUTING_RULES', label: 'Event routes and wristband colours', category: 'Counters',
     valueType: 'json', defaultValue: '[]', impact: 'high',

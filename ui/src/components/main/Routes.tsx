@@ -21,6 +21,8 @@ import {
 } from "../../store/routeReducers";
 
 const MessageCenter = lazyRoute(() => import("../../pages/MessageCenter"), loadBookingsReducers);
+const McpConnections = lazy(() => import('../../pages/McpConnections'));
+const McpActionReview = lazy(() => import('../../pages/McpActionReview'));
 const Home = lazy(() => import("../../pages/Home"));
 const Guests = lazyRoute(() => import("../../pages/Guests"), loadGuestsReducers);
 const BookingsPage = lazyRoute(() => import("../../pages/BookingsPage"), loadBookingsReducers);
@@ -148,6 +150,9 @@ const Routes = () => {
         <Route path="/guests" element={<Guests title="Guests" />} />
         <Route path="/bookings" element={<BookingsPage title="Bookings" />} />
         <Route path="/message-center" element={<MessageCenter />} />
+        <Route path="/mcp/connect" element={<McpConnections />} />
+        <Route path="/mcp/connections" element={<McpConnections />} />
+        <Route path="/mcp/actions/:id" element={<McpActionReview />} />
         <Route path="/bookings/manifest" element={<BookingsManifestPage title="Bookings Manifest" />} />
         <Route path="/bookings/payment-links" element={<PaymentLinksPage />} />
         <Route path="/calendar" element={<AvailabilityCalendar />} />

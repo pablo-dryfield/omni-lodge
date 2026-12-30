@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { DataType } from 'sequelize-typescript';
 import ProductType from '../models/ProductType.js';
 import { ErrorWithMessage } from '../types/ErrorWithMessage.js';
+import HttpError from '../errors/HttpError.js';
+import {withCatalogVersion,catalogMutationData} from '../services/catalogMutationGuard.js';
 
 // Get All ProductTypes
 export const getAllProductTypes = async (req: Request, res: Response): Promise<void> => {
@@ -63,18 +65,20 @@ export const createProductType = async (req: Request, res: Response): Promise<vo
 export const updateProductType = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const [updated] = await ProductType.update(req.body, { where: { id } });
-
-    if (!updated) {
+    const updatedProductType=await withCatalogVersion(ProductType,id,req.body,async transaction=>{
+      const options=transaction?{transaction}:{};
+      const [updated]=await ProductType.update(catalogMutationData(req.body),{where:{id},...options});
+      return updated?ProductType.findByPk(id,options):null;
+    });
+    if (!updatedProductType) {
       res.status(404).json([{ message: 'ProductType not found' }]);
       return;
     }
 
-    const updatedProductType = await ProductType.findByPk(id);
     res.status(200).json([updatedProductType]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };
 
@@ -82,7 +86,7 @@ export const updateProductType = async (req: Request, res: Response): Promise<vo
 export const deleteProductType = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await ProductType.destroy({ where: { id } });
+    const deleted = await withCatalogVersion(ProductType,id,req.body??{},transaction=>ProductType.destroy({where:{id},...(transaction?{transaction}:{})}));
 
     if (!deleted) {
       res.status(404).json([{ message: 'ProductType not found' }]);
@@ -92,6 +96,6 @@ export const deleteProductType = async (req: Request, res: Response): Promise<vo
     res.status(204).send(); // Properly using send() for a 204 response
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };

@@ -1,6 +1,7 @@
 // A product-restricted account cannot opt into a company-wide endpoint by
 // adding a menu permission or crafting a request. New endpoints are denied
 // until their server-side isolation has been reviewed.
+import { mcpOwnAccessRoute } from './mcp/ownAccessPolicy.js';
 export const PRODUCT_SCOPED_PAGES = new Set([
   'dashboard', 'bookings', 'bookings-manifest', 'settings', 'settings-users', 'settings-products',
   'settings-product-prices', 'settings-product-addons', 'finance',
@@ -12,6 +13,7 @@ export const PRODUCT_SCOPED_MODULES = new Set([
 
 export type ScopedApiRoute = { resource: string; module?: string; id?: number; passthrough?: boolean; action?: string };
 export function productScopedApiRoute(method: string, path: string): ScopedApiRoute | null {
+  if(mcpOwnAccessRoute(method,path))return {resource:'mcp-own-access',passthrough:true};
   // Partner routes independently authorize exact company membership on every operation.
   // Product-scoped users receive no company-wide partner administration rights.
   if (/^\/api\/partners(?:\/|$)/.test(path)) return { resource: 'partners', passthrough: true };

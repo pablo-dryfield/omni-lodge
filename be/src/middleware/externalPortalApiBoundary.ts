@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
+import { mcpOwnAccessRoute } from '../services/mcp/ownAccessPolicy.js';
 
 export const isExternalPortalRole = (role: string | null | undefined): boolean =>
   ['affiliate', 'partner'].includes(String(role ?? '').trim().toLowerCase());
@@ -7,6 +8,7 @@ export const isExternalPortalRole = (role: string | null | undefined): boolean =
 /** External portal sessions cannot inherit staff APIs from a menu permission.
  * Company/user ownership is still checked inside every permitted portal route. */
 export function externalPortalApiAllowed(method: string, originalUrl: string): boolean {
+  if(mcpOwnAccessRoute(method,originalUrl))return true;
   const path = originalUrl.split('?')[0].replace(/\/+$/, '');
   if (/^\/api\/(?:partners|affiliates)(?:\/|$)/.test(path)) return true;
   if (path === '/api/session/account' && ['GET', 'PUT'].includes(method)) return true;

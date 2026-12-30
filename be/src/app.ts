@@ -1,4 +1,6 @@
 import messageCenterRoutes from './routes/messageCenterRoutes.js';
+import mcpOAuthRoutes from './routes/mcpOAuthRoutes.js';
+import mcpRoutes from './routes/mcpRoutes.js';
 import {ensureMessageCenterAccessControl} from './services/messageCenter/access.js';
 import {startMessageCenterJob} from './jobs/messageCenter.cron.js';
 import { startAdsAttributionJob } from './jobs/adsAttributionReconciliation.cron.js';
@@ -122,6 +124,7 @@ import {startSocialGalleryJob} from './jobs/socialGallery.cron.js';
 import {metaApiRoutes,metaApiWebhookRoutes} from './routes/metaApiRoutes.js';
 import {metaReviewRoutes,metaReviewPublicRoutes} from './routes/metaReviewRoutes.js';
 import {startMetaApiJob} from './jobs/metaApi.cron.js';
+import {startMcpMaintenanceJob} from './jobs/mcpMaintenance.cron.js';
 import {startSocialPublisherJob} from './jobs/socialPublisher.cron.js';
 import {socialPublisherRoutes,socialPublisherPublicRoutes} from './routes/socialPublisherRoutes.js';
 import clientErrorRoutes from './routes/clientErrorRoutes.js';
@@ -231,6 +234,7 @@ const ENABLE_AM_TASK_PUSH_CRON_JOBS = false;
 const startApplicationBackgroundJobs = (): void => {
   startSocialGalleryJob();
   startMetaApiJob();
+  startMcpMaintenanceJob();
   startSocialPublisherJob();
   startBookingBalanceJob();
   startMessageCenterJob();
@@ -361,6 +365,8 @@ app.use(
 app.use('/api/health', healthLimiter, healthRoutes);
 
 app.use('/api/', apiLimiter);
+app.use(mcpOAuthRoutes);
+app.use(mcpRoutes);
 
 app.use('/api/error-monitoring', errorMonitoringRoutes);
 

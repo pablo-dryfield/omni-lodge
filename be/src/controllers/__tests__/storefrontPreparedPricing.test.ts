@@ -6,6 +6,7 @@ jest.mock('../../models/Product.js', () => ({ __esModule: true, default: { findB
 jest.mock('../../models/StorefrontOrder.js', () => ({ __esModule: true, default: {} }));
 jest.mock('../../models/AuditLog.js', () => ({ __esModule: true, default: { create: jest.fn() } }));
 jest.mock('../../services/storefrontCommerceService.js', () => ({ quoteStorefrontCart: jest.fn() }));
+jest.mock('../../services/configService.js',()=>({...jest.requireActual('../../services/configService'),getConfigValue:jest.fn(()=>null),refreshConfigCacheKeys:jest.fn()}));
 jest.mock('../../services/storefrontSavedCartService.js', () => ({
   ...jest.requireActual('../../services/storefrontSavedCartService'), getUsableSavedCart: jest.fn(),
 }));
@@ -14,6 +15,7 @@ import AuditLog from '../../models/AuditLog';
 import Product from '../../models/Product';
 import { quoteStorefrontCart } from '../../services/storefrontCommerceService';
 import { getUsableSavedCart } from '../../services/storefrontSavedCartService';
+import {jsonDigest} from '../../utils/canonicalJson';
 import { createSavedCart, getPublicSavedCart, listSavedCarts, previewSavedCart } from '../storefrontSavedCartController';
 
 const quote = { currency: 'PLN', subtotal: 500, addonTotal: 0, calculatedAmountBeforeDiscount: 600,
@@ -88,4 +90,16 @@ it('retains the saved price when a customer opens the prepared link', async () =
   expect(res.json).toHaveBeenCalledWith({ preparedCart: expect.objectContaining({
     locked: true, quote: expect.objectContaining({ subtotal: 500, discountTotal: 50, total: 450 }),
   }) });
+});
+
+it('does not create a payment link when the approved price or contents changed',async()=>{
+  const res=response(),next=jest.fn();
+  await createSavedCart({...request(),body:{...request().body,expectedQuoteFingerprint:jsonDigest({...quote,total:400})}} as never,res as never,next);
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({status:409}));expect(StorefrontSavedCart.create).not.toHaveBeenCalled();
+});
+
+it('accepts an exact approved quote without changing existing pricing or audit behaviour',async()=>{
+  const res=response(),next=jest.fn();
+  await createSavedCart({...request(),body:{...request().body,expectedQuoteFingerprint:jsonDigest(quote)}} as never,res as never,next);
+  expect(next).not.toHaveBeenCalled();expect(StorefrontSavedCart.create).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,5 @@
 import { parseEventRoutingRules } from '../config/eventRoutingConfig.js';
+import { parseMcpRedirects } from '../config/mcpConfig.js';
 import { parseCartFollowupConfig } from '../config/storefrontCartFollowupConfig.js';
 import { parseAffiliateShortcuts } from '../config/affiliateLinkShortcuts.js';
 import { parseGygProductMappings } from '../config/getYourGuideApiConfig.js';
@@ -235,6 +236,10 @@ const validateValue = (definition: ConfigDefinition, raw: string | null): void =
   if (raw !== null && rules.format === 'event-routing-rules') {
     try { parseEventRoutingRules(raw); }
     catch(error) { throw new HttpError(400,error instanceof Error?error.message:'Invalid event routing rules.'); }
+  }
+  if (raw !== null && rules.format === 'mcp-oauth-redirects') {
+    try { parseMcpRedirects(raw); }
+    catch(error) { throw new HttpError(400,error instanceof Error?error.message:'Invalid OAuth redirects.'); }
   }
   if (raw !== null && rules.format === 'booking-origin-report-rules') {
     try { parseBookingOriginRules(raw); }

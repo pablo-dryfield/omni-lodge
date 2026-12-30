@@ -3,6 +3,8 @@ import type { NextFunction, Response } from 'express';
 import { Op } from 'sequelize';
 import sequelize from '../config/database.js';
 import HttpError from '../errors/HttpError.js';
+import {jsonDigest} from '../utils/canonicalJson.js';
+import {getConfigValue,refreshConfigCacheKeys} from '../services/configService.js';
 import AuditLog from '../models/AuditLog.js';
 import StorefrontOrder from '../models/StorefrontOrder.js';
 import StorefrontSavedCart from '../models/StorefrontSavedCart.js';
@@ -27,6 +29,11 @@ import {
 } from '../services/storefrontSavedCartService.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const paymentUrl=(id:string)=>{
+  const configured=String(getConfigValue('STOREFRONT_PUBLIC_URL')??'').trim()||'https://krawlthroughkrakow.com/store2';
+  const base=new URL(configured);if(base.username||base.password||base.search||base.hash||!(base.protocol==='https:'||process.env.NODE_ENV!=='production'&&base.protocol==='http:'&&['127.0.0.1','localhost'].includes(base.hostname)))throw new HttpError(503,'Configure a valid public storefront URL.');
+  base.pathname=base.pathname.replace(/\/+$/,'')+'/cart';base.searchParams.set('shared',id);return base.href;
+};
 
 const publicId = (value: unknown): string => {
   const normalized = String(value ?? '').trim();
@@ -55,6 +62,7 @@ const expirationDate = (body: Record<string, unknown>): Date => {
 const serialize = (savedCart: StorefrontSavedCart, orderPublicId: string | null = null, order: StorefrontOrder | null = null) => ({
   id: savedCart.id,
   publicId: savedCart.publicId,
+  paymentUrl:paymentUrl(savedCart.publicId),
   name: savedCart.name,
   status: savedCartStatus(savedCart),
   cart: savedCart.cart,
@@ -102,7 +110,8 @@ export const previewSavedCart = async (
     const result = await quoteInput(request.body?.cart, request.body?.amountBeforeDiscountOverride);
     await assertCartScope(request, result.cart);
     const upgrade = await previewPreparedBookingUpgrade(request, request.body?.bookingUpgrade, result.quote);
-    response.json({ ...result, quote: upgrade?.quote ?? result.quote });
+    const quote=upgrade?.quote??result.quote;
+    response.json({ ...result, quote,quoteFingerprint:jsonDigest(quote) });
   } catch (error) {
     next(error);
   }
@@ -116,10 +125,13 @@ export const createSavedCart = async (
   try {
     const userId = request.authContext?.id;
     if (!userId) throw new HttpError(401, 'Unauthorized.');
+    await refreshConfigCacheKeys(['STOREFRONT_PUBLIC_URL']);
+    paymentUrl('validation-only');
     const result = await quoteInput(request.body?.cart, request.body?.amountBeforeDiscountOverride);
     await assertCartScope(request, result.cart);
     const upgrade = await previewPreparedBookingUpgrade(request, request.body?.bookingUpgrade, result.quote);
     const quote = upgrade?.quote ?? result.quote;
+    if(request.body?.expectedQuoteFingerprint!==undefined&&(typeof request.body.expectedQuoteFingerprint!=='string'||request.body.expectedQuoteFingerprint!==jsonDigest(quote)))throw new HttpError(409,'The prepared booking price or contents changed. Review the current quote before creating the payment link.');
     const cart = result.cart;
     const customer = normalizeSavedCartCustomer(request.body?.customer);
     const defaultName = customer?.fullName || quote.items.map((item) => item.productName).join(' + ');
@@ -191,7 +203,7 @@ export const listSavedCarts = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    await expireSavedCarts();
+    if(request.query?.refreshExpiry!=='false')await expireSavedCarts();
     let rows = await StorefrontSavedCart.findAll({ order: [['createdAt', 'DESC']], limit: 250 });
     const allowed = await getAllowedProductTypeIds(request);
     if (allowed !== null) {

@@ -140,16 +140,21 @@ jobs:
       - name: Install backend dependencies
         run: npm ci --include=dev
 
+      - name: Check application capability classification
+        run: |
+          node --test ../scripts/mcp/audit-application.test.mjs ../scripts/mcp/check-classification.test.mjs
+          node ../scripts/mcp/check-classification.mjs
+
       - name: Type-check backend
         run: npm run check
 
       - name: Test backend
         run: npm test -- --runInBand
 
-      - name: Test shared event capacity and check-in against isolated PostgreSQL
+      - name: Test authenticated MCP and event routing against isolated PostgreSQL
         env:
           WORKSPACE_TEST_ADMIN_URL: postgresql://postgres:workspace-ci-only@127.0.0.1:5432/postgres
-        run: node --import tsx --test integration-tests/event-routing.test.mjs
+        run: node --import tsx --test --test-concurrency=1 integration-tests/mcp-oauth.test.mjs integration-tests/mcp-actions.test.mjs integration-tests/mcp-maintenance.test.mjs integration-tests/mcp-catalog.test.mjs integration-tests/event-routing.test.mjs
 
       - name: Test storefront cache queue against isolated PostgreSQL
         env:

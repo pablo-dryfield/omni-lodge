@@ -3,6 +3,8 @@ import { DataType } from 'sequelize-typescript';
 
 import PaymentMethod from '../models/PaymentMethod.js';
 import { ErrorWithMessage } from '../types/ErrorWithMessage.js';
+import HttpError from '../errors/HttpError.js';
+import {withCatalogVersion} from '../services/catalogMutationGuard.js';
 
 const buildPaymentMethodColumns = () => {
   const attributes = PaymentMethod.getAttributes();
@@ -56,31 +58,33 @@ export const createPaymentMethod = async (req: Request, res: Response): Promise<
 export const updatePaymentMethod = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
+    const data=await withCatalogVersion(PaymentMethod,id,req.body,async transaction=>{
+    const options=transaction?{transaction}:{};
     const [updated] = await PaymentMethod.update(
       {
         name: req.body.name,
         description: req.body.description ?? null,
       },
-      { where: { id } },
+      { where: { id },...options },
     );
-
-    if (!updated) {
+    return updated?PaymentMethod.findByPk(id,options):null;
+    });
+    if (!data) {
       res.status(404).json([{ message: 'Payment method not found' }]);
       return;
     }
 
-    const data = await PaymentMethod.findByPk(id);
     res.status(200).json([data]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };
 
 export const deletePaymentMethod = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await PaymentMethod.destroy({ where: { id } });
+    const deleted = await withCatalogVersion(PaymentMethod,id,req.body??{},transaction=>PaymentMethod.destroy({where:{id},...(transaction?{transaction}:{})}));
 
     if (!deleted) {
       res.status(404).json([{ message: 'Payment method not found' }]);
@@ -90,7 +94,7 @@ export const deletePaymentMethod = async (req: Request, res: Response): Promise<
     res.status(204).send();
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };
 

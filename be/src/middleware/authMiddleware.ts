@@ -18,28 +18,9 @@ import { isStaffPayoutReceiptAccessPayload } from '../services/staffPayoutReceip
 import { enforceProductScopedApiBoundary } from './productScopedApiBoundary.js';
 import { enforceExternalPortalApiBoundary } from './externalPortalApiBoundary.js';
 import { enforceMetaReviewerApiBoundary } from './metaReviewApiBoundary.js';
+import { normalizeRoleSlug } from '../utils/normalizeRoleSlug.js';
 
 dotenv.config();
-
-const normalizeRoleSlug = (value?: string | null): string | null => {
-  if (!value) {
-    return null;
-  }
-  const trimmed = value.trim().toLowerCase();
-  const withHyphens = trimmed.replace(/[\s_]+/g, '-');
-  const collapsed = withHyphens.replace(/-/g, '');
-
-  if (collapsed === 'administrator') {
-    return 'admin';
-  }
-  if (collapsed === 'assistantmanager' || collapsed === 'assistmanager') {
-    return 'assistant-manager';
-  }
-  if (collapsed === 'mgr' || collapsed === 'manager') {
-    return 'manager';
-  }
-  return withHyphens;
-};
 
 const authenticateJWT = async (
   req: AuthenticatedRequest,
@@ -82,6 +63,10 @@ const authenticateJWT = async (
       return;
     }
 
+    if(decoded.mcpGrantId!==undefined||decoded.aud==='omnilodge-mcp-api'){
+      const {consumeMcpDelegation}=await import('../services/mcp/delegation.js');
+      await consumeMcpDelegation(req,decoded);
+    }
     if (decoded.jti && !(await validLoginSession(decoded.jti, decoded.id))) {
       res.status(403).json({error:'Session expired. Please sign in again.'}); return;
     }
