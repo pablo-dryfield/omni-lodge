@@ -612,6 +612,29 @@
     {
       "kind": "configuration",
       "file": "be/src/config/appConfigRegistry.ts",
+      "key": "configuration:be/src/config/appConfigRegistry.ts:2e25372f6b0247da40b8",
+      "detail": {
+        "key": "SCHED_ASSIGNMENT_REVIEW_LIMIT",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
+      "file": "be/src/config/appConfigRegistry.ts",
       "key": "configuration:be/src/config/appConfigRegistry.ts:30cac2e616993bef1648",
       "detail": {
         "key": "DIRECT_BOOKINGS_EMAIL_FROM_NAME",
@@ -35714,6 +35737,36 @@
         "handlers": [
           "authMiddleware",
           "inline:createShiftChangeRequest,json,status"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/schedules.ts",
+      "key": "endpoint:be/src/routes/schedules.ts:6b2770f7d241c761c2ce",
+      "detail": {
+        "method": "POST",
+        "path": "/shift-assignments/review",
+        "paths": [
+          "/api/schedules/shift-assignments/review"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireRoles(MANAGER_ROLES)",
+          "inline:json,previewShiftAssignments,status"
         ],
         "guards": [
           "cookieParser()",

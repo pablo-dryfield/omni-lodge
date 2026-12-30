@@ -1,5 +1,8 @@
 import {z} from 'zod';
 import {read,query,noInput,positiveId as id,managerRoles,type Capability} from './contracts.js';
+import {reviewedAssignmentsSchema} from '../../utils/reviewedAssignments.js';
+import {callMcpApi} from './gateway.js';
+import HttpError from '../../errors/HttpError.js';
 
 export const isoScheduleWeek=z.string().regex(/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/,'Use an explicit ISO week such as 2026-W53.');
 const weekInput=z.strictObject({weekId:id});
@@ -7,6 +10,21 @@ const state=z.enum(['pending_partner','pending_manager','approved','denied','can
 const manager={module:'Schedules',pageAnyOf:['scheduling'],moduleAction:['scheduling-builder','view'] as [string,string],roles:managerRoles,permission:'Existing scheduling builder page/module, manager role and API account/product boundaries'};
 const own=(moduleSlug:string)=>({module:'Schedules',pageAnyOf:['scheduling'],moduleAction:[moduleSlug,'view'] as [string,string],permission:'Own account from the existing API authentication; no caller-supplied user identifier'});
 export const schedulingCapabilities:Capability[]=[
+  {
+    ...manager,name:'schedules.assign_staff',version:1,risk:'high-impact',
+    moduleActions:[['scheduling-builder','create']],
+    description:'Assign staff and guides to one existing unpublished schedule week. Shows exact people, roles and departure times before approval. Existing eligibility, availability, overlap and slot rules remain enforced. This does not publish or notify staff.',
+    backend:'POST /api/schedules/shift-assignments/bulk',
+    input:z.strictObject({assignments:reviewedAssignmentsSchema,reason:z.string().trim().min(3).max(2000)}),output:z.json(),
+    preview:async(accessToken,raw)=>{
+      const p=z.strictObject({assignments:reviewedAssignmentsSchema,reason:z.string().trim().min(3).max(2000)}).parse(raw);
+      const reviewed=await callMcpApi(accessToken,{capability:'schedules.assign_staff',method:'POST',path:'/api/schedules/shift-assignments/review',body:{assignments:p.assignments},write:false});
+      if(reviewed.status>=400)throw new HttpError(reviewed.status,'The application could not review these staff assignments.');
+      const before=z.looseObject({expectedSnapshot:z.string().regex(/^[a-f0-9]{64}$/),week:z.json(),proposed:z.array(z.json()),effects:z.array(z.string())}).parse(reviewed.data);
+      return {summary:`Assign ${p.assignments.length} staff/guide roles`,before,change:{assignments:before.proposed,reason:p.reason},effects:before.effects,guard:{snapshot:before.expectedSnapshot},
+        request:{capability:'schedules.assign_staff',method:'POST',path:'/api/schedules/shift-assignments/bulk',body:{assignments:p.assignments,expectedSnapshot:before.expectedSnapshot},write:true}};
+    },
+  },
   read({...manager,name:'schedules.lookup_week',description:'Look up an existing explicit ISO week without generating it, creating shifts or notifying staff. A missing week returns not found.',backend:'GET /api/schedules/weeks/lookup',input:z.strictObject({week:isoScheduleWeek}),path:p=>query('/api/schedules/weeks/lookup',p)}),
   read({...manager,name:'schedules.instances',description:'Read the existing shifts and assigned staff/guide roles for one week, including departure times. Does not assign, remove, publish or reopen anything.',backend:'GET /api/schedules/shift-instances',input:weekInput,path:p=>query('/api/schedules/shift-instances',p)}),
   read({...manager,name:'schedules.shift_types',description:'Read current scheduling shift-type definitions and their product mappings. Does not change them.',backend:'GET /api/schedules/shift-types',input:noInput,path:()=>'/api/schedules/shift-types'}),
