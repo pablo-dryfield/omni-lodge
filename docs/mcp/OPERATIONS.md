@@ -24,6 +24,14 @@ Execution compares the reviewed source digest inside the assignment transaction,
 
 This is creation of a reviewed assignment batch. Atomic reassignment, removal, schedule publication/reopening, notification delivery and verified recovery of unknown assignment outcomes remain separate pending workflows. Do not describe two independent operations as an atomic reassignment.
 
+### Reviewed shift change requests
+
+The four `schedules.*_change_request` actions cover creation (swap, takeover and drop), the affected participant's accept/decline response, participant cancellation, and a different manager's approve/deny decision. Each uses the existing scheduling page and swap module view plus create/update permissions. Actor identities come from authentication; a tool cannot supply requester, participant or manager identities. Existing active/stay/role/overlap restrictions and consent transitions remain enforced.
+
+Read-only review endpoints plan the same workflow without inserting a request, modifying a roster or dispatching notifications. The immutable preview shows current and original assignments, names, local departure times, timezone, status transitions and stored manager role-bundle policies. Reviewed execution locks relevant source rows and compares the source digest inside a serializable business transaction. Audit records for reviewed mutations are in that transaction. Existing normal UI calls retain their prior transaction and audit behaviour.
+
+Manager approval preserves assignment identities for swaps/takeovers, applies the saved task and salary bundle policy, and synchronizes event task owners on their original dates. An approved drop removes only the requested assignment. The normal post-commit notifications and approval acknowledgements still run; the action result does not establish their delivery. Uncertain actions must not be repeated automatically; verified capability-specific recovery receipts remain pending.
+
 Discovery returns compiled capability schemas. A read cannot become an arbitrary URL or HTTP-method proxy. A write creates an encrypted immutable preview and a durable idempotency record. The person approves the exact preview in their own account; approval is not an MCP capability. Execution rechecks source, request and capability versions. Existing service validation, object scope and transactions still run.
 
 One internal delegation binds the exact actor, grant, resource, method, path and body. It cannot authorize another request, and the token is never returned to the client. A mutation's delegation is unique to its operation. A repeated execute call returns the existing result rather than another attempt. The duplicate-intent guard also works across the same person's connections.
