@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "22a6092fe971fb5519a332ad8ba6e448de171ca7e8a9d9b5a52cf876d1bad719",
+  "sourceDigest": "885a14a23b847d400c14751f4cf14c56f0ca3c3d87fcefcf6b06afb83c104b8d",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -6971,13 +6971,15 @@
         "query.endDate",
         "query.startDate"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "channel_numbers.summary"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/channelNumbersRoutes.ts:13"
     },
     {
@@ -7002,13 +7004,15 @@
         "query.endDate",
         "query.startDate"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "channel_numbers.report"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/channelNumbersRoutes.ts:14"
     },
     {
@@ -7037,13 +7041,15 @@
         "query.productId",
         "query.startDate"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "channel_numbers.details"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/channelNumbersRoutes.ts:15"
     },
     {
@@ -17835,11 +17841,7 @@
         "authMiddleware",
         "getNightReportVenueSummary"
       ],
-      "fields": [
-        "query.endDate",
-        "query.period",
-        "query.startDate"
-      ],
+      "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
       "risk": "read",
@@ -33340,14 +33342,16 @@
         "inline:getVenueNumbersEntriesBootstrap,getVenueNumbersSummaryBootstrap,toLowerCase"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "venue_numbers.night_reports"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/venueNumbersRoutes.ts:11"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/venueNumbersRoutes.ts:12"
     },
     {
       "id": "be/src/routes/venueNumbersRoutes.ts#router:GET:\"/summary\":822ec051",
@@ -33375,7 +33379,37 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/venueNumbersRoutes.ts:18"
+      "source": "be/src/routes/venueNumbersRoutes.ts:19"
+    },
+    {
+      "id": "be/src/routes/venueNumbersRoutes.ts#router:GET:\"/summary-snapshot\":6fe00355",
+      "module": "venueNumbers",
+      "pageCandidates": [],
+      "action": "GET /api/venueNumbers/summary-snapshot",
+      "backend": [
+        "be/src/controllers/nightReportController.ts#getNightReportVenueSummarySnapshot"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "getNightReportVenueSummarySnapshot"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "venue_numbers.summary"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/venueNumbersRoutes.ts:20"
     },
     {
       "id": "be/src/routes/venueRoutes.ts#router:GET:\"/\":098e3ce0",
