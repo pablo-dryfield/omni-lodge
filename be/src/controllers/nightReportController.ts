@@ -2733,7 +2733,7 @@ export const deleteVenueCompensationCollectionLog = async (
   }
 };
 
-export const getNightReportVenueSummary = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+const loadNightReportVenueSummary = async (req: AuthenticatedRequest, res: Response, persistLedger: boolean): Promise<void> => {
   try {
     const allowedProductTypeIds = await getAllowedProductTypeIds(req);
     const periodParam = typeof req.query.period === 'string' ? req.query.period : undefined;
@@ -3250,7 +3250,7 @@ export const getNightReportVenueSummary = async (req: AuthenticatedRequest, res:
       };
     });
 
-    if (ledgerEligible && ledgerUpsertMap.size > 0) {
+    if (persistLedger && ledgerEligible && ledgerUpsertMap.size > 0) {
       await Promise.all(
         Array.from(ledgerUpsertMap.values()).map(async (payload) => {
           try {
@@ -3302,6 +3302,15 @@ export const getNightReportVenueSummary = async (req: AuthenticatedRequest, res:
     logger.error('Failed to generate venue payout summary', error);
     res.status(500).json([{ message: 'Failed to load venue payout summary' }]);
   }
+};
+
+export const getNightReportVenueSummary = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  await loadNightReportVenueSummary(req, res, true);
+};
+
+/** Fixed read path: calculate the same balances without persisting ledger rows. */
+export const getNightReportVenueSummarySnapshot = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  await loadNightReportVenueSummary(req, res, false);
 };
 
 function parseNightReportCostPayload(body: Record<string, unknown>): NightReportCostPayload {

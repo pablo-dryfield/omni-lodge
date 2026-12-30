@@ -6,7 +6,7 @@ import VenueCompensationTerm from '../../models/VenueCompensationTerm';
 import VenueCompensationTermRate from '../../models/VenueCompensationTermRate';
 import { getAllowedProductTypeIds } from '../../services/productScopeService';
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest';
-import { getNightReportVenueSummary } from '../nightReportController';
+import { getNightReportVenueSummary, getNightReportVenueSummarySnapshot } from '../nightReportController';
 
 jest.mock('../../config/database.js', () => ({
   __esModule: true,
@@ -221,6 +221,26 @@ describe('getNightReportVenueSummary', () => {
     expect(mockCollectionFindAll).not.toHaveBeenCalled();
     expect(mockLedgerFindAll).not.toHaveBeenCalled();
     expect(mockLedgerUpsert).not.toHaveBeenCalled();
+  });
+
+  it('keeps native canonical ledger persistence while the snapshot returns the same values without writes', async () => {
+    mockGetAllowedProductTypeIds.mockResolvedValue(null);
+    mockLedgerFindAll.mockResolvedValue([]);
+    const req = { query: { period: 'custom', startDate: '2026-08-01', endDate: '2026-08-31' },
+      authContext: { id: 1, userTypeId: 1, roleSlug: 'manager' } } as unknown as AuthenticatedRequest;
+    const native = createResponse();
+    await getNightReportVenueSummary(req, native);
+    expect(native.status).toHaveBeenCalledWith(200);
+    expect(mockLedgerUpsert).toHaveBeenCalled();
+    const expected = native.json.mock.calls[0][0];
+    jest.clearAllMocks();
+    const snapshot = createResponse();
+    await getNightReportVenueSummarySnapshot(req, snapshot);
+    expect(snapshot.status).toHaveBeenCalledWith(200);
+    expect(snapshot.json.mock.calls[0][0]).toEqual(expected);
+    expect(mockLedgerUpsert).not.toHaveBeenCalled();
+    expect(VenueCompensationLedger.create).not.toHaveBeenCalled();
+    expect(VenueCompensationLedger.findOne).not.toHaveBeenCalled();
   });
 
   it('returns the effective per-guest rate bands for payable Open Bar rows', async () => {

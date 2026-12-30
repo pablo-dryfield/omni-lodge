@@ -125,7 +125,7 @@ export const getVenueNumbersEntriesBootstrap = async (
       if (typeof to === 'string' && to) {
         range[Op.lte] = to;
       }
-      if (Object.keys(range).length > 0) {
+      if (Reflect.ownKeys(range).length > 0) {
         where.activityDate = range;
       }
     }

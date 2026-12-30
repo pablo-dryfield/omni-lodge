@@ -330,3 +330,25 @@ The disposable PostgreSQL fixture uses real OAuth, middleware, models and report
 controllers/services, checking independent summary/full-year trend scopes,
 product/null-product and add-on drill-downs, page revocation, external/product
 boundaries, credential exclusion and unchanged business history.
+
+## Venue Numbers read-only reports
+
+`venue_numbers.summary` uses a dedicated summary-snapshot API. The existing
+monthly summary computes and persists venue ledger balances when eligible; the
+snapshot computes the same opening/due/paid/closing values and collection context
+without the persistence step. Existing staff summary calls retain their ledger
+behaviour. This is a fixed read contract, not a configurable permission bypass.
+
+`venue_numbers.night_reports` reads the existing Night Reports table for explicit
+inclusive dates, status, counter and leader filters. It omits unrelated finance,
+counter and manager form catalogs. The shared controller's date predicate now
+recognizes Sequelize's symbol keys, fixing the native table's previously ignored
+date bounds as well as the MCP read. The summary and table keep their distinct
+underlying scope and report semantics. Both operations require the Venue Numbers
+page and normal company-wide API boundaries.
+
+The combined disposable PostgreSQL fixture verifies actual report/table values,
+date and row filters, access revocation and unchanged ledger/report/counter
+history. A controller regression test checks equal canonical summary values
+while native persistence remains enabled and snapshot persistence stays disabled.
+No venue payment, report submission, task waiver or production record is created.

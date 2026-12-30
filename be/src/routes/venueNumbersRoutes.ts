@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
+import { getNightReportVenueSummarySnapshot } from '../controllers/nightReportController.js';
 import {
   getVenueNumbersEntriesBootstrap,
   getVenueNumbersSummaryBootstrap,
@@ -16,5 +17,6 @@ router.get('/bootstrap', authMiddleware, (req, res) => {
   return getVenueNumbersEntriesBootstrap(req, res);
 });
 router.get('/summary', authMiddleware, getVenueNumbersSummary);
+router.get('/summary-snapshot', authMiddleware, getNightReportVenueSummarySnapshot);
 
 export default router;
