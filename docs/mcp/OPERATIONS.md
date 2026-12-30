@@ -1,0 +1,41 @@
+# Application MCP operation and release guide
+
+## Current acceptance state
+
+The audit and local capability registry are implementation work in progress. Do not equate an inventoried or classified route with an implemented capability. `coverage.csv` and `ui-and-native-surfaces.csv` retain pending semantic and module verification. Full application acceptance requires all eligible operations, provider-specific workflows, permission tests and an actual authenticated ChatGPT connection. The focused NYE counter release is independently tracked; its deployment does not deploy this MCP branch.
+
+## Authentication and client setup
+
+The server uses the existing account login only in OmniLodge's browser. The MCP client receives resource-bound opaque tokens, never an application password or internal API JWT. Configure a stable company UUID, exact public HTTPS origin and the intended client's callback allowlist in Control Panel. Keep that identity stable across normal releases and server migrations; a new company deployment needs its own identity, database and secrets.
+
+The endpoint is `<origin>/api/mcp`. OAuth metadata is available at `/.well-known/oauth-authorization-server/api/mcp/oauth`, and protected-resource metadata at `/.well-known/oauth-protected-resource/api/mcp`. The `WWW-Authenticate` challenge advertises the latter. The implementation uses public-client DCR, authorization codes and S256 PKCE. It does not advertise CIMD or issuer-identification support. Both callback-specific and stable ChatGPT callbacks have configurable defaults; verify and allow the exact callback shown by the actual client. [OpenAI authentication contract](https://developers.openai.com/plugins/build/auth).
+
+Advertised `offline_access` enables rotating refresh tokens. User approval, active account/role, granted scopes, company/resource identity and emergency switches are checked again for requests and internal delegation. Reusing a consumed refresh token revokes its grant. Unused registered clients may be removed by auth retention; clients referenced by a connection are preserved.
+
+Use the actual account/workspace's custom MCP connection screen, complete OmniLodge consent, then test discovery, permitted reads, denied access, an explicitly approved controlled write, idempotent repetition and disconnection. The present published custom-server guide describes workspace/plan restrictions and web-only connection setup. Native mobile/voice operation is a separate client acceptance test and is not established by server transport tests. Do not promise support for an unavailable client surface. [Current connection and testing guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+## Actions and uncertain outcomes
+
+Discovery returns compiled capability schemas. A read cannot become an arbitrary URL or HTTP-method proxy. A write creates an encrypted immutable preview and a durable idempotency record. The person approves the exact preview in their own account; approval is not an MCP capability. Execution rechecks source, request and capability versions. Existing service validation, object scope and transactions still run.
+
+One internal delegation binds the exact actor, grant, resource, method, path and body. It cannot authorize another request, and the token is never returned to the client. A mutation's delegation is unique to its operation. A repeated execute call returns the existing result rather than another attempt. The duplicate-intent guard also works across the same person's connections.
+
+Timeout, lost response or unexpected failure after an attempt begins means `unknown`, not failure or rollback. The five-minute default maintenance interval also marks abandoned `running` actions as unknown after the configured threshold. It never retries the business action or calls a provider. A genuine late response from that same attempt can still record its result. Investigate existing application/provider audit history, using the operation and error references. Recovery must use a capability-specific verified result; do not mark a send, payment or post unsuccessful merely because it was not immediately visible.
+
+## Maintenance, monitoring and retention
+
+`MCP_MAINTENANCE_INTERVAL_MINUTES`, `MCP_STALE_OPERATION_MINUTES` and `MCP_AUTH_RETENTION_DAYS` live in the existing Control Panel. A fixed UTC minute heartbeat rereads these values; changing them does not require restart. The heartbeat is scheduler infrastructure, not an alternative settings store. `DISABLE_BACKGROUND_JOBS=true` suppresses it in isolated local verification.
+
+Maintenance uses a database advisory lock and bounded batches of 1,000. It records expired approvals, detects interrupted actions and removes expired authorization requests/delegations/tokens. Consumed refresh-token evidence is retained while its grant is active. Business operations, connections and audit history are not deleted by authentication cleanup. Its audit counts contain no token material. Application logs report a maintenance failure without credentials or customer content.
+
+Monitor unknown/running outcomes, grant expiration/revocation, denied operations and maintenance errors. Changing role/account status or suspending MCP affects subsequent requests. Disabling writes does not grant, alter or remove normal application permissions. Retain the protected production read connector and its independent restrictions.
+
+## Release and recovery
+
+1. Complete missing capability and UI mappings, schemas and provider verification; regenerate audit and classification with an explicit developer review.
+2. Run the required backend/UI checks, complete unit suites, fresh PostgreSQL 16/17 protocol/action/maintenance tests, parser/classification tests and any affected runtime/release tests.
+3. Use a same-repository `codex/*` PR and all required prospective-merge checks. Deploy only the immutable trusted-master release through managed production deployment. Never build on the production host or copy generated output into source control.
+4. Verify the exact public backend/UI release identity and expected migration state. Enable MCP and writes separately only for the verified deployment/configuration and allowed client.
+5. Complete actual ChatGPT acceptance, including denied cross-account/product access, source-change rejection, disconnect and uncertain-outcome handling. Static schemas and SDK tests are not live ChatGPT evidence.
+
+Emergency suspension uses `MCP_INTEGRATION_ENABLED=false` or the separate write switch. Preserve state while investigating; no automatic replay is part of recovery. The migration refuses rollback if connection, operation or audit history exists. Database restore and host rollback remain in the separately authorized management workflow, never an AI SQL/shell capability.

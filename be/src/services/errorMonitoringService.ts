@@ -54,7 +54,8 @@ const DEFAULT_OCCURRENCE_RETENTION_DAYS = 90;
 const ERROR_MONITORING_ADVISORY_LOCK_NAMESPACE = 1_869_442_405;
 const ERROR_MONITORING_ADVISORY_LOCK_KEY = 1_919_250_546;
 
-const SENSITIVE_KEY = /(?:pass(?:word|code)?|secret|token|authorization|cookie|session(?:id)?|api[-_]?key|private[-_]?key|credit|card|cvv|cvc|iban|bank|phone|e[-_]?mail|email|address|medical|body|payload|photo|image|file|blob|binary|signature|pin|username|(?:customer|guest|full|first|last)[-_]?name)/i;
+const SENSITIVE_KEY = /(?:code[-_]?(?:verifier|challenge)|pass(?:word|code)?|secret|token|authorization|cookie|session(?:id)?|api[-_]?key|private[-_]?key|credit|card|cvv|cvc|iban|bank|phone|e[-_]?mail|email|address|medical|body|payload|photo|image|file|blob|binary|signature|pin|username|(?:customer|guest|full|first|last)[-_]?name)/i;
+const MCP_AUTH_TOKEN_PATTERN = /\b(?:omcp|omcr)_[A-Za-z0-9_-]{43}\b/g;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
@@ -203,6 +204,7 @@ const stableJsonStringify = (value: unknown): string => {
 };
 
 export const redactSensitiveText = (value: string): string => value
+  .replace(MCP_AUTH_TOKEN_PATTERN, '[redacted-token]')
   .replace(SECRET_ASSIGNMENT_PATTERN, '$1[redacted]')
   .replace(QUERY_VALUE_PATTERN, '$1[redacted]')
   .replace(BEARER_PATTERN, 'Bearer [redacted]')

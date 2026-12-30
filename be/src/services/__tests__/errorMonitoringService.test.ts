@@ -29,6 +29,13 @@ import {
   terminateAfterBootstrapFailure,
 } from '../errorMonitoringService.js';
 
+it('redacts opaque MCP credentials even when their random value contains no digits',()=>{
+  const access='omcp_'+'a'.repeat(43),refresh='omcr_'+'b'.repeat(43);
+  expect(redactSensitiveText(`Unexpected ${access} and ${refresh}`)).not.toContain(access);
+  expect(redactSensitiveText(`Unexpected ${access} and ${refresh}`)).not.toContain(refresh);
+  expect(sanitizeMonitoringJson({code_verifier:'never-store',code_challenge:'never-store',safe:'ok'})).toEqual({code_verifier:'[redacted]',code_challenge:'[redacted]',safe:'ok'});
+});
+
 describe('error monitoring sanitization and grouping', () => {
   it('redacts credentials and common personal identifiers before persistence', () => {
     const sanitized = redactSensitiveText(

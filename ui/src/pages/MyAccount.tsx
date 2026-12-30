@@ -1847,6 +1847,7 @@ const MyAccount = () => {
           </AccountSection>
         </SimpleGrid>)}
         {!externalAccount && <StaffFreeAccountCard key={loggedUserId}/>}
+        <Group justify="center"><Button component="a" href="/mcp/connections" variant="light">ChatGPT Connections</Button></Group>
       </Stack>
     </Container>
   );

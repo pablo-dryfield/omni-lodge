@@ -4,6 +4,8 @@ import { DataType } from 'sequelize-typescript';
 import Addon from '../models/Addon.js';
 import { toAddonConfig } from '../services/counterMetricUtils.js';
 import { ErrorWithMessage } from '../types/ErrorWithMessage.js';
+import HttpError from '../errors/HttpError.js';
+import {withCatalogVersion} from '../services/catalogMutationGuard.js';
 
 const buildAddonColumns = () => {
   const attributes = Addon.getAttributes();
@@ -111,25 +113,27 @@ export const updateAddon = async (req: Request, res: Response): Promise<void> =>
     if (hasField('taxRate')) payload.taxRate = req.body.taxRate ?? null;
     if (hasField('isActive')) payload.isActive = req.body.isActive ?? true;
 
-    const [updated] = await Addon.update(payload, { where: { id } });
-
-    if (!updated) {
+    const addon=await withCatalogVersion(Addon,id,req.body,async transaction=>{
+      const options=transaction?{transaction}:{};
+      const [updated]=await Addon.update(payload,{where:{id},...options});
+      return updated?Addon.findByPk(id,options):null;
+    });
+    if (!addon) {
       res.status(404).json([{ message: 'Addon not found' }]);
       return;
     }
 
-    const addon = await Addon.findByPk(id);
     res.status(200).json([addon]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };
 
 export const deleteAddon = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await Addon.destroy({ where: { id } });
+    const deleted = await withCatalogVersion(Addon,id,req.body??{},transaction=>Addon.destroy({where:{id},...(transaction?{transaction}:{})}));
 
     if (!deleted) {
       res.status(404).json([{ message: 'Addon not found' }]);
@@ -139,6 +143,6 @@ export const deleteAddon = async (req: Request, res: Response): Promise<void> =>
     res.status(204).send();
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };

@@ -1,4 +1,5 @@
 import express from 'express';
+import { createMcpMetadataProxy } from './mcpMetadataProxy.js';
 import https from 'https';
 import fs from 'fs';
 import path, { dirname }  from 'path';
@@ -404,6 +405,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(createMcpMetadataProxy(reportUiServerRequestFailure));
 app.use(
   '/api',
   createProxyMiddleware({
