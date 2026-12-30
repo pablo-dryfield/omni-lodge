@@ -1,4 +1,5 @@
 jest.mock('../../services/eventRoutingService.js', () => ({saveBookingAttendanceWithRoute:jest.fn(async booking=>booking.save())}));
+jest.mock('../../services/mcp/delegation.js', () => ({getVerifiedMcpWriteContext:jest.fn(()=>undefined)}));
 jest.mock('../../services/bookings/bookingBalanceService.js', () => ({assertBookingBalanceAttendance:jest.fn().mockResolvedValue(undefined)}));
 jest.mock('../../services/staffPaidTicketService.js', () => ({ saveStaffPaidTickets: jest.fn().mockResolvedValue(false) }));
 import { saveStaffFreeChanges } from '../../services/staffFreeEntryService';
