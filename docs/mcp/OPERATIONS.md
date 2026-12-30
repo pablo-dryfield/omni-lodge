@@ -65,3 +65,32 @@ The host accepts an explicit UI-server runtime file list. Public MCP metadata fo
 5. Complete actual ChatGPT acceptance, including denied cross-account/product access, source-change rejection, disconnect and uncertain-outcome handling. Static schemas and SDK tests are not live ChatGPT evidence.
 
 Emergency suspension uses `MCP_INTEGRATION_ENABLED=false` or the separate write switch. Preserve state while investigating; no automatic replay is part of recovery. The migration refuses rollback if connection, operation or audit history exists. Database restore and host rollback remain in the separately authorized management workflow, never an AI SQL/shell capability.
+## Finance read capabilities
+
+Finance adapters use the existing `/api/finance` controllers through single-use
+delegation. They retain the Finance page, finance-role restrictions, separate
+transaction/recurring/report view permissions and the existing product-scoped
+API boundary. A scoped account can use its restricted report; it cannot read
+company bank accounts or the unrestricted ledger. Discovery is not authorization.
+
+Reports accept `startMonth` and `endMonth` in `YYYY-MM` format because the existing
+ledger report uses whole calendar months. `MCP_REPORT_MAX_MONTHS` in Control Panel
+limits each request (default 24); changes refresh on the next authenticated
+operation. Longer ranges fail explicitly. These are finance-ledger figures, not
+combined booking revenue, and amounts retain each handler's units and currency.
+
+Directory `active=true` means active-only; omitting it includes archived records.
+The legacy directory handler does not support inactive-only, so the contract
+rejects `active=false`. Directory search suggestions return at most 25 results.
+Finance Files exposes only the existing latest-50 metadata view; downloading and
+uploading documents need their own file adapters. Refund reads always send an
+explicit result cap and never issue a refund. `has_more` is the existing cap
+indicator, not a verified exact count of remaining records.
+
+Local verification: `mcpFinanceContracts.test.ts` checks every compiled binding,
+strict input rejection, report calendar boundaries, section guards and provider
+result caps. `integration-tests/mcp-finance.test.mjs` uses real OAuth grants and
+Finance API middleware/controllers in a fresh disposable PostgreSQL database to
+verify pagination, permission revocation, redaction, product-scoped reporting and
+absence of business writes. This does not claim live ChatGPT acceptance or
+coverage of Finance write workflows.

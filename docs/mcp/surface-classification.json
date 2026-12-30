@@ -5275,6 +5275,29 @@
     {
       "kind": "configuration",
       "file": "be/src/config/mcpConfig.ts",
+      "key": "configuration:be/src/config/mcpConfig.ts:3b1dc5844a5244ea0073",
+      "detail": {
+        "key": "MCP_REPORT_MAX_MONTHS",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
+      "file": "be/src/config/mcpConfig.ts",
       "key": "configuration:be/src/config/mcpConfig.ts:4689a0934eb1f2bff907",
       "detail": {
         "key": "MCP_DELEGATION_SECONDS",
