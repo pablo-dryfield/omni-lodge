@@ -28,6 +28,7 @@ import { sendSchedulingNotification } from './notificationService.js';
 import HttpError from '../errors/HttpError.js';
 import { getConfigValue } from './configService.js';
 import { synchronizeTaskOwners } from './taskAutomationService.js';
+import { assignmentReviewSource } from './shiftAssignmentReviewService.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -226,15 +227,17 @@ type ShiftInstanceInput = {
   shiftTemplateId?: number | null;
 };
 
-async function logAudit(options: { actorId?: number | null; action: string; entity: string; entityId: string; meta?: Record<string, unknown> }): Promise<void> {
-  await AuditLog.create({
+async function logAudit(options: { actorId?: number | null; action: string; entity: string; entityId: string; meta?: Record<string, unknown> }, transaction?: Transaction): Promise<void> {
+  const values = {
     actorId: options.actorId ?? null,
     action: options.action,
     entity: options.entity,
     entityId: options.entityId,
     metaJson: options.meta ?? {},
     createdAt: dayjs().tz(resolveScheduleTimezone()).toDate(),
-  });
+  };
+  if (transaction) await AuditLog.create(values, { transaction });
+  else await AuditLog.create(values);
 }
 
 async function ensureWeekExists(identifier: WeekIdentifier, transaction?: Transaction): Promise<{ week: ScheduleWeek; created: boolean }> {
@@ -1702,7 +1705,7 @@ export async function listShiftInstances(weekId: number): Promise<ShiftInstance[
   });
 }
 
-async function findAvailabilityForAssignment(instance: ShiftInstance, userId: number): Promise<Availability | null> {
+async function findAvailabilityForAssignment(instance: ShiftInstance, userId: number, transaction?: Transaction): Promise<Availability | null> {
   return Availability.findOne({
     where: {
       userId,
@@ -1710,15 +1713,24 @@ async function findAvailabilityForAssignment(instance: ShiftInstance, userId: nu
       day: instance.date,
       status: 'available',
     },
+    transaction,
   });
 }
 
-export async function createShiftAssignmentsBulk(assignments: AssignmentInput[], actorId: number | null): Promise<ShiftAssignment[]> {
+export async function createShiftAssignmentsBulk(assignments: AssignmentInput[], actorId: number | null, expectedSnapshot?: string): Promise<ShiftAssignment[]> {
+  if (expectedSnapshot !== undefined && !/^[a-f0-9]{64}$/.test(expectedSnapshot)) {
+    throw new HttpError(400, 'A valid reviewed assignment snapshot is required.');
+  }
   if (assignments.length === 0) {
+    if (expectedSnapshot !== undefined) throw new HttpError(400, 'A reviewed assignment batch cannot be empty.');
     return [];
   }
 
   return sequelize.transaction(async (transaction) => {
+    if (expectedSnapshot !== undefined) {
+      const current = await assignmentReviewSource(assignments, transaction, true);
+      if (current.fingerprint !== expectedSnapshot) throw new HttpError(409, 'The schedule, staff or availability changed. Prepare and approve a new preview.');
+    }
     const created: ShiftAssignment[] = [];
     const uniqueUserIds = Array.from(new Set(assignments.map((assignment) => assignment.userId))).filter((id) =>
       Number.isFinite(id),
@@ -1782,7 +1794,7 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
       assertWeekMutable(instance.scheduleWeek);
       const persistedAssignments = instance.assignments ?? [];
       const pendingAssignments = pendingAssignmentsByInstance.get(instance.id) ?? [];
-      instance.assignments = persistedAssignments.concat(pendingAssignments);
+      instance.assignments = [...new Map(persistedAssignments.concat(pendingAssignments).map(row => [row.id, row])).values()];
 
       const existingAssignments = await ShiftAssignment.findAll({
         where: {
@@ -1876,7 +1888,7 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
         }
       });
 
-      const availability = await findAvailabilityForAssignment(instance, input.userId);
+      const availability = await findAvailabilityForAssignment(instance, input.userId, transaction);
       const fallbackAvailable = Boolean(profile?.active && profile?.livesInAccom);
       if (!availability && !fallbackAvailable && (!input.overrideReason || input.overrideReason.trim().length === 0)) {
         throw new HttpError(400, 'Assignment outside availability. Provide override reason.');
@@ -1928,7 +1940,7 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
             shiftInstanceId: assignment.shiftInstanceId,
             userId: assignment.userId,
           },
-        });
+        }, transaction);
       }
     }
 
@@ -1938,7 +1950,7 @@ export async function createShiftAssignmentsBulk(assignments: AssignmentInput[],
       entity: 'schedule_week',
       entityId: String(created[0]?.shiftInstanceId ?? 0),
       meta: { created: created.length },
-    });
+    }, transaction);
 
     return created;
   });

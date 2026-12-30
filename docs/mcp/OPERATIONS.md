@@ -16,6 +16,14 @@ Use the actual account/workspace's custom MCP connection screen, complete OmniLo
 
 ## Actions and uncertain outcomes
 
+### Reviewed staff and guide assignments
+
+`schedules.assign_staff` is a manager-only action using the scheduling page, builder view/create permissions and the normal assignment API. A preview is limited to one existing, unpublished week and includes the exact people, roles, dates, times and existing assignments. `SCHED_ASSIGNMENT_REVIEW_LIMIT` is a live Control Panel limit (default 100, maximum 1,000). Neither preview nor execution publishes a schedule or notifies staff.
+
+Execution compares the reviewed source digest inside the assignment transaction, with parent and row locks covering the week, staff, shifts, assignments, role definitions, availability and relevant templates. It retains the normal active-profile, role, volunteer-stay, overlap, availability and slot validations. Assignment and override audit records share the transaction; a rejected row rolls back the complete batch. Existing slot counts deduplicate persisted and in-batch assignment IDs. The separate real PostgreSQL API test also verifies that parent foreign-key locks fence a newly inserted availability record.
+
+This is creation of a reviewed assignment batch. Atomic reassignment, removal, schedule publication/reopening, notification delivery and verified recovery of unknown assignment outcomes remain separate pending workflows. Do not describe two independent operations as an atomic reassignment.
+
 Discovery returns compiled capability schemas. A read cannot become an arbitrary URL or HTTP-method proxy. A write creates an encrypted immutable preview and a durable idempotency record. The person approves the exact preview in their own account; approval is not an MCP capability. Execution rechecks source, request and capability versions. Existing service validation, object scope and transactions still run.
 
 One internal delegation binds the exact actor, grant, resource, method, path and body. It cannot authorize another request, and the token is never returned to the client. A mutation's delegation is unique to its operation. A repeated execute call returns the existing result rather than another attempt. The duplicate-intent guard also works across the same person's connections.

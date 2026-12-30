@@ -51,6 +51,12 @@ export type ConfigDefinition = {
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   ...MCP_CONFIG,
   {
+    key: 'SCHED_ASSIGNMENT_REVIEW_LIMIT', label: 'Maximum assignments per reviewed batch', category: 'Scheduling',
+    valueType: 'number', defaultValue: 100, impact: 'medium',
+    validation: { required: true, integer: true, min: 1, max: 1000 },
+    description: 'Maximum staff/guide assignments in one reviewed action for one existing week. Refreshed at preview and execution; reducing it can require a smaller new preview. Does not publish schedules or send notifications.',
+  },
+  {
     key: 'EVENT_ROUTING_RULES', label: 'Event routes and wristband colours', category: 'Counters',
     valueType: 'json', defaultValue: '[]', impact: 'high',
     validation: { required: true, format: 'event-routing-rules', maxLength: 100000 },

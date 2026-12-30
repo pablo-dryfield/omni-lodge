@@ -50,6 +50,7 @@ import ScheduleWeek from '../models/ScheduleWeek.js';
 import type { SwapRequestStatus } from '../models/SwapRequest.js';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import { parseStrictBoolean } from '../services/shiftRequestRulesService.js';
+import { previewShiftAssignments } from '../services/shiftAssignmentReviewService.js';
 
 const router = Router();
 
@@ -403,9 +404,23 @@ router.get('/availability/me', authMiddleware, async (req, res) => {
   }
 });
 
+router.post('/shift-assignments/review', authMiddleware, requireRoles(MANAGER_ROLES), async (req, res) => {
+  try {
+    res.json(await previewShiftAssignments(req.body?.assignments));
+  } catch (error) {
+    res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
+  }
+});
+
 router.post('/shift-assignments/bulk', authMiddleware, requireRoles(MANAGER_ROLES), async (req, res) => {
   try {
-    const assignments = await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req));
+    if (req.body.expectedSnapshot !== undefined && typeof req.body.expectedSnapshot !== 'string') {
+      res.status(400).json({error:'A valid reviewed assignment snapshot is required.'});
+      return;
+    }
+    const assignments = req.body.expectedSnapshot === undefined
+      ? await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req))
+      : await createShiftAssignmentsBulk(req.body.assignments ?? [], getActorId(req), req.body.expectedSnapshot);
     res.json(assignments);
   } catch (error) {
     res.status((error as { status?: number }).status ?? 500).json({ error: (error as Error).message });
