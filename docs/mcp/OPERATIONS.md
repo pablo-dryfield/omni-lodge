@@ -2,7 +2,7 @@
 
 ## Current acceptance state
 
-The audit and local capability registry are implementation work in progress. Do not equate an inventoried or classified route with an implemented capability. `coverage.csv` and `ui-and-native-surfaces.csv` retain pending semantic and module verification. Full application acceptance requires all eligible operations, provider-specific workflows, permission tests and an actual authenticated ChatGPT connection. The focused NYE counter release is independently tracked; its deployment does not deploy this MCP branch.
+The authenticated MCP foundation and focused NYE routing have passed initial immutable-release and public-artifact verification. Additional capability delivery and full application acceptance remain in progress. Use the actual release metadata and Control Panel switches to establish current availability; inventory and contract registration alone do not enable an operation. `coverage.csv` and `ui-and-native-surfaces.csv` retain pending semantic and module verification. Full acceptance still requires all eligible operations, provider-specific workflows, permission tests and an actual authenticated ChatGPT connection. SDK and synthetic protocol tests do not establish that client connection.
 
 ## Authentication and client setup
 
