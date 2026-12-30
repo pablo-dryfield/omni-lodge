@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "183433d6b3c0582025905966af66134520ee36d17898f4942f133fd8490f597b",
+  "sourceDigest": "653f2b4cb994f02c53b9d7ca4e6ab27a39c94cf5a3c54bdd68e7c6cea219ad8e",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -28453,13 +28453,15 @@
         "getSearchConsoleSites"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "search_console.properties"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/searchConsoleRoutes.ts:17"
     },
     {
@@ -28496,13 +28498,15 @@
         "query.startRow",
         "query.type"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "search_console.performance"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/searchConsoleRoutes.ts:18"
     },
     {
@@ -28528,13 +28532,15 @@
         "body.inspectionUrl",
         "body.siteUrl"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "search_console.inspect_url"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "read",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/searchConsoleRoutes.ts:19"
     },
     {
@@ -28596,13 +28602,15 @@
         "query.limit",
         "query.siteUrl"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "search_console.actions"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/searchConsoleRoutes.ts:21"
     },
     {
