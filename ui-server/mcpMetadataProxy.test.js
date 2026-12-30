@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
-import {createMcpMetadataProxy,isMcpMetadataPath} from './mcpMetadataProxy.js';
+import {createMcpMetadataProxy,isMcpMetadataPath} from './reportingSecurity.js';
 test('only fixed public metadata is forwarded, with browser and private trust credentials removed',async()=>{
   let observed;
   const backend=http.createServer((req,res)=>{observed={url:req.url,headers:req.headers};res.setHeader('content-type','application/json');res.end(JSON.stringify({resource:'synthetic'}));});
