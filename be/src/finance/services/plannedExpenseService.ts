@@ -166,23 +166,12 @@ const assertOrdinaryPlannedExpenseReferences = async (
     }
   }
 
-  const [linkedFund, linkedFundEntry] = await Promise.all([
-    VolunteerFund.findOne({
-      attributes: ['id'],
-      where: { isActive: true, linkedAccountId: record.accountId },
-      transaction,
-    }),
-    VolunteerFundEntry.findOne({
-      attributes: ['id'],
-      where: {
-        [Op.or]: [
-          { financeTransactionId: record.id },
-          { financeCounterTransactionId: record.id },
-        ],
-      },
-      transaction,
-    }),
-  ]);
+  const linkedFund = await VolunteerFund.findOne({
+    attributes: ['id'], where: { isActive: true, linkedAccountId: record.accountId }, transaction,
+  });
+  const linkedFundEntry = await VolunteerFundEntry.findOne({
+    attributes: ['id'], where: { [Op.or]: [{ financeTransactionId: record.id }, { financeCounterTransactionId: record.id }] }, transaction,
+  });
   if (linkedFund || linkedFundEntry) {
     throw new PlannedExpenseActionError(
       'This planned expense belongs to a Volunteer Fund workflow and cannot be changed here.',
@@ -202,10 +191,8 @@ const assertEligiblePayer = async (
       409,
     );
   }
-  const [user, vendor] = await Promise.all([
-    User.findByPk(userId, { transaction }),
-    FinanceVendor.findByPk(profile.financeVendorId, { transaction }),
-  ]);
+  const user = await User.findByPk(userId, { transaction });
+  const vendor = await FinanceVendor.findByPk(profile.financeVendorId, { transaction });
   if (!user || !user.status || !user.approved || !vendor || !vendor.isActive) {
     throw new PlannedExpenseActionError(
       'Select an active staff member with a linked Finance vendor.',
@@ -221,85 +208,77 @@ const isKnownProtectedUpdateError = (message: string): boolean => (
   || message.includes('backs a Volunteer Fund')
 );
 
-export async function applyPlannedExpenseAction(
-  transactionIdValue: unknown,
-  input: PlannedExpenseActionInput,
-  actorIdValue: unknown,
-  options?: { allowRecurringUpdate?: boolean },
-): Promise<FinanceTransaction> {
-  const transactionId = normalizePositiveId(transactionIdValue, 'transactionId');
-  const actorId = normalizePositiveId(actorIdValue, 'actorId');
+export function rethrowPlannedExpenseUpdateError(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  if (isKnownProtectedUpdateError(message)) throw new PlannedExpenseActionError(message, 409);
+  throw error;
+}
+
+type PlannedExpenseWriteOptions = {
+  allowRecurringUpdate?: boolean;
+  transaction?: SequelizeTransaction;
+  now?: Date;
+};
+
+const normalizedPlannedExpenseInput = (input: PlannedExpenseActionInput) => {
   const action = normalizeAction(input?.action);
   if (action !== 'staff_paid' && input?.paidByUserId != null && input.paidByUserId !== '') {
     throw new PlannedExpenseActionError('paidByUserId is only accepted for staff_paid', 400);
   }
   const paidByUserId = action === 'staff_paid'
-    ? normalizePositiveId(input?.paidByUserId, 'paidByUserId')
-    : null;
-  const paymentDate = normalizePaymentDate(input?.paymentDate);
+    ? normalizePositiveId(input?.paidByUserId, 'paidByUserId') : null;
+  return { action, paidByUserId, paymentDate: normalizePaymentDate(input?.paymentDate) };
+};
 
-  return sequelize.transaction(async (transaction) => {
-    const record = await FinanceTransaction.findByPk(transactionId, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-    if (!record) {
-      throw new PlannedExpenseActionError('Transaction not found', 404);
-    }
-    if (record.kind !== 'expense' || record.status !== 'planned') {
-      throw new PlannedExpenseActionError(
-        'This transaction is no longer an unpaid planned expense. Refresh and try again.',
-        409,
-      );
-    }
+/** Prepare the native quick-action proposal without changing a ledger row.
+ * Protected transaction-service checks are also applied by its normal writer
+ * and by the MCP calculation wrapper before a proposal can be approved. */
+export async function preparePlannedExpenseAction(
+  record: FinanceTransaction, input: PlannedExpenseActionInput, actorIdValue: unknown,
+  options: PlannedExpenseWriteOptions & { transaction: SequelizeTransaction },
+) {
+  const actorId = normalizePositiveId(actorIdValue, 'actorId');
+  const { action, paidByUserId, paymentDate } = normalizedPlannedExpenseInput(input);
+  if (record.kind !== 'expense' || record.status !== 'planned') {
+    throw new PlannedExpenseActionError('This transaction is no longer an unpaid planned expense. Refresh and try again.', 409);
+  }
+  const meta = normalizeMeta(record.meta), recurringRuleId = readRecurringRuleId(meta);
+  if (recurringRuleId && options.allowRecurringUpdate !== true) {
+    throw new PlannedExpenseActionError('Updating a recurring occurrence also requires recurring-rule update access.', 403);
+  }
+  assertQuickActionEligibleSource(record, meta, recurringRuleId);
+  await assertOrdinaryPlannedExpenseReferences(record, options.transaction);
+  if (paidByUserId) await assertEligiblePayer(paidByUserId, options.transaction);
+  const nextMeta: Record<string, unknown> = {
+    ...meta, plannedExpenseScheduledFor: meta.plannedExpenseScheduledFor ?? record.date,
+    plannedExpenseAction: action, plannedExpenseActionAt: (options.now ?? new Date()).toISOString(), plannedExpenseActionBy: actorId,
+  };
+  delete nextMeta.staffUserId;
+  if (paidByUserId) nextMeta.paidByUserId = paidByUserId;
+  else delete nextMeta.paidByUserId;
+  return { action, paidByUserId, paymentDate, recurringRuleId,
+    changes: { status: action === 'staff_paid' ? 'awaiting_reimbursement' as const : 'paid' as const, date: paymentDate, meta: nextMeta } };
+}
 
-    const meta = normalizeMeta(record.meta);
-    const recurringRuleId = readRecurringRuleId(meta);
-    if (recurringRuleId && options?.allowRecurringUpdate !== true) {
-      throw new PlannedExpenseActionError(
-        'Updating a recurring occurrence also requires recurring-rule update access.',
-        403,
-      );
+export async function applyPlannedExpenseAction(
+  transactionIdValue: unknown, input: PlannedExpenseActionInput, actorIdValue: unknown,
+  options: PlannedExpenseWriteOptions = {},
+): Promise<FinanceTransaction> {
+  const transactionId = normalizePositiveId(transactionIdValue, 'transactionId');
+  const actorId = normalizePositiveId(actorIdValue, 'actorId');
+  // Capture native default payment date before acquiring the transaction, as
+  // the existing UI workflow does. A reviewed MCP action binds it explicitly.
+  const normalized = normalizedPlannedExpenseInput(input);
+  const apply = async (transaction: SequelizeTransaction) => {
+    const record = await FinanceTransaction.findByPk(transactionId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!record) throw new PlannedExpenseActionError('Transaction not found', 404);
+    const proposal = await preparePlannedExpenseAction(record, normalized, actorId, { ...options, transaction });
+    try { return await updateFinanceTransaction(record.id, proposal.changes, actorId, { transaction }); }
+    catch (error) {
+      rethrowPlannedExpenseUpdateError(error);
     }
-    assertQuickActionEligibleSource(record, meta, recurringRuleId);
-    await assertOrdinaryPlannedExpenseReferences(record, transaction);
-    if (paidByUserId) {
-      await assertEligiblePayer(paidByUserId, transaction);
-    }
-
-    const nextMeta: Record<string, unknown> = {
-      ...meta,
-      plannedExpenseScheduledFor: meta.plannedExpenseScheduledFor ?? record.date,
-      plannedExpenseAction: action,
-      plannedExpenseActionAt: new Date().toISOString(),
-      plannedExpenseActionBy: actorId,
-    };
-    delete nextMeta.staffUserId;
-    if (paidByUserId) {
-      nextMeta.paidByUserId = paidByUserId;
-    } else if (action === 'pay') {
-      delete nextMeta.paidByUserId;
-    }
-
-    try {
-      return await updateFinanceTransaction(
-        record.id,
-        {
-          status: action === 'staff_paid' ? 'awaiting_reimbursement' : 'paid',
-          date: paymentDate,
-          meta: nextMeta,
-        },
-        actorId,
-        { transaction },
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (isKnownProtectedUpdateError(message)) {
-        throw new PlannedExpenseActionError(message, 409);
-      }
-      throw error;
-    }
-  });
+  };
+  return options.transaction ? apply(options.transaction) : sequelize.transaction(apply);
 }
 
 export async function listEligibleExpensePayers(): Promise<EligibleExpensePayer[]> {

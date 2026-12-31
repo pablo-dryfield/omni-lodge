@@ -23,6 +23,13 @@ export function getVerifiedMcpWriteContext(req: Request, capability: string): Ve
   if (context && context.capability !== capability) throw new HttpError(403, 'The delegated business operation does not match this workflow.');
   return context;
 }
+/** A native endpoint may serve several separately permissioned typed actions.
+ * Its compiled allowlist never comes from request data or model input. */
+export function getVerifiedMcpWriteContextAmong(req: Request, capabilities: readonly string[]): VerifiedMcpWriteContext | undefined {
+  const context = writeContexts.get(req);
+  if (context && !capabilities.includes(context.capability)) throw new HttpError(403, 'The delegated business operation does not match this workflow.');
+  return context;
+}
 export function assertVerifiedMcpWriteContext(context: VerifiedMcpWriteContext): void {
   if (!verifiedContexts.has(context)) throw new HttpError(403, 'A verified delegated business request is required.');
 }

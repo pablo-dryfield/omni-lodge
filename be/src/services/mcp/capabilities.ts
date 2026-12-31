@@ -22,6 +22,7 @@ import {financeLedgerCapabilities} from './financeLedgerCapabilities.js';
 import {financeBudgetCapabilities} from './financeBudgetCapabilities.js';
 import {financeRecurringCapabilities} from './financeRecurringCapabilities.js';
 import {financeRoutingCapabilities} from './financeRoutingCapabilities.js';
+import {financePlannedExpenseCapabilities} from './financePlannedExpenseCapabilities.js';
 import {staffPayoutReadCapabilities} from './staffPayoutReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
@@ -64,6 +65,7 @@ const capabilities:Capability[]=[
   ...financeBudgetCapabilities,
   ...financeRecurringCapabilities,
   ...financeRoutingCapabilities,
+  ...financePlannedExpenseCapabilities,
   ...staffPayoutReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,
