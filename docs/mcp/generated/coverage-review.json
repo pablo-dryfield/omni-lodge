@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "c7e6974d867dc2912784c3bb8a4337338d8b3cc40d601ae7255cbe50facffcf2",
+  "sourceDigest": "2e97d8dadc1699afe9c9308347d04b4cf5b29dc2ef580b8621f504c065ce53bf",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -18310,9 +18310,9 @@
       "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "read",
-      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
-      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "risk": "high-impact",
+      "reason": "This native GET report recalculates and persists financial payout ledger authority.",
+      "resolution": "Use the calculation-only preview for reads. Ledger refresh needs its own reviewed transaction and recovery adapter.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
       "source": "be/src/routes/nightReportRoutes.ts:43"
