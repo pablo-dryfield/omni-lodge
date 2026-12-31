@@ -952,3 +952,55 @@ scope revocation, retained operation states, sanitized provider payloads, and
 unchanged Meta operations/resources/state/OAuth events/webhooks/audits with no
 provider fetch. Provider actions and remaining full-application acceptance are
 separate work.
+
+## Reviewed Meta request preparation and provider outcomes
+
+`meta.preparation_preview` and `meta.workflow_preview` validate and normalize the
+native relative Graph request or selected workflow without saving or calling a
+provider. `meta.prepare_operation` and `meta.prepare_workflow` require a separate
+human-approved application operation and commit the exact stable UUID draft,
+native preparation audit and encrypted business receipt together. They preserve
+native request validation, configured connection, allowed parent/discovered child
+resources and provider eligibility. Protected values cannot be saved from a
+masked preview. Changing a draft UUID or explanation does not bypass uncertain
+or recent duplicate-intent protection. A prepared native draft expires after the
+existing ten-minute window; preparation alone never sends or publishes.
+
+`meta.execution_preview` reads an exact unexpired draft belonging to the
+connected actor and binds its effect, connection/API fingerprint and allowed
+assets. `meta.execute_operation` requires another human approval and uses that
+native single-submit workflow. Its destructive risk label reflects that the
+native workbench can publish, send, modify ads/catalogs, delete resources and
+control live-video resources. The exact method, relative path, selected asset
+and sanitized body are part of the approval preview. Native account, role,
+product scope, module actions, resource ownership and eligibility are rechecked.
+No arbitrary API host, credential, shell/SQL or local file is accepted. OAuth,
+App Review, stream credential reveal and binary Reel transfer stay separate.
+
+Before provider I/O, the native operation changes to running and a unique durable
+`mcp_provider_attempts` binding commits with its native submission audit. Database
+locks are released before network I/O; no transport retry is introduced. Native
+completion/resource registration, sanitized encrypted outcome, its hash and
+completion audits commit atomically. HTTP 200 with native `failed` is an MCP
+failure; native `uncertain` remains unknown. The request-time credentials redact
+the result even when a connection rotates while the response is in flight.
+
+`omnilodge_recover` checks only the independently sealed journal and its exact
+approved account/grant/company/request/native-operation/digest binding. It never
+calls the provider. A verified completed result recovers success, a verified
+rejection recovers failure, and missing/pending/uncertain evidence remains
+unknown. A write suspension or revocation during I/O cannot erase bookkeeping for
+an already claimed action; current authorization still protects returned data.
+Native retention may remove old operation rows without deleting sealed recovery
+evidence. The new migration refuses destructive rollback if attempts exist.
+Recovery does not prove a refund, deletion or provider rollback.
+
+Disposable native-router tests use synthetic encrypted credentials and a fake
+provider only. They cover approval, actor/role/scope restrictions, pure previews,
+stable drafts, receipt/audit rollback, lost acknowledgements, provider rejection,
+uncertain/transport errors, in-flight duplicate requests/recovery, credential
+rotation and account changes, corrupted/copied journal evidence, native history
+retention and ordinary native UI compatibility. Public publishing or customer
+messaging is not performed by this verification. Contract registration, passing
+local tests and a source release remain distinct from a production approved
+action and the full-application acceptance target.

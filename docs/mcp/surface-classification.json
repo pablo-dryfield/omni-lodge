@@ -24601,6 +24601,40 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/metaApiRoutes.ts",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:018a798f46d7b715335b",
+      "detail": {
+        "method": "POST",
+        "path": "/workflows/prepare",
+        "paths": [
+          "/api/meta-api/workflows/prepare"
+        ],
+        "handlers": [
+          "action(\"create\")",
+          "run(inline:actor,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,prepareMetaWorkflow,status,str)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "inline:next,setHeader",
+          "authMiddleware",
+          "requireRoles([\"admin\",\"owner\"])",
+          "action(\"view\")",
+          "rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/metaApiRoutes.ts",
       "key": "endpoint:be/src/routes/metaApiRoutes.ts:0f34179e534a9ea7693c",
       "detail": {
         "method": "POST",
@@ -24728,6 +24762,74 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/metaApiRoutes.ts",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:26d1f8f05d9a140657ed",
+      "detail": {
+        "method": "POST",
+        "path": "/operations/:id/execute",
+        "paths": [
+          "/api/meta-api/operations/:id/execute"
+        ],
+        "handlers": [
+          "action(\"update\")",
+          "run(inline:actor,executeMetaOperation,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,str)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "inline:next,setHeader",
+          "authMiddleware",
+          "requireRoles([\"admin\",\"owner\"])",
+          "action(\"view\")",
+          "rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/metaApiRoutes.ts",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:2fea9b17a2b14666359d",
+      "detail": {
+        "method": "POST",
+        "path": "/operations/prepare",
+        "paths": [
+          "/api/meta-api/operations/prepare"
+        ],
+        "handlers": [
+          "action(\"create\")",
+          "run(inline:actor,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,prepareMetaOperation,status,str)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "inline:next,setHeader",
+          "authMiddleware",
+          "requireRoles([\"admin\",\"owner\"])",
+          "action(\"view\")",
+          "rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/metaApiRoutes.ts",
       "key": "endpoint:be/src/routes/metaApiRoutes.ts:37c4d09dfdf42c851971",
       "detail": {
         "method": "GET",
@@ -24761,16 +24863,16 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/metaApiRoutes.ts",
-      "key": "endpoint:be/src/routes/metaApiRoutes.ts:3d152e1c80e6432c1e1e",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:3b5312cae76f7c09522b",
       "detail": {
         "method": "POST",
-        "path": "/operations/prepare",
+        "path": "/workflows/preparation-preview",
         "paths": [
-          "/api/meta-api/operations/prepare"
+          "/api/meta-api/workflows/preparation-preview"
         ],
         "handlers": [
           "action(\"create\")",
-          "run(inline:actor,json,prepareMetaOperation,status)"
+          "run(inline:json,previewMetaPreparation,str)"
         ],
         "guards": [
           "cookieParser()",
@@ -24790,7 +24892,7 @@
       "classification": "eligible",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -24854,16 +24956,16 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/metaApiRoutes.ts",
-      "key": "endpoint:be/src/routes/metaApiRoutes.ts:6ea3e246211219b92470",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:5cec83b9d0a72c270ff3",
       "detail": {
         "method": "POST",
-        "path": "/workflows/prepare",
+        "path": "/operations/:id/execution-preview",
         "paths": [
-          "/api/meta-api/workflows/prepare"
+          "/api/meta-api/operations/:id/execution-preview"
         ],
         "handlers": [
-          "action(\"create\")",
-          "run(inline:actor,json,prepareMetaWorkflow,status)"
+          "action(\"update\")",
+          "run(inline:actor,json,previewMetaExecution,str)"
         ],
         "guards": [
           "cookieParser()",
@@ -24883,7 +24985,7 @@
       "classification": "eligible",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -25261,6 +25363,40 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/metaApiRoutes.ts",
+      "key": "endpoint:be/src/routes/metaApiRoutes.ts:e36e8db54ba00de8ea7c",
+      "detail": {
+        "method": "POST",
+        "path": "/operations/preparation-preview",
+        "paths": [
+          "/api/meta-api/operations/preparation-preview"
+        ],
+        "handlers": [
+          "action(\"create\")",
+          "run(inline:json,previewMetaPreparation,str)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "inline:next,setHeader",
+          "authMiddleware",
+          "requireRoles([\"admin\",\"owner\"])",
+          "action(\"view\")",
+          "rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/metaApiRoutes.ts",
       "key": "endpoint:be/src/routes/metaApiRoutes.ts:e48c12afebc51a895e6f",
       "detail": {
         "method": "DELETE",
@@ -25323,40 +25459,6 @@
       "classification": "eligible",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/metaApiRoutes.ts",
-      "key": "endpoint:be/src/routes/metaApiRoutes.ts:ffc92e13ef8b63d77629",
-      "detail": {
-        "method": "POST",
-        "path": "/operations/:id/execute",
-        "paths": [
-          "/api/meta-api/operations/:id/execute"
-        ],
-        "handlers": [
-          "action(\"update\")",
-          "run(inline:actor,executeMetaOperation,json,str)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "inline:next,setHeader",
-          "authMiddleware",
-          "requireRoles([\"admin\",\"owner\"])",
-          "action(\"view\")",
-          "rateLimit(…)"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
     },
     {

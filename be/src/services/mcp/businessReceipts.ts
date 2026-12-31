@@ -24,6 +24,7 @@ export const RECEIPT_CAPABILITIES: ReadonlySet<string> = new Set([
   'partners.create_company','partners.update_agreement','partners.save_member',
   'partners.enable_tracking',
   'partners.save_tracking_link',
+  'meta.prepare_operation','meta.prepare_workflow',
 ]);
 type Cipher = ReturnType<typeof encryptSecret>;
 export type BusinessReceipt = {
@@ -36,6 +37,20 @@ export type BusinessReceipt = {
 export async function beginMcpBusinessMutation(context: VerifiedMcpWriteContext, transaction: Transaction): Promise<void> {
   assertVerifiedMcpWriteContext(context);
   if (!RECEIPT_CAPABILITIES.has(context.capability)) throw new HttpError(403, 'This workflow has no verified transactional receipt adapter.');
+  await lockMcpApprovedAttempt(context, transaction);
+  const [receipt] = await sequelize.query<{ operation_id: string }>('SELECT operation_id FROM mcp_business_receipts WHERE operation_id=:id', {
+    replacements: { id: context.operationId }, type: QueryTypes.SELECT, transaction,
+  });
+  if (receipt) throw new HttpError(409, 'This business mutation already has a committed receipt. Recover its result instead of repeating it.');
+  const operations = begun.get(transaction) ?? new Set<string>();
+  if (operations.has(context.operationId)) throw new HttpError(409, 'The operation already began in this transaction.');
+  operations.add(context.operationId); begun.set(transaction, operations);
+}
+
+/** Shared claim fence for registered database mutations and one-shot provider
+ * adapters. Completion bookkeeping must not use this fresh-action check. */
+export async function lockMcpApprovedAttempt(context: VerifiedMcpWriteContext, transaction: Transaction): Promise<void> {
+  assertVerifiedMcpWriteContext(context);
   // Delegation authentication just refreshed these keys. Do not acquire another
   // pool connection for a configuration refresh while this transaction owns one.
   if (getConfigValue('MCP_INTEGRATION_ENABLED') !== true || getConfigValue('MCP_WRITES_ENABLED') !== true
@@ -53,13 +68,6 @@ export async function beginMcpBusinessMutation(context: VerifiedMcpWriteContext,
     type: QueryTypes.SELECT, transaction,
   });
   if (!operation) throw new HttpError(409, 'The approved operation is no longer available for a business mutation.');
-  const [receipt] = await sequelize.query<{ operation_id: string }>('SELECT operation_id FROM mcp_business_receipts WHERE operation_id=:id', {
-    replacements: { id: context.operationId }, type: QueryTypes.SELECT, transaction,
-  });
-  if (receipt) throw new HttpError(409, 'This business mutation already has a committed receipt. Recover its result instead of repeating it.');
-  const operations = begun.get(transaction) ?? new Set<string>();
-  if (operations.has(context.operationId)) throw new HttpError(409, 'The operation already began in this transaction.');
-  operations.add(context.operationId); begun.set(transaction, operations);
 }
 
 export async function recordMcpBusinessReceipt(

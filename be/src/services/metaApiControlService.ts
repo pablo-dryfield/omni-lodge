@@ -14,6 +14,11 @@ import {buildMetaWorkflow,getMetaWorkflows} from './metaApiWorkflows.js';
 import {metaEmbedPresentation} from './metaApiEmbedPresentation.js';
 import {validateReelUploadBody,assertReelFileBinding,type MetaReelFile} from './metaReelUpload.js';
 import {facebookReelPostId} from './facebookReelLifecycle.js';
+import {resultDigest} from './mcp/canonicalJson.js';
+import type {VerifiedMcpWriteContext} from './mcp/delegation.js';
+import {lockMcpApprovedAttempt,beginMcpBusinessMutation,recordMcpBusinessReceipt} from './mcp/businessReceipts.js';
+import {bindMcpProviderAttempt,lockMcpProviderCompletion,recordMcpProviderOutcome,metaProviderOutcomeState} from './mcp/providerJournal.js';
+import {lockInteractiveAccountAuthority,type InteractiveAccountAuthority} from './accountMutationAuthority.js';
 
 export async function metaAudit(actorId:number|null,action:string,entityId:string,metaJson:Record<string,unknown>,transaction?:Transaction){
   await AuditLog.create({actorId,action:`meta-api.${action}`,entity:'meta-api',entityId,metaJson},{transaction});
@@ -98,16 +103,44 @@ export async function assertMetaScope(c:MetaApiConfig,r:MetaApiRequest,transacti
 }
 function operationSummary(row:MetaApiOperation){return {id:row.id,actorId:row.actorId,feature:row.feature,credential:row.credential,method:row.method,path:row.path,assetId:row.assetId,digest:row.digest,status:row.status,httpStatus:row.httpStatus,errorCode:row.errorCode,
   createdAt:row.createdAt.toISOString(),expiresAt:row.expiresAt.toISOString(),executedAt:row.executedAt?.toISOString()??null,completedAt:row.completedAt?.toISOString()??null,reviewedAt:row.reviewedAt?.toISOString()??null,reviewReason:row.reviewReason};}
-export async function prepareMetaOperation(input:unknown,actorId:number){
-  const request=parseMetaRequest(input),c=await readMetaApiConfig();await assertMetaScope(c,request);
+async function validatePreparation(request:MetaApiRequest,c:MetaApiConfig,transaction?:Transaction){
+  await assertMetaScope(c,request,transaction);
   const digest=metaRequestDigest(request);
-  if(request.method!=='GET'&&await MetaApiOperation.findOne({where:{digest,status:{[Op.in]:['running','uncertain']},reviewedAt:null}}))throw new MetaApiError(409,'A matching action is running or has an uncertain outcome. Resolve it in operation history before preparing another.','unresolved_operation');
-  const row=await sequelize.transaction(async transaction=>{
-    const operation=await MetaApiOperation.create({id:randomUUID(),actorId,feature:request.feature,credential:request.credential,method:request.method,path:request.path,assetId:request.assetId,digest,status:'prepared',
+  if(request.method!=='GET'&&await MetaApiOperation.findOne({where:{digest,status:{[Op.in]:['running','uncertain']},reviewedAt:null},transaction}))throw new MetaApiError(409,'A matching action is running or has an uncertain outcome. Resolve it in operation history before preparing another.','unresolved_operation');
+}
+async function storePreparation(request:MetaApiRequest,c:MetaApiConfig,actorId:number,transaction:Transaction,id:string=randomUUID()){
+    const digest=metaRequestDigest(request);
+    const operation=await MetaApiOperation.create({id,actorId,feature:request.feature,credential:request.credential,method:request.method,path:request.path,assetId:request.assetId,digest,status:'prepared',
       requestCipher:encryptSecret(JSON.stringify({request,credentialFingerprint:credentialFingerprint(c,request.credential),executionFingerprint:executionFingerprint(c,request)})),expiresAt:new Date(Date.now()+10*60000)},{transaction});
-    await metaAudit(actorId,'prepared',operation.id,{feature:request.feature,method:request.method,path:request.path,assetId:request.assetId,digest,reason:request.reason},transaction);return operation;
+    await metaAudit(actorId,'prepared',operation.id,{feature:request.feature,method:request.method,path:request.path,assetId:request.assetId,digest,reason:request.reason},transaction);
+    return {...operationSummary(operation),request:sanitizeMetaValue(request,metaSecrets(c)),requiresConfirmation:request.method!=='GET'};
+}
+const preparationSource=(c:MetaApiConfig,r:MetaApiRequest)=>resultDigest({request:metaRequestDigest(r),connection:executionFingerprint(c,r),allowedAssets:[...metaAllowedAssets(c)].sort(),writesEnabled:c.writesEnabled});
+type ReviewedPreparation={context?:VerifiedMcpWriteContext;authority?:InteractiveAccountAuthority['authority'];draftId?:string;expectedSourceDigest?:string};
+async function prepareReviewed(actorId:number,options:ReviewedPreparation,build:(c:MetaApiConfig,t:Transaction)=>Promise<MetaApiRequest>){
+  if(!options.context||!options.draftId||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(options.draftId))throw new MetaApiError(400,'Use a stable UUID draft ID with the approved application operation.');
+  return sequelize.transaction(async transaction=>{
+    await beginMcpBusinessMutation(options.context!,transaction);
+    if(!options.authority||!['admin','owner'].includes(options.authority.roleSlug??'')||options.authority.productTypeIds!==null)throw new MetaApiError(403,'Current company-wide Meta administrator access is required.');
+    await lockInteractiveAccountAuthority({actorId,scopes:null,authority:options.authority},transaction,options.context);
+    const c=await readMetaApiConfig(),request=await build(c,transaction);
+    if(preparationSource(c,request)!==options.expectedSourceDigest)throw new MetaApiError(409,'The request, connection or allowed asset policy changed. Review it again.');
+    const result=await storePreparation(request,c,actorId,transaction,options.draftId!.toLowerCase());
+    await recordMcpBusinessReceipt(options.context!,{status:201,data:result},transaction);return result;
   });
-  return {...operationSummary(row),request:sanitizeMetaValue(request,metaSecrets(c)),requiresConfirmation:request.method!=='GET'};
+}
+export async function previewMetaPreparation(input:unknown,draftId:string,workflow=false){
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(draftId))throw new MetaApiError(400,'Choose a stable UUID draft ID.');
+  if(await MetaApiOperation.findByPk(draftId.toLowerCase()))throw new MetaApiError(409,'This draft already exists. Recover the previous application operation instead of recreating it.');
+  const c=await readMetaApiConfig(),request=workflow?await validateWorkflow(input,c):parseMetaRequest(input);
+  await validatePreparation(request,c);
+  if(resultDigest(request)!==resultDigest(sanitizeMetaValue(request,metaSecrets(c))))throw new MetaApiError(400,'Remove protected credentials or masked values from the request before reviewing it.');
+  return {draftId:draftId.toLowerCase(),digest:metaRequestDigest(request),request:sanitizeMetaValue(request,metaSecrets(c)),sourceDigest:preparationSource(c,request),requiresConfirmation:request.method!=='GET'};
+}
+export async function prepareMetaOperation(input:unknown,actorId:number,options:ReviewedPreparation={}){
+  if(options.context)return prepareReviewed(actorId,options,async(c,t)=>{const request=parseMetaRequest(input);await validatePreparation(request,c,t);return request;});
+  const request=parseMetaRequest(input),c=await readMetaApiConfig();await validatePreparation(request,c);
+  return sequelize.transaction(transaction=>storePreparation(request,c,actorId,transaction));
 }
 export async function listMetaResources(featureId:string,assetId:string,credential?:string){
   const c=await readMetaApiConfig(),feature=META_API_FEATURES.find(f=>f.id===featureId);
@@ -116,17 +149,21 @@ export async function listMetaResources(featureId:string,assetId:string,credenti
   const rows=await MetaApiResource.findAll({where:{host:metaResourceHost({feature:feature.id,credential:kind as MetaCredential}),assetId,seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},order:[['seenAt','DESC'],['resourceId','ASC']],limit:500});
   return {items:rows.map(row=>({id:row.resourceId,seenAt:row.seenAt.toISOString()}))};
 }
-export async function prepareMetaWorkflow(input:unknown,actorId:number){
-  const built=buildMetaWorkflow(input),c=await readMetaApiConfig();await assertMetaScope(c,built.request);
+async function validateWorkflow(input:unknown,c:MetaApiConfig,transaction?:Transaction){
+  const built=buildMetaWorkflow(input);await assertMetaScope(c,built.request,transaction);
   const allowed=new Set([...metaAllowedAssets(c)].map(id=>id.replace(/^act_/,'')));
   const needed=built.references.filter(id=>!allowed.has(id.replace(/^act_/,'')));
   if(needed.length){
     const host=metaResourceHost(built.request);
-    const rows=await MetaApiResource.findAll({where:{host,assetId:built.request.assetId,resourceId:{[Op.in]:needed},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}}});
+    const rows=await MetaApiResource.findAll({where:{host,assetId:built.request.assetId,resourceId:{[Op.in]:needed},seenAt:{[Op.gt]:new Date(Date.now()-30*86400000)}},transaction,...(transaction?{lock:transaction.LOCK.SHARE}:{})});
     const discovered=new Set(rows.map(row=>row.resourceId));
     if(needed.some(id=>!discovered.has(id)))throw new MetaApiError(403,'Browse this parent first and select its returned resource IDs. References to undiscovered or other accounts are not allowed.');
   }
-  return prepareMetaOperation(built.request,actorId);
+  return built.request;
+}
+export async function prepareMetaWorkflow(input:unknown,actorId:number,options:ReviewedPreparation={}){
+  if(options.context)return prepareReviewed(actorId,options,async(c,t)=>{const request=await validateWorkflow(input,c,t);await validatePreparation(request,c,t);return request;});
+  const c=await readMetaApiConfig(),request=await validateWorkflow(input,c);return prepareMetaOperation(request,actorId);
 }
 async function registerResources(r:MetaApiRequest,data:unknown,transaction:Transaction){
   const found=new Set<string>();let visited=0;
@@ -155,9 +192,30 @@ async function registerResources(r:MetaApiRequest,data:unknown,transaction:Trans
   const ids=[...found];
   if(ids.length)await MetaApiResource.bulkCreate(ids.map(resourceId=>({host:metaResourceHost(r),assetId:r.assetId,resourceId,seenAt:new Date()})),{transaction,updateOnDuplicate:['seenAt','updatedAt']});
 }
-export async function executeMetaOperation(id:string,digest:string,actorId:number,options:{fetchImpl?:typeof fetch;reelFile?:MetaReelFile}={}){
+function executionSource(row:MetaApiOperation,c:MetaApiConfig,r:MetaApiRequest){
+  return resultDigest({operation:operationSummary(row),request:metaRequestDigest(r),connection:executionFingerprint(c,r),allowedAssets:[...metaAllowedAssets(c)].sort(),writesEnabled:c.writesEnabled});
+}
+export async function previewMetaExecution(id:string,digest:string,actorId:number){
+  const row=await MetaApiOperation.findByPk(id),c=await readMetaApiConfig();
+  if(!row||row.actorId!==actorId)throw new MetaApiError(404,'Operation not found.');
+  if(row.status!=='prepared'||row.expiresAt.getTime()<=Date.now()||row.digest!==digest)throw new MetaApiError(409,'Choose the exact unexpired prepared native operation.');
+  const payload=JSON.parse(decryptSecret(row.requestCipher)),request=parseMetaRequest(payload.request);
+  if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||payload.executionFingerprint!==executionFingerprint(c,request)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection, API configuration or request changed. Prepare it again.');
+  await assertMetaScope(c,request);
+  if(request.method!=='GET'&&await MetaApiOperation.findOne({where:{id:{[Op.ne]:row.id},digest:row.digest,[Op.or]:[
+    {status:{[Op.in]:['running','uncertain']},reviewedAt:null},{status:'completed',executedAt:{[Op.gte]:row.createdAt}},
+  ]}}))throw new MetaApiError(409,'This effect has already been submitted or remains uncertain. Inspect native history without retrying.');
+  return {operation:await getMetaOperation(id,{config:c}),sourceDigest:executionSource(row,c,request)};
+}
+export async function executeMetaOperation(id:string,digest:string,actorId:number,options:{fetchImpl?:typeof fetch;reelFile?:MetaReelFile;
+  context?:VerifiedMcpWriteContext;authority?:InteractiveAccountAuthority['authority'];expectedSourceDigest?:string}={}){
   const c=await readMetaApiConfig();let request:MetaApiRequest;
   const claimed=await sequelize.transaction(async transaction=>{
+    if(options.context){
+      await lockMcpApprovedAttempt(options.context,transaction);
+      if(!options.authority||!['admin','owner'].includes(options.authority.roleSlug??'')||options.authority.productTypeIds!==null)throw new MetaApiError(403,'Current company-wide Meta administrator access is required.');
+      await lockInteractiveAccountAuthority({actorId,scopes:null,authority:options.authority},transaction,options.context);
+    }
     const row=await MetaApiOperation.findByPk(id,{transaction,lock:transaction.LOCK.UPDATE});
     if(!row||row.actorId!==actorId)throw new MetaApiError(404,'Operation not found.');
     if(row.status!=='prepared')throw new MetaApiError(409,'This operation has already been submitted. Inspect its saved outcome instead of resubmitting.');
@@ -175,24 +233,39 @@ export async function executeMetaOperation(id:string,digest:string,actorId:numbe
     if(payload.credentialFingerprint!==credentialFingerprint(c,request.credential)||payload.executionFingerprint!==executionFingerprint(c,request)||metaRequestDigest(request)!==row.digest)throw new MetaApiError(409,'The connection, API configuration or request changed. Prepare it again.');
     await assertMetaScope(c,request,transaction);
     assertReelFileBinding(request,options.reelFile);
+    if(options.context){
+      if(executionSource(row,c,request)!==options.expectedSourceDigest)throw new MetaApiError(409,'The native operation, connection or asset policy changed. Review it again.');
+      await bindMcpProviderAttempt(options.context,row.id,row.digest,transaction);
+    }
     await row.update({status:'running',executedAt:new Date()},{transaction});await metaAudit(actorId,'submitted',id,{digest,method:request.method,path:request.path},transaction);return row;
   });
   // There are deliberately no transport retries for external write operations.
   let result:MetaTransportResult;
   try{result=await performMetaGraphRequest(c,request!,options.fetchImpl,options.reelFile);}catch{result={httpStatus:null,data:null,errorCode:'execution',message:'Execution failed. Inspect the saved outcome.',uncertain:request!.method!=='GET'};}
   await sequelize.transaction(async transaction=>{
+    if(options.context)await lockMcpProviderCompletion(options.context,transaction);
     const row=await MetaApiOperation.findByPk(claimed.id,{transaction,lock:transaction.LOCK.UPDATE});if(!row||row.status!=='running')throw new MetaApiError(409,'Operation state changed.');
     const status=result.uncertain?'uncertain':result.errorCode?'failed':'completed';
-    await row.update({status,httpStatus:result.httpStatus,errorCode:result.errorCode,responseCipher:encryptSecret(JSON.stringify({data:result.data,message:result.message})),completedAt:new Date()},{transaction});
+    const presentation=sanitizeMetaValue({data:result.data,message:result.message},metaSecrets(c));
+    await row.update({status,httpStatus:result.httpStatus,errorCode:result.errorCode,responseCipher:encryptSecret(JSON.stringify({data:result.data,message:result.message,presentation})),completedAt:new Date()},{transaction});
     if(status==='completed')await registerResources(request!,result.data,transaction);
     await metaAudit(actorId,status,id,{httpStatus:result.httpStatus,errorCode:result.errorCode},transaction);
+    if(options.context){
+      const outcome=await getMetaOperation(id,{transaction,config:c});
+      await recordMcpProviderOutcome(options.context,id,digest,metaProviderOutcomeState(outcome),{status:200,data:outcome},transaction);
+    }
   });
-  return getMetaOperation(claimed.id);
+  // Redact with the credentials used for this request, even if an administrator
+  // rotated the connection while the external provider was responding.
+  return getMetaOperation(claimed.id,{config:c});
 }
 export async function getMetaOperation(id:string,options:{transaction?:Transaction;config?:MetaApiConfig}={}){
   const row=await MetaApiOperation.findByPk(id,{transaction:options.transaction});if(!row)throw new MetaApiError(404,'Operation not found.');const c=options.config??await readMetaApiConfig();
   const request=JSON.parse(decryptSecret(row.requestCipher)).request;
-  const result=row.responseCipher?JSON.parse(decryptSecret(row.responseCipher)):null;
+  const saved=row.responseCipher?JSON.parse(decryptSecret(row.responseCipher)):null;
+  // Keep the separately password-gated raw stream credentials encrypted, while
+  // retained normal reads use the request-time sanitized projection after rotation.
+  const result=saved&&Object.hasOwn(saved,'presentation')?saved.presentation:saved;
   return {...operationSummary(row),request:sanitizeMetaValue(request,metaSecrets(c)),result:sanitizeMetaValue(result,metaSecrets(c)),
     ...(row.feature==='embeds'?{presentationHtml:metaEmbedPresentation(result?.data?.html)}:{})};
 }
