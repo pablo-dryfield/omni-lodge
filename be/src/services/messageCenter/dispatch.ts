@@ -177,7 +177,7 @@ export async function submitDispatch(
     return { id, status: previous.status };
   }
   if (payload.emailDraft && kind === 'individual') {
-    const rendered=await renderEmailDispatchDraft(payload.emailDraft, value.includeBookingQr === true);
+    const rendered=await renderEmailDispatchDraft(payload.emailDraft, value.includeBookingQr as boolean | undefined);
     if (payload.emailPreviewHash!==payloadHash(rendered)) throw new HttpError(409,'The template or booking details changed. Preview the email again before sending.');
     payload.text=rendered.textBody;payload.html=rendered.htmlBody??undefined;payload.subject=rendered.subject;
     if ('bookingQrAttachment' in rendered) payload.bookingQrAttachment = rendered.bookingQrAttachment;

@@ -1,6 +1,6 @@
 import {withMediaCapacity} from '../services/messageCenter/mediaCapacity.js';
 import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
-import { renderEmailDispatchDraft } from '../services/messageCenter/emailBookingQr.js';
+import { renderEmailDispatchDraft, renderEmailTemplatePreview } from '../services/messageCenter/emailBookingQr.js';
 import EmailTemplate from '../models/EmailTemplate.js';
 import {metaInboxConfig,metaInboxAsset} from '../services/messageCenter/metaInboxStore.js';
 import {metaInboxContext,metaInboxConnectionHealth,assertMetaConversation,syncMetaInboxConversations,syncMetaInboxConversation} from '../services/messageCenter/metaInboxRead.js';
@@ -238,13 +238,13 @@ router.post('/templates/email/preview',route('view',async(req,res)=>{
   }
   const draft=await normalizeEmailDraft(req,{...template,bookingId:req.body.bookingId});
   if (req.body.includeBookingQr !== undefined && typeof req.body.includeBookingQr !== 'boolean') throw new HttpError(400,'Choose whether to include a booking QR.');
-  const rendered=await renderEmailDispatchDraft(draft,req.body.includeBookingQr===true,!draft.bookingId);
+  const rendered=await renderEmailTemplatePreview(draft,req.body.includeBookingQr,!draft.bookingId);
   res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
 }));
 router.post('/templates/email/draft-preview',route('view',async(req,res)=>{
   const draft=await normalizeEmailDraft(req,req.body.draft);
   if (req.body.includeBookingQr !== undefined && typeof req.body.includeBookingQr !== 'boolean') throw new HttpError(400,'Choose whether to include a booking QR.');
-  const rendered=await renderEmailDispatchDraft(draft,req.body.includeBookingQr===true,!draft.bookingId);
+  const rendered=await renderEmailDispatchDraft(draft,req.body.includeBookingQr,!draft.bookingId);
   res.json({...rendered,previewHash:payloadHash(rendered),sample:!draft.bookingId});
 }));
 router.get(

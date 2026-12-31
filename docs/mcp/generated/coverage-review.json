@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "0d4445bf2aec6f60d7fe1bb36bbe81f4abdc9603e23cbf7710ee5cef2c9a4928",
+  "sourceDigest": "42e2bd9c3c87c777790849e461930053606937703275b874df0b5dd1f4deb372",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -15833,7 +15833,7 @@
       "source": "be/src/routes/messageCenterRoutes.ts:229"
     },
     {
-      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/preview\":b9baa5d2",
+      "id": "be/src/routes/messageCenterRoutes.ts#router:POST:\"/templates/email/preview\":c5d4bc95",
       "module": "messageCenter",
       "pageCandidates": [],
       "action": "POST /api/message-center/templates/email/preview",
@@ -15847,7 +15847,7 @@
         "apiLimiter => rateLimit(…)",
         "authMiddleware",
         "inline:next,setHeader",
-        "route(\"view\", inline:Number,findByPk,isSafeInteger,json,normalizeEmailDraft,payloadHash,renderEmailDispatchDraft)"
+        "route(\"view\", inline:Number,findByPk,isSafeInteger,json,normalizeEmailDraft,payloadHash,renderEmailTemplatePreview)"
       ],
       "fields": [],
       "mcpTool": [

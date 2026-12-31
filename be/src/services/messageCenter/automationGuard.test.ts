@@ -57,14 +57,14 @@ it('keeps QR opt-in and email-only without changing existing WhatsApp definition
   expect(normalizeRule({ ...raw, channel: 'email', includeBookingQr: false })).not.toHaveProperty('includeBookingQr');
   expect(() => normalizeRule({ ...raw, includeBookingQr: true })).toThrow('only applies to email');
 });
-it('binds a scheduled email QR to its booking and preserves ordinary email rendering', async () => {
+it.each([42, '42'])('binds a scheduled email QR to database booking ID %s and preserves ordinary email rendering', async id => {
   const saved = { isActive: true, templateType: 'react_email', subjectTemplate: 'Reminder', bodyTemplate: 'Saved design' };
   const email = { subject: 'Reminder', textBody: 'Come 15 minutes early', htmlBody: '<p>Reminder</p>' };
   const attachment = { bookingId: 42, contentId: 'booking-qr-42@omnilodge', contentBase64: 'cXI=' };
   (EmailTemplate.findByPk as jest.Mock).mockResolvedValue(saved);
   (renderBookingEmailTemplate as jest.Mock).mockResolvedValue(email);
   (attachBookingEmailQr as jest.Mock).mockResolvedValue({ ...email, bookingQrAttachment: attachment });
-  const b = { ...booking, guestEmail: 'synthetic@example.test' };
+  const b = { ...booking, id, guestEmail: 'synthetic@example.test' };
   const basic = normalizeRule({ ...raw, channel: 'email' });
   expect((await renderAutomation(basic, b)).payload).toEqual({ text: email.textBody, html: email.htmlBody, subject: email.subject, mode: 'new' });
   expect(attachBookingEmailQr).not.toHaveBeenCalled();

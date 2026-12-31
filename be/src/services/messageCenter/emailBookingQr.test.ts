@@ -3,7 +3,7 @@ jest.mock('./emailTemplates.js', () => ({ renderEmailDraft: jest.fn() }));
 import QRCode from 'qrcode';
 import { bookingQrPreview } from './whatsappMedia';
 import { renderEmailDraft } from './emailTemplates';
-import { renderEmailDispatchDraft } from './emailBookingQr';
+import { renderEmailDispatchDraft, renderEmailTemplatePreview } from './emailBookingQr';
 import { bookingEmailQrBytes } from './bookingEmailQrAttachment';
 
 const draft = { templateType: 'plain_text' as const, subjectTemplate: 'Reminder', bodyTemplate: 'Hello', bookingId: 7 };
@@ -47,4 +47,20 @@ test('a designed QR slot preserves the language and puts the inline image inside
   expect(rendered.htmlBody).not.toContain('omnilodge-booking-qr');
   expect(rendered.htmlBody).not.toContain('Have this booking');
   expect(rendered.textBody).toBe('Ten listo tu código.\n\nQR: SYNTHETIC-7');
+});
+
+test('real-booking template previews and manual dispatches fill their named QR slot unless explicitly disabled', async () => {
+  (renderEmailDraft as jest.Mock).mockResolvedValue({ subject: 'Reminder', textBody: 'Booking 7', htmlBody: '<div id="omnilodge-booking-qr"></div>' });
+  const buffer = await QRCode.toBuffer('7');
+  (bookingQrPreview as jest.Mock).mockResolvedValue({ qr: { value: '7', field: 'id', bookingId: 7 }, buffer });
+  const preview = await renderEmailTemplatePreview(draft);
+  expect(preview.htmlBody).toContain('cid:booking-qr-7@omnilodge');
+  expect(preview.bookingQrAttachment?.contentBase64).toBe(buffer.toString('base64'));
+  expect((await renderEmailDispatchDraft(draft)).htmlBody).toContain('cid:booking-qr-7@omnilodge');
+  (bookingQrPreview as jest.Mock).mockClear();
+  expect((await renderEmailDispatchDraft(draft, false)).htmlBody).toContain('omnilodge-booking-qr');
+  expect((await renderEmailTemplatePreview(draft, false)).htmlBody).toContain('omnilodge-booking-qr');
+  expect((await renderEmailTemplatePreview({ ...draft, bookingId: undefined }, undefined, true)).htmlBody).toContain('omnilodge-booking-qr');
+  await expect(renderEmailDispatchDraft({ ...draft, bookingId: undefined })).rejects.toThrow('actual booking');
+  expect(bookingQrPreview).not.toHaveBeenCalled();
 });

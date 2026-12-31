@@ -122,6 +122,32 @@ test('real Message Center MCP reads and reviewed email queue preserve source, co
     await assert.rejects(readCapability(owner, 'messages.conversations', { channel: 'email' }), error => error.status === 503);
     assert.equal(await count('message_center_messages'), messagesBefore); assert.equal(await count('message_center_reads'), 0);
     assert.equal((await store.rows('SELECT status FROM message_center_recipients'))[0].status, 'queued');
+    // The ordinary composer/test-send path must freeze the same real booking
+    // QR that its preview displays, without an MCP-only include flag.
+    await models.ConfigValue.update({value:'true'},{where:{key:'MESSAGE_CENTER_ENABLED'}});
+    const bodyTemplate='@omnilodge-html-email:1\n'+JSON.stringify({html:'<h1>Booking {{booking_id}}</h1><div id="omnilodge-booking-qr"></div><p>Have your code ready.</p>',css:''});
+    const designed=await models.EmailTemplate.create({name:'Synthetic designed QR reminder',templateType:'react_email',subjectTemplate:'Booking {{booking_id}}',bodyTemplate,isActive:true});
+    const jwt=(await import('jsonwebtoken')).default,session=jwt.sign({id:1},process.env.JWT_SECRET,{expiresIn:600});
+    const native=async(path,body)=>{const response=await fetch('http://127.0.0.1:'+process.env.PORT+'/api/message-center'+path,{method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify(body)});return{status:response.status,data:await response.json()};};
+    const editor=await native('/templates/email/preview',{templateId:Number(designed.id),bookingId:Number(booking.id)});
+    assert.equal(editor.status,200);assert.equal(editor.data.bookingQrAttachment.value,booking.platformBookingId);assert.ok(editor.data.htmlBody.includes('cid:booking-qr-'));
+    const mcpDesigned=await readCapability(owner,'messages.preview_saved_email',{templateId:Number(designed.id),bookingId:Number(booking.id)});
+    assert.equal(mcpDesigned.data.bookingQrAttachment.value,booking.platformBookingId);
+    const reviewedDesigned=await prepareMcpOperation(owner,'messages.send_saved_email',{dispatchId:randomUUID(),bookingId:Number(booking.id),templateId:Number(designed.id),reason:'Synthetic named QR design acceptance'},'synthetic-designed-qr-default');
+    assert.equal(reviewedDesigned.change.bookingQrAttachment.value,booking.platformBookingId);
+    const draft={templateId:Number(designed.id),templateType:designed.templateType,subjectTemplate:designed.subjectTemplate,bodyTemplate,bookingId:Number(booking.id)};
+    const composer=await native('/templates/email/draft-preview',{draft});assert.equal(composer.status,200);
+    assert.equal(composer.data.bookingQrAttachment.bookingId,Number(booking.id));
+    const queuedTest=await native('/campaigns',{id:randomUUID(),channel:'email',account:'primary',kind:'individual',address:'owner-test@example.invalid',criteria:{},payload:{mode:'new',subject:composer.data.subject,emailDraft:draft,emailPreviewHash:composer.data.previewHash}});
+    assert.equal(queuedTest.status,202,JSON.stringify(queuedTest));
+    const [manual]=await store.rows('SELECT payload_encrypted FROM message_center_campaigns WHERE id=:id',{id:queuedTest.data.id});
+    const manualPayload=(await import('../src/services/messageCenter/policy.ts')).unseal(manual.payload_encrypted);
+    assert.equal(manualPayload.bookingQrAttachment.value,booking.platformBookingId);assert.ok(manualPayload.html.includes('cid:'+manualPayload.bookingQrAttachment.contentId));
+    assert.equal(await count('message_center_messages'),messagesBefore,'The fixture queues only; no provider email is sent');
+    const {automationBooking,renderAutomation,normalizeRule}=await import('../src/services/messageCenter/automationGuard.ts');
+    const scheduled=await renderAutomation(normalizeRule({channel:'email',account:'primary',templateId:String(designed.id),includeBookingQr:true,conditions:{field:'partySizeTotal',operator:'gt',value:0},timing:{field:'experienceStartAt',offsetMinutes:-90,late:'send',maxLateMinutes:170}}),await automationBooking(Number(booking.id)));
+    assert.equal(scheduled.payload.emailDraft.bookingId,Number(booking.id),'PostgreSQL bigint identifiers must match the numeric attachment binding');
+    assert.equal(scheduled.payload.emailDraft.bookingId,scheduled.payload.bookingQrAttachment.bookingId);
   } finally {
     if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     if (sequelize) await sequelize.close(); if (!/^codex_mcp_messages_[a-f0-9]{12}$/.test(database)) throw new Error('Unexpected disposable database name');
