@@ -1338,3 +1338,20 @@ existing workflow; this addition neither changes nor bypasses them. Starting
 production does not create Drive folders, upload files, complete a task or call
 an external provider. Remaining stages and provider actions require their own
 review and recovery contracts.
+
+
+## Request-local discovery performance and permissions
+
+Discovery shares the native role/module/action map and identical page checks only
+within one descriptor-list request. It verifies the OAuth token before collecting
+results and again before returning them. Account/role/connection changes refuse
+the result. Pagination, search, module filtering and current read/write token
+scopes still apply; descriptors are never authorization to perform an operation.
+An empty native module-permission map remains empty for that discovery call.
+
+No permission cache or actor object is retained across discovery requests or
+passed into business reads, previews, approval, execution, delegation or recovery.
+Those paths continue to authenticate and check native current permissions afresh.
+The shared role/page/module checking core prevents a separate discovery policy.
+A permission edit during an individual list may affect the next list; each actual
+operation always checks again. Neither discovery nor its caches save business data.

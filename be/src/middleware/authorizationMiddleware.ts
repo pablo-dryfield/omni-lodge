@@ -35,6 +35,9 @@ const buildPermissionCache = async (userTypeId: number): Promise<Map<string, Set
   return cache;
 };
 
+/** Load the same native role/module/action map for one request only. */
+export const loadModuleActionPermissionCache = buildPermissionCache;
+
 export const hasModuleActionPermission = async (
   req: AuthenticatedRequest,
   moduleSlug: string,

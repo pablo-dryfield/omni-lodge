@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {assertStoredBookingAccess} from './storedAccess.js';
 import HttpError from '../../errors/HttpError.js';
 import type {AuthenticatedRequest} from '../../types/AuthenticatedRequest.js';
-import {hasModuleActionPermission} from '../../middleware/authorizationMiddleware.js';
+import {hasModuleActionPermission,loadModuleActionPermissionCache} from '../../middleware/authorizationMiddleware.js';
 import {mcpOAuthProvider,mcpActor} from './oauth.js';
 import {callMcpApi} from './gateway.js';
 import {canonicalJson} from './canonicalJson.js';
@@ -155,25 +155,59 @@ export async function assertCapabilityAccess(accessToken:string,capability:Capab
   await assertCapabilityActorAccess(Number(auth.extra?.userId),capability);
   return auth;
 }
-export async function assertCapabilityActorAccess(userId:number,capability:Capability){
-  const actor=await mcpActor(userId);
+type CapabilityActor=Awaited<ReturnType<typeof mcpActor>>;
+type AccessChecks={page:(slugs:readonly string[])=>Promise<boolean>;module:(slug:string,action:string)=>Promise<boolean>};
+async function allowedCapabilityPages(actor:CapabilityActor,slugs:readonly string[]){
+  const pages=await Page.findAll({where:{slug:{[Op.in]:[...slugs]},status:true},attributes:['id']});
+  return pages.length>0&&await RolePagePermission.count({where:{userTypeId:actor.userTypeId,pageId:{[Op.in]:pages.map(p=>p.id)},canView:true,status:true}})>0;
+}
+function actorPermissionRequest(actor:CapabilityActor):AuthenticatedRequest{
+  return {authContext:{id:actor.id,userTypeId:actor.userTypeId,roleSlug:actor.roleSlug==='administrator'?'admin':actor.roleSlug}} as AuthenticatedRequest;
+}
+async function checkActorCapability(actor:CapabilityActor,capability:Capability,checks:AccessChecks){
   const role=actor.roleSlug==='administrator'?'admin':actor.roleSlug;
   if(capability.roles&&!capability.roles.includes(role))throw new HttpError(403,'Your current role cannot use this operation.');
-  if(capability.pageAnyOf?.length){
-    const pages=await Page.findAll({where:{slug:{[Op.in]:[...capability.pageAnyOf]},status:true},attributes:['id']});
-    const allowed=pages.length>0&&await RolePagePermission.count({where:{userTypeId:actor.userTypeId,pageId:{[Op.in]:pages.map(p=>p.id)},canView:true,status:true}})>0;
-    if(!allowed)throw new HttpError(403,'Your account does not have this page permission.');
-  }
-  const permissionRequest={authContext:{id:actor.id,userTypeId:actor.userTypeId,roleSlug:role}} as AuthenticatedRequest;
+  if(capability.pageAnyOf?.length&&!await checks.page(capability.pageAnyOf))throw new HttpError(403,'Your account does not have this page permission.');
   for(const [moduleSlug,action]of [...(capability.moduleAction?[capability.moduleAction]:[]),...(capability.moduleActions??[])]){
-    if(!await hasModuleActionPermission(permissionRequest,moduleSlug,action))throw new HttpError(403,'Your account does not have this module permission.');
+    if(!await checks.module(moduleSlug,action))throw new HttpError(403,'Your account does not have this module permission.');
   }
   if(capability.moduleActionsAnyOf?.length){
     let allowed=false;
-    for(const [moduleSlug,action]of capability.moduleActionsAnyOf)if(await hasModuleActionPermission(permissionRequest,moduleSlug,action)){allowed=true;break;}
+    for(const [moduleSlug,action]of capability.moduleActionsAnyOf)if(await checks.module(moduleSlug,action)){allowed=true;break;}
     if(!allowed)throw new HttpError(403,'Your account does not have any of the required module permissions.');
   }
   return actor;
+}
+export async function assertCapabilityActorAccess(userId:number,capability:Capability){
+  // Business reads, previews, approvals, execution and recovery always build a
+  // fresh actor/request. Discovery's request-local cache is never reused here.
+  const actor=await mcpActor(userId),request=actorPermissionRequest(actor);
+  return checkActorCapability(actor,capability,{page:slugs=>allowedCapabilityPages(actor,slugs),module:(slug,action)=>hasModuleActionPermission(request,slug,action)});
+}
+/** Schema discovery only: share native lookups within this one call, then
+ * revalidate the OAuth grant and actor before returning any descriptors. No
+ * cache, actor or permission map escapes into business reads or writes. */
+export async function discoverCapabilities(accessToken:string,input:{search?:string;module?:string;offset:number;limit:number}){
+  const auth=await mcpOAuthProvider.verifyAccessToken(accessToken),actor=await mcpActor(Number(auth.extra?.userId));
+  const request=actorPermissionRequest(actor),pages=new Map<string,Promise<boolean>>();
+  request.permissionCache=await loadModuleActionPermissionCache(actor.userTypeId);
+  const checks:AccessChecks={
+    page:slugs=>{const key=JSON.stringify([...new Set(slugs)].sort());let found=pages.get(key);if(!found){found=allowedCapabilityPages(actor,slugs);pages.set(key,found);}return found;},
+    // Native empty permission maps contain no grants. Avoid the UI helper's
+    // empty-map reload sentinel for each denied descriptor in this request.
+    module:(slug,action)=>request.permissionCache!.size===0?Promise.resolve(false):hasModuleActionPermission(request,slug,action),
+  };
+  const matches:Capability[]=[];
+  for(const capability of capabilityRegistry.values()){
+    if(input.module&&capability.module.toLowerCase()!==input.module.toLowerCase()||input.search&&!`${capability.name} ${capability.module} ${capability.description}`.toLowerCase().includes(input.search.toLowerCase()))continue;
+    if(!auth.scopes.includes(capability.risk==='read'?'app:read':'app:write'))continue;
+    try{await checkActorCapability(actor,capability,checks);matches.push(capability);}catch(error){if(error instanceof HttpError&&error.status===403)continue;throw error;}
+  }
+  const current=await mcpOAuthProvider.verifyAccessToken(accessToken),currentActor=await mcpActor(Number(current.extra?.userId));
+  if(actor.id!==currentActor.id||actor.userTypeId!==currentActor.userTypeId||actor.roleSlug!==currentActor.roleSlug
+    ||auth.extra?.companyId!==current.extra?.companyId||auth.extra?.grantId!==current.extra?.grantId)throw new HttpError(409,'Your connection or role changed during discovery. Request a fresh catalog.');
+  const permitted=matches.filter(capability=>current.scopes.includes(capability.risk==='read'?'app:read':'app:write'));
+  return {total:permitted.length,offset:input.offset,capabilities:permitted.slice(input.offset,input.offset+input.limit).map(describeCapability),nextOffset:input.offset+input.limit<permitted.length?input.offset+input.limit:null};
 }
 export function parseCapabilityInput(capability:Capability,input:unknown){canonicalJson(input);const result=capability.input.safeParse(input);if(!result.success)throw new HttpError(400,'Invalid capability input: '+result.error.issues.map(i=>`${i.path.join('.')||'input'} ${i.message}`).join('; ').slice(0,2000));return result.data;}
 export async function readCapability(accessToken:string,name:string,input:unknown){

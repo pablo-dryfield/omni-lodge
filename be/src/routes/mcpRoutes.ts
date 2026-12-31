@@ -8,7 +8,7 @@ import sequelize from '../config/database.js';
 import HttpError from '../errors/HttpError.js';
 import {mcpSettings} from '../services/mcp/settings.js';
 import {mcpOAuthProvider} from '../services/mcp/oauth.js';
-import {capabilityRegistry,describeCapability,assertCapabilityAccess,readCapability} from '../services/mcp/capabilities.js';
+import {discoverCapabilities,readCapability} from '../services/mcp/capabilities.js';
 import {prepareMcpOperation,executeMcpOperation,getMcpOperation,recoverMcpOperation} from '../services/mcp/operations.js';
 import {canonicalJson,jsonDigest,resultDigest} from '../services/mcp/canonicalJson.js';
 
@@ -45,14 +45,7 @@ router.all('/api/mcp',async(req:Request,res:Response,next:NextFunction)=>{
           try{
             canonicalJson(call.params.arguments);let data:unknown;
             switch(call.params.name){
-              case 'omnilodge_discover':{
-                const p=schemas.discover.parse(call.params.arguments),matches=[];
-                for(const c of capabilityRegistry.values()){
-                  if(p.module&&c.module.toLowerCase()!==p.module.toLowerCase()||p.search&&!`${c.name} ${c.module} ${c.description}`.toLowerCase().includes(p.search.toLowerCase()))continue;
-                  try{await assertCapabilityAccess(accessToken,c);matches.push(c);}catch(error){if(error instanceof HttpError&&error.status===403)continue;throw error;}
-                }
-                data={total:matches.length,offset:p.offset,capabilities:matches.slice(p.offset,p.offset+p.limit).map(describeCapability),nextOffset:p.offset+p.limit<matches.length?p.offset+p.limit:null};break;
-              }
+              case 'omnilodge_discover':{data=await discoverCapabilities(accessToken,schemas.discover.parse(call.params.arguments));break;}
               case 'omnilodge_read':{const p=schemas.read.parse(call.params.arguments);data=await readCapability(accessToken,p.capability,p.input);await sequelize.query('INSERT INTO mcp_audit_events(grant_id,actor_id,event,details) VALUES(:grant,:user,\'capability.read\',CAST(:details AS jsonb))',{replacements:{grant:req.auth!.extra?.grantId,user:req.auth!.extra?.userId,details:JSON.stringify({capability:p.capability,inputHash:jsonDigest(p.input),resultHash:resultDigest(data)})}});break;}
               case 'omnilodge_prepare':{const p=schemas.prepare.parse(call.params.arguments);data=await prepareMcpOperation(accessToken,p.capability,p.input,p.idempotencyKey);break;}
               case 'omnilodge_execute':{const p=schemas.execute.parse(call.params.arguments);data=await executeMcpOperation(accessToken,p.operationId);break;}

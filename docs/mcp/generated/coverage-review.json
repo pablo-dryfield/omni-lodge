@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "f9d2153e027a195dca76215a2570d79e3a25785502f441797eda803a760cc754",
+  "sourceDigest": "9ecbb77065bc8cc33e1e76cc2659fb1958bbe9fe4b46a134492afe788e3d485e",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -15022,7 +15022,7 @@
       "source": "be/src/routes/mcpOAuthRoutes.ts:34"
     },
     {
-      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":dbbc6a50",
+      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":b25b5cd7",
       "module": "mcp",
       "pageCandidates": [],
       "action": "ALL /api/mcp",
@@ -15033,7 +15033,7 @@
         "instrumentMiddleware",
         "json()",
         "contentSecurityPolicy(…)",
-        "inline:assertCapabilityAccess,canonicalJson,catch,close,connect,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,map,mcpSettings,next,on,parse,prepareMcpOperation,push,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,slice,status,stringify,toLowerCase,values"
+        "inline:canonicalJson,catch,close,connect,discoverCapabilities,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,mcpSettings,next,on,parse,prepareMcpOperation,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,status,stringify"
       ],
       "fields": [],
       "mcpTool": [],
