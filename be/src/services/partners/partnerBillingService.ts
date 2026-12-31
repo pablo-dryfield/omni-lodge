@@ -8,6 +8,9 @@ import { loadPartnerConfig } from './partnerConfig.js';
 import { money } from './partnerPolicy.js';
 import FinanceAccount from '../../finance/models/FinanceAccount.js';
 import { getConfigValue } from '../configService.js';
+import type { VerifiedMcpWriteContext } from '../mcp/delegation.js';
+import { recordMcpBusinessReceipt } from '../mcp/businessReceipts.js';
+import { lockedPartnerMutation, partnerMutationReason } from './partnerMutationGuard.js';
 
 export type PartnerBillingDetails = {
   version: number; invoiceRequested: boolean; useBankTransfer: boolean; individualName: string; individualAddress: string;
@@ -59,18 +62,22 @@ export async function getPartnerBilling(ctx: PartnerContext) {
   return { details, vatPercent: (await loadPartnerConfig(false)).invoiceVatPercent, platform: await platformCompanyDetails() };
 }
 
-export async function savePartnerBilling(ctx: PartnerContext, input: Record<string, unknown>) {
+export async function savePartnerBilling(ctx: PartnerContext, input: Record<string, unknown>, context?: VerifiedMcpWriteContext) {
   assertPartnerBillingAccess(ctx);
   const details = parsePartnerBilling(input);
+  const reason = partnerMutationReason(input, context);
   return sequelize.transaction(async transaction => {
-    const row = await PartnerProfile.findByPk(ctx.partner.id, { transaction, lock: transaction.LOCK.UPDATE });
-    if (!row) throw new HttpError(404, 'Partner not found.');
+    const current = await lockedPartnerMutation(ctx, transaction, context, 'settings');
+    assertPartnerBillingAccess(current);
+    const row = current.partner;
     if ((row.billingDetails?.version ?? 0) !== details.version) throw new HttpError(409, 'Company details changed in another session. Reload them before saving.');
     const next = { ...details, version: details.version + 1 };
     // Bank details are private audit data, never a webhook payload.
-    await PartnerEvent.create({ partnerId: row.id, actorId: ctx.actorId, bookingId: null, type: 'company.details.updated', data: { before: row.billingDetails, after: next } }, { transaction });
+    await PartnerEvent.create({ partnerId: row.id, actorId: ctx.actorId, bookingId: null, type: 'company.details.updated', data: { before: row.billingDetails, after: next, ...(reason ? { reason } : {}) } }, { transaction });
     await row.update({ billingDetails: next }, { transaction });
-    return { details: next, vatPercent: (await loadPartnerConfig(false)).invoiceVatPercent, platform: await platformCompanyDetails() };
+    const result = { details: next, vatPercent: (await loadPartnerConfig(false)).invoiceVatPercent, platform: await platformCompanyDetails() };
+    if (context) await recordMcpBusinessReceipt(context, { status: 200, data: result }, transaction);
+    return result;
   });
 }
 

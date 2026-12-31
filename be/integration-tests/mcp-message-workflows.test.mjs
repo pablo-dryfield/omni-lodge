@@ -78,7 +78,7 @@ test('native Message Center saved groups and local read markers have atomic audi
     app.use((error, _req, res, _next) => { console.error('Synthetic Message API refusal:', error.message); res.status(error.status ?? 500).json({ message: error.message }); });
     server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve)); process.env.PORT = String(server.address().port);
     const { readCapability } = await import('../src/services/mcp/capabilities.ts');
-    const { prepareMcpOperation, approveOwnMcpOperation, executeMcpOperation, recoverMcpOperation } = await import('../src/services/mcp/operations.ts');
+    const { prepareMcpOperation, getMcpOperation, reviewOwnMcpOperation, approveOwnMcpOperation, executeMcpOperation, recoverMcpOperation } = await import('../src/services/mcp/operations.ts');
 
     const count = async table => Number((await store.rows(`SELECT count(*)::int AS count FROM ${table}`))[0].count);
     const approved = async (name,input,key) => {const p=await prepareMcpOperation(owner,name,input,key);await approveOwnMcpOperation(p.id,1,true,p.previewHash);return p;};
@@ -90,6 +90,27 @@ test('native Message Center saved groups and local read markers have atomic audi
     await assert.rejects(executeMcpOperation(owner,prepared.id),/Approve this unexpired action/);
     await approveOwnMcpOperation(prepared.id,1,true,prepared.previewHash);
     const created=await lost(prepared);assert.deepEqual(created.result.data,{id:groupId});
+    assert.equal(await count('message_center_groups'),1);assert.equal(await count('mcp_business_receipts'),1);
+    // Current API isolation still applies to retained action data. Keeping the
+    // same page/module grants cannot retain company-wide inbox access after a
+    // product-scope or external/reviewer-role change.
+    const privateRefusal=async()=>{
+      await assert.rejects(getMcpOperation(owner,prepared.id),error=>error.status===403);
+      await assert.rejects(getMcpOperation(owner,'message-group-create',true),error=>error.status===403);
+      await assert.rejects(reviewOwnMcpOperation(prepared.id,1),error=>error.status===403);
+      await assert.rejects(approveOwnMcpOperation(prepared.id,1,true,prepared.previewHash),error=>error.status===403);
+      await assert.rejects(executeMcpOperation(owner,prepared.id),error=>error.status===403);
+      await assert.rejects(recoverMcpOperation(owner,prepared.id),error=>error.status===403);
+      await assert.rejects(prepareMcpOperation(owner,'messages.create_recipient_group',createInput,'message-group-create'),error=>error.status===403);
+    };
+    await models.UserTypeProductType.create({userTypeId:1,productTypeId:700});await privateRefusal();
+    await models.UserTypeProductType.destroy({where:{userTypeId:1}});
+    assert.equal((await getMcpOperation(owner,prepared.id)).status,'succeeded');
+    await models.User.update({userTypeId:4},{where:{id:1}});await privateRefusal();
+    await models.User.update({userTypeId:1},{where:{id:1}});
+    await models.UserType.update({slug:'meta-reviewer'},{where:{id:1}});await privateRefusal();
+    await models.UserType.update({slug:'admin'},{where:{id:1}});
+    assert.equal((await getMcpOperation(owner,prepared.id)).status,'succeeded');
     assert.equal(await count('message_center_groups'),1);assert.equal(await count('mcp_business_receipts'),1);
     const detail=await readCapability(manager,'messages.recipient_group',{groupId});
     assert.deepEqual(detail.data.group.criteria.productIds,[Number(product.id)]);assert.equal(detail.data.campaigns,0);

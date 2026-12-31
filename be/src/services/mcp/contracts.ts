@@ -8,7 +8,10 @@ export type Capability={name:string;version:number;module:string;description:str
   recovery?:'transactional-database-receipt-v1';
   input:z.ZodType;output:z.ZodType;backend:string;roles?:readonly string[];moduleAction?:[string,string];moduleActions?:readonly (readonly [string,string])[];pageAnyOf?:readonly string[];
   request?:(input:unknown)=>FixedApiRequest;projectRead?:(data:unknown,input:unknown)=>unknown;preview?:(accessToken:string,input:unknown)=>Promise<CapabilityPreview>;
-  intent?:(input:unknown,preview:CapabilityPreview)=>unknown};
+  intent?:(input:unknown,preview:CapabilityPreview)=>unknown;
+  /** Recheck native record/field authority before exposing a persisted action.
+   * This is independent of whether the old business action remains executable. */
+  authorizeStored?:(userId:number,input:unknown,preview:CapabilityPreview)=>Promise<void>};
 export const positiveId=z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const calendarDate=z.iso.date();
 export const localTime=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);

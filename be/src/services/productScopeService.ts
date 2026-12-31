@@ -13,11 +13,13 @@ export type ProductTypeScope = number[] | null;
 export async function getAllowedProductTypeIds(
   req: AuthenticatedRequest,
   transaction?: Transaction,
+  lockScopeRows = false,
 ): Promise<ProductTypeScope> {
   if (!transaction && req.productTypeScope !== undefined) return req.productTypeScope;
   const userTypeId = req.authContext?.userTypeId;
   if (!userTypeId) return null;
-  const rows = await UserTypeProductType.findAll({ where: { userTypeId }, attributes: ['productTypeId'], transaction });
+  const rows = await UserTypeProductType.findAll({ where: { userTypeId }, attributes: ['productTypeId'], transaction,
+    ...(lockScopeRows && transaction ? { lock: transaction.LOCK.UPDATE } : {}) });
   const scope = rows.length === 0 ? null : [...new Set(rows.map((row) => row.productTypeId))];
   if (!transaction) req.productTypeScope = scope;
   return scope;

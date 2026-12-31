@@ -1,6 +1,7 @@
 import { attachPartnerPaymentInvoice, partnerPaidDate, partnerPaymentHistory, partnerPaymentInvoice, uploadPartnerPaymentInvoice, validatePartnerInvoice } from '../services/partners/partnerPaymentHistoryService.js';
 import { openFinanceFileStream } from '../finance/services/driveService.js';
 import { getPartnerBilling, savePartnerBilling, recordPartnerBillingSnapshot } from '../services/partners/partnerBillingService.js';
+import { getVerifiedMcpWriteContext } from '../services/mcp/delegation.js';
 import { partnerNotificationSettings, savePartnerNotificationSettings } from '../services/partners/partnerNotificationPreferences.js';
 import { partnerProfilePhoto } from '../services/partners/partnerProfilePhotoService.js';
 import { openProfilePhotoStream } from '../services/profilePhotoStorageService.js';
@@ -25,7 +26,7 @@ import HttpError from '../errors/HttpError.js';
 import { loadStorefrontProducts } from '../controllers/storefrontController.js';
 import { affiliatePhotoControllers } from '../controllers/affiliatePhotoController.js';
 import { encryptSecret } from '../services/configEncryptionService.js';
-import { assertProducts, defaultAgreement, hashToken, money, opaqueToken, parseAgreement, positiveId } from '../services/partners/partnerPolicy.js';
+import { defaultAgreement, hashToken, money, opaqueToken, parseAgreement, positiveId } from '../services/partners/partnerPolicy.js';
 import { assertPartnerPreviewRead, isPartnerPreview, isPartnerToken, partnerAdministrator, partnerPreviewContext, resolvePartner } from '../services/partners/partnerAccess.js';
 import { loadPartnerConfig } from '../services/partners/partnerConfig.js';
 import { approvePartnerRequest, createPartnerBooking, parsePartnerSelection, partnerBookingDetails, quotePartnerBooking } from '../services/partners/partnerBookingService.js';
@@ -36,7 +37,8 @@ import { webhookUrl } from '../services/partners/partnerWebhookService.js';
 import { parsePartnerCsv } from '../services/partners/partnerCsvImport.js';
 import { cancelPartnerAmendment, quotePartnerAmendment, completePartnerAmendment } from '../services/partners/partnerAmendmentService.js';
 import { refundPartnerBooking, recordExternalPartnerRefund } from '../services/partners/partnerRefundService.js';
-import { parseSalesPageConfig, salesAppearanceDefaults, salesLinkUrl } from '../services/partners/partnerSalesPresentation.js';
+import { salesPageResponse, savePartnerSalesPage } from '../services/partners/partnerSalesPageSettings.js';
+import { previewPartnerPackage, savePartnerOffering } from '../services/partners/partnerOfferingService.js';
 import { uploadPartnerLogo } from '../services/storefrontMediaService.js';
 
 const router = Router();
@@ -52,30 +54,13 @@ router.use((request: AuthenticatedRequest, response, next) => {
 router.use((req: AuthenticatedRequest, _res, next) => { try { assertPartnerPreviewRead(req); next(); } catch (error) { next(error); } });
 router.use((_req, _res, next) => { loadPartnerConfig(false).then(() => next(), next); });
 
-async function salesPageResponse(partner: PartnerProfile) {
-  const config = await loadPartnerConfig(false);
-  const stored = partner.salesPageConfig;
-  return { version: partner.version, defaults: stored?.defaults ?? {}, systemDefaults: salesAppearanceDefaults,
-    links: (stored?.links ?? []).map(link => ({ ...link, url: salesLinkUrl(config.baseUrl, partner.publicCode, link.code) })),
-    url: salesLinkUrl(config.baseUrl, partner.publicCode) };
-}
 router.get('/:partnerId/sales-page', route(async (req, res) => {
   const ctx = await resolvePartner(req, 'integrations');
   return res.json(await salesPageResponse(ctx.partner));
 }));
 router.put('/:partnerId/sales-page', route(async (req, res) => {
   const ctx = await resolvePartner(req, 'integrations');
-  if (!ctx.actorId || ctx.scopes) throw new HttpError(403, 'Sign in to customize booking pages.');
-  if (typeof req.body.reason !== 'string' || !req.body.reason.trim() || req.body.reason.length > 1000) throw new HttpError(400, 'Record a reason for this page change.');
-  const partner = await sequelize.transaction(async transaction => {
-    const row = (await PartnerProfile.findByPk(ctx.partner.id, { transaction, lock: transaction.LOCK.UPDATE }))!;
-    if (row.version !== req.body.version) throw new HttpError(409, 'This partner changed in another session. Reload before saving; your draft has been kept.');
-    const salesPageConfig = parseSalesPageConfig(req.body, row.salesPageConfig, row.agreement.productIds);
-    await partnerEvent(row.id, 'sales_page.updated', { before: row.salesPageConfig, after: salesPageConfig, reason: req.body.reason.trim(), version: row.version + 1 }, ctx.actorId, null, transaction);
-    await row.update({ salesPageConfig, version: row.version + 1 }, { transaction });
-    return row;
-  });
-  return res.json(await salesPageResponse(partner));
+  return res.json(await savePartnerSalesPage(ctx, req.body, getVerifiedMcpWriteContext(req, 'partners.save_sales_page')));
 }));
 const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }).single('logo');
 router.post('/:partnerId/sales-page/logo', route(async (req, res) => {
@@ -134,13 +119,13 @@ router.get('/:partnerId/notifications', route(async (req, res) => {
   return res.json(await partnerNotificationSettings(await resolvePartner(req), req.query.userId));
 }));
 router.put('/:partnerId/notifications', route(async (req, res) => {
-  return res.json(await savePartnerNotificationSettings(await resolvePartner(req), req.body));
+  return res.json(await savePartnerNotificationSettings(await resolvePartner(req), req.body, getVerifiedMcpWriteContext(req, 'partners.update_notifications')));
 }));
 router.get('/:partnerId/company-details', route(async (req, res) => {
   return res.json(await getPartnerBilling(await resolvePartner(req, 'settings')));
 }));
 router.put('/:partnerId/company-details', route(async (req, res) => {
-  return res.json(await savePartnerBilling(await resolvePartner(req, 'settings'), req.body));
+  return res.json(await savePartnerBilling(await resolvePartner(req, 'settings'), req.body, getVerifiedMcpWriteContext(req, 'partners.update_payment_details')));
 }));
 router.get('/:partnerId/payment-history', route(async (req, res) => {
   const ctx = await resolvePartner(req);
@@ -307,17 +292,11 @@ router.post('/:partnerId/import', route(async (req, res) => {
 
 router.post('/:partnerId/offerings', route(async (req, res) => {
   const ctx = await resolvePartner(req, 'settings'); assertPartnerCapability(ctx, 'packages');
-  const { code: suppliedCode, name, kind, items } = req.body;
-  if (kind !== 'package') throw new HttpError(400, 'Only packages can be created or updated.');
-  const code = suppliedCode === undefined ? `pkg_${opaqueToken()}` : suppliedCode;
-  if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{3,64}$/.test(code) || typeof name !== 'string' || !name.trim() || name.length > 160 || !Array.isArray(items) || !items.length || items.length > 20) throw new HttpError(400, 'Provide a valid package name and approved experience list.');
-  assertProducts(ctx.partner.agreement, items);
-  const normalized = items.map(item => ({ productId: positiveId(item.productId), quantity: positiveId(item.quantity), ...(item.experienceTime ? { experienceTime: String(item.experienceTime).slice(0, 5) } : {}) }));
-  const [offering] = await PartnerOffering.findOrCreate({ where: { partnerId: ctx.partner.id, code }, defaults: { kind, name: name.trim(), items: normalized } });
-  if (offering.kind !== 'package') throw new HttpError(409, 'This code belongs to a retired referral voucher. Choose a different package code.');
-  await offering.update({ name: name.trim(), items: normalized, active: req.body.active !== false });
-  await partnerEvent(ctx.partner.id, 'offering.updated', { id: offering.id, code, kind, active: offering.active }, ctx.actorId, null);
-  return res.json(offering);
+  return res.json(await savePartnerOffering(ctx, req.body, getVerifiedMcpWriteContext(req, 'partners.save_package')));
+}));
+router.post('/:partnerId/package-preview', route(async (req, res) => {
+  const ctx = await resolvePartner(req, 'settings');
+  return res.json(await previewPartnerPackage(ctx, req.body));
 }));
 
 router.get('/:partnerId/statements', route(async (req, res) => {

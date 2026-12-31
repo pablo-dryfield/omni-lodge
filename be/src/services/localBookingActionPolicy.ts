@@ -19,7 +19,7 @@ export const isLocalActionPlatform = (platform: unknown): boolean => {
 };
 
 export const assertBookingManagementAccess = async (
-  req: AuthenticatedRequest, booking: Booking, transaction?: Transaction,
+  req: AuthenticatedRequest, booking: Pick<Booking, 'productId'>, transaction?: Transaction,
 ): Promise<'DIRECT_BOOKINGS' | 'STOREFRONT'> => {
   if (!req.authContext?.userTypeId || !await hasModuleActionPermission(req, 'booking-management', 'update')) {
     throw new HttpError(403, 'Booking management update permission is required.');
