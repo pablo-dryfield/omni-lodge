@@ -4,15 +4,16 @@ import HttpError from '../../errors/HttpError.js';
 import User from '../../models/User.js';
 import UserType from '../../models/UserType.js';
 import { PartnerAffiliate, PartnerMember, PartnerProfile } from '../../models/Partner.js';
-import { checkAffiliateLink, getAffiliateLinkChoices, getAffiliateLinks, saveAffiliateLink, type AffiliateLinkInput } from '../affiliateLinkService.js';
+import { checkAffiliateLink, getAffiliateLinkChoices, getAffiliateLinks, previewAffiliateLink, saveAffiliateLink, type AffiliateLinkInput } from '../affiliateLinkService.js';
 import type { PartnerContext } from './partnerAccess.js';
 import { partnerEvent } from './partnerEvents.js';
 import { positiveId } from './partnerPolicy.js';
-import { lockPartnerAccountAuthority } from './partnerMutationGuard.js';
+import { lockPartnerAccountAuthority, lockedPartnerMutation, partnerMutationReason } from './partnerMutationGuard.js';
 import { partnerSettingsSource } from './partnerSalesPageSettings.js';
 import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from '../mcp/businessReceipts.js';
 import type { VerifiedMcpWriteContext } from '../mcp/delegation.js';
 import { resultDigest } from '../mcp/canonicalJson.js';
+import { withSystemManagementConfigLock } from '../configService.js';
 
 const activationAdmin = (ctx: PartnerContext) => {
   if (!ctx.admin || ctx.preview || ctx.scopes || !ctx.actorId) throw new HttpError(403, 'Only company-wide administrators can enable tracking links.');
@@ -74,16 +75,17 @@ export async function enablePartnerTrackingLinks(ctx: PartnerContext, input: Rec
   });
 }
 
-async function trackingOwner(ctx: PartnerContext, requested: unknown, writing = false): Promise<number> {
+export async function trackingOwner(ctx: PartnerContext, requested: unknown, writing = false, transaction?: Transaction): Promise<number> {
   if (ctx.scopes || !ctx.actorId || (writing && ctx.preview)) throw new HttpError(403, 'Tracking links require an interactive partner account. Preview is read-only.');
   const userId = positiveId(requested ?? ctx.actorId);
   if (!ctx.admin && userId !== ctx.actorId) throw new HttpError(403, 'You can only manage your own tracking links.');
-  const link = await PartnerAffiliate.findOne({ where: { partnerId: ctx.partner.id, userId } });
+  const locking = transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {};
+  const link = await PartnerAffiliate.findOne({ where: { partnerId: ctx.partner.id, userId }, ...locking });
   if (!link) throw new HttpError(403, 'Tracking links have not been enabled for this partner login.');
   if (!ctx.admin || writing) {
     if (ctx.partner.status !== 'active') throw new HttpError(403, 'This partner account is suspended.');
-    const member = await PartnerMember.findOne({ where: { partnerId: ctx.partner.id, userId, active: true } });
-    const user = await User.findByPk(userId, { attributes: ['id', 'status', 'approved'] });
+    const member = await PartnerMember.findOne({ where: { partnerId: ctx.partner.id, userId, active: true }, ...locking });
+    const user = await User.findByPk(userId, { attributes: ['id', 'status', 'approved'], transaction });
     if (!member || !['owner', 'agent'].includes(member.role) || !user?.status || !user.approved) throw new HttpError(403, 'Active partner owner or agent access is required.');
   }
   return userId;
@@ -107,7 +109,37 @@ export async function checkPartnerTrackingLink(ctx: PartnerContext, input: Affil
   return { ...result, conflicts: [] };
 }
 
-export async function savePartnerTrackingLink(ctx: PartnerContext, input: AffiliateLinkInput) {
+export type PartnerTrackingLinkInput = AffiliateLinkInput & { draftId?: string; expectedSourceDigest?: string; reason?: string };
+
+export async function previewPartnerTrackingLink(ctx: PartnerContext, input: PartnerTrackingLinkInput, transaction?: Transaction) {
+  const userId = await trackingOwner(ctx, input.userId, true, transaction);
+  if (!input.id && !input.draftId) throw new HttpError(400, 'New links require a stable UUID draft ID.');
+  const actor = { id: ctx.actorId!, roleSlug: ctx.admin ? 'admin' : 'affiliate' };
+  const link = await previewAffiliateLink(actor, { ...input, userId }, input.draftId);
+  const settings = await partnerSettingsSource(ctx.partner, transaction);
+  const member = await PartnerMember.findOne({ where: { partnerId: ctx.partner.id, userId, active: true }, transaction });
+  return { before: link.before, proposed: link.proposed, userId, partnerId: Number(ctx.partner.id), partnerName: ctx.partner.name,
+    webhook: settings.webhook, linkSourceDigest: link.sourceDigest,
+    sourceDigest: resultDigest({ link: link.sourceDigest, partner: settings.sourceDigest, agreement: ctx.partner.agreement, status: ctx.partner.status,
+      association: { userId, partnerId: ctx.partner.id }, member: member ? { id: member.id, role: member.role, active: member.active } : null }) };
+}
+
+export async function savePartnerTrackingLink(ctx: PartnerContext, input: PartnerTrackingLinkInput, context?: VerifiedMcpWriteContext) {
+  if (context) {
+    const requested = positiveId(input.userId ?? ctx.actorId), reason = partnerMutationReason(input, context)!;
+    // Share native config serialization, then operation -> users -> partner ->
+    // membership/webhooks. No uncommitted global config projection is loaded.
+    return withSystemManagementConfigLock(async transaction => {
+      const current = await lockedPartnerMutation(ctx, transaction, context, 'read', [requested]);
+      const state = await previewPartnerTrackingLink(current, input, transaction);
+      if (state.sourceDigest !== input.expectedSourceDigest) throw new HttpError(409, 'The link, attribution, membership, agreement or webhook changed. Review it again.');
+      const result = await saveAffiliateLink({ id: current.actorId!, roleSlug: current.admin ? 'admin' : 'affiliate' }, { ...input, userId: state.userId },
+        { draftId: input.draftId, expectedSourceDigest: state.linkSourceDigest, savedLinkOnly: true });
+      await partnerEvent(current.partner.id, 'tracking_link.saved', { before: state.before, after: result, reason }, current.actorId, null, transaction);
+      await recordMcpBusinessReceipt(context, { status: 200, data: result }, transaction);
+      return result;
+    });
+  }
   const userId = await trackingOwner(ctx, input.userId, true);
   // Preserve the real administrator/member as the configuration audit actor.
   await saveAffiliateLink({ id: ctx.actorId!, roleSlug: ctx.admin ? 'admin' : 'affiliate' }, { ...input, userId });

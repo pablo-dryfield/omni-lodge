@@ -8,7 +8,8 @@ import HttpError from '../errors/HttpError.js';
 import { getConfigValue, refreshConfigCacheKeys, withSystemManagementConfigLock } from './configService.js';
 import { loadAffiliateAssignments, updateAffiliateAssignments, type AffiliateAssignmentRule } from './affiliateService.js';
 import { fetchBookingUtmCatalog } from './bookings/bookingUtmCatalogService.js';
-import { affiliateTagFields, affiliateTagValues, affiliateRulesOverlap, type AffiliateTagField } from './affiliateTagPolicy.js';
+import { affiliateTagFields, affiliateTagValues, affiliateRulesOverlap, validateAffiliateRuleChanges, type AffiliateTagField } from './affiliateTagPolicy.js';
+import { resultDigest } from './mcp/canonicalJson.js';
 
 export type AffiliateLinkActor = { id: number; roleSlug: string | null };
 export type AffiliateLinkInput = { id?: string; version?: string; userId?: number; label?: string; destinationUrl?: string } & Record<AffiliateTagField, string | null>;
@@ -112,31 +113,55 @@ export const checkAffiliateLink = async (actor: AffiliateLinkActor, input: Affil
     tags: Object.fromEntries(affiliateTagFields.map(field => [field, catalogHints[field].find(x => x.value.toLowerCase() === rule[field].toLowerCase()) ?? { value: rule[field], seenInBookings: false, assignedToSelf: false, assignedToOther: false }])) };
 };
 
-export const saveAffiliateLink = async (actor: AffiliateLinkActor, input: AffiliateLinkInput) => {
-  await refreshConfigCacheKeys([destinationKey]);
+const affiliateLinkChange = async (actor: AffiliateLinkActor, input: AffiliateLinkInput, draftId?: string) => {
+  await refreshConfigCacheKeys([configKey, destinationKey]);
   const userId = ownerId(actor, input.userId), tags = cleanTags(input), url = destination(input.destinationUrl);
   const label = typeof input.label === 'string' ? input.label.trim() : '';
   if (!label || label.length > 120) throw new HttpError(400, 'Enter a link name of up to 120 characters.');
   const user = await User.findByPk(userId, { attributes: ['id','status','approved'] });
   if (!user || !user.status || !user.approved) throw new HttpError(400, 'Choose an active, approved affiliate or staff account.');
-  await withSystemManagementConfigLock(async () => {
-    await refreshConfigCacheKeys([configKey]);
-    const config = await loadAffiliateAssignments();
-    const existing = input.id ? config.rules.find(rule => rule.id === input.id) : undefined;
-    if (input.id && !existing) throw new HttpError(404, 'This link no longer exists. Refresh and try again.');
-    if (existing && existing.userId !== userId) throw new HttpError(403, 'A saved link cannot be transferred to another affiliate.');
-    if (existing && input.version !== version(existing)) throw new HttpError(409, 'This link changed in another session. Refresh before editing.');
-    const changed = existing && affiliateTagFields.some(field => (existing[field] ?? '').toLowerCase() !== tags[field].toLowerCase());
-    if (changed) {
-      const filters = affiliateTagFields.filter(field => affiliateTagValues(existing[field]).length).map(field =>
-        where(fn('lower', col(field.replace('utm','utm_').toLowerCase())), { [Op.in]: affiliateTagValues(existing[field]) }));
-      if (await Booking.count({ where: { [Op.and]: filters, ...(existing.validFrom ? { sourceReceivedAt: { [Op.gte]: new Date(existing.validFrom) } } : {}) } })) {
-        throw new HttpError(409, 'This link has bookings. Create another link to use different tracking tags.');
-      }
+  const config = await loadAffiliateAssignments();
+  const existing = input.id ? config.rules.find(rule => rule.id === input.id) : undefined;
+  if (input.id && !existing) throw new HttpError(404, 'This link no longer exists. Refresh and try again.');
+  if (existing && existing.userId !== userId) throw new HttpError(403, 'A saved link cannot be transferred to another affiliate.');
+  if (existing && input.version !== version(existing)) throw new HttpError(409, 'This link changed in another session. Refresh before editing.');
+  const changed = existing && affiliateTagFields.some(field => (existing[field] ?? '').toLowerCase() !== tags[field].toLowerCase());
+  if (changed) {
+    const filters = affiliateTagFields.filter(field => affiliateTagValues(existing[field]).length).map(field =>
+      where(fn('lower', col(field.replace('utm','utm_').toLowerCase())), { [Op.in]: affiliateTagValues(existing[field]) }));
+    if (await Booking.count({ where: { [Op.and]: filters, ...(existing.validFrom ? { sourceReceivedAt: { [Op.gte]: new Date(existing.validFrom) } } : {}) } })) {
+      throw new HttpError(409, 'This link has bookings. Create another link to use different tracking tags.');
     }
-    const rule: AffiliateAssignmentRule = { ...existing, id: existing?.id ?? randomUUID(), userId, ...tags,
-      notes: existing?.notes ?? null, label, destinationUrl: url, validFrom: existing?.validFrom ?? (!existing ? new Date().toISOString() : undefined) };
-    await updateAffiliateAssignments({ actorId: actor.id, rules: existing ? config.rules.map(x => x.id === rule.id ? rule : x) : [...config.rules, rule] });
+  }
+  if (draftId && (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(draftId) || input.id)) throw new HttpError(400, 'New links require one stable UUID draft ID.');
+  if (draftId && config.rules.some(rule => rule.id === draftId)) throw new HttpError(409, 'This draft link already exists. Recover the prior action instead of creating it again.');
+  const proposed: AffiliateAssignmentRule = { ...existing, id: existing?.id ?? draftId ?? randomUUID(), userId, ...tags,
+    notes: existing?.notes ?? null, label, destinationUrl: url, ...(existing?.validFrom ? { validFrom: existing.validFrom } : {}) };
+  // Validate the same complete rule set without exposing other owners' rules.
+  const next = existing ? config.rules.map(x => x.id === proposed.id ? proposed : x) : [...config.rules, proposed];
+  validateAffiliateRuleChanges(config.rules, next);
+  return { config, existing, proposed, sourceDigest: resultDigest({ assignments: config.revision, destinations: destinations(), owner: { id: user.id, status: user.status, approved: user.approved } }) };
+};
+
+/** Pure native validation under the same configuration lock as saves. The
+ * opaque revision fences every attribution rule and approved destination. */
+export const previewAffiliateLink = async (actor: AffiliateLinkActor, input: AffiliateLinkInput, draftId?: string) => withSystemManagementConfigLock(async () => {
+  const { existing, proposed, sourceDigest } = await affiliateLinkChange(actor, input, draftId);
+  return { before: existing ? { ...existing, version: version(existing), url: linkUrl(existing) } : null,
+    proposed: { ...proposed, url: linkUrl(proposed) }, sourceDigest };
+});
+
+export const saveAffiliateLink = async (actor: AffiliateLinkActor, input: AffiliateLinkInput,
+  options?: { draftId?: string; expectedSourceDigest?: string; savedLinkOnly?: boolean }) => {
+  const saved = await withSystemManagementConfigLock(async () => {
+    const { config, existing, proposed, sourceDigest } = await affiliateLinkChange(actor, input, options?.draftId);
+    if (options?.expectedSourceDigest && sourceDigest !== options.expectedSourceDigest) throw new HttpError(409, 'Tracking assignments or destinations changed. Review a new preview.');
+    const rule: AffiliateAssignmentRule = { ...proposed, ...(!existing ? { validFrom: new Date().toISOString() } : {}) };
+    await updateAffiliateAssignments({ actorId: actor.id, expectedRevision: config.revision, rules: existing ? config.rules.map(x => x.id === rule.id ? rule : x) : [...config.rules, rule] });
+    // Do not refresh the global cache with an uncommitted value: the native
+    // configuration service publishes it only after this transaction commits.
+    return { ...rule, version: version(rule), url: linkUrl(rule), managedLink: Boolean(rule.destinationUrl) };
   });
+  if (options?.savedLinkOnly) return { link: saved };
   return getAffiliateLinks(actor);
 };

@@ -11,6 +11,16 @@ import { productScopedApiRoute } from '../productScopedApiPolicy.js';
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
 import { assertPartnerCapability } from '../partners/partnerCapabilities.js';
 import { partnerAdministrationActor } from '../partners/partnerAdministrationService.js';
+import { trackingOwner } from '../partners/partnerTrackingLinkService.js';
+
+export async function assertPartnerTrackingStored(userId: number, partnerId: number, ownerId?: number): Promise<void> {
+  const actor = await mcpActor(userId);
+  const req = { authContext: { id: actor.id, userTypeId: actor.userTypeId, roleSlug: actor.roleSlug }, method: 'POST',
+    originalUrl: `/api/partners/${partnerId}/tracking-links`, params: { partnerId: String(partnerId) }, query: {}, headers: {}, body: {} } as unknown as AuthenticatedRequest;
+  // Match current native read authority, independently of whether that old
+  // mutation would still be eligible (for example an inactive target member).
+  await trackingOwner(await resolvePartner(req), ownerId);
+}
 
 /** Administration history follows current company-wide native authority, not
  * the continued executability of an already-completed create/update action. */

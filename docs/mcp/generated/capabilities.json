@@ -21485,6 +21485,232 @@
       "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
     },
     {
+      "name": "partners.tracking_link_preview",
+      "module": "Partners",
+      "description": "Validate one proposed new or edited tracking link and render its exact website URL. Existing owner/agent membership and enabled attribution, approved website origins, tag conflicts, existing link version and protection for tags with bookings all apply. Pure preview; no link, attribution, event, webhook or message is created.",
+      "permission": "Existing Partners page, exact native company/user membership and role. Company-wide administration is required to activate tracking; conflict checks retain native own-link and active membership boundaries.",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "utmSource": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "utmMedium": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "utmCampaign": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "destinationUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          }
+        },
+        "required": [
+          "partnerId",
+          "utmSource",
+          "utmMedium",
+          "utmCampaign",
+          "label",
+          "destinationUrl"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/partners/:partnerId/tracking-links/preview"
+    },
+    {
+      "name": "partners.save_tracking_link",
+      "module": "Partners",
+      "description": "Review and create or edit one exact Partner tracking link using the native affiliate assignment service. External owner/agent users can manage only their own enabled login; company-wide managers can choose an active enabled member. Keeps historical attribution, blocks tag changes after matching bookings, and cannot transfer ownership or bypass an approved destination origin. New links require a stable UUID draft ID. No payment, booking, invite or customer message is created.",
+      "permission": "Existing Partners page, exact native company/user membership and role. Company-wide administration is required to activate tracking; conflict checks retain native own-link and active membership boundaries.",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "utmSource": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "utmMedium": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "utmCampaign": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "destinationUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "partnerId",
+          "utmSource",
+          "utmMedium",
+          "utmCampaign",
+          "label",
+          "destinationUrl",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/partners/:partnerId/tracking-links",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
       "name": "partners.tracking_activation_preview",
       "module": "Partners",
       "description": "Preview enabling referral attribution for one existing active Partner/Affiliate login in an exact partner company. Shows current membership, existing attribution, commission agreement and configured webhook origin. Does not create links, attribution, accounts, events or messages.",

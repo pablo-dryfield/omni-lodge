@@ -28225,38 +28225,6 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
-      "key": "endpoint:be/src/routes/partnerRoutes.ts:0a9d38389f3a35c80cd0",
-      "detail": {
-        "method": "POST",
-        "path": "/:partnerId/tracking-links",
-        "paths": [
-          "/api/partners/:partnerId/tracking-links"
-        ],
-        "handlers": [
-          "route(inline:json,resolvePartner,savePartnerTrackingLink)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "rateLimit(…)",
-          "inline:authMiddleware,isPartnerToken,next,setHeader",
-          "inline:assertPartnerPreviewRead,next",
-          "inline:loadPartnerConfig,next,then"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/partnerRoutes.ts",
       "key": "endpoint:be/src/routes/partnerRoutes.ts:0c1a980cc1f40f39becb",
       "detail": {
         "method": "PUT",
@@ -29345,6 +29313,38 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:ad0738f7fa54c7e3edbf",
+      "detail": {
+        "method": "POST",
+        "path": "/:partnerId/tracking-links/preview",
+        "paths": [
+          "/api/partners/:partnerId/tracking-links/preview"
+        ],
+        "handlers": [
+          "route(inline:json,previewPartnerTrackingLink,resolvePartner)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
       "key": "endpoint:be/src/routes/partnerRoutes.ts:b21da7d91f530950e25d",
       "detail": {
         "method": "GET",
@@ -29482,6 +29482,38 @@
         ],
         "handlers": [
           "route(inline:getVerifiedMcpWriteContext,json,resolvePartner,savePartnerSalesPage)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:d290b0f87146b36ab367",
+      "detail": {
+        "method": "POST",
+        "path": "/:partnerId/tracking-links",
+        "paths": [
+          "/api/partners/:partnerId/tracking-links"
+        ],
+        "handlers": [
+          "route(inline:getVerifiedMcpWriteContext,json,resolvePartner,savePartnerTrackingLink)"
         ],
         "guards": [
           "cookieParser()",
