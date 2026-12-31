@@ -15990,6 +15990,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/configRoutes.ts",
+      "key": "endpoint:be/src/routes/configRoutes.ts:74fe973ffa49af13444c",
+      "detail": {
+        "method": "POST",
+        "path": "/:key/change-preview",
+        "paths": [
+          "/api/config/:key/change-preview"
+        ],
+        "handlers": [
+          "previewConfigChange"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "requireRoles([\"admin\"])"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/configRoutes.ts",
       "key": "endpoint:be/src/routes/configRoutes.ts:856fed7a6974b850b223",
       "detail": {
         "method": "GET",

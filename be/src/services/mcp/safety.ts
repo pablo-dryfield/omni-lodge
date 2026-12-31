@@ -3,6 +3,7 @@ import {canonicalJson} from './canonicalJson.js';
 
 const credentialKey=/(?:password|passwd|secret|authorization|cookie|privatekey|encryptionkey|accesstoken|refreshtoken|clientsecret|apikey|streamkey|rtmpurl|cardnumber|cardcvc|cardcvv|paymentmethodid|stripeclientsecret)/i;
 const normalize=(key:string)=>key.replace(/[^a-z0-9]/gi,'');
+const secretValueFields=new Set(['value','rawvalue','effectivevalue','previousvalue','oldvalue','newvalue','defaultvalue','fallbackvalue']);
 const redactCredentialUrls=(text:string)=>text.replace(/https?:\/\/[^\s<>"']+/gi,raw=>{
   try{
     const url=new URL(raw);
@@ -40,9 +41,13 @@ export function redactMcpResult(value:unknown):unknown{
       const source=v as Record<string,unknown>,out:Record<string,unknown>=Object.create(null);
       for(const [key,child]of Object.entries(source)){
         const k=normalize(key);
+        // The flag is safe metadata, and is needed to distinguish a masked
+        // credential from an ordinary setting. Never expose a legacy/default
+        // credential merely because it uses another generic value field.
+        if(k.toLowerCase()==='issecret'&&typeof child==='boolean'){out[key]=child;continue;}
         if(credentialKey.test(k)||['token','passwordhash','encryptedvalue','encryptioniv','encryptiontag','profilephotopath'].includes(k))continue;
         // Control Panel secret rows can use a generic value property.
-        if((source.isSecret===true||source.is_secret===true)&&['value','rawValue','effectiveValue','previousValue','newValue'].includes(key))continue;
+        if((source.isSecret===true||source.is_secret===true)&&secretValueFields.has(k.toLowerCase()))continue;
         if(['__proto__','prototype','constructor'].includes(key))continue;
         out[key]=visit(child,depth+1);
       }

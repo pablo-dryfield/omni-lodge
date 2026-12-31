@@ -118,6 +118,25 @@ describe('configService explicit-unset tombstones', () => {
     expect(getConfigValue('WHATSAPP_RETENTION_DAYS')).toBe(7);
   });
 
+  it('does not expose an environment credential through cold-cache detail metadata', async () => {
+    const prior=process.env.WHATSAPP_META_APP_SECRET;
+    try{
+      process.env.WHATSAPP_META_APP_SECRET='synthetic-cold-cache-credential';
+      configKeyModel.findByPk.mockResolvedValue(appSecretDefinitionRecord);
+      configValueModel.findByPk.mockResolvedValue(null);
+      const detail=await getConfigDetail('WHATSAPP_META_APP_SECRET');
+      expect(detail).toMatchObject({isSecret:true,value:null,fallbackValue:null});
+      expect(JSON.stringify(detail)).not.toContain('synthetic-cold-cache-credential');
+      configKeyModel.findByPk.mockResolvedValue({...appSecretDefinitionRecord,isSecret:false,defaultValue:'synthetic-stale-definition-credential'});
+      const staleMetadata=await getConfigDetail('WHATSAPP_META_APP_SECRET');
+      expect(staleMetadata).toMatchObject({isSecret:true,value:null,defaultValue:null,fallbackValue:null});
+      expect(JSON.stringify(staleMetadata)).not.toContain('synthetic-stale-definition-credential');
+    }finally{
+      if(prior===undefined)delete process.env.WHATSAPP_META_APP_SECRET;
+      else process.env.WHATSAPP_META_APP_SECRET=prior;
+    }
+  });
+
   it('suppresses environment and default fallbacks for tombstoned values', async () => {
     process.env.WHATSAPP_RETENTION_DAYS = '6';
     process.env.WHATSAPP_META_APP_SECRET = 'environment-secret-fallback';

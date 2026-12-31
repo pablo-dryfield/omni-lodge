@@ -44,13 +44,14 @@ type ConfigCacheEntry = {
 
 const configCache = new Map<string, ConfigCacheEntry>();
 const managementConfigTransaction=new AsyncLocalStorage<Transaction>();
-export async function withSystemManagementConfigLock<T>(run:()=>Promise<T>):Promise<T>{
-  if(managementConfigTransaction.getStore())return run();
+export async function withSystemManagementConfigLock<T>(run:(transaction:Transaction)=>Promise<T>):Promise<T>{
+  const active=managementConfigTransaction.getStore();
+  if(active)return run(active);
   const database=ConfigValue.sequelize;
   if(!database)throw new HttpError(503,'Configuration database unavailable.');
   return database.transaction(async transaction=>{
     await database.query("SELECT pg_advisory_xact_lock(hashtext('omnilodge.system-management.config'))",{transaction});
-    return managementConfigTransaction.run(transaction,run);
+    return managementConfigTransaction.run(transaction,()=>run(transaction));
   });
 }
 let cacheLoaded = false;
@@ -690,7 +691,7 @@ export const listConfigEntries = async (): Promise<Array<Record<string, unknown>
 
   return keys.map((entry) => {
     const valueRecord = valueMap.get(entry.key);
-    const isSecret = entry.isSecret;
+    const isSecret = entry.isSecret || CONFIG_DEFINITION_MAP.get(entry.key)?.isSecret === true;
     const isSet = hasStoredConfigValue(valueRecord, isSecret);
     const isCleared = Boolean(valueRecord) && !isSet;
     const cacheEntry = configCache.get(entry.key);
@@ -701,7 +702,7 @@ export const listConfigEntries = async (): Promise<Array<Record<string, unknown>
       description: entry.description,
       category: entry.category,
       valueType: entry.valueType,
-      defaultValue: entry.defaultValue,
+      defaultValue: isSecret ? null : entry.defaultValue,
       validationRules: entry.validationRules,
       isSecret,
       isEditable: entry.isEditable,
@@ -725,7 +726,8 @@ export const getConfigDetail = async (key: string): Promise<Record<string, unkno
     throw new HttpError(404, `Config key ${key} not found`);
   }
   const valueRecord = await ConfigValue.findByPk(key);
-  const isSet = hasStoredConfigValue(valueRecord, record.isSecret);
+  const isSecret=record.isSecret||definition.isSecret===true;
+  const isSet = hasStoredConfigValue(valueRecord, isSecret);
   const isCleared = Boolean(valueRecord) && !isSet;
   const cacheEntry = configCache.get(key);
   const rawValue = cacheEntry?.value ?? null;
@@ -735,29 +737,95 @@ export const getConfigDetail = async (key: string): Promise<Record<string, unkno
     description: record.description,
     category: record.category,
     valueType: record.valueType,
-    defaultValue: record.defaultValue,
+    defaultValue: isSecret ? null : record.defaultValue,
     validationRules: record.validationRules,
-    isSecret: record.isSecret,
+    isSecret,
     isEditable: record.isEditable,
     isRevealable: record.isRevealable,
     isSystemManaged: record.isSystemManaged,
     impact: record.impact,
-    value: record.isSecret ? null : rawValue,
-    maskedValue: record.isSecret && isSet ? '********' : null,
+    value: isSecret ? null : rawValue,
+    maskedValue: isSecret && isSet ? '********' : null,
     isSet,
     isCleared,
     updatedAt: valueRecord?.updatedAt ?? null,
     updatedBy: valueRecord?.updatedBy ?? null,
-    fallbackValue: cacheLoaded || valueRecord ? null : resolveFallbackRaw(definition),
+    fallbackValue: isSecret || cacheLoaded || valueRecord ? null : resolveFallbackRaw(definition),
   };
 };
+
+const validateProposedConfigValue = async (definition:ConfigDefinition,value:unknown,transaction?:Transaction):Promise<string|null> => {
+  const rawValue=serializeValue(definition,value);
+  validateValue(definition,rawValue);
+  if(definition.key===RECOVERY_OFFER_CONFIG_KEY&&rawValue!==null){
+    const ids=[...new Set(parseRecoveryOfferRules(rawValue).rules.map(rule=>rule.promotionId))];
+    if(ids.length){
+      const {default:Promotions}=await import('../models/StorefrontPromotion.js');
+      const selected=await Promotions.findAll({attributes:['metadata'],where:{id:{[Op.in]:ids}},
+        ...(transaction?{transaction,lock:transaction.LOCK.SHARE}:{})});
+      if(selected.some(row=>isPersonalRecoveryPromotion(row.metadata)))throw new HttpError(400,'Choose reusable coupons for the recovery rules.');
+    }
+  }
+  return rawValue;
+};
+
+export type ReviewedConfigChange={
+  sourceHash:string;
+  before:{key:string;label:string;description:string|null;category:string;valueType:string;impact:string;value:string|null;effectiveValue:unknown;stored:boolean;updatedAt:string|null;updatedBy:number|null};
+  change:{value:string|null;effectiveValue:unknown;storesExplicitUnset:boolean};
+};
+async function reviewedConfigSource(key:string,transaction:Transaction,exclusive:boolean){
+  const definition=resolveDefinition(key);
+  // Credentials are never materialized in a model preview, even if a stale
+  // database definition incorrectly claims they are ordinary settings.
+  if(definition.isSecret)throw new HttpError(403,'Credential changes require the native secure Control Panel workflow.');
+  const record=await ConfigKey.findByPk(key,{transaction,lock:exclusive?transaction.LOCK.UPDATE:transaction.LOCK.SHARE});
+  if(!record)throw new HttpError(404,`Config key ${key} not found`);
+  if(record.isSecret)throw new HttpError(403,'Credential changes require the native secure Control Panel workflow.');
+  if(!record.isEditable||definition.isEditable===false)throw new HttpError(403,`${key} cannot be modified`);
+  const existing=await ConfigValue.findByPk(key,{transaction,lock:exclusive?transaction.LOCK.UPDATE:transaction.LOCK.SHARE});
+  const raw=existing?existing.value:resolveFallbackRaw(definition);
+  const before={key,label:record.label,description:record.description,category:record.category,valueType:record.valueType,impact:record.impact,
+    value:raw,effectiveValue:parseValue(definition,raw),stored:Boolean(existing),updatedAt:existing?.updatedAt?.toISOString()??null,updatedBy:existing?.updatedBy??null};
+  const sourceHash=createHash('sha256').update(JSON.stringify({before,definition,metadata:{defaultValue:record.defaultValue,
+    validationRules:record.validationRules,isEditable:record.isEditable,isSecret:record.isSecret,isSystemManaged:record.isSystemManaged,updatedAt:record.updatedAt?.toISOString()??null}})).digest('hex');
+  return {definition,record,existing,before,sourceHash};
+}
+/** Pure version-bound validation; it neither updates the process cache nor
+ * creates an override/history entry. The normal registry validators are reused. */
+export async function previewReviewedConfigChange(key:string,value:unknown):Promise<ReviewedConfigChange>{
+  const database=ConfigValue.sequelize;
+  if(!database)throw new HttpError(503,'Configuration database unavailable.');
+  return database.transaction(async transaction=>{
+    const source=await reviewedConfigSource(key,transaction,false);
+    const raw=await validateProposedConfigValue(source.definition,value,transaction);
+    if(source.existing&&source.existing.value===raw)throw new HttpError(409,'The requested configuration override is already saved.');
+    return {sourceHash:source.sourceHash,before:source.before,change:{value:raw,effectiveValue:parseValue(source.definition,raw),storesExplicitUnset:raw===null}};
+  });
+}
 
 export const updateConfigValue = async (params: {
   key: string;
   value: unknown;
   actorId: number | null;
   reason?: string | null;
+  reviewedSourceHash?: string;
 }): Promise<Record<string, unknown>> => {
+  if(params.reviewedSourceHash!==undefined){
+    const transaction=managementConfigTransaction.getStore();
+    if(!transaction||!/^[a-f0-9]{64}$/.test(params.reviewedSourceHash))throw new HttpError(403,'A reviewed change requires its native configuration transaction.');
+    const source=await reviewedConfigSource(params.key,transaction,true);
+    if(source.sourceHash!==params.reviewedSourceHash)throw new HttpError(409,'This setting changed. Review a fresh preview before applying the action.');
+    const raw=await validateProposedConfigValue(source.definition,params.value,transaction);
+    if(source.existing&&source.existing.value===raw)throw new HttpError(409,'The requested configuration override is already saved.');
+    const values={value:raw,encryptedValue:null,encryptionIv:null,encryptionTag:null,updatedBy:params.actorId};
+    const saved=source.existing?await source.existing.update(values,{transaction}):await ConfigValue.create({key:params.key,...values},{transaction});
+    await ConfigHistory.create({key:params.key,actorId:params.actorId,oldValue:source.existing?source.before.value:null,newValue:raw,isSecret:false,reason:params.reason??null},{transaction});
+    const updatedAt=saved.updatedAt??new Date();
+    transaction.afterCommit(()=>{configCache.set(params.key,{value:raw,updatedAt,updatedBy:params.actorId});});
+    return {key:params.key,label:source.record.label,description:source.record.description,category:source.record.category,valueType:source.record.valueType,
+      impact:source.record.impact,value:raw,isSecret:false,isEditable:true,isSet:raw!==null,isCleared:raw===null,updatedAt,updatedBy:params.actorId};
+  }
   if(params.key.startsWith('SYSTEM_MANAGEMENT_') || params.key === 'AFFILIATE_TAG_ASSIGNMENTS')return withSystemManagementConfigLock(async()=>{
     const transaction=managementConfigTransaction.getStore()!,definition=resolveDefinition(params.key);
     const record=await ConfigKey.findByPk(params.key,{transaction});
@@ -781,18 +849,7 @@ export const updateConfigValue = async (params: {
     throw new HttpError(403, `${params.key} cannot be modified`);
   }
 
-  const rawValue = serializeValue(definition, params.value);
-  validateValue(definition, rawValue);
-  if (params.key === RECOVERY_OFFER_CONFIG_KEY && rawValue !== null) {
-    const ids = [...new Set(parseRecoveryOfferRules(rawValue).rules.map(rule => rule.promotionId))];
-    if (ids.length) {
-      const { default: Promotions } = await import('../models/StorefrontPromotion.js');
-      const selected = await Promotions.findAll({ attributes: ['metadata'], where: { id: { [Op.in]: ids } } });
-      if (selected.some(row => isPersonalRecoveryPromotion(row.metadata))) {
-        throw new HttpError(400, 'Choose reusable coupons for the recovery rules.');
-      }
-    }
-  }
+  const rawValue = await validateProposedConfigValue(definition,params.value);
 
   const existing = await ConfigValue.findByPk(params.key);
   const previousRaw = existing ? configCache.get(params.key)?.value ?? null : null;
