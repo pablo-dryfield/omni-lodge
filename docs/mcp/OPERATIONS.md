@@ -675,3 +675,56 @@ and unchanged booking/payment/notification records with MCP writes disabled.
 It does not qualify live positive Stripe calls, downloadable files or the
 remaining Partner mutations. Booking, payment, agreement, membership, package,
 integration credential and file workflows remain explicitly pending.
+
+## Reviewed Partner portal settings
+
+Three reviewed mutations cover per-login email notifications, owner/internal
+payment details and booking-page appearance/saved variants. All use the native
+Partners page, role, membership and feature gates. Native UI calls reuse the
+same transactions and return their normal JSON. An MCP request cannot submit an
+actor, partner preview, integration credential or unrestricted field map.
+
+`partners.update_notifications` reviews the target login, actual delivery email,
+current preferences and affected pending-email count. External members can only
+select themselves. Newly enabled kinds start at the save time without historical
+backfill. Disabling skips only pending rows; sending, failed and unknown outcomes
+are preserved. The preference, account email and exact pending IDs/kinds are
+bound to the preview. Commit locks the same preference-before-pending order as
+the worker, so changed queues require a fresh review and new FK inserts wait.
+
+`partners.update_payment_details` preserves unsupplied identity and banking
+fields, applies native IBAN/SWIFT checks and binds the billing-detail version.
+It records preferences only. It never transfers money, changes commission,
+generates an invoice or alters an earlier payment's billing snapshot. VAT remains
+inside the agreed gross value. Owners and internal management retain their
+native access; agent/developer membership does not grant bank-detail access.
+
+`partners.save_sales_page` patches supplied defaults and optionally replaces the
+complete saved booking-page variant list. Preview explicitly shows removed
+variants; removing/disabling a variant makes that link unavailable. Existing
+variant IDs/codes are preserved. New MCP variants require stable UUID draft IDs
+and receive deterministic native-length public link codes, so fresh-preview
+validation and recovery do not create another variant. The native UI continues
+to generate its own IDs/codes; ordinary callers cannot enable this MCP identity
+adapter. These are public booking-page variants, not API credentials or affiliate
+tracking assignments. Native approved-product and integrations gates still apply.
+The preview also discloses an active partner event webhook's origin. Its exact
+configuration/signing-key revision is bound without exposing credentials. The
+save locks existing webhook rows and the parent FK boundary; destination or key
+changes require another preview. Native event-webhook queuing commits with the
+change and receipt. Recovery does not repeat that enqueue, and the receipt does
+not claim remote webhook delivery. Customer email/WhatsApp sends are not created.
+Complete-form replacements containing credential masking markers require the
+native settings form; an undisclosed value is never overwritten by a marker.
+
+Each adapter locks the partner/current membership, rechecks applicable mutable
+authority and commits its before/after native audit and business receipt together.
+Lost acknowledgements recover an attested result without replay. Receipt or
+native-audit failure rolls back the setting change. Missing receipts remain
+uncertain and are not retried. Disposable native-router verification includes
+all three adapters, concurrent source/queue changes, held operation/partner/
+membership/preference locks, queue FK insertion, permission revocation, per-user
+and upgraded-affiliate access, native UI compatibility and unchanged bookings,
+payments and uncertain/in-flight deliveries. This is not live write acceptance;
+other Partner booking, settlement, package, membership, file and credential
+lifecycles remain pending in the full application goal.

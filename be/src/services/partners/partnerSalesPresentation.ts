@@ -79,12 +79,12 @@ export function resolveSalesPresentation(config: SalesPageConfig | null | undefi
 export function salesProductIds(approved: number[], appearance: SalesAppearance): number[] {
   return appearance.productIds === null ? approved : approved.filter(id => appearance.productIds!.includes(id));
 }
-export function parseSalesPageConfig(raw: unknown, current: SalesPageConfig | null, approved: number[]): SalesPageConfig {
+export function parseSalesPageConfig(raw: unknown, current: SalesPageConfig | null, approved: number[], newIdentity?: (index: number) => { id: string; code: string }): SalesPageConfig {
   const input = object(raw), defaults = parseSalesAppearance(input.defaults);
   validateSalesAppearance({ ...salesAppearanceDefaults, ...defaults }, approved);
   if (!Array.isArray(input.links) || input.links.length > 50) throw new HttpError(400, 'A partner can have up to 50 saved booking links.');
   const seen = new Set<string>();
-  const links = input.links.map(rawLink => {
+  const links = input.links.map((rawLink, index) => {
     const row = object(rawLink);
     const existing = row.id ? current?.links?.find(link => link.id === row.id) : undefined;
     if (row.id && !existing) throw new HttpError(409, 'A saved link changed. Reload the page before saving.');
@@ -95,7 +95,10 @@ export function parseSalesPageConfig(raw: unknown, current: SalesPageConfig | nu
     // Existing links may reference a product that management subsequently revoked.
     // Permit unrelated edits; public requests always intersect with current approvals.
     if (JSON.stringify(overrides) !== JSON.stringify(existing?.overrides) || JSON.stringify(defaults) !== JSON.stringify(current?.defaults)) validateSalesAppearance({ ...salesAppearanceDefaults, ...defaults, ...overrides }, approved);
-    return { id: existing?.id ?? randomUUID(), code: existing?.code ?? opaqueToken(), name: row.name.trim(), active: row.active, overrides };
+    const identity = existing ?? newIdentity?.(index) ?? { id: randomUUID(), code: opaqueToken() };
+    if (!existing && (current?.links?.some(link => link.id === identity.id || link.code === identity.code) || seen.has(identity.id))) throw new HttpError(409, 'Choose a new saved link identifier.');
+    seen.add(identity.id);
+    return { id: identity.id, code: identity.code, name: row.name.trim(), active: row.active, overrides };
   });
   return { defaults, links };
 }
