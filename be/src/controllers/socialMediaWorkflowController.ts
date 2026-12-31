@@ -3,6 +3,7 @@ import path from 'path';
 import type { Response } from 'express';
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import HttpError from '../errors/HttpError.js';
+import { readSocialMediaPage, socialMediaReadSnapshot, SocialMediaPageValidationError } from '../utils/socialMediaReadPagination.js';
 import AuditLog from '../models/AuditLog.js';
 import SocialMediaContent from '../models/SocialMediaContent.js';
 import SocialMediaContentAsset, {
@@ -340,6 +341,7 @@ const respondError = (res: Response, error: unknown, fallback: string): void => 
   }
   if (
     error instanceof SocialMediaWorkflowError
+    || error instanceof SocialMediaPageValidationError
     || error instanceof HttpError
     || error instanceof SocialMediaResumableUploadPendingError
     || error instanceof SocialMediaAssetStorageValidationError
@@ -1193,6 +1195,19 @@ export const listSocialMediaAttributionUsers = async (
   try {
     requireActorId(req);
     assertCanManageAttribution(req);
+    const page = await readSocialMediaPage(req.query);
+    if (page) {
+      const result = await socialMediaReadSnapshot(async transaction => {
+        const where = { status: true, approved: true };
+        const total = await User.count({ where, transaction });
+        const rows = page.summaryOnly ? [] : await User.findAll({ where, attributes: SOCIAL_MEDIA_USER_ATTRIBUTES,
+          order: [['firstName','ASC'],['lastName','ASC'],['id','ASC']], limit: page.limit+1, offset: page.offset, transaction });
+        const items = rows.slice(0,page.limit).map(serializeSocialMediaUser), hasMore = !page.summaryOnly && rows.length > page.limit;
+        return { items, total, offset: page.offset, limit: page.limit, hasMore, nextOffset: hasMore ? page.offset+items.length : null, summaryOnly: page.summaryOnly };
+      });
+      res.status(200).json(result);
+      return;
+    }
     const users = await User.findAll({
       where: { status: true, approved: true },
       attributes: SOCIAL_MEDIA_USER_ATTRIBUTES,

@@ -7560,6 +7560,52 @@
     },
     {
       "kind": "configuration",
+      "file": "be/src/config/socialMediaReadConfig.ts",
+      "key": "configuration:be/src/config/socialMediaReadConfig.ts:82a3e22c4be7fee7c7e8",
+      "detail": {
+        "key": "SOCIAL_MEDIA_API_MAX_PAGE_SIZE",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
+      "file": "be/src/config/socialMediaReadConfig.ts",
+      "key": "configuration:be/src/config/socialMediaReadConfig.ts:b62d8d0a6d563c3c455d",
+      "detail": {
+        "key": "SOCIAL_MEDIA_API_PAGE_SIZE",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
       "file": "be/src/config/socialPublisherConfig.ts",
       "key": "configuration:be/src/config/socialPublisherConfig.ts:07defe8ce85ced17cdd7",
       "detail": {

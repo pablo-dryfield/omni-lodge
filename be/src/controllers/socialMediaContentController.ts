@@ -1,5 +1,6 @@
 import type { Response } from 'express';
-import { Op, type Includeable } from 'sequelize';
+import { Op, literal, type Includeable, type Transaction, type Order } from 'sequelize';
+import { readSocialMediaPage, socialMediaReadSnapshot, SocialMediaPageValidationError } from '../utils/socialMediaReadPagination.js';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import SocialMediaContent, {
   SOCIAL_MEDIA_CONTENT_STATUSES,
@@ -432,7 +433,7 @@ const parseId = (value: unknown): number => {
 
 const respondError = (res: Response, error: unknown, fallback: string): void => {
   if (
-    error instanceof SocialMediaContentValidationError ||
+    error instanceof SocialMediaContentValidationError || error instanceof SocialMediaPageValidationError ||
     error instanceof SocialMediaThumbnailValidationError
   ) {
     res.status(400).json({ message: error.message });
@@ -450,6 +451,28 @@ const safelyDeleteStoredThumbnail = async (fileId: string | null): Promise<void>
     logger.warn(`Unable to delete a replaced Social Media thumbnail: ${(error as Error).message}`);
   }
 };
+
+const emptyStageCounts = (): Record<SocialMediaContentStatus, number> =>
+  Object.fromEntries(SOCIAL_MEDIA_CONTENT_STATUSES.map(status => [status, 0])) as Record<SocialMediaContentStatus, number>;
+async function stageCounts(where: Record<PropertyKey, unknown>, transaction: Transaction) {
+  const grouped = await SocialMediaContent.count({ where, group: ['status'], transaction });
+  const counts = emptyStageCounts();
+  for (const group of grouped) {
+    const status = String(group.status) as SocialMediaContentStatus, count = Number(group.count);
+    if (!STATUS_ORDER.has(status) || !Number.isSafeInteger(count) || count < 0) throw new Error('Social Media stage totals changed shape.');
+    counts[status] = count;
+  }
+  return { counts, total: Object.values(counts).reduce((sum, value) => sum + value, 0) };
+}
+const metadataPageOrder: Order = [
+  [literal('CASE "SocialMediaContent"."status" '+SOCIAL_MEDIA_CONTENT_STATUSES.map((status,index) => `WHEN '${status}' THEN ${index}`).join(' ')+' ELSE 99 END'), 'ASC'],
+  ['scheduledAt','ASC NULLS LAST'], ['updatedAt','DESC'], ['id','DESC'],
+];
+const selectableItem = (row: SocialMediaContent) => ({
+  id: row.id, title: row.title, idea: row.idea, status: row.status,
+  targetPlatforms: Array.isArray(row.targetPlatforms) ? row.targetPlatforms : [], thumbnailUrl: row.thumbnailUrl,
+  scheduledAt: row.scheduledAt ?? null, isTaskReady: isSocialMediaContentTaskReady(row),
+});
 
 export const listSocialMediaContent = async (
   req: AuthenticatedRequest,
@@ -478,6 +501,20 @@ export const listSocialMediaContent = async (
         { idea: { [Op.iLike]: `%${search}%` } },
         { platformCaption: { [Op.iLike]: `%${search}%` } },
       ];
+    }
+
+    const page = await readSocialMediaPage(req.query);
+    if (page) {
+      const result = await socialMediaReadSnapshot(async transaction => {
+        const totals = await stageCounts(where, transaction);
+        const rows = page.summaryOnly ? [] : await SocialMediaContent.findAll({ where, include: CONTENT_INCLUDE,
+          order: metadataPageOrder, limit: page.limit+1, offset: page.offset, transaction });
+        const items = rows.slice(0,page.limit).map(serializeSocialMediaContent), hasMore = !page.summaryOnly && rows.length > page.limit;
+        return { ...totals, items, offset: page.offset, limit: page.limit, hasMore,
+          nextOffset: hasMore ? page.offset+items.length : null, summaryOnly: page.summaryOnly };
+      });
+      res.status(200).json(result);
+      return;
     }
 
     const rows = await SocialMediaContent.findAll({
@@ -522,31 +559,26 @@ export const listSelectableSocialMediaContent = async (
         { idea: { [Op.iLike]: `%${search}%` } },
       ];
     }
+    const page = await readSocialMediaPage(req.query);
+    const attributes = ['id','title','idea','status','targetPlatforms','thumbnailUrl','scheduledAt','updatedAt'];
+    if (page) {
+      const result = await socialMediaReadSnapshot(async transaction => {
+        const total = await SocialMediaContent.count({ where, transaction });
+        const rows = page.summaryOnly ? [] : await SocialMediaContent.findAll({ where, attributes,
+          order: [['updatedAt','DESC'],['id','DESC']], limit: page.limit+1, offset: page.offset, transaction });
+        const items = rows.slice(0,page.limit).map(selectableItem), hasMore = !page.summaryOnly && rows.length > page.limit;
+        return { items, total, offset: page.offset, limit: page.limit, hasMore, nextOffset: hasMore ? page.offset+items.length : null, summaryOnly: page.summaryOnly };
+      });
+      res.status(200).json(result);
+      return;
+    }
     const rows = await SocialMediaContent.findAll({
       where,
-      attributes: [
-        'id',
-        'title',
-        'idea',
-        'status',
-        'targetPlatforms',
-        'thumbnailUrl',
-        'scheduledAt',
-        'updatedAt',
-      ],
+      attributes,
       order: [['updatedAt', 'DESC']],
     });
     res.status(200).json({
-      items: rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        idea: row.idea,
-        status: row.status,
-        targetPlatforms: Array.isArray(row.targetPlatforms) ? row.targetPlatforms : [],
-        thumbnailUrl: row.thumbnailUrl,
-        scheduledAt: row.scheduledAt ?? null,
-        isTaskReady: isSocialMediaContentTaskReady(row),
-      })),
+      items: rows.map(selectableItem),
     });
   } catch (error) {
     respondError(res, error, 'Failed to load selectable Social Media content.');

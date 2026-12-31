@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "76d3f8a26e7e2a388e5620e08a706e91ae224286bc8836bf04f152f448980623",
+  "sourceDigest": "d4b4386a3213a8bf29b6301d73933525a24f2dc7df43183c771973d42c874940",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -30873,13 +30873,16 @@
         "query.search",
         "query.status"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.content",
+        "social_planner.content_summary"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:88"
     },
     {
@@ -30934,13 +30937,15 @@
         "requireActorId(req)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.contributors"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:90"
     },
     {
@@ -30965,13 +30970,15 @@
       "fields": [
         "query.search"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.selectable_content"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:91"
     },
     {
@@ -31027,13 +31034,15 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.content_details"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:93"
     },
     {

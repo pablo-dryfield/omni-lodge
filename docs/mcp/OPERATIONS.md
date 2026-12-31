@@ -1251,3 +1251,33 @@ staff attribution, receipt/audit rollback, row/reference/payer locks, native edi
 revocation, protected source refusals and original UI behavior with no provider
 access. No new creation draft migration is needed because these actions update
 an exact existing ledger row rather than creating a business record.
+
+
+## Social Media Planner metadata reads
+
+Five native read capabilities cover paginated content, complete filtered stage
+counts, exact content details, selectable task content and contributor choices.
+They preserve current Social Media page/module authority and the native external
+portal and product-scoped company-administration restrictions. Contributor
+choices additionally retain the native administrator/owner/manager and module
+update authority. Discovery does not grant any of those permissions.
+
+Content counts and each page share a PostgreSQL repeatable, read-only snapshot.
+Ordering is stable within that snapshot; subsequent pages are fresh snapshots,
+so concurrent edits can change later pages. Counts cover the full selection,
+including explicit archive/stage/search/platform filters, while an empty result
+retains zero counts for every stage. Summary reads do not fetch content/assets.
+Existing unpaged UI callers retain their original response and behavior.
+
+Control Panel settings SOCIAL_MEDIA_API_PAGE_SIZE and
+SOCIAL_MEDIA_API_MAX_PAGE_SIZE refresh on each paginated request. Inputs reject
+malformed or over-limit pages. Briefs, captions and provider links are untrusted
+content. Responses use native safe contributor and asset metadata; they never
+return credentials, private stored photo paths or downloaded media files.
+
+These reads do not refresh Drive, change stages, publish posts, assign credits,
+link or complete tasks, mark messages read or create business audit/receipt rows.
+Publishing, workflow actions, uploads and downloads remain separate pending
+contracts. Disposable native-router verification covers full pagination,
+legacy UI compatibility, safe details, permission reductions, product/external
+restrictions, live limits, revoked grants and zero business mutations.
