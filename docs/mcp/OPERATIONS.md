@@ -721,9 +721,16 @@ Each adapter locks the partner/current membership, rechecks applicable mutable
 authority and commits its before/after native audit and business receipt together.
 The route also records its authenticated account role and product-scope identity.
 The transaction rechecks that identity after locking the actor, active role and
-existing scope rows. Role FK locks fence new scope rows through commit. A cached
+existing scope rows, before locking the partner and current membership. Interactive
+native UI calls use the same user-before-partner order as native tracking activation,
+affiliate upgrades and payouts. Actor and target-user rows are locked in sorted ID
+order with `FOR NO KEY UPDATE`: account changes remain blocked while native audit
+and created-by foreign-key checks can acquire their compatible key-share locks.
+Role FK locks still fence new scope rows through commit. A cached
 administrator flag cannot survive an in-flight account demotion, role change,
-deactivation or scope restriction. Native UI callers keep their existing flow.
+deactivation or scope restriction. Native UI response and permission contracts stay
+unchanged. Disposable tests include concurrent native tracking activation with both
+owner and internal-management MCP saves, using the real audit-actor foreign key.
 Lost acknowledgements recover an attested result without replay. Receipt or
 native-audit failure rolls back the setting change. Missing receipts remain
 uncertain and are not retried. Disposable native-router verification includes
@@ -806,3 +813,35 @@ company/role/feature/voucher boundaries, retained-data authority, account demoti
 during the actual transaction, native UI compatibility and unchanged bookings,
 payments and notifications. Provider delivery and a live human-approved write
 remain separate acceptance work.
+
+## Partner company, agreement and team administration
+
+Native company-wide managers can preview and enable an existing Channel as a
+partner company, update every agreement field, suspend/reactivate a company and
+add/change/deactivate/restore one existing login's team membership. External
+partner owners, developers, agents and product-restricted users remain outside
+the native company-administration boundary. Member changes do not create or
+approve logins, change their account types/passwords or upgrade affiliates.
+
+Creation uses a stable draft identity and the native approved-product checks.
+It does not create memberships, bookings, API credentials or outgoing messages.
+Agreement changes retain the native effective-history event shape used by
+affiliate commissions; saved booking snapshots and past transfers are untouched.
+Team changes resolve a user ID or exact email to the reviewed immutable user ID.
+The target's current account and membership state are rechecked at commit.
+
+All three reviewed mutations share the native route services and lock current
+account/role/scope identity, source rows and applicable event-webhook revision.
+Their audit events, configured webhook queue entries and business receipts commit
+together. Recovery attests the committed result instead of creating another
+company, agreement event or membership. An uncertain result without a receipt is
+not retried. Stored previews/results require current company-wide administration
+authority even after a completed action is no longer executable.
+
+The native PostgreSQL fixture covers read-only previews, normalized defaults and
+all agreement fields, exact user resolution, native effective affiliate history,
+duplicate creation, lost acknowledgements, stale channel/user/webhook revisions,
+in-flight account demotion, stored-data access revocation/restoration, native UI
+compatibility and transaction rollback. Its injected audit and receipt failures
+must leave business rows, event queues and receipts unchanged. No production
+business/provider mutation is claimed by this local verification.

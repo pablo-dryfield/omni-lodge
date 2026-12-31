@@ -10,6 +10,15 @@ import { metaReviewerApiAllowed } from '../../middleware/metaReviewApiBoundary.j
 import { productScopedApiRoute } from '../productScopedApiPolicy.js';
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
 import { assertPartnerCapability } from '../partners/partnerCapabilities.js';
+import { partnerAdministrationActor } from '../partners/partnerAdministrationService.js';
+
+/** Administration history follows current company-wide native authority, not
+ * the continued executability of an already-completed create/update action. */
+export async function assertPartnerAdministrationStored(userId: number): Promise<void> {
+  const actor = await mcpActor(userId);
+  await partnerAdministrationActor({ authContext: { id: actor.id, userTypeId: actor.userTypeId, roleSlug: actor.roleSlug }, method: 'POST', originalUrl: '/api/partners',
+    params: {}, query: {}, headers: {}, body: {} } as unknown as AuthenticatedRequest);
+}
 
 /** No token, new authority, provider call or business eligibility check. Both
  * browser review and MCP history use the same current native portal policy. */

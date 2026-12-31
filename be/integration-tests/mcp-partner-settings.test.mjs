@@ -187,21 +187,21 @@ test('reviewed native partner settings preserve atomic audit, per-member authori
     // but before the business transaction acquires its actor lock.
     const accountChange=await approved('partners.update_payment_details',billing({companyName:'Must not survive account authority change'}),adminToken,1);
     await own.reload();const beforeAuthorityChange=own.billingDetails.companyName;let authorityChanged=false;
-    models.PartnerProfile.addHook('beforeFind','synthetic-account-authority-change',async options=>{
+    models.User.addHook('beforeFind','synthetic-account-authority-change',async options=>{
       if(options.transaction&&!authorityChanged){authorityChanged=true;await models.User.update({userTypeId:2},{where:{id:1}});}
     });
     try{await assert.rejects(executeMcpOperation(adminToken,accountChange.id),error=>error.status===403);}
-    finally{models.PartnerProfile.removeHook('beforeFind','synthetic-account-authority-change');}
+    finally{models.User.removeHook('beforeFind','synthetic-account-authority-change');}
     await own.reload();assert.equal(own.billingDetails.companyName,beforeAuthorityChange,'A demoted administrator must not commit with cached route authority');
     await models.User.update({userTypeId:1},{where:{id:1}});
     for(const kind of ['role-slug','role-status','product-scope']){
       const candidate=await approved('partners.update_payment_details',billing({companyName:'Must not survive '+kind}),adminToken,1);let changed=false;
-      models.PartnerProfile.addHook('beforeFind','synthetic-current-role-change',async options=>{
+      models.User.addHook('beforeFind','synthetic-current-role-change',async options=>{
         if(options.transaction&&!changed){changed=true;if(kind==='product-scope')await models.UserTypeProductType.create({userTypeId:1,productTypeId:700});
           else await models.UserType.update(kind==='role-status'?{status:false}:{slug:'volunteer'},{where:{id:1}});}
       });
       try{await assert.rejects(executeMcpOperation(adminToken,candidate.id),error=>error.status===403||kind==='role-status'&&error.name==='InvalidTokenError');}
-      finally{models.PartnerProfile.removeHook('beforeFind','synthetic-current-role-change');}
+      finally{models.User.removeHook('beforeFind','synthetic-current-role-change');}
       await own.reload();assert.equal(own.billingDetails.companyName,beforeAuthorityChange);
       await models.UserTypeProductType.destroy({where:{userTypeId:1}});await models.UserType.update({slug:'admin',status:true},{where:{id:1}});
     }

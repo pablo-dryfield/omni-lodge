@@ -26,7 +26,7 @@ import HttpError from '../errors/HttpError.js';
 import { loadStorefrontProducts } from '../controllers/storefrontController.js';
 import { affiliatePhotoControllers } from '../controllers/affiliatePhotoController.js';
 import { encryptSecret } from '../services/configEncryptionService.js';
-import { defaultAgreement, hashToken, money, opaqueToken, parseAgreement, positiveId } from '../services/partners/partnerPolicy.js';
+import { defaultAgreement, hashToken, money, opaqueToken, positiveId } from '../services/partners/partnerPolicy.js';
 import { assertPartnerPreviewRead, isPartnerPreview, isPartnerToken, partnerAdministrator, partnerPreviewContext, resolvePartner } from '../services/partners/partnerAccess.js';
 import { loadPartnerConfig } from '../services/partners/partnerConfig.js';
 import { approvePartnerRequest, createPartnerBooking, parsePartnerSelection, partnerBookingDetails, quotePartnerBooking } from '../services/partners/partnerBookingService.js';
@@ -39,6 +39,7 @@ import { cancelPartnerAmendment, quotePartnerAmendment, completePartnerAmendment
 import { refundPartnerBooking, recordExternalPartnerRefund } from '../services/partners/partnerRefundService.js';
 import { salesPageResponse, savePartnerSalesPage } from '../services/partners/partnerSalesPageSettings.js';
 import { previewPartnerPackage, savePartnerOffering } from '../services/partners/partnerOfferingService.js';
+import { partnerAdministrationActor, previewPartnerCreation, createPartnerProfile, previewPartnerAgreement, savePartnerAgreement, previewPartnerMember, savePartnerMember } from '../services/partners/partnerAdministrationService.js';
 import { uploadPartnerLogo } from '../services/storefrontMediaService.js';
 
 const router = Router();
@@ -159,19 +160,13 @@ router.get('/:partnerId/sales-report', route(async (req, res) => {
   return res.json(await partnerSalesReport(ctx, req.query));
 }));
 
-router.post('/', route(async (req, res) => {
-  if (!partnerAdministrator(req)) throw new HttpError(403, 'Only company-wide managers can enable a Channel as a partner.');
-  const channel = await Channel.findByPk(positiveId(req.body.channelId));
-  if (!channel) throw new HttpError(404, 'Channel not found.');
-  if (await PartnerProfile.findOne({ where: { channelId: channel.id } })) throw new HttpError(409, 'This Channel is already enabled as a partner. Select it in the company picker.');
-  const agreement = parseAgreement(req.body.agreement);
-  if (await Product.count({ where: { id: { [Op.in]: agreement.productIds }, status: true } }) !== agreement.productIds.length) throw new HttpError(400, 'Select active products.');
-  const partner = await sequelize.transaction(async transaction => {
-    const row = await PartnerProfile.create({ channelId: channel.id, publicCode: opaqueToken(), name: channel.name, agreement, createdBy: req.authContext!.id, version: 1 }, { transaction });
-    await partnerEvent(row.id, 'partner.created', { channelId: row.channelId, agreement }, req.authContext!.id, null, transaction);
-    return row;
-  });
-  return res.status(201).json({ id: partner.id });
+router.post('/creation-preview', route(async (req, res) => res.json(await previewPartnerCreation(await partnerAdministrationActor(req), req.body))));
+router.post('/', route(async (req, res) => res.status(201).json(await createPartnerProfile(await partnerAdministrationActor(req), req.body, getVerifiedMcpWriteContext(req, 'partners.create_company')))));
+router.post('/:partnerId/administration-preview', route(async (req, res) => {
+  const ctx = await resolvePartner(req, 'admin');
+  if (req.body.kind === 'agreement') return res.json(await previewPartnerAgreement(ctx, req.body));
+  if (req.body.kind === 'member') return res.json(await previewPartnerMember(ctx, req.body));
+  throw new HttpError(400, 'Choose an agreement or team-member preview.');
 }));
 
 router.get('/:partnerId/profile-photo', route(async (req, res) => {
@@ -214,36 +209,12 @@ router.get('/:partnerId/overview', route(async (req, res) => {
 
 router.put('/:partnerId/agreement', route(async (req, res) => {
   const ctx = await resolvePartner(req, 'admin');
-  const agreement = parseAgreement(req.body.agreement);
-  if (!req.body.reason?.trim()) throw new HttpError(400, 'Record the reason for changing the agreement.');
-  if (await Product.count({ where: { id: { [Op.in]: agreement.productIds }, status: true } }) !== agreement.productIds.length) throw new HttpError(400, 'Select active products.');
-  await sequelize.transaction(async transaction => {
-    const partner = (await PartnerProfile.findByPk(ctx.partner.id, { transaction, lock: transaction.LOCK.UPDATE }))!;
-    if (partner.version !== Number(req.body.version)) throw new HttpError(409, 'Another manager changed this agreement. Reload it before saving.');
-    const status = req.body.status ?? partner.status;
-    if (!['active', 'suspended'].includes(status)) throw new HttpError(400, 'Invalid partner status.');
-    await partnerEvent(partner.id, 'agreement.updated', { before: partner.agreement, after: agreement, version: partner.version + 1, status, reason: req.body.reason }, ctx.actorId, null, transaction);
-    await partner.update({ agreement, status, version: partner.version + 1 }, { transaction });
-  });
-  return res.json({ saved: true });
+  return res.json(await savePartnerAgreement(ctx, req.body, getVerifiedMcpWriteContext(req, 'partners.update_agreement')));
 }));
 
 router.post('/:partnerId/members', route(async (req, res) => {
   const ctx = await resolvePartner(req, 'team');
-  const userId = req.body.userId ? positiveId(req.body.userId) : (await User.findOne({ where: { email: String(req.body.email || '').trim().toLowerCase() }, attributes: ['id'] }))?.id;
-  if (!userId) throw new HttpError(400, 'No active user found. Create a Partner login in Settings → Users first.');
-  const role = req.body.role;
-  if (!['owner', 'agent', 'developer'].includes(role) || typeof req.body.active !== 'boolean') throw new HttpError(400, 'Choose a valid team role and activation state.');
-  const user = await User.findByPk(userId);
-  if (!user || !user.status) throw new HttpError(400, 'Select an active login user. A staff profile is not required.');
-  await sequelize.transaction(async transaction => {
-    await PartnerProfile.findByPk(ctx.partner.id, { transaction, lock: transaction.LOCK.UPDATE });
-    if (!ctx.admin && userId === ctx.actorId && (!req.body.active || role !== 'owner')) throw new HttpError(409, 'A company owner cannot remove their own management access.');
-    const [member] = await PartnerMember.findOrCreate({ where: { partnerId: ctx.partner.id, userId }, defaults: { role, active: req.body.active }, transaction });
-    await member.update({ role, active: req.body.active }, { transaction });
-    await partnerEvent(ctx.partner.id, 'member.updated', { userId, role, active: req.body.active }, ctx.actorId, null, transaction);
-  });
-  return res.json({ saved: true });
+  return res.json(await savePartnerMember(ctx, req.body, getVerifiedMcpWriteContext(req, 'partners.save_member')));
 }));
 
 router.get('/:partnerId/bookings', route(async (req, res) => {
