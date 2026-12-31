@@ -619,18 +619,14 @@ export async function validateRecurringTemplateReferences(
   template: FinanceRecurringTemplate,
   transaction?: SequelizeTransaction,
 ): Promise<void> {
-  const [account, category, counterparty, linkedFund] = await Promise.all([
-    FinanceAccount.findByPk(template.accountId, { transaction }),
-    FinanceCategory.findByPk(template.categoryId, { transaction }),
-    template.kind === 'expense'
-      ? FinanceVendor.findByPk(template.counterpartyId, { transaction })
-      : FinanceClient.findByPk(template.counterpartyId, { transaction }),
-    VolunteerFund.findOne({
-      attributes: ['id', 'name'],
-      where: { linkedAccountId: template.accountId, isActive: true },
-      transaction,
-    }),
-  ]);
+  const account = await FinanceAccount.findByPk(template.accountId, { transaction });
+  const category = await FinanceCategory.findByPk(template.categoryId, { transaction });
+  const counterparty = template.kind === 'expense'
+    ? await FinanceVendor.findByPk(template.counterpartyId, { transaction })
+    : await FinanceClient.findByPk(template.counterpartyId, { transaction });
+  const linkedFund = await VolunteerFund.findOne({
+    attributes: ['id', 'name'], where: { linkedAccountId: template.accountId, isActive: true }, transaction,
+  });
 
   if (!account || !account.isActive) {
     throw new HttpError(400, 'The recurring rule account does not exist or is inactive');
@@ -661,6 +657,26 @@ export async function validateRecurringTemplateReferences(
   }
 }
 
+/** Prepare native recurring values and reference validation without saving a
+ * rule, occurrence or audit row. The native writer shares this calculation. */
+export async function prepareFinanceRecurringRuleCreation(
+  input: unknown,
+  actorId: number,
+  options: RecurringRuleWriteOptions = {},
+) {
+  const payload = normalizeRecurringRuleCreatePayload(input);
+  await validateRecurringTemplateReferences(payload.templateJson, options.transaction);
+  const nextRunDate = nextRunForNewRule(payload);
+  const effectiveStatus: FinanceRecurringStatus = payload.status !== 'completed'
+    && nextRunDate === null ? 'completed' : payload.status;
+  return {
+    ...payload, status: effectiveStatus, nextRunDate,
+    completedAt: effectiveStatus === 'completed' ? options.now ?? new Date() : null,
+    lastError: null, lastErrorAt: null, consecutiveFailures: 0,
+    createdBy: actorId, updatedBy: null,
+  };
+}
+
 export async function createFinanceRecurringRule(
   input: unknown,
   actorId: number,
@@ -668,23 +684,8 @@ export async function createFinanceRecurringRule(
 ): Promise<FinanceRecurringRule> {
   const payload = normalizeRecurringRuleCreatePayload(input);
   const createWithinTransaction = async (transaction: SequelizeTransaction) => {
-    await validateRecurringTemplateReferences(payload.templateJson, transaction);
-    const nextRunDate = nextRunForNewRule(payload);
-    const effectiveStatus: FinanceRecurringStatus = payload.status !== 'completed'
-      && nextRunDate === null
-      ? 'completed'
-      : payload.status;
-    const rule = await FinanceRecurringRule.create({
-      ...payload,
-      status: effectiveStatus,
-      nextRunDate,
-      completedAt: effectiveStatus === 'completed' ? options.now ?? new Date() : null,
-      lastError: null,
-      lastErrorAt: null,
-      consecutiveFailures: 0,
-      createdBy: actorId,
-      updatedBy: null,
-    }, { transaction });
+    const values = await prepareFinanceRecurringRuleCreation(payload, actorId, { ...options, transaction });
+    const rule = await FinanceRecurringRule.create(values, { transaction });
     await recordFinanceAuditLog({
       entity: 'finance_recurring_rule',
       entityId: rule.id,
@@ -699,6 +700,58 @@ export async function createFinanceRecurringRule(
   return options.transaction
     ? createWithinTransaction(options.transaction)
     : sequelize.transaction(createWithinTransaction);
+}
+
+/** Calculate native recurring changes without updating or auditing a row. */
+export async function prepareFinanceRecurringRuleChanges(
+  rule: FinanceRecurringRule, input: unknown, actorId: number, options: RecurringRuleWriteOptions = {},
+) {
+  const now = options.now ?? new Date();
+  const transaction = options.transaction;
+  const before = recurringPayloadFromRule(rule);
+  const rawInput = requireJsonRecord(input, 'Recurring rule');
+  const payload = normalizeRecurringRuleUpdatePayload(input, before);
+  const changedFields = Object.keys(rawInput);
+  const isLifecycleStopOnly = changedFields.length === 1
+    && changedFields[0] === 'status'
+    && (payload.status === 'paused' || payload.status === 'completed');
+  if (!isLifecycleStopOnly) {
+    await validateRecurringTemplateReferences(payload.templateJson, transaction);
+  }
+
+  const scheduleChanged = schedulesDiffer(before, payload);
+  const explicitlyReactivated = before.status === 'completed' && payload.status !== 'completed';
+  let nextRunDate = rule.nextRunDate;
+  let status = payload.status;
+  if (status === 'completed') {
+    nextRunDate = null;
+  } else if (scheduleChanged || explicitlyReactivated || !nextRunDate) {
+    const today = dayjs(now).tz(payload.timezone).format('YYYY-MM-DD');
+    const nextDate = computeFirstRecurringDateOnOrAfter(payload, today);
+    if (payload.endDate && nextDate > payload.endDate) {
+      status = 'completed';
+      nextRunDate = null;
+    } else {
+      nextRunDate = recurringDateToInstant(nextDate, payload.timezone);
+    }
+  } else if (payload.endDate) {
+    const currentNextDate = instantToRecurringDate(nextRunDate, payload.timezone);
+    if (currentNextDate > payload.endDate) {
+      status = 'completed';
+      nextRunDate = null;
+    }
+  }
+
+  return { before, payload, scheduleChanged, isLifecycleStopOnly, changes: {
+    ...payload,
+    status,
+    nextRunDate,
+    completedAt: status === 'completed' ? rule.completedAt ?? now : null,
+    ...(!isLifecycleStopOnly
+      ? { lastError: null, lastErrorAt: null, consecutiveFailures: 0 }
+      : {}),
+    updatedBy: actorId,
+  } };
 }
 
 export async function updateFinanceRecurringRule(
@@ -716,50 +769,10 @@ export async function updateFinanceRecurringRule(
     if (!rule) {
       throw new HttpError(404, 'Recurring rule not found');
     }
-    const before = recurringPayloadFromRule(rule);
-    const rawInput = requireJsonRecord(input, 'Recurring rule');
-    const payload = normalizeRecurringRuleUpdatePayload(input, before);
-    const changedFields = Object.keys(rawInput);
-    const isLifecycleStopOnly = changedFields.length === 1
-      && changedFields[0] === 'status'
-      && (payload.status === 'paused' || payload.status === 'completed');
-    if (!isLifecycleStopOnly) {
-      await validateRecurringTemplateReferences(payload.templateJson, transaction);
-    }
-
-    const scheduleChanged = schedulesDiffer(before, payload);
-    const explicitlyReactivated = before.status === 'completed' && payload.status !== 'completed';
-    let nextRunDate = rule.nextRunDate;
-    let status = payload.status;
-    if (status === 'completed') {
-      nextRunDate = null;
-    } else if (scheduleChanged || explicitlyReactivated || !nextRunDate) {
-      const today = dayjs(now).tz(payload.timezone).format('YYYY-MM-DD');
-      const nextDate = computeFirstRecurringDateOnOrAfter(payload, today);
-      if (payload.endDate && nextDate > payload.endDate) {
-        status = 'completed';
-        nextRunDate = null;
-      } else {
-        nextRunDate = recurringDateToInstant(nextDate, payload.timezone);
-      }
-    } else if (payload.endDate) {
-      const currentNextDate = instantToRecurringDate(nextRunDate, payload.timezone);
-      if (currentNextDate > payload.endDate) {
-        status = 'completed';
-        nextRunDate = null;
-      }
-    }
-
-    await rule.update({
-      ...payload,
-      status,
-      nextRunDate,
-      completedAt: status === 'completed' ? rule.completedAt ?? now : null,
-      ...(!isLifecycleStopOnly
-        ? { lastError: null, lastErrorAt: null, consecutiveFailures: 0 }
-        : {}),
-      updatedBy: actorId,
-    }, { transaction });
+    const prepared = await prepareFinanceRecurringRuleChanges(rule, input, actorId, { ...options, now, transaction });
+    const before = prepared.before;
+    const scheduleChanged = prepared.scheduleChanged;
+    await rule.update(prepared.changes, { transaction });
 
     await recordFinanceAuditLog({
       entity: 'finance_recurring_rule',
@@ -781,6 +794,20 @@ export async function updateFinanceRecurringRule(
   return options.transaction
     ? updateWithinTransaction(options.transaction)
     : sequelize.transaction(updateWithinTransaction);
+}
+
+export async function deleteFinanceRecurringRule(
+  id: number, actorId: number, options: Pick<RecurringRuleWriteOptions, 'transaction'> = {},
+): Promise<void> {
+  const apply = async (transaction: SequelizeTransaction) => {
+    const rule = await FinanceRecurringRule.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!rule) throw new HttpError(404, 'Recurring rule not found');
+    const snapshot = rule.toJSON() as Record<string, unknown>;
+    await rule.destroy({ transaction });
+    await recordFinanceAuditLog({ entity: 'finance_recurring_rule', entityId: id, action: 'delete',
+      performedBy: actorId, changes: snapshot, transaction });
+  };
+  return options.transaction ? apply(options.transaction) : sequelize.transaction(apply);
 }
 
 function occurrenceWhere(ruleId: number): ReturnType<typeof sequelizeWhere> {
@@ -1064,11 +1091,15 @@ export async function listFinanceRecurringRuleOccurrences(
   };
 }
 
-async function findLockedOccurrence(
+/** Read the native rule/occurrence ownership relation; optional write locking
+ * requires the caller's existing transaction. No record is changed. */
+export async function findFinanceRecurringRuleOccurrence(
   ruleId: number,
   transactionId: number,
-  transaction: SequelizeTransaction,
+  options: { transaction?: SequelizeTransaction; lock?: boolean } = {},
 ): Promise<FinanceTransaction> {
+  const transaction = options.transaction;
+  if (options.lock && !transaction) throw new HttpError(500, 'Occurrence locking requires a shared transaction.');
   const rule = await FinanceRecurringRule.findByPk(ruleId, {
     attributes: ['id'],
     transaction,
@@ -1082,7 +1113,7 @@ async function findLockedOccurrence(
       [Op.and]: [occurrenceWhere(ruleId)],
     },
     transaction,
-    lock: transaction.LOCK.UPDATE,
+    ...(options.lock ? { lock: transaction!.LOCK.UPDATE } : {}),
   });
   if (!occurrence) {
     throw new HttpError(404, 'Recurring occurrence not found');
@@ -1090,12 +1121,16 @@ async function findLockedOccurrence(
   return occurrence;
 }
 
+const findLockedOccurrence = (ruleId: number, transactionId: number, transaction: SequelizeTransaction) =>
+  findFinanceRecurringRuleOccurrence(ruleId, transactionId, { transaction, lock: true });
+
 export async function postFinanceRecurringRuleOccurrence(
   ruleId: number,
   transactionId: number,
   actorId: number,
+  options: Pick<RecurringRuleWriteOptions, 'transaction'> = {},
 ): Promise<RecurringOccurrenceMutationResult> {
-  return sequelize.transaction(async (transaction) => {
+  const apply = async (transaction: SequelizeTransaction) => {
     const occurrence = await findLockedOccurrence(ruleId, transactionId, transaction);
     if (occurrence.status === 'paid') {
       return { transaction: occurrence, changed: false };
@@ -1119,15 +1154,17 @@ export async function postFinanceRecurringRuleOccurrence(
       transaction,
     });
     return { transaction: updated, changed: true };
-  });
+  };
+  return options.transaction ? apply(options.transaction) : sequelize.transaction(apply);
 }
 
 export async function voidFinanceRecurringRuleOccurrence(
   ruleId: number,
   transactionId: number,
   actorId: number,
+  options: Pick<RecurringRuleWriteOptions, 'transaction'> = {},
 ): Promise<RecurringOccurrenceMutationResult> {
-  return sequelize.transaction(async (transaction) => {
+  const apply = async (transaction: SequelizeTransaction) => {
     const occurrence = await findLockedOccurrence(ruleId, transactionId, transaction);
     if (occurrence.status === 'void') {
       return { transaction: occurrence, changed: false };
@@ -1151,5 +1188,6 @@ export async function voidFinanceRecurringRuleOccurrence(
       transaction,
     });
     return { transaction: updated, changed: true };
-  });
+  };
+  return options.transaction ? apply(options.transaction) : sequelize.transaction(apply);
 }

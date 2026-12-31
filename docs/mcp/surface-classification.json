@@ -9680,6 +9680,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:97adb2f23deb51cf882a",
+      "detail": {
+        "method": "POST",
+        "path": "/recurring-rules/preview",
+        "paths": [
+          "/api/finance/recurring-rules/preview"
+        ],
+        "handlers": [
+          "previewRecurringRule"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
       "key": "endpoint:be/src/finance/routes/financeRoutes.ts:9ccf7d746c22ff4d1326",
       "detail": {
         "method": "GET",
@@ -43773,24 +43802,6 @@
     {
       "kind": "job",
       "file": "be/src/finance/services/recurringRuleService.ts",
-      "key": "job:be/src/finance/services/recurringRuleService.ts:0bb01af4421209d79a1d",
-      "detail": {
-        "function": "updateWithinTransaction",
-        "scheduler": "schedulesDiffer",
-        "pattern": null,
-        "callbacks": [
-          "schedulesDiffer"
-        ]
-      },
-      "count": 1,
-      "classification": "ui-only",
-      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
-      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
-      "status": "inventoried; semantic mapping pending"
-    },
-    {
-      "kind": "job",
-      "file": "be/src/finance/services/recurringRuleService.ts",
       "key": "job:be/src/finance/services/recurringRuleService.ts:666a219c21bc49fda90d",
       "detail": {
         "function": "processRecurringRule",
@@ -43852,6 +43863,24 @@
         "pattern": null,
         "callbacks": [
           "scheduleOrigin"
+        ]
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "job",
+      "file": "be/src/finance/services/recurringRuleService.ts",
+      "key": "job:be/src/finance/services/recurringRuleService.ts:e65a689e4a6de4f42cac",
+      "detail": {
+        "function": "prepareFinanceRecurringRuleChanges",
+        "scheduler": "schedulesDiffer",
+        "pattern": null,
+        "callbacks": [
+          "schedulesDiffer"
         ]
       },
       "count": 1,

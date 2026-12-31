@@ -56,6 +56,9 @@ import {
   normalizeRecurringRuleCreatePayload,
   normalizeRecurringRuleUpdatePayload,
   postFinanceRecurringRuleOccurrence,
+  prepareFinanceRecurringRuleCreation,
+  prepareFinanceRecurringRuleChanges,
+  findFinanceRecurringRuleOccurrence,
   recurringDateToInstant,
   updateFinanceRecurringRule,
   voidFinanceRecurringRuleOccurrence,
@@ -282,6 +285,34 @@ const setValidReferenceMocks = () => {
   fundFindOne.mockResolvedValue(null);
 };
 
+describe('pure native recurring preparation', () => {
+  beforeEach(() => { jest.clearAllMocks(); setValidReferenceMocks(); });
+  it('calculates native schedule, normalized template and actor without saving a rule or audit', async () => {
+    const values = await prepareFinanceRecurringRuleCreation({ kind: 'expense', templateJson: expenseTemplate,
+      frequency: 'monthly', interval: 1, byMonthDay: 1, startDate: '2026-09-01', endDate: null, timezone: 'Europe/Warsaw' }, 7,
+      { transaction: mockDbTransaction as any });
+    expect(values).toMatchObject({ status: 'active', createdBy: 7, templateJson: { currency: 'PLN', amountMinor: 355500 },
+      nextRunDate: new Date('2026-08-31T22:00:00.000Z'), completedAt: null });
+    expect(accountFindByPk).toHaveBeenCalledWith(1, { transaction: mockDbTransaction });
+    expect(recurringCreate).not.toHaveBeenCalled(); expect(databaseTransaction).not.toHaveBeenCalled(); expect(audit).not.toHaveBeenCalled();
+  });
+  it('prepares a lifecycle stop without mutating the rule or erasing its native failure history', async () => {
+    const rule = makeRule({ lastError: 'Stale vendor', consecutiveFailures: 4 });
+    const prepared = await prepareFinanceRecurringRuleChanges(rule as any, { status: 'paused' }, 7,
+      { transaction: mockDbTransaction as any, now: new Date('2026-09-01T10:00:00.000Z') });
+    expect(prepared.changes).toMatchObject({ status: 'paused', updatedBy: 7, nextRunDate: rule.nextRunDate });
+    expect(prepared.changes).not.toHaveProperty('lastError'); expect(prepared.isLifecycleStopOnly).toBe(true);
+    expect(rule.status).toBe('active'); expect(rule.lastError).toBe('Stale vendor'); expect(rule.update).not.toHaveBeenCalled();
+    expect(accountFindByPk).not.toHaveBeenCalled(); expect(audit).not.toHaveBeenCalled(); expect(databaseTransaction).not.toHaveBeenCalled();
+  });
+  it('reads an exact owned occurrence without a write lock or a business mutation', async () => {
+    recurringFindByPk.mockResolvedValue({ id: 1 }); const occurrence = { id: 10, status: 'planned' }; transactionFindOne.mockResolvedValue(occurrence);
+    await expect(findFinanceRecurringRuleOccurrence(1, 10, { transaction: mockDbTransaction as any })).resolves.toBe(occurrence);
+    expect(transactionFindOne.mock.calls[0][0]).not.toHaveProperty('lock');
+    expect(updateTransaction).not.toHaveBeenCalled(); expect(audit).not.toHaveBeenCalled(); expect(databaseTransaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('recurring execution hardening', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -423,6 +454,19 @@ describe('recurring lifecycle and occurrence actions', () => {
     expect(accountFindByPk).not.toHaveBeenCalled();
     expect(updated.status).toBe('paused');
     expect(updated.lastError).toBe('Vendor is inactive');
+  });
+
+  it('keeps occurrence posting and voiding inside the caller transaction and native audit', async () => {
+    recurringFindByPk.mockResolvedValue({ id: 1 });
+    transactionFindOne.mockResolvedValueOnce({ id: 10, status: 'planned' }).mockResolvedValueOnce({ id: 11, status: 'approved' });
+    updateTransaction.mockResolvedValueOnce({ id: 10, status: 'paid' }).mockResolvedValueOnce({ id: 11, status: 'void' });
+    await expect(postFinanceRecurringRuleOccurrence(1, 10, 7, { transaction: mockDbTransaction as any })).resolves.toMatchObject({ changed: true, transaction: { status: 'paid' } });
+    await expect(voidFinanceRecurringRuleOccurrence(1, 11, 7, { transaction: mockDbTransaction as any })).resolves.toMatchObject({ changed: true, transaction: { status: 'void' } });
+    expect(databaseTransaction).not.toHaveBeenCalled();
+    expect(updateTransaction).toHaveBeenNthCalledWith(1, 10, { status: 'paid' }, 7, { transaction: mockDbTransaction });
+    expect(updateTransaction).toHaveBeenNthCalledWith(2, 11, { status: 'void' }, 7, { transaction: mockDbTransaction });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'occurrence_post', transaction: mockDbTransaction }));
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'occurrence_void', transaction: mockDbTransaction }));
   });
 
   it('treats already-posted and already-void occurrences idempotently', async () => {

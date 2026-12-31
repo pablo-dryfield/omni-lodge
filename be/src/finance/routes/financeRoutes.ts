@@ -50,6 +50,7 @@ import {
 import {
   listRecurringRules,
   getRecurringRule,
+  previewRecurringRule,
   createRecurringRule,
   updateRecurringRule,
   deleteRecurringRule,
@@ -174,6 +175,7 @@ router.delete('/transactions/:id', transactionDeleteGuard, deleteTransaction);
 router.post('/transfers', transactionCreateGuard, createTransferHandler);
 
 // Recurring Rules
+router.post('/recurring-rules/preview', previewRecurringRule);
 router.get('/recurring-rules', recurringViewGuard, listRecurringRules);
 router.get('/recurring-rules/bootstrap', recurringViewGuard, getRecurringWorkspaceBootstrap);
 router.get(
