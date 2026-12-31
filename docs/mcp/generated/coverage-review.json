@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "b9da90686feab839213a9a4d36bd30b6776f2e322f5cf27bab02f44944243d01",
+  "sourceDigest": "0eaee8f714e4f46d73fdad588c95c3be6f588ba1b8146c9c40579c1977e0e4fd",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -9868,7 +9868,9 @@
       ],
       "fields": [],
       "mcpTool": [
-        "catalog.currencies"
+        "catalog.currencies",
+        "catalog.currencies.export",
+        "catalog.currencies.details"
       ],
       "eligibility": "eligible",
       "risk": "read",
@@ -9876,7 +9878,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/currencyRoutes.ts:15"
+      "source": "be/src/routes/currencyRoutes.ts:16"
     },
     {
       "id": "be/src/routes/currencyRoutes.ts#router:GET:\"/options\":3313c5dd",
@@ -9897,14 +9899,49 @@
         "listCurrencyOptions"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "catalog.currencies.options"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/currencyRoutes.ts:16"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:17"
+    },
+    {
+      "id": "be/src/routes/currencyRoutes.ts#router:GET:\"/:code/deletion-preview\":da0a8708",
+      "module": "currency",
+      "pageCandidates": [],
+      "action": "GET /api/currencies/:code/deletion-preview",
+      "backend": [
+        "be/src/controllers/currencyController.ts#currencyDeletionPreview"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "requireRoles([\"admin\"])",
+        "currencyDeletionPreview"
+      ],
+      "fields": [
+        "params.code"
+      ],
+      "mcpTool": [
+        "catalog.currencies.deletion_preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:18"
     },
     {
       "id": "be/src/routes/currencyRoutes.ts#router:GET:\"/:code/history\":e9936112",
@@ -9926,16 +9963,20 @@
         "listCurrencyExchangeRateHistory"
       ],
       "fields": [
-        "params.code"
+        "params.code",
+        "query.limit",
+        "query.offset"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "catalog.currencies.history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/currencyRoutes.ts:17"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:19"
     },
     {
       "id": "be/src/routes/currencyRoutes.ts#router:POST:\"/\":12c8c6c5",
@@ -9957,14 +9998,16 @@
         "createCurrency"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "catalog.currencies.create"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/currencyRoutes.ts:18"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:20"
     },
     {
       "id": "be/src/routes/currencyRoutes.ts#router:PUT:\"/:code\":0f658df6",
@@ -9989,14 +10032,16 @@
         "body.note",
         "params.code"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "catalog.currencies.update"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/currencyRoutes.ts:19"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:21"
     },
     {
       "id": "be/src/routes/currencyRoutes.ts#router:DELETE:\"/:code\":f0f1bf3b",
@@ -10020,14 +10065,16 @@
       "fields": [
         "params.code"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "catalog.currencies.delete"
+      ],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/currencyRoutes.ts:20"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/currencyRoutes.ts:22"
     },
     {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:PATCH:\"/:requestId\":d90eacc1",

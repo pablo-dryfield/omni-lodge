@@ -283,57 +283,6 @@
       "backend": "GET /api/productAddons"
     },
     {
-      "name": "catalog.currencies",
-      "module": "Finance",
-      "description": "Read the existing currencies catalog. Existing API permissions apply; does not create, edit or deactivate records.",
-      "permission": "Existing authenticated catalog and product/account boundaries",
-      "pageAnyOf": [
-        "settings-product-prices"
-      ],
-      "moduleActions": [],
-      "risk": "read",
-      "version": 1,
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "number"
-          },
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          },
-          {
-            "type": "array",
-            "items": {
-              "$ref": "#"
-            }
-          },
-          {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "$ref": "#"
-            }
-          }
-        ]
-      },
-      "backend": "GET /api/currencies"
-    },
-    {
       "name": "catalog.venue_terms",
       "module": "Venues",
       "description": "Read the existing venue terms catalog. Existing API permissions apply; does not create, edit or deactivate records.",
@@ -10983,6 +10932,999 @@
         ]
       },
       "backend": "DELETE /api/productTypes/:id",
+      "recovery": "transactional-database-receipt-v1"
+    },
+    {
+      "name": "catalog.currencies",
+      "module": "Currencies",
+      "description": "Search all configured currencies with all/any column conditions, code/name search, stable sorting, selected columns and pagination. Rates express PLN per unit; no rate is changed.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "search": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "filters": {
+            "default": [],
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "name",
+                    "exchangeRateToPln",
+                    "isActive",
+                    "lastRateUpdatedAt",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                },
+                "operator": {
+                  "type": "string",
+                  "enum": [
+                    "equals",
+                    "not_equals",
+                    "contains",
+                    "not_contains",
+                    "is_empty",
+                    "is_not_empty",
+                    "in",
+                    "gt",
+                    "gte",
+                    "lt",
+                    "lte"
+                  ]
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "operator"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "filterMode": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "any"
+            ]
+          },
+          "sort": {
+            "default": [],
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "name",
+                    "exchangeRateToPln",
+                    "isActive",
+                    "lastRateUpdatedAt",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "direction"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "columns": {
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "exchangeRateToPln",
+                "isActive",
+                "lastRateUpdatedAt",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "pageSize": {
+            "default": 25,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "search",
+          "filters",
+          "filterMode",
+          "sort",
+          "page",
+          "pageSize"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "loaded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rows",
+          "columns",
+          "total",
+          "loaded",
+          "page",
+          "pageSize",
+          "hasMore"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "backend": "GET /api/currencies"
+    },
+    {
+      "name": "catalog.currencies.export",
+      "module": "Currencies",
+      "description": "Export matching authorized currency rows as bounded inline UTF-8 CSV using the same column filters and sorting. Does not export a server path or credentials.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "search": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "filters": {
+            "default": [],
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "name",
+                    "exchangeRateToPln",
+                    "isActive",
+                    "lastRateUpdatedAt",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                },
+                "operator": {
+                  "type": "string",
+                  "enum": [
+                    "equals",
+                    "not_equals",
+                    "contains",
+                    "not_contains",
+                    "is_empty",
+                    "is_not_empty",
+                    "in",
+                    "gt",
+                    "gte",
+                    "lt",
+                    "lte"
+                  ]
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "operator"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "filterMode": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "any"
+            ]
+          },
+          "sort": {
+            "default": [],
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "name",
+                    "exchangeRateToPln",
+                    "isActive",
+                    "lastRateUpdatedAt",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "direction"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "columns": {
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "exchangeRateToPln",
+                "isActive",
+                "lastRateUpdatedAt",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "search",
+          "filters",
+          "filterMode",
+          "sort"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "const": "text/csv; charset=utf-8"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "mimeType",
+          "rows",
+          "columns",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "backend": "GET /api/currencies"
+    },
+    {
+      "name": "catalog.currencies.details",
+      "module": "Currencies",
+      "description": "Read the exact configured currency by its ISO code with its current rate, active flag and revision.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "exchangeRateToPln": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\d+(?:\\.\\d+)?$"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "lastRateUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "exchangeRateToPln",
+          "isActive",
+          "lastRateUpdatedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": {}
+      },
+      "backend": "GET /api/currencies"
+    },
+    {
+      "name": "catalog.currencies.options",
+      "module": "Currencies",
+      "description": "Read active currency choices used by the existing finance-account and product-price forms. Does not expose inactive currencies or change rates.",
+      "permission": "Existing Finance or Product Prices page and native authenticated options/product/account boundaries",
+      "pageAnyOf": [
+        "settings-product-prices",
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/currencies/options"
+    },
+    {
+      "name": "catalog.currencies.history",
+      "module": "Currencies",
+      "description": "Read saved currency rate history in stable newest-first pages, including effective time, source, note and actor. hasMore/nextOffset indicate older history. Does not obtain live market rates or alter historical entries.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "code",
+          "limit",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/currencies/:code/history"
+    },
+    {
+      "name": "catalog.currencies.deletion_preview",
+      "module": "Currencies",
+      "description": "Preview exact currency deletion dependencies and cascading rate-history removal without deleting anything. PLN and currencies used by finance accounts or product prices remain blocked.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/currencies/:code/deletion-preview"
+    },
+    {
+      "name": "catalog.currencies.create",
+      "module": "Currencies",
+      "description": "Create one reviewed currency and its initial manual rate history atomically. Rate means PLN per currency unit; PLN is always one. Does not convert historical bookings or request a provider rate.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "exchangeRateToPln": {
+            "type": "number",
+            "minimum": 0.000001,
+            "maximum": 999999.999999
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "exchangeRateToPln",
+          "isActive",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "exchangeRateToPln": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\d+(?:\\.\\d+)?$"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "lastRateUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "exchangeRateToPln",
+          "isActive",
+          "lastRateUpdatedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": {}
+      },
+      "backend": "POST /api/currencies",
+      "recovery": "transactional-database-receipt-v1"
+    },
+    {
+      "name": "catalog.currencies.update",
+      "module": "Currencies",
+      "description": "Update selected fields of one reviewed currency, preserving unspecified fields. A changed rate and its manual history commit together. Native PLN rules, source locking and recovery receipts apply; no historical booking amount is rewritten.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "exchangeRateToPln": {
+                "type": "number",
+                "minimum": 0.000001,
+                "maximum": 999999.999999
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "code",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "exchangeRateToPln": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\d+(?:\\.\\d+)?$"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "lastRateUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "exchangeRateToPln",
+          "isActive",
+          "lastRateUpdatedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": {}
+      },
+      "backend": "PUT /api/currencies/:code",
+      "recovery": "transactional-database-receipt-v1"
+    },
+    {
+      "name": "catalog.currencies.delete",
+      "module": "Currencies",
+      "description": "Permanently delete an unused reviewed currency and its saved exchange-rate history. Shows the exact dependent counts, preserves native account/price restrictions and refuses PLN. No automatic recreation restores its former history.",
+      "permission": "Existing administrator role, Product Prices/Currencies settings page and company-wide account boundary. Native currency validation and foreign keys remain authoritative.",
+      "pageAnyOf": [
+        "settings-product-prices"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "code",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "backend": "DELETE /api/currencies/:code",
       "recovery": "transactional-database-receipt-v1"
     },
     {
