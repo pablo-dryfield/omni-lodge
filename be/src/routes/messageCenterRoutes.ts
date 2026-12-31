@@ -16,7 +16,6 @@ import {renderWhatsAppDraft} from '../services/messageCenter/whatsappDraft.js';
 import {whatsappConnection} from '../services/messageCenter/whatsapp.js';
 import { emailVariableFields, searchEmailTemplateBookings, normalizeEmailDraft } from '../services/messageCenter/emailTemplates.js';
 import { Router, type Response, type NextFunction } from "express";
-import { randomUUID } from "node:crypto";
 import authMiddleware from "../middleware/authMiddleware.js";
 import type { AuthenticatedRequest } from "../types/AuthenticatedRequest.js";
 import HttpError from "../errors/HttpError.js";
@@ -44,6 +43,7 @@ import {
   submitDispatch,
   campaignList,
   campaignDetail,
+  campaignActionPreview,
   changeCampaign,
 } from "../services/messageCenter/dispatch.js";
 import {
@@ -77,6 +77,7 @@ import { getTaskAutomationRules } from '../services/taskAutomationService.js';
 import { confirmWhatsAppAdminActor } from '../controllers/whatsappAdminController.js';
 import { reauthenticationFailureLimiter, templateMutationLimiter } from './whatsappAdminRoutes.js';
 import { listEmailTemplates,createEmailTemplate,updateEmailTemplate } from '../controllers/bookingController.js';
+import { recipientGroupDetails, saveRecipientGroup, deleteRecipientGroup, conversationReadState, markConversationRead } from '../services/messageCenter/recipientGroups.js';
 
 const router = Router();
 type Handler = (req: AuthenticatedRequest, res: Response) => Promise<unknown>;
@@ -528,15 +529,12 @@ router.get(
 router.post(
   "/conversations/:id/read",
   route("view", async (req, res) => {
-    const id = requireUuid(req.params.id);
-    await conversation(id);
-    await rows(
-      "INSERT INTO message_center_reads(conversation_id,user_id,read_at) VALUES(:id,:actor,now()) ON CONFLICT(conversation_id,user_id) DO UPDATE SET read_at=now() RETURNING conversation_id",
-      { id, actor: req.authContext!.id },
-    );
-    res.json({ read: true });
+    res.json(await markConversationRead(req, requireUuid(req.params.id), getVerifiedMcpWriteContext(req, 'messages.mark_read')));
   }),
 );
+router.get('/conversations/:id/read-state', route('view', async (req, res) => {
+  res.json(await conversationReadState(requireUuid(req.params.id), req.authContext!.id));
+}));
 router.patch(
   "/conversations/:id/contact",
   route("update", async (req, res) => {
@@ -603,48 +601,22 @@ router.get(
 router.post(
   "/groups",
   route("create", async (req, res) => {
-    const id = randomUUID(),
-      name = textField(req.body.name, 120, "Group name", true),
-      channel = channelOf(req.body.channel),
-      criteria = normalizeCriteria(req.body.criteria ?? {});
-    await rows(
-      "INSERT INTO message_center_groups(id,name,channel,criteria,created_by) VALUES(:id,:name,:channel,CAST(:criteria AS jsonb),:actor) RETURNING id",
-      {
-        id,
-        name,
-        channel,
-        criteria: JSON.stringify(criteria),
-        actor: req.authContext!.id,
-      },
-    );
-    await audit(req, "group.created", id);
-    res.json({ id });
+    res.json(await saveRecipientGroup(req, undefined, getVerifiedMcpWriteContext(req, 'messages.create_recipient_group')));
   }),
 );
+router.get('/groups/:id', route('view', async (req, res) => {
+  res.json(await recipientGroupDetails(requireUuid(req.params.id)));
+}));
 router.put(
   "/groups/:id",
   route("update", async (req, res) => {
-    const id = requireUuid(req.params.id),
-      name = textField(req.body.name, 120, "Group name", true),
-      criteria = normalizeCriteria(req.body.criteria ?? {});
-    const result = await rows(
-      "UPDATE message_center_groups SET name=:name,criteria=CAST(:criteria AS jsonb),updated_at=now() WHERE id=:id RETURNING id",
-      { id, name, criteria: JSON.stringify(criteria) },
-    );
-    if (!result.length) throw new HttpError(404, "Group not found.");
-    await audit(req, "group.updated", id);
-    res.json({ id });
+    res.json(await saveRecipientGroup(req, requireUuid(req.params.id), getVerifiedMcpWriteContext(req, 'messages.update_recipient_group')));
   }),
 );
 router.delete(
   "/groups/:id",
   route("delete", async (req, res) => {
-    const id = requireUuid(req.params.id);
-    await rows("DELETE FROM message_center_groups WHERE id=:id RETURNING id", {
-      id,
-    });
-    await audit(req, "group.deleted", id);
-    res.json({ deleted: true });
+    res.json(await deleteRecipientGroup(req, requireUuid(req.params.id), getVerifiedMcpWriteContext(req, 'messages.delete_recipient_group')));
   }),
 );
 router.get(
@@ -663,6 +635,9 @@ router.get(
     res.json(await campaignDetail(requireUuid(req.params.id)));
   }),
 );
+router.get('/campaigns/:id/action-preview', route('view', async (req, res) => {
+  res.json(await campaignActionPreview(requireUuid(req.params.id)));
+}));
 router.post(
   "/campaigns",
   route("create", async (req, res) => {
@@ -677,9 +652,10 @@ router.post(
 router.post(
   "/campaigns/:id/action",
   route("update", async (req, res) => {
-    const id = requireUuid(req.params.id),
-      result = await changeCampaign(id, String(req.body.action));
-    await audit(req, "dispatch." + req.body.action, id);
+    const id = requireUuid(req.params.id), action = String(req.body.action);
+    const names: Record<string, string> = { pause: 'messages.pause_dispatch', resume: 'messages.resume_dispatch', cancel: 'messages.cancel_dispatch' };
+    const context = getVerifiedMcpWriteContext(req, names[action] ?? 'messages.invalid_dispatch_action');
+    const result = await changeCampaign(id, action, { req, context });
     res.json(result);
   }),
 );

@@ -22645,6 +22645,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1131898b194b712bfac8",
+      "detail": {
+        "method": "DELETE",
+        "path": "/groups/:id",
+        "paths": [
+          "/api/message-center/groups/:id"
+        ],
+        "handlers": [
+          "route(\"delete\", inline:deleteRecipientGroup,getVerifiedMcpWriteContext,json,requireUuid)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:11d37d4a7e74c4879575",
       "detail": {
         "method": "GET",
@@ -22705,6 +22735,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1b5f8c2e7428a699dae5",
+      "detail": {
+        "method": "POST",
+        "path": "/conversations/:id/read",
+        "paths": [
+          "/api/message-center/conversations/:id/read"
+        ],
+        "handlers": [
+          "route(\"view\", inline:getVerifiedMcpWriteContext,json,markConversationRead,requireUuid)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1b7fcd7fc50aa0cb8940",
       "detail": {
         "method": "POST",
@@ -22735,15 +22795,15 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1d3603270911daf15508",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1c7a4ba5ee47a430c45f",
       "detail": {
-        "method": "PUT",
-        "path": "/staff-invitations",
+        "method": "GET",
+        "path": "/groups/:id",
         "paths": [
-          "/api/message-center/staff-invitations"
+          "/api/message-center/groups/:id"
         ],
         "handlers": [
-          "route(\"update\", inline:json,saveStaffInvitationSettings)"
+          "route(\"view\", inline:json,recipientGroupDetails,requireUuid)"
         ],
         "guards": [
           "cookieParser()",
@@ -22758,22 +22818,22 @@
       },
       "count": 1,
       "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1fb5e89f94d349c6d93e",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:1d3603270911daf15508",
       "detail": {
-        "method": "POST",
-        "path": "/groups",
+        "method": "PUT",
+        "path": "/staff-invitations",
         "paths": [
-          "/api/message-center/groups"
+          "/api/message-center/staff-invitations"
         ],
         "handlers": [
-          "route(\"create\", inline:audit,channelOf,json,normalizeCriteria,randomUUID,rows,stringify,textField)"
+          "route(\"update\", inline:json,saveStaffInvitationSettings)"
         ],
         "guards": [
           "cookieParser()",
@@ -22945,6 +23005,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:36e7b15febd743777517",
+      "detail": {
+        "method": "POST",
+        "path": "/groups",
+        "paths": [
+          "/api/message-center/groups"
+        ],
+        "handlers": [
+          "route(\"create\", inline:getVerifiedMcpWriteContext,json,saveRecipientGroup)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:3bf731bad2e7bfe2e10f",
       "detail": {
         "method": "GET",
@@ -23104,36 +23194,6 @@
         ],
         "handlers": [
           "route(\"view\", inline:assertMetaConversation,conversation,conversationDetail,emailOriginalUrl,find,ingestionDetails,isFinite,isMetaInboxChannel,json,mailbox,map,metaInboxContext,parse,push,requireUuid,syncEmailThread,textField)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:52ab7a733ae352f1469e",
-      "detail": {
-        "method": "PUT",
-        "path": "/groups/:id",
-        "paths": [
-          "/api/message-center/groups/:id"
-        ],
-        "handlers": [
-          "route(\"update\", inline:audit,json,normalizeCriteria,requireUuid,rows,stringify,textField)"
         ],
         "guards": [
           "cookieParser()",
@@ -23607,36 +23667,6 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:817ee0063eba2a63883d",
-      "detail": {
-        "method": "POST",
-        "path": "/conversations/:id/read",
-        "paths": [
-          "/api/message-center/conversations/:id/read"
-        ],
-        "handlers": [
-          "route(\"view\", inline:conversation,json,requireUuid,rows)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:84f9aba18d88cf672bac",
       "detail": {
         "method": "POST",
@@ -23693,6 +23723,36 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:88cb15d5fad041232e46",
+      "detail": {
+        "method": "GET",
+        "path": "/conversations/:id/read-state",
+        "paths": [
+          "/api/message-center/conversations/:id/read-state"
+        ],
+        "handlers": [
+          "route(\"view\", inline:conversationReadState,json,requireUuid)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -23937,36 +23997,6 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:a20d720e3c3563d4b980",
-      "detail": {
-        "method": "DELETE",
-        "path": "/groups/:id",
-        "paths": [
-          "/api/message-center/groups/:id"
-        ],
-        "handlers": [
-          "route(\"delete\", inline:audit,json,requireUuid,rows)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:b8595ed2a20fbd923d72",
       "detail": {
         "method": "POST",
@@ -24083,6 +24113,36 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:cf7585bfa9a62594c654",
+      "detail": {
+        "method": "PUT",
+        "path": "/groups/:id",
+        "paths": [
+          "/api/message-center/groups/:id"
+        ],
+        "handlers": [
+          "route(\"update\", inline:getVerifiedMcpWriteContext,json,requireUuid,saveRecipientGroup)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",

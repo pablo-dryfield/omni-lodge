@@ -572,3 +572,67 @@ date and row filters, access revocation and unchanged ledger/report/counter
 history. A controller regression test checks equal canonical summary values
 while native persistence remains enabled and snapshot persistence stays disabled.
 No venue payment, report submission, task waiver or production record is created.
+
+## Saved Message Center groups and local unread markers
+
+`messages.recipient_group` reads a saved email/WhatsApp selection and its linked
+dispatch count. `messages.audience_preview` evaluates the existing booking
+criteria, deduplication and exclusion policy without saving a group, sending a
+message or changing consent. Saved groups are filter definitions, not frozen
+contact lists or WhatsApp group chats. All reads and writes keep the native
+company-wide inbox, page and action permissions; external and product-scoped
+accounts remain denied even when their page permission is enabled.
+
+`messages.create_recipient_group`, `messages.update_recipient_group` and
+`messages.delete_recipient_group` require the connected user's exact human
+approval. Updates replace the supplied name and complete criteria, preserving
+the channel. Deletion displays the number of existing campaign references that
+will be set to null. Existing campaigns retain their own criteria, payloads,
+recipients, delivery history and states. Deleting a group does not cancel a
+queued broadcast, remove a customer or change opt-in/opt-out status.
+
+Group changes bind a source fingerprint and hold the group row lock through
+native before/after audit and transactional receipt commit. FK insertion and
+deletion therefore cannot silently detach a campaign absent from the reviewed
+dependency count. A stale selection/dependency count requires a new preview.
+Ordinary UI actions use the same service and keep their native JSON responses;
+they do not fabricate MCP receipts. Group deletion in the UI remains idempotent
+when the group is already absent.
+
+`messages.read_state` and `messages.mark_read` address only the authenticated
+user's local unread marker. The reviewed action requires app:write but the same
+native view permission as the UI; it does not invent an update-permission gate.
+It never calls the provider's read-receipt API. A later incoming message changes
+the business intent and permits a new legitimate read action; an unchanged
+conversation does not bypass duplicate-action protection. The conversation row
+remains locked through marker, audit and receipt commit, and incoming changes
+after preview are refused.
+
+All four mutations have atomic business receipts. Lost acknowledgements recover
+the verified committed result without repeating the action. Missing receipts
+leave an uncertain result unresolved, and receipt/audit failures roll back the
+business change. The disposable native-router PostgreSQL fixture verifies these
+boundaries, per-user unread state, source and dependency races, row-lock fencing,
+permission revocation and UI compatibility with outbound jobs disabled. It is
+not proof of a production write or real ChatGPT approval.
+
+`messages.campaigns` and `messages.campaign` retain their existing tool identities
+and now document their native pagination and 5000-recipient detail limit.
+`messages.whatsapp_usage` follows the existing Meta analytics and NBP reporting
+cache policy; a stale cache can fetch reporting data. This does not update the
+finance exchange-rate ledger, change a template or send a message. Provider
+availability and estimated costs must not be presented as a billing invoice.
+
+`messages.dispatch_action_preview` reads the exact saved message, audience and
+current queued/in-flight/delivered/failed/unknown states. Reviewed
+`messages.pause_dispatch`, `messages.resume_dispatch` and
+`messages.cancel_dispatch` retain the native update permission, hold the queue
+worker's claim lock, and commit native audit and receipt with the state change.
+The source fingerprint includes all retained recipient rows and timestamps;
+changes after approval require a new review. A pause or cancel can stop future
+claims but cannot recall a message already in flight. Resume only permits
+remaining queued rows to be claimed under normal sender/provider/consent checks;
+unknown and failed outcomes are never reset or retried. Finished campaigns are
+refused. These receipts prove queue control, not delivery, recall or customer
+receipt. The fixture covers all three lost acknowledgements, atomic receipt
+failure, changed recipient states and the actual worker advisory-lock fence.

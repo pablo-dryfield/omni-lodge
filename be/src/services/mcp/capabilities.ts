@@ -17,6 +17,7 @@ import {schedulingCapabilities} from './schedulingCapabilities.js';
 import {schedulingRequestCapabilities} from './schedulingRequestCapabilities.js';
 import {financeReadCapabilities} from './financeReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
+import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
 import {reviewReadCapabilities} from './reviewReadCapabilities.js';
 import {searchConsoleCapabilities} from './searchConsoleCapabilities.js';
 import {taskPlannerCapabilities} from './taskPlannerCapabilities.js';
@@ -44,6 +45,7 @@ const capabilities:Capability[]=[
   ...schedulingRequestCapabilities,
   ...financeReadCapabilities,
   ...messageCapabilities,
+  ...messageWorkflowCapabilities,
   ...reviewReadCapabilities,
   ...searchConsoleCapabilities,
   ...taskPlannerCapabilities,
