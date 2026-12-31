@@ -28449,6 +28449,38 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:30a95f4a81eff6b43ad4",
+      "detail": {
+        "method": "POST",
+        "path": "/",
+        "paths": [
+          "/api/partners"
+        ],
+        "handlers": [
+          "route(inline:createPartnerProfile,getVerifiedMcpWriteContext,json,partnerAdministrationActor,status)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
       "key": "endpoint:be/src/routes/partnerRoutes.ts:31532106b7aa8537d904",
       "detail": {
         "method": "GET",
@@ -28865,38 +28897,6 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
-      "key": "endpoint:be/src/routes/partnerRoutes.ts:79c34ebd9f6cf5d241c3",
-      "detail": {
-        "method": "POST",
-        "path": "/:partnerId/members",
-        "paths": [
-          "/api/partners/:partnerId/members"
-        ],
-        "handlers": [
-          "route(inline:String,findByPk,findOne,findOrCreate,includes,json,partnerEvent,positiveId,resolvePartner,toLowerCase,transaction,trim,update)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "rateLimit(…)",
-          "inline:authMiddleware,isPartnerToken,next,setHeader",
-          "inline:assertPartnerPreviewRead,next",
-          "inline:loadPartnerConfig,next,then"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/partnerRoutes.ts",
       "key": "endpoint:be/src/routes/partnerRoutes.ts:79e2850fca46a1470243",
       "detail": {
         "method": "GET",
@@ -28925,6 +28925,38 @@
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:82c46fffff54b2ef5817",
+      "detail": {
+        "method": "PUT",
+        "path": "/:partnerId/agreement",
+        "paths": [
+          "/api/partners/:partnerId/agreement"
+        ],
+        "handlers": [
+          "route(inline:getVerifiedMcpWriteContext,json,resolvePartner,savePartnerAgreement)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -29025,6 +29057,38 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:9107da213705e0b9c244",
+      "detail": {
+        "method": "POST",
+        "path": "/:partnerId/administration-preview",
+        "paths": [
+          "/api/partners/:partnerId/administration-preview"
+        ],
+        "handlers": [
+          "route(inline:json,previewPartnerAgreement,previewPartnerMember,resolvePartner)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
       "key": "endpoint:be/src/routes/partnerRoutes.ts:92a9ab648bd9ef7b57c5",
       "detail": {
         "method": "POST",
@@ -29057,15 +29121,15 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/partnerRoutes.ts",
-      "key": "endpoint:be/src/routes/partnerRoutes.ts:9b73f434551057f7a8bd",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:9a5ddef6dcb3f237617d",
       "detail": {
         "method": "POST",
-        "path": "/",
+        "path": "/creation-preview",
         "paths": [
-          "/api/partners"
+          "/api/partners/creation-preview"
         ],
         "handlers": [
-          "route(inline:count,create,findByPk,findOne,json,opaqueToken,parseAgreement,partnerAdministrator,partnerEvent,positiveId,status,transaction)"
+          "route(inline:json,partnerAdministrationActor,previewPartnerCreation)"
         ],
         "guards": [
           "cookieParser()",
@@ -29084,7 +29148,7 @@
       "classification": "eligible",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -29308,38 +29372,6 @@
       "classification": "eligible",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/partnerRoutes.ts",
-      "key": "endpoint:be/src/routes/partnerRoutes.ts:c8b31538f900ea8b2448",
-      "detail": {
-        "method": "PUT",
-        "path": "/:partnerId/agreement",
-        "paths": [
-          "/api/partners/:partnerId/agreement"
-        ],
-        "handlers": [
-          "route(inline:Number,count,findByPk,includes,json,parseAgreement,partnerEvent,resolvePartner,transaction,trim,update)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "rateLimit(…)",
-          "inline:authMiddleware,isPartnerToken,next,setHeader",
-          "inline:assertPartnerPreviewRead,next",
-          "inline:loadPartnerConfig,next,then"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
     },
     {
@@ -29725,6 +29757,38 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/partnerRoutes.ts",
+      "key": "endpoint:be/src/routes/partnerRoutes.ts:f2c01b7363443e1a0f69",
+      "detail": {
+        "method": "POST",
+        "path": "/:partnerId/members",
+        "paths": [
+          "/api/partners/:partnerId/members"
+        ],
+        "handlers": [
+          "route(inline:getVerifiedMcpWriteContext,json,resolvePartner,savePartnerMember)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "rateLimit(…)",
+          "inline:authMiddleware,isPartnerToken,next,setHeader",
+          "inline:assertPartnerPreviewRead,next",
+          "inline:loadPartnerConfig,next,then"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",

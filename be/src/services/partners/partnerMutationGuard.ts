@@ -13,25 +13,13 @@ import { assertPartnerCapability } from './partnerCapabilities.js';
 /** Native UI authorization still runs in resolvePartner. Delegated mutations
  * additionally lock and recheck mutable membership/feature state at commit. */
 export async function lockedPartnerMutation(ctx: PartnerContext, transaction: Transaction,
-  context: VerifiedMcpWriteContext | undefined, scope: 'read' | 'settings' | 'integrations', additionalUserIds: number[] = []) {
+  context: VerifiedMcpWriteContext | undefined, scope: 'read' | 'settings' | 'integrations' | 'admin' | 'team', additionalUserIds: number[] = []) {
   if (context) await beginMcpBusinessMutation(context, transaction);
   const partner = await PartnerProfile.findByPk(ctx.partner.id, { transaction, lock: transaction.LOCK.UPDATE });
   if (!partner) throw new HttpError(404, 'Partner not found.');
+  if (['admin', 'team'].includes(scope) && !ctx.admin) throw new HttpError(403, 'Company-wide management access is required.');
   if (!context) return { ...ctx, partner };
-  if (ctx.scopes || ctx.preview || !ctx.actorId || ctx.actorId !== context.userId) throw new HttpError(403, 'Use the connected signed-in account outside partner preview.');
-  // Accounts can belong to more than one partner. Always acquire actor and
-  // target-account locks in the same order, rather than actor-then-recipient.
-  const users = await User.findAll({ where: { id: { [Op.in]: [...new Set([ctx.actorId, ...additionalUserIds])] }, status: true, approved: true }, order: [['id', 'ASC']], transaction, lock: transaction.LOCK.UPDATE });
-  const actor = users.find(user => user.id === ctx.actorId);
-  if (!actor) throw new HttpError(403, 'The connected user is no longer active.');
-  if (!ctx.authority || !actor.userTypeId || actor.userTypeId !== ctx.authority.userTypeId) throw new HttpError(403, 'The connected account authority changed. Review this action again.');
-  // Keep the role stable through commit. Its FK also fences new scope rows;
-  // never preserve a cached company-admin flag after a demotion or restriction.
-  const userType = await UserType.findByPk(actor.userTypeId, { attributes: ['id', 'slug', 'status'], transaction, lock: transaction.LOCK.UPDATE });
-  if (!userType?.status || String(userType.slug).trim().toLowerCase() !== String(ctx.authority.roleSlug).trim().toLowerCase()) throw new HttpError(403, 'The connected role authority changed. Review this action again.');
-  const currentScope = await getAllowedProductTypeIds({ authContext: { id: actor.id, userTypeId: actor.userTypeId, roleSlug: userType.slug } } as AuthenticatedRequest, transaction, true);
-  const scopeKey = (values: number[] | null) => JSON.stringify(values === null ? null : [...values].sort((a, b) => a - b));
-  if (scopeKey(currentScope) !== scopeKey(ctx.authority.productTypeIds)) throw new HttpError(403, 'The connected product scope changed. Review this action again.');
+  await lockPartnerAccountAuthority(ctx, transaction, context, additionalUserIds);
   let role = ctx.role;
   if (!ctx.admin) {
     const member = await PartnerMember.findOne({ where: { partnerId: partner.id, userId: ctx.actorId, active: true }, transaction, lock: transaction.LOCK.UPDATE });
@@ -42,6 +30,27 @@ export async function lockedPartnerMutation(ctx: PartnerContext, transaction: Tr
   const current = { ...ctx, partner, role };
   if (scope === 'integrations') assertPartnerCapability(current, 'integrations');
   return current;
+}
+
+/** Creation has no partner row yet. Reuse the same account/role/scope fence
+ * after its operation lock; this function never begins a receipt. */
+export async function lockPartnerAccountAuthority(ctx: Pick<PartnerContext, 'actorId' | 'scopes' | 'preview' | 'authority'>,
+  transaction: Transaction, context: VerifiedMcpWriteContext, additionalUserIds: number[] = []): Promise<User[]> {
+  if (ctx.scopes || ctx.preview || !ctx.actorId || ctx.actorId !== context.userId) throw new HttpError(403, 'Use the connected signed-in account outside partner preview.');
+  // Accounts can belong to more than one partner. Always acquire actor and
+  // target-account locks in the same order, rather than actor-then-recipient.
+  const users = await User.findAll({ where: { id: { [Op.in]: [...new Set([ctx.actorId, ...additionalUserIds])] } }, order: [['id', 'ASC']], transaction, lock: transaction.LOCK.UPDATE });
+  const actor = users.find(user => user.id === ctx.actorId);
+  if (!actor?.status || !actor.approved) throw new HttpError(403, 'The connected user is no longer active.');
+  if (!ctx.authority || !actor.userTypeId || actor.userTypeId !== ctx.authority.userTypeId) throw new HttpError(403, 'The connected account authority changed. Review this action again.');
+  // Keep the role stable through commit. Its FK also fences new scope rows;
+  // never preserve a cached company-admin flag after a demotion or restriction.
+  const userType = await UserType.findByPk(actor.userTypeId, { attributes: ['id', 'slug', 'status'], transaction, lock: transaction.LOCK.UPDATE });
+  if (!userType?.status || String(userType.slug).trim().toLowerCase() !== String(ctx.authority.roleSlug).trim().toLowerCase()) throw new HttpError(403, 'The connected role authority changed. Review this action again.');
+  const currentScope = await getAllowedProductTypeIds({ authContext: { id: actor.id, userTypeId: actor.userTypeId, roleSlug: userType.slug } } as AuthenticatedRequest, transaction, true);
+  const scopeKey = (values: number[] | null) => JSON.stringify(values === null ? null : [...values].sort((a, b) => a - b));
+  if (scopeKey(currentScope) !== scopeKey(ctx.authority.productTypeIds)) throw new HttpError(403, 'The connected product scope changed. Review this action again.');
+  return users;
 }
 
 export function partnerMutationReason(input: Record<string, unknown>, context?: VerifiedMcpWriteContext): string | undefined {
