@@ -887,3 +887,43 @@ rollback, current actor demotion, account/target-role lock fencing, management
 identity, retained-history revocation/restoration and native UI compatibility.
 Booking/payment/order/notification/credential records stay unchanged. These tests
 do not establish a production human-approved write or provider delivery.
+
+## Retained Meta API control reads
+
+Seven read contracts cover native configuration/connection status, retained child
+resources, operation history/details, webhook history/details and the fixed KTK
+Gallery cache plan. They require the Social Media page, Meta API control view
+action and the native company-wide administrator/owner role. External portals,
+management roles outside that native allowlist and product-scoped accounts do not
+gain access through a page grant. Current page/module/role/scope changes take
+effect on subsequent reads.
+
+Status reports configured flags and stored health, renewal and receipt metadata;
+it does not probe Meta or prove Advanced Access approval. The resource registry
+retains the native authorized-parent check, credential-host selection, 30-day
+window and 500-row limit. It does not discover or fetch provider resources.
+Operation and webhook lists retain native filters, date ordering, pagination and
+total counts. Detail reads use the native sanitized request/result or decrypted
+event projection, retaining secret and stream-credential redaction. Provider text,
+messages and HTML remain untrusted data. The separate password-gated stream reveal
+operation is not exposed.
+
+Reading does not execute or retry a saved operation, expire an old prepared row,
+review an uncertain result, replay/acknowledge a webhook, refresh a connection,
+renew a token, start OAuth, submit App Review, publish, message or purge a cache.
+The cache plan only returns fixed staging/production URL/device variants. No
+arbitrary URL, provider request body, credential or caller identity is accepted.
+
+The source coverage review now distinguishes authenticated webhook history and
+configuration from public provider callbacks. Current affected management routes
+stay eligible and pending where no adapter exists; the public callbacks retain
+their protocol classification. Registered mutation risk is never reported below
+its declared high-impact/destructive level. These audit decisions do not enable
+any additional API permission or write action.
+
+Disposable native-router tests cover all seven reads, owner/admin access,
+pagination/filter/asset boundaries, expired resources, current permission and
+scope revocation, retained operation states, sanitized provider payloads, and
+unchanged Meta operations/resources/state/OAuth events/webhooks/audits with no
+provider fetch. Provider actions and remaining full-application acceptance are
+separate work.
