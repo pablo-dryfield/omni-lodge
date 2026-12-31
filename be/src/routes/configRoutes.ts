@@ -19,6 +19,7 @@ import {
   authenticateStripeTestListener,
   startStripeTestWebhookListener,
   stopStripeTestWebhookListener,
+  previewConfigChange,
 } from '../controllers/configController.js';
 
 const router = Router();
@@ -40,6 +41,7 @@ router.post('/stripe-test-listener/authenticate', authenticateStripeTestListener
 router.post('/stripe-test-listener/start', startStripeTestWebhookListener);
 router.post('/stripe-test-listener/stop', stopStripeTestWebhookListener);
 router.get('/:key', getConfigByKey);
+router.post('/:key/change-preview',previewConfigChange);
 router.post('/:key', updateConfigKey);
 router.post('/:key/reveal', revealConfigKey);
 router.get('/:key/history', getConfigHistoryByKey);

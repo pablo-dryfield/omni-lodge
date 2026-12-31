@@ -18,3 +18,16 @@ test('request bindings ignore object key order but distinguish actual values, me
   expect(()=>canonicalJson(JSON.parse('{"__proto__":{"admin":true}}'))).toThrow();
   expect(()=>canonicalJson({a:Infinity})).toThrow();
 });
+
+test('secret metadata cannot expose default, fallback or historical values through generic fields',()=>{
+  for(const flag of ['isSecret','is_secret']){
+    const secret={key:'PROVIDER_CREDENTIAL',label:'Provider credential',[flag]:true,isSet:true,maskedValue:'********',
+      value:'synthetic-sensitive-current',raw_value:'synthetic-sensitive-raw',effectiveValue:'synthetic-sensitive-effective',
+      previousValue:'synthetic-sensitive-previous',old_value:'synthetic-sensitive-old',newValue:'synthetic-sensitive-new',
+      defaultValue:'synthetic-sensitive-default',fallback_value:'synthetic-sensitive-fallback'};
+    const safe=redactMcpResult({configs:[secret]}) as {configs:Record<string,unknown>[]};
+    expect(safe.configs[0]).toMatchObject({key:'PROVIDER_CREDENTIAL',label:'Provider credential',[flag]:true,isSet:true,maskedValue:'********'});
+    expect(JSON.stringify(safe)).not.toContain('synthetic-sensitive-');
+  }
+  expect(redactMcpResult({isSecret:false,value:7,oldValue:6,defaultValue:5,fallbackValue:4})).toEqual({isSecret:false,value:7,oldValue:6,defaultValue:5,fallbackValue:4});
+});

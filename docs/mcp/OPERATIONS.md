@@ -1,5 +1,33 @@
 # Application MCP operation and release guide
 
+## Control Panel
+
+The `settings.*` contracts expose bounded setting search, current details,
+masked history, existing seed catalog/history/previews, pure value validation
+and reviewed edits of editable non-credential values. Seeds are not run or marked
+by these reads. Unsupported native seed previews retain their explicit flag.
+Provider listeners, seed mutation and other pending Control Panel operations are
+not implied by these adapters; they remain pending in the coverage matrix.
+
+`settings.update_config` uses the ordinary registry validators and Control Panel
+authorization. A transaction-bound source includes the current override, native
+definition/editability, stored/default state and metadata. The setting and its
+definition stay locked through native history and encrypted receipt commit.
+Concurrent first saves cannot overwrite an unseen override. A missing receipt
+keeps an uncertain result non-retryable; the process cache changes only after
+commit, including on recovered/lost acknowledgements. Operational jobs may react
+to the new configuration on their normal schedule, as shown in the setting's
+description; the save itself runs no seed, provider action or customer send.
+
+Null saves an explicit-unset tombstone and suppresses environment/default
+fallbacks. It does not restore defaults, and required native settings still reject
+null. Credential edits retain native password confirmation and are not accepted
+as MCP input. Static credential definitions remain masked even if legacy database
+metadata is incorrect; defaults, fallbacks and old/new value fields cannot expose
+them through MCP. The existing native UI remains the way to re-enable write access
+after the emergency switch is turned off. This adapter cannot enable its own
+suspended writes.
+
 ## Reviewed wristband preassignment
 
 `counters.prepare_event_routes` reviews all missing wristband assignments for

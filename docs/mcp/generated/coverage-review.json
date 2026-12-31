@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "16d8711fdac6aa38e10592d70245b09a5d676875a34fddda49f33c4f5162393a",
+  "sourceDigest": "3786dbe1cce72f0fee2ea8a5c4e58296f3e6c0038436c644fb7c485c084f55aa",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -8076,15 +8076,19 @@
         "requireRoles([\"admin\"])",
         "getConfigList"
       ],
-      "fields": [],
-      "mcpTool": [],
+      "fields": [
+        "query.limit"
+      ],
+      "mcpTool": [
+        "settings.config_search"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:28"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:29"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/storefront-cache/status\":9146af22",
@@ -8113,7 +8117,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:29"
+      "source": "be/src/routes/configRoutes.ts:30"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/storefront-cache/retry\":254e4f76",
@@ -8144,7 +8148,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:30"
+      "source": "be/src/routes/configRoutes.ts:31"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/seed/runs\":6d9e80b8",
@@ -8168,14 +8172,16 @@
       "fields": [
         "query.limit"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.seed_history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:31"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:32"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/seed/catalog\":a1b475c2",
@@ -8197,14 +8203,16 @@
         "getConfigSeedCatalog"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.seed_catalog"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:32"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:33"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/seed/preview\":0dc665a5",
@@ -8228,14 +8236,16 @@
       "fields": [
         "query.seedKey"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.seed_preview"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:33"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:34"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/seed/restore\":3834a315",
@@ -8266,7 +8276,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:34"
+      "source": "be/src/routes/configRoutes.ts:35"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/seed/run\":6aeb8819",
@@ -8298,7 +8308,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:35"
+      "source": "be/src/routes/configRoutes.ts:36"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/seed/mark\":e1d5a35f",
@@ -8329,7 +8339,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:36"
+      "source": "be/src/routes/configRoutes.ts:37"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/tripadvisor/discover-query-id\":5723fe90",
@@ -8358,7 +8368,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:37"
+      "source": "be/src/routes/configRoutes.ts:38"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/stripe-test-listener/status\":3a5bc5ca",
@@ -8387,7 +8397,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:38"
+      "source": "be/src/routes/configRoutes.ts:39"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/stripe-test-listener/authenticate\":4bc64fc2",
@@ -8419,7 +8429,7 @@
       "resolution": "Keep credential and security steps in the authenticated browser. Add only separately reviewed bounded business operations.",
       "status": "accounted; not an MCP business tool",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:39"
+      "source": "be/src/routes/configRoutes.ts:40"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/stripe-test-listener/start\":da9114ea",
@@ -8451,7 +8461,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:40"
+      "source": "be/src/routes/configRoutes.ts:41"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/stripe-test-listener/stop\":b07776f1",
@@ -8480,7 +8490,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:41"
+      "source": "be/src/routes/configRoutes.ts:42"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/:key\":b3c4cb3f",
@@ -8504,14 +8514,50 @@
       "fields": [
         "params.key"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.config_details"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:42"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:43"
+    },
+    {
+      "id": "be/src/routes/configRoutes.ts#router:POST:\"/:key/change-preview\":c2a7e392",
+      "module": "config",
+      "pageCandidates": [],
+      "action": "POST /api/config/:key/change-preview",
+      "backend": [
+        "be/src/controllers/configController.ts#previewConfigChange"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "requireRoles([\"admin\"])",
+        "previewConfigChange"
+      ],
+      "fields": [
+        "body.value",
+        "params.key"
+      ],
+      "mcpTool": [
+        "settings.preview_config_change"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:44"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/:key\":a9e9de06",
@@ -8535,17 +8581,20 @@
       "fields": [
         "body.password",
         "body.reason",
+        "body.reviewedSourceHash",
         "body.value",
         "params.key"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.update_config"
+      ],
       "eligibility": "eligible",
       "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:43"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:45"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:POST:\"/:key/reveal\":37fcfa5f",
@@ -8577,7 +8626,7 @@
       "resolution": "Keep credential and security steps in the authenticated browser. Add only separately reviewed bounded business operations.",
       "status": "accounted; not an MCP business tool",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:44"
+      "source": "be/src/routes/configRoutes.ts:46"
     },
     {
       "id": "be/src/routes/configRoutes.ts#router:GET:\"/:key/history\":13179781",
@@ -8601,14 +8650,16 @@
       "fields": [
         "params.key"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "settings.config_history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/configRoutes.ts:45"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/configRoutes.ts:47"
     },
     {
       "id": "be/src/routes/counterProductRoutes.ts#router:GET:\"/\":d6767d0e",
