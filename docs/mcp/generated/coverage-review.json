@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "25b1dcf9e958d9c6dd9da5983d8c2321a47e84d32b570c7702f0be9916801998",
+  "sourceDigest": "c7e6974d867dc2912784c3bb8a4337338d8b3cc40d601ae7255cbe50facffcf2",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -24301,7 +24301,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:100"
+      "source": "be/src/routes/reportRoutes.ts:101"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/models\":d6767d0e",
@@ -24327,7 +24327,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:106"
+      "source": "be/src/routes/reportRoutes.ts:107"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/preview\":d6767d0e",
@@ -24353,7 +24353,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:107"
+      "source": "be/src/routes/reportRoutes.ts:108"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/query\":d6767d0e",
@@ -24379,7 +24379,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:108"
+      "source": "be/src/routes/reportRoutes.ts:109"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/query/bulk\":d6767d0e",
@@ -24405,7 +24405,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:109"
+      "source": "be/src/routes/reportRoutes.ts:110"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/query/jobs/:jobId\":d6767d0e",
@@ -24431,7 +24431,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:110"
+      "source": "be/src/routes/reportRoutes.ts:111"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/templates\":d6767d0e",
@@ -24457,7 +24457,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:111"
+      "source": "be/src/routes/reportRoutes.ts:112"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/templates\":d6767d0e",
@@ -24483,7 +24483,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:112"
+      "source": "be/src/routes/reportRoutes.ts:113"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/templates/:id\":d6767d0e",
@@ -24509,7 +24509,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:113"
+      "source": "be/src/routes/reportRoutes.ts:114"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:DELETE:\"/templates/:id\":d6767d0e",
@@ -24535,7 +24535,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:114"
+      "source": "be/src/routes/reportRoutes.ts:115"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/templates/:templateId/schedules\":d6767d0e",
@@ -24561,7 +24561,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:115"
+      "source": "be/src/routes/reportRoutes.ts:116"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/templates/:templateId/schedules\":d6767d0e",
@@ -24587,7 +24587,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:116"
+      "source": "be/src/routes/reportRoutes.ts:117"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/templates/:templateId/schedules/:scheduleId\":d6767d0e",
@@ -24613,7 +24613,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:117"
+      "source": "be/src/routes/reportRoutes.ts:118"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:DELETE:\"/templates/:templateId/schedules/:scheduleId\":d6767d0e",
@@ -24639,7 +24639,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:118"
+      "source": "be/src/routes/reportRoutes.ts:119"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/derived-fields\":d6767d0e",
@@ -24665,7 +24665,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:119"
+      "source": "be/src/routes/reportRoutes.ts:120"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/derived-fields\":d6767d0e",
@@ -24691,7 +24691,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:120"
+      "source": "be/src/routes/reportRoutes.ts:121"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/derived-fields/:id\":d6767d0e",
@@ -24717,7 +24717,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:121"
+      "source": "be/src/routes/reportRoutes.ts:122"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:DELETE:\"/derived-fields/:id\":d6767d0e",
@@ -24743,7 +24743,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:122"
+      "source": "be/src/routes/reportRoutes.ts:123"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/dashboards\":d6767d0e",
@@ -24769,7 +24769,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:123"
+      "source": "be/src/routes/reportRoutes.ts:124"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/dashboards\":d6767d0e",
@@ -24795,7 +24795,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:124"
+      "source": "be/src/routes/reportRoutes.ts:125"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/dashboards/:id\":d6767d0e",
@@ -24821,7 +24821,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:125"
+      "source": "be/src/routes/reportRoutes.ts:126"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:DELETE:\"/dashboards/:id\":d6767d0e",
@@ -24847,7 +24847,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:126"
+      "source": "be/src/routes/reportRoutes.ts:127"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/dashboards/:id/cards\":d6767d0e",
@@ -24873,7 +24873,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:127"
+      "source": "be/src/routes/reportRoutes.ts:128"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/dashboards/:id/cards/:cardId\":d6767d0e",
@@ -24899,7 +24899,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:128"
+      "source": "be/src/routes/reportRoutes.ts:129"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:DELETE:\"/dashboards/:id/cards/:cardId\":d6767d0e",
@@ -24925,7 +24925,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:129"
+      "source": "be/src/routes/reportRoutes.ts:130"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/dashboards/:id/cards/:cardId/preview\":d6767d0e",
@@ -24951,7 +24951,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:130"
+      "source": "be/src/routes/reportRoutes.ts:131"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/dashboards/:id/export\":d6767d0e",
@@ -24977,7 +24977,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:131"
+      "source": "be/src/routes/reportRoutes.ts:132"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/home-preferences\":d6767d0e",
@@ -25003,7 +25003,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:132"
+      "source": "be/src/routes/reportRoutes.ts:133"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/home-preferences\":d6767d0e",
@@ -25029,7 +25029,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:133"
+      "source": "be/src/routes/reportRoutes.ts:134"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/home-quick-actions/bootstrap\":d2404e33",
@@ -25058,7 +25058,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:134"
+      "source": "be/src/routes/reportRoutes.ts:135"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/home-quick-actions/configuration\":a36245ec",
@@ -25087,7 +25087,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:140"
+      "source": "be/src/routes/reportRoutes.ts:141"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/home-preferences/:userId\":bc6087a2",
@@ -25114,7 +25114,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:146"
+      "source": "be/src/routes/reportRoutes.ts:147"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:PUT:\"/home-preferences/:userId\":bc6087a2",
@@ -25141,7 +25141,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:152"
+      "source": "be/src/routes/reportRoutes.ts:153"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/getCommissionByDateRange\":13619d11",
@@ -25167,9 +25167,9 @@
       "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "read",
-      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
-      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "risk": "high-impact",
+      "reason": "This native GET report recalculates and persists financial payout ledger authority.",
+      "resolution": "Use the calculation-only preview for reads. Ledger refresh needs its own reviewed transaction and recovery adapter.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
       "source": "be/src/routes/reportRoutes.ts:53"
@@ -25202,12 +25202,45 @@
       ],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "read",
-      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
-      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "risk": "high-impact",
+      "reason": "This native GET report recalculates and persists financial payout ledger authority.",
+      "resolution": "Use the calculation-only preview for reads. Ledger refresh needs its own reviewed transaction and recovery adapter.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
       "source": "be/src/routes/reportRoutes.ts:59"
+    },
+    {
+      "id": "be/src/routes/reportRoutes.ts#router:GET:\"/staffPayouts/calculation-preview\":13619d11",
+      "module": "report",
+      "pageCandidates": [],
+      "action": "GET /api/reports/staffPayouts/calculation-preview",
+      "backend": [
+        "be/src/middleware/staffPayoutAccessMiddleware.ts#authorizeStaffPayoutView"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "authorizeStaffPayoutView",
+        "PropertyAccessExpression",
+        "hasModuleActionPermission(req, \"staff-payouts-all\", \"view\")",
+        "hasModuleActionPermission(req, \"staff-payouts-self\", \"view\")"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "staff_payouts.calculation_preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/reportRoutes.ts:65"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/collections\":c71973aa",
@@ -25247,7 +25280,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:65"
+      "source": "be/src/routes/reportRoutes.ts:66"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/batch\":35fb2c5d",
@@ -25289,7 +25322,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:72"
+      "source": "be/src/routes/reportRoutes.ts:73"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/deleteEntries\":2a59f0f3",
@@ -25324,7 +25357,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:73"
+      "source": "be/src/routes/reportRoutes.ts:74"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/reconcileLedger\":f931e3b3",
@@ -25361,7 +25394,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:74"
+      "source": "be/src/routes/reportRoutes.ts:75"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/routeUnclaimedReviews\":3414c7fc",
@@ -25397,7 +25430,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:75"
+      "source": "be/src/routes/reportRoutes.ts:76"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:POST:\"/staffPayouts/recoverInterruptedSettlement\":6398af48",
@@ -25431,7 +25464,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:76"
+      "source": "be/src/routes/reportRoutes.ts:77"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/staffPayouts/receipts/history\":23124d70",
@@ -25451,14 +25484,16 @@
         "PropertyAccessExpression"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "staff_payouts.receipt_history"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:82"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/reportRoutes.ts:83"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/staffPayouts/receipts/:id\":23124d70",
@@ -25478,14 +25513,16 @@
         "PropertyAccessExpression"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "staff_payouts.receipt"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:88"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/reportRoutes.ts:89"
     },
     {
       "id": "be/src/routes/reportRoutes.ts#router:GET:\"/staffPayouts/receipts/:id/photo\":23124d70",
@@ -25512,7 +25549,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/reportRoutes.ts:94"
+      "source": "be/src/routes/reportRoutes.ts:95"
     },
     {
       "id": "be/src/routes/requestRoutes.ts#router:GET:\"/\":c9e03528",

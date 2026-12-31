@@ -62,6 +62,7 @@ router.get(
   authorizeStaffPayoutView,
   getStaffPayoutBootstrap,
 );
+router.get('/staffPayouts/calculation-preview', authMiddleware, authorizeStaffPayoutView, reportController.previewStaffCommissionByDateRange);
 router.post(
   '/staffPayouts/collections',
   authMiddleware,

@@ -1004,3 +1004,52 @@ retention and ordinary native UI compatibility. Public publishing or customer
 messaging is not performed by this verification. Contract registration, passing
 local tests and a source release remain distinct from a production approved
 action and the full-application acceptance target.
+
+## Staff payout calculation previews and retained receipts
+
+`staff_payouts.calculation_preview` uses the ordinary Pays earning, commission,
+paid-source, correction, fund and carry calculations on an exact inclusive date
+range. It calls a separate native calculation-only endpoint. It never creates,
+refreshes or reconciles payout ledgers. The response explicitly identifies
+`previewOnly=true` and `persistedLedgers=false`; calculated totals are not newly
+refreshed settlement authority. Existing native errors remain errors rather than
+invented partial balances. The ordinary UI report and bootstrap retain their
+existing persistence behaviour. Their GET method does not make them business
+reads: coverage classifies both as high-impact financial mutations and rejects
+registering them as pure read adapters. A reviewed ledger-refresh action remains
+separate work.
+
+Booking Summary now calls both calculation-only staff earnings and the existing
+venue-summary snapshot. Night Report detail cost serialization also uses the
+calculation-only staff path. Viewing those reports no longer refreshes payroll
+or venue ledgers indirectly. The Pays report/bootstrap and the ordinary venue
+summary retain their explicit native refresh behaviour. The full-month native
+fixture checks Bookings and Night Report details against all business-table
+hashes, in addition to the direct payroll preview and receipt reads.
+
+Discovery and each call require the Staff Payment page plus either native All
+or Self view permission. The capability registry represents those alternatives
+explicitly with `moduleActionsAnyOf`, separately from mandatory action checks.
+The native route resolves current scope again; an input cannot promote Self to
+All. `onlySelf` narrows an All viewer, and Self results omit settlement execution
+intents. Dates are validated without clipping and limited by the existing live
+`MCP_REPORT_MAX_MONTHS` setting.
+
+`staff_payouts.receipt_history` and `staff_payouts.receipt` require the native
+management role, Pays page and All view permission. History selects one exact
+batch, optionally narrowed to a staff user, or one staff user and overlapping
+commission period. A payment made in January for December stays in December's
+coverage. Native newest-first order, current-batch identity, per-currency totals,
+status and evidence-presence flags are retained. The native history is not
+paginated; narrow its selector rather than silently discarding rows. Details
+include retained acceptance text/version and source labels, not photo/signature
+bytes, storage paths, credentials or a receipt-specific access token. Personal
+confirmation/signature flows and binary evidence adapters remain separate.
+
+The disposable native-router fixture uses the actual mapped application tables,
+OAuth and calculation services. It checks All/Self permission alternatives and
+current reductions, private receipt roles, date/batch selectors, later payment
+dates, missing rows, evidence metadata and unchanged business-table hashes after
+all reads. A control call verifies the original UI report still refreshes its
+ledger and returns the same monetary calculation. Provider network access is
+blocked; no production payout, receipt, signature or message is created.

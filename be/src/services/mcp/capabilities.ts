@@ -17,6 +17,7 @@ import {withCapabilityAccess} from './accessPolicies.js';
 import {schedulingCapabilities} from './schedulingCapabilities.js';
 import {schedulingRequestCapabilities} from './schedulingRequestCapabilities.js';
 import {financeReadCapabilities} from './financeReadCapabilities.js';
+import {staffPayoutReadCapabilities} from './staffPayoutReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
 import {partnerSettingsCapabilities} from './partnerSettingsCapabilities.js';
@@ -53,6 +54,7 @@ const capabilities:Capability[]=[
   ...schedulingCapabilities,
   ...schedulingRequestCapabilities,
   ...financeReadCapabilities,
+  ...staffPayoutReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,
   ...partnerSettingsCapabilities,
@@ -148,6 +150,11 @@ export async function assertCapabilityActorAccess(userId:number,capability:Capab
   for(const [moduleSlug,action]of [...(capability.moduleAction?[capability.moduleAction]:[]),...(capability.moduleActions??[])]){
     if(!await hasModuleActionPermission(permissionRequest,moduleSlug,action))throw new HttpError(403,'Your account does not have this module permission.');
   }
+  if(capability.moduleActionsAnyOf?.length){
+    let allowed=false;
+    for(const [moduleSlug,action]of capability.moduleActionsAnyOf)if(await hasModuleActionPermission(permissionRequest,moduleSlug,action)){allowed=true;break;}
+    if(!allowed)throw new HttpError(403,'Your account does not have any of the required module permissions.');
+  }
   return actor;
 }
 export function parseCapabilityInput(capability:Capability,input:unknown){canonicalJson(input);const result=capability.input.safeParse(input);if(!result.success)throw new HttpError(400,'Invalid capability input: '+result.error.issues.map(i=>`${i.path.join('.')||'input'} ${i.message}`).join('; ').slice(0,2000));return result.data;}
@@ -159,4 +166,4 @@ export async function readCapability(accessToken:string,name:string,input:unknow
   const settings=await (await import('./settings.js')).mcpSettings();canonicalJson(data,{maxBytes:settings.responseBytes,maxItems:100000});
   return {status:response.status,data};
 }
-export function describeCapability(c:Capability){return {name:c.name,module:c.module,description:c.description,permission:c.permission,pageAnyOf:c.pageAnyOf??[],moduleActions:[...(c.moduleAction?[c.moduleAction]:[]),...(c.moduleActions??[])],risk:c.risk,version:c.version,inputSchema:z.toJSONSchema(c.input),outputSchema:z.toJSONSchema(c.output),backend:c.backend,...(c.recovery?{recovery:c.recovery}:{}),...(c.intent?{duplicateIntent:'Compiled business intent, including normalized recipients and rendered content where applicable'}:{})};}
+export function describeCapability(c:Capability){return {name:c.name,module:c.module,description:c.description,permission:c.permission,pageAnyOf:c.pageAnyOf??[],moduleActions:[...(c.moduleAction?[c.moduleAction]:[]),...(c.moduleActions??[])],...(c.moduleActionsAnyOf?{moduleActionsAnyOf:c.moduleActionsAnyOf}:{}),risk:c.risk,version:c.version,inputSchema:z.toJSONSchema(c.input),outputSchema:z.toJSONSchema(c.output),backend:c.backend,...(c.recovery?{recovery:c.recovery}:{}),...(c.intent?{duplicateIntent:'Compiled business intent, including normalized recipients and rendered content where applicable'}:{})};}

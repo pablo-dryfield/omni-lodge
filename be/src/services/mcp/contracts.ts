@@ -8,7 +8,7 @@ export type Capability={name:string;version:number;module:string;description:str
   recovery?:'transactional-database-receipt-v1'|'native-provider-journal-v1';
   /** Classify the native business outcome separately from HTTP transport. */
   resultState?:(data:unknown)=>'succeeded'|'failed'|'unknown';
-  input:z.ZodType;output:z.ZodType;backend:string;roles?:readonly string[];moduleAction?:[string,string];moduleActions?:readonly (readonly [string,string])[];pageAnyOf?:readonly string[];
+  input:z.ZodType;output:z.ZodType;backend:string;roles?:readonly string[];moduleAction?:[string,string];moduleActions?:readonly (readonly [string,string])[];moduleActionsAnyOf?:readonly (readonly [string,string])[];pageAnyOf?:readonly string[];
   request?:(input:unknown)=>FixedApiRequest;projectRead?:(data:unknown,input:unknown)=>unknown;preview?:(accessToken:string,input:unknown)=>Promise<CapabilityPreview>;
   intent?:(input:unknown,preview:CapabilityPreview)=>unknown;
   /** Recheck native record/field authority before exposing a persisted action.

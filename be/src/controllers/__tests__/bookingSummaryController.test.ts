@@ -1,8 +1,8 @@
 import type { Response } from 'express';
 
 jest.mock('../bookingController.js', () => ({ listBookings: jest.fn() }));
-jest.mock('../nightReportController.js', () => ({ getNightReportVenueSummary: jest.fn() }));
-jest.mock('../reportController.js', () => ({ getCommissionByDateRange: jest.fn() }));
+jest.mock('../nightReportController.js', () => ({ getNightReportVenueSummarySnapshot: jest.fn() }));
+jest.mock('../reportController.js', () => ({ previewStaffCommissionByDateRange: jest.fn() }));
 jest.mock('../../middleware/authorizationMiddleware.js', () => ({
   hasModuleActionPermission: jest.fn(),
 }));
@@ -14,13 +14,13 @@ jest.mock('../../utils/logger.js', () => ({
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
 import type { AuthenticatedRequest } from '../../types/AuthenticatedRequest.js';
 import { listBookings } from '../bookingController.js';
-import { getNightReportVenueSummary } from '../nightReportController.js';
-import { getCommissionByDateRange } from '../reportController.js';
+import { getNightReportVenueSummarySnapshot } from '../nightReportController.js';
+import { previewStaffCommissionByDateRange } from '../reportController.js';
 import { listBookingsWithSummary } from '../bookingSummaryController.js';
 
 const mockListBookings = listBookings as jest.Mock;
-const mockVenueSummary = getNightReportVenueSummary as jest.Mock;
-const mockCommissionSummary = getCommissionByDateRange as jest.Mock;
+const mockVenueSummary = getNightReportVenueSummarySnapshot as jest.Mock;
+const mockCommissionSummary = previewStaffCommissionByDateRange as jest.Mock;
 const mockHasPermission = hasModuleActionPermission as jest.Mock;
 
 const makeRequest = (query: Record<string, string>): AuthenticatedRequest => ({
