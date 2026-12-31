@@ -4751,7 +4751,8 @@
           }
         ]
       },
-      "backend": "POST /api/addons"
+      "backend": "POST /api/addons",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.addons.update",
@@ -5230,7 +5231,8 @@
           }
         ]
       },
-      "backend": "PUT /api/addons/:id"
+      "backend": "PUT /api/addons/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.addons.delete",
@@ -5647,7 +5649,8 @@
           }
         ]
       },
-      "backend": "DELETE /api/addons/:id"
+      "backend": "DELETE /api/addons/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.venues",
@@ -6876,7 +6879,8 @@
           }
         ]
       },
-      "backend": "POST /api/venues"
+      "backend": "POST /api/venues",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.venues.update",
@@ -7259,7 +7263,8 @@
           }
         ]
       },
-      "backend": "PUT /api/venues/:id"
+      "backend": "PUT /api/venues/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.venues.delete",
@@ -7595,7 +7600,8 @@
           }
         ]
       },
-      "backend": "DELETE /api/venues/:id"
+      "backend": "DELETE /api/venues/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.payment_methods",
@@ -8632,7 +8638,8 @@
           }
         ]
       },
-      "backend": "POST /api/paymentMethods"
+      "backend": "POST /api/paymentMethods",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.payment_methods.update",
@@ -8919,7 +8926,8 @@
           }
         ]
       },
-      "backend": "PUT /api/paymentMethods/:id"
+      "backend": "PUT /api/paymentMethods/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.payment_methods.delete",
@@ -9183,7 +9191,8 @@
           }
         ]
       },
-      "backend": "DELETE /api/paymentMethods/:id"
+      "backend": "DELETE /api/paymentMethods/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.product_types",
@@ -10329,7 +10338,8 @@
           }
         ]
       },
-      "backend": "POST /api/productTypes"
+      "backend": "POST /api/productTypes",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.product_types.update",
@@ -10668,7 +10678,8 @@
           }
         ]
       },
-      "backend": "PUT /api/productTypes/:id"
+      "backend": "PUT /api/productTypes/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "catalog.product_types.delete",
@@ -10971,7 +10982,8 @@
           }
         ]
       },
-      "backend": "DELETE /api/productTypes/:id"
+      "backend": "DELETE /api/productTypes/:id",
+      "recovery": "transactional-database-receipt-v1"
     },
     {
       "name": "schedules.assign_staff",

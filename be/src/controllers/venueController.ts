@@ -4,7 +4,7 @@ import Venue from '../models/Venue.js';
 import FinanceVendor from '../finance/models/FinanceVendor.js';
 import FinanceClient from '../finance/models/FinanceClient.js';
 import HttpError from '../errors/HttpError.js';
-import {withCatalogVersion} from '../services/catalogMutationGuard.js';
+import {withCatalogCreate,withCatalogVersion} from '../services/catalogMutationGuard.js';
 
 const buildVenueColumns = () => {
   const attributes = Venue.getAttributes();
@@ -129,11 +129,11 @@ export const createVenue = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const created = await Venue.create(payload);
+    const created = await withCatalogCreate(req,'catalog.venues.create',transaction=>Venue.create(payload,transaction?{transaction}:{}));
     res.status(201).json([created]);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to create venue';
-    res.status(500).json([{ message }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message }]);
   }
 };
 
@@ -200,7 +200,7 @@ export const updateVenue = async (req: Request, res: Response): Promise<void> =>
       { where: { id },...options },
     );
     return updated?Venue.findByPk(id,options):null;
-    });
+    },{request:req,capability:'catalog.venues.update',response:'record'});
     if (!venue) {
       res.status(404).json([{ message: 'Venue not found' }]);
       return;
@@ -216,7 +216,7 @@ export const updateVenue = async (req: Request, res: Response): Promise<void> =>
 export const deleteVenue = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await withCatalogVersion(Venue,id,req.body??{},transaction=>Venue.destroy({where:{id},...(transaction?{transaction}:{})}));
+    const deleted = await withCatalogVersion(Venue,id,req.body??{},transaction=>Venue.destroy({where:{id},...(transaction?{transaction}:{})}),{request:req,capability:'catalog.venues.delete',response:'no-content'});
 
     if (!deleted) {
       res.status(404).json([{ message: 'Venue not found' }]);
