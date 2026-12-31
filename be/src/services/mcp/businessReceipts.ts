@@ -33,6 +33,7 @@ export const RECEIPT_CAPABILITIES: ReadonlySet<string> = new Set([
   'finance.budgets.create','finance.budgets.update','finance.budgets.delete',
   'finance.recurring_rules.create','finance.recurring_rules.update','finance.recurring_rules.delete',
   'finance.recurring_occurrences.post','finance.recurring_occurrences.void',
+  'finance.settlement_rules.create','finance.settlement_rules.update','finance.settlement_rules.deactivate','finance.settlement_rules.bulk_update',
 ]);
 type Cipher = ReturnType<typeof encryptSecret>;
 export type BusinessReceipt = {

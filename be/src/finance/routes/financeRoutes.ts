@@ -89,6 +89,7 @@ import {
   deleteSettlementRuleHandler,
   getSettlementRule,
   listSettlementRules,
+  previewSettlementRule,
   updateSettlementRuleHandler,
 } from '../controllers/compensationSettlementRuleController.js';
 import {
@@ -225,6 +226,7 @@ router.delete('/budgets/:id', deleteBudget);
 
 // Compensation settlement routing
 router.get('/settlement-rules', listSettlementRules);
+router.post('/settlement-rules/preview', settlementRuleWriteGuard, previewSettlementRule);
 router.post('/settlement-rules', settlementRuleWriteGuard, createSettlementRuleHandler);
 router.put('/settlement-rules/bulk', settlementRuleWriteGuard, bulkUpdateSettlementRules);
 router.get('/settlement-rules/:id', getSettlementRule);

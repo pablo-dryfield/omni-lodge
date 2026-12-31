@@ -1190,3 +1190,34 @@ lifecycle stops, source races, receipt and audit failure rollback, concurrent lo
 permission reductions and original UI behavior with outbound access blocked.
 Manual execution of all due rules remains a separate pending operation because
 its native per-rule commits require a bounded bulk journal and partial recovery.
+
+## Reviewed compensation-routing configuration
+
+`finance.settlement_rules.preview` calculates a future rule creation, edit,
+deactivation or selected bulk update in a PostgreSQL read-only transaction.
+Only the native Finance administrator/owner authority can use these operations.
+The four corresponding writes retain native monthly effective-date boundaries,
+begun/ended period immutability, overlap and staff/component/fund validation.
+They change routing configuration only; they do not recalculate existing earnings,
+pay staff or transfer money to a fund or provider. Deactivation retains its row.
+
+Bulk previews simulate the existing sequential native loop over virtual rows,
+including conflicts between selected changes. Saving follows that same order in
+one transaction. A refused row, audit or receipt rolls back the entire batch.
+Native UI and MCP writers share a configuration table lock before overlap reads,
+closing concurrent insert/edit gaps; read-only previews remain compatible.
+Reviewed changes also lock financial references through receipt persistence.
+
+Source revisions cover routing configuration, normalized proposals, safe reference
+metadata and the current base currency from Control Panel. That configuration is
+refreshed before each preview/write. A changed source requires a new review.
+Inputs exclude system IDs, actor identity and privileged service flags. User
+references include identifier and name only, never authentication credentials.
+
+Native before/after/reason audits, stable creation identity and encrypted recovery
+receipt commit with the rules. Migration `202612310006` extends the retained
+finance draft fence and blocks destructive rollback when routing creation history
+exists. Uncertain actions must be recovered, not repeated with a new UUID/reason.
+Disposable native-router tests cover all four writes, actual sequential conflicts,
+whole-batch rollback, protected history, lost acknowledgements, locked references,
+permission reductions and original UI creation with external access blocked.
