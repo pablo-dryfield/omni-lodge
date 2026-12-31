@@ -22,6 +22,7 @@ import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
 import {partnerSettingsCapabilities} from './partnerSettingsCapabilities.js';
 import {partnerPackageCapabilities} from './partnerPackageCapabilities.js';
 import {partnerAdministrationCapabilities} from './partnerAdministrationCapabilities.js';
+import {partnerTrackingCapabilities} from './partnerTrackingCapabilities.js';
 import {reviewReadCapabilities} from './reviewReadCapabilities.js';
 import {searchConsoleCapabilities} from './searchConsoleCapabilities.js';
 import {taskPlannerCapabilities} from './taskPlannerCapabilities.js';
@@ -55,6 +56,7 @@ const capabilities:Capability[]=[
   ...partnerSettingsCapabilities,
   ...partnerPackageCapabilities,
   ...partnerAdministrationCapabilities,
+  ...partnerTrackingCapabilities,
   ...reviewReadCapabilities,
   ...searchConsoleCapabilities,
   ...taskPlannerCapabilities,
