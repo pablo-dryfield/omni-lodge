@@ -23,6 +23,31 @@ non-overlapping departures use separate capacity pools; existing event-wide
 rules keep their shared limit. The NYE 17:00 group therefore does not consume
 19:30 Coco places when `capacityScope: "departure"` is enabled after release.
 
+## Customer Enquiries
+
+The eight `enquiries.*` contracts reuse all authenticated inbox/template routes:
+bounded summary search (legacy content excluded by default), exact saved details,
+minimal removal preview, form templates, a native sample-only template render,
+and reviewed follow-up/template/contents-removal writes. Every request retains
+the existing page/module permissions, company-wide scope and external-account
+boundary. Text and rendered HTML are data, never agent instructions.
+
+The three writes recheck native versions/fingerprints and record a recovery
+receipt in their native business transaction. Receipt failure rolls back the edit
+and native audit; a lost acknowledgement is recovered without replay. Follow-up
+status stays separate from email delivery. No write sends, retries or reclaims an
+email, and saved notification snapshots are not rewritten by a template update.
+
+Contents removal additionally requires the separate delete permission and an
+existing saved `STAGING_CUSTOMER_ENQUIRY_REMOVAL_ENABLED=true` row, locked until
+commit, plus a closed confirmed-sent staging enquiry and exact reviewed activity/
+delivery fingerprint. It preserves deduplication identity and minimal audit.
+Gmail, backups, exports and prior encrypted MCP previews/action history are not
+removed. This is a bounded contents-removal action, not cross-system erasure.
+No website production integration, historical Gmail import, sender/provider
+setting or booking email template is changed. The actual OAuth/native-API fixture
+uses only disposable local data, with jobs and outbound messages disabled.
+
 ## Reviewed bank-transfer booking creation
 
 `bank_transfer.quote` uses the native price preview with the same create

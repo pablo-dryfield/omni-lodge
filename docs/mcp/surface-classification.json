@@ -17581,16 +17581,16 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/customerEnquiryRoutes.ts",
-      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:1cd791dbab354a813e1c",
+      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:32440c61e3ff683c7930",
       "detail": {
-        "method": "PATCH",
-        "path": "/:requestId",
+        "method": "PUT",
+        "path": "/templates/:formId",
         "paths": [
-          "/api/customer-enquiries/:requestId"
+          "/api/customer-enquiries/templates/:formId"
         ],
         "handlers": [
-          "requirePermission(\"customer-enquiries-inbox\", \"update\")",
-          "route(inline:byteLength,create,findByPk,findOne,id,includes,isSafeInteger,json,keys,some,summary,transaction,update)"
+          "requirePermission(\"customer-enquiry-templates\", \"update\")",
+          "route(inline:beginMcpBusinessMutation,create,enquiryFormById,enquiryTemplateDefaults,findByPk,getVerifiedMcpWriteContext,includes,isSafeInteger,json,keys,recordMcpBusinessReceipt,some,transaction,update,validateEnquiryTemplate)"
         ],
         "guards": [
           "cookieParser()",
@@ -17607,39 +17607,7 @@
       "classification": "eligible",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/customerEnquiryRoutes.ts",
-      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:2160b9c3589c9d6eea68",
-      "detail": {
-        "method": "POST",
-        "path": "/:requestId/remove-contents",
-        "paths": [
-          "/api/customer-enquiries/:requestId/remove-contents"
-        ],
-        "handlers": [
-          "requirePermission(\"customer-enquiries-inbox\", \"view\")",
-          "requirePermission(\"customer-enquiries-inbox\", \"delete\")",
-          "route(inline:getConfigValue,id,json,refreshConfigCacheKeys,removeEnquiryContents,transaction,validateRemovalInput)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -17654,37 +17622,6 @@
         "handlers": [
           "requirePermission(\"customer-enquiry-templates\", \"view\")",
           "route(inline:enquiryFormById,enquirySamplePayload,json,renderEnquiryTemplate,validateEnquiryTemplate)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/customerEnquiryRoutes.ts",
-      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:55f391a4642b88a15001",
-      "detail": {
-        "method": "PUT",
-        "path": "/templates/:formId",
-        "paths": [
-          "/api/customer-enquiries/templates/:formId"
-        ],
-        "handlers": [
-          "requirePermission(\"customer-enquiry-templates\", \"update\")",
-          "route(inline:create,enquiryFormById,enquiryTemplateDefaults,findByPk,includes,isSafeInteger,json,keys,some,transaction,update,validateEnquiryTemplate)"
         ],
         "guards": [
           "cookieParser()",
@@ -17796,6 +17733,69 @@
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/customerEnquiryRoutes.ts",
+      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:a4dbb97fee0e9883336c",
+      "detail": {
+        "method": "PATCH",
+        "path": "/:requestId",
+        "paths": [
+          "/api/customer-enquiries/:requestId"
+        ],
+        "handlers": [
+          "requirePermission(\"customer-enquiries-inbox\", \"update\")",
+          "route(inline:beginMcpBusinessMutation,byteLength,create,findByPk,findOne,getVerifiedMcpWriteContext,id,includes,isSafeInteger,json,keys,recordMcpBusinessReceipt,some,summary,transaction,update)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/customerEnquiryRoutes.ts",
+      "key": "endpoint:be/src/routes/customerEnquiryRoutes.ts:c20a2817f7b12f6eb4a3",
+      "detail": {
+        "method": "POST",
+        "path": "/:requestId/remove-contents",
+        "paths": [
+          "/api/customer-enquiries/:requestId/remove-contents"
+        ],
+        "handlers": [
+          "requirePermission(\"customer-enquiries-inbox\", \"view\")",
+          "requirePermission(\"customer-enquiries-inbox\", \"delete\")",
+          "route(inline:beginMcpBusinessMutation,getConfigValue,getVerifiedMcpWriteContext,id,json,readConfigValueSnapshot,recordMcpBusinessReceipt,refreshConfigCacheKeys,removeEnquiryContents,transaction,validateRemovalInput)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
