@@ -6,7 +6,11 @@ jest.mock('./access.js', () => ({ assertMessageAccess: jest.fn(), requestForActo
 jest.mock('./store.js', () => ({ rows: jest.fn() }));
 jest.mock('./whatsapp.js', () => ({ whatsappAccount: () => 'current-account' }));
 jest.mock('./emailTemplates.js', () => ({ renderBookingEmailTemplate: jest.fn() }));
+jest.mock('./emailBookingQr.js', () => ({ attachBookingEmailQr: jest.fn() }));
 import { normalizeRule, renderAutomation, guardAutomationDispatch } from './automationGuard.js';
+import EmailTemplate from '../../models/EmailTemplate.js';
+import { renderBookingEmailTemplate } from './emailTemplates.js';
+import { attachBookingEmailQr } from './emailBookingQr.js';
 import { rows } from './store.js';
 import { listManagedWhatsAppTemplates, previewManagedWhatsAppTemplate } from '../whatsappTemplateManagementService.js';
 
@@ -44,6 +48,32 @@ it.each([null, false, {}, { confirmed: false, source: 'Ticket' }, { confirmed: t
 });
 it('does not accept ticket consent on email rules', () => {
   expect(() => normalizeRule({ ...raw, channel: 'email', bookingConsent: consent })).toThrow();
+});
+it.each(['yes', 1, null])('rejects a malformed QR setting %p', includeBookingQr => {
+  expect(() => normalizeRule({ ...raw, channel: 'email', includeBookingQr })).toThrow('booking QR');
+});
+it('keeps QR opt-in and email-only without changing existing WhatsApp definitions', () => {
+  expect(normalizeRule(raw)).not.toHaveProperty('includeBookingQr');
+  expect(normalizeRule({ ...raw, channel: 'email', includeBookingQr: false })).not.toHaveProperty('includeBookingQr');
+  expect(() => normalizeRule({ ...raw, includeBookingQr: true })).toThrow('only applies to email');
+});
+it('binds a scheduled email QR to its booking and preserves ordinary email rendering', async () => {
+  const saved = { isActive: true, templateType: 'react_email', subjectTemplate: 'Reminder', bodyTemplate: 'Saved design' };
+  const email = { subject: 'Reminder', textBody: 'Come 15 minutes early', htmlBody: '<p>Reminder</p>' };
+  const attachment = { bookingId: 42, contentId: 'booking-qr-42@omnilodge', contentBase64: 'cXI=' };
+  (EmailTemplate.findByPk as jest.Mock).mockResolvedValue(saved);
+  (renderBookingEmailTemplate as jest.Mock).mockResolvedValue(email);
+  (attachBookingEmailQr as jest.Mock).mockResolvedValue({ ...email, bookingQrAttachment: attachment });
+  const b = { ...booking, guestEmail: 'synthetic@example.test' };
+  const basic = normalizeRule({ ...raw, channel: 'email' });
+  expect((await renderAutomation(basic, b)).payload).toEqual({ text: email.textBody, html: email.htmlBody, subject: email.subject, mode: 'new' });
+  expect(attachBookingEmailQr).not.toHaveBeenCalled();
+  const qr = await renderAutomation({ ...basic, includeBookingQr: true }, b);
+  expect(attachBookingEmailQr).toHaveBeenCalledWith(email, 42);
+  expect(qr.payload).toMatchObject({ bookingQrAttachment: attachment, emailDraft: { bookingId: 42, templateId: 123, bodyTemplate: 'Saved design' } });
+  preference = { opted_out_at: new Date().toISOString(), opted_in_at: null };
+  await expect(renderAutomation({ ...basic, includeBookingQr: true }, b)).rejects.toThrow('opted out');
+  expect(attachBookingEmailQr).toHaveBeenCalledTimes(1);
 });
 it('allows an approved utility reminder and carries verified consent into first-message dispatch', async () => {
   const definition = normalizeRule({ ...raw, bookingConsent: consent });

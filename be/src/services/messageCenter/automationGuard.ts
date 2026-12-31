@@ -23,11 +23,13 @@ import {
   type Timing,
 } from "./automationPolicy.js";
 import type { DispatchPayload, MessageChannel } from "./types.js";
+import { attachBookingEmailQr } from './emailBookingQr.js';
 export type RuleDefinition = {
   includeCancelled: boolean;
   channel: MessageChannel;
   account: "primary" | "backup";
   templateId: string;
+  includeBookingQr?: boolean;
   bookingConsent?: { confirmed: true; source: string };
   taskPlannerRuleId?: string;
   conditions: Condition;
@@ -60,6 +62,10 @@ export function normalizeRule(raw: unknown): RuleDefinition {
   const account = v.account ?? "primary";
   if (!["primary", "backup"].includes(String(account)))
     throw new HttpError(400, "Choose an email mailbox.");
+  if (v.includeBookingQr !== undefined && typeof v.includeBookingQr !== 'boolean')
+    throw new HttpError(400, 'Choose whether to include a booking QR.');
+  if (v.includeBookingQr === true && channel !== 'email')
+    throw new HttpError(400, 'The email booking QR option only applies to email rules.');
   let bookingConsent: RuleDefinition["bookingConsent"];
   let taskPlannerRuleId: string | undefined;
   if (v.taskPlannerRuleId !== undefined) {
@@ -84,6 +90,7 @@ export function normalizeRule(raw: unknown): RuleDefinition {
     channel,
     account: account as RuleDefinition["account"],
     templateId,
+    ...(v.includeBookingQr === true ? { includeBookingQr: true } : {}),
     ...(bookingConsent ? { bookingConsent } : {}),
     ...(taskPlannerRuleId ? { taskPlannerRuleId } : {}),
     conditions: normalizeConditions(v.conditions),
@@ -145,7 +152,8 @@ export async function renderAutomation(
     const template = await EmailTemplate.findByPk(def.templateId);
     if (!template?.isActive)
       throw new HttpError(409, "Email template is inactive or missing.");
-    const rendered = await emailTemplatePreview(template, b);
+    const email = await emailTemplatePreview(template, b);
+    const rendered = def.includeBookingQr ? await attachBookingEmailQr(email, Number(b.id)) : email;
     return {
       address,
       account: def.account,
@@ -154,6 +162,11 @@ export async function renderAutomation(
         html: rendered.htmlBody ?? undefined,
         subject: rendered.subject,
         mode: "new",
+        ...(def.includeBookingQr && 'bookingQrAttachment' in rendered ? {
+          bookingQrAttachment: rendered.bookingQrAttachment,
+          emailDraft: { templateId: Number(def.templateId), templateType: template.templateType,
+            subjectTemplate: template.subjectTemplate, bodyTemplate: template.bodyTemplate, bookingId: b.id },
+        } : {}),
       } as DispatchPayload,
       preview: rendered,
     };

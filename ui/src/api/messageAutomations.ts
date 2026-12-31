@@ -14,6 +14,7 @@ export type RuleDefinition = {
   channel: Channel;
   account: "primary" | "backup";
   templateId: string;
+  includeBookingQr?: boolean;
   bookingConsent?: { confirmed: true; source: string };
   taskPlannerRuleId?: string;
   conditions: Condition;
@@ -53,6 +54,7 @@ export type Rendered = {
   subject: string;
   textBody: string;
   htmlBody: string | null;
+  bookingQrAttachment?: { contentId: string; contentBase64: string };
 };
 export type RulePreview = {
   bookingId: number;

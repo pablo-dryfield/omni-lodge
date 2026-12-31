@@ -51,6 +51,11 @@ const fresh = (channel: Channel): RuleDefinition => ({
 });
 function Preview({ data }: { data: RulePreview }) {
   const p = data.preview;
+  const emailHtml = p && 'htmlBody' in p && p.htmlBody
+    ? p.htmlBody.replace(/cid:([^"'<>\s]+)/g, (original, id: string) =>
+      p.bookingQrAttachment?.contentId === id && /^[A-Za-z0-9+/=]+$/.test(p.bookingQrAttachment.contentBase64)
+        ? `data:image/png;base64,${p.bookingQrAttachment.contentBase64}` : original)
+    : null;
   return (
     <Stack gap="sm">
       <Group>
@@ -73,7 +78,7 @@ function Preview({ data }: { data: RulePreview }) {
               <iframe
                 title="Automation email preview"
                 sandbox=""
-                srcDoc={safeEmailDocument(p.htmlBody)}
+                srcDoc={safeEmailDocument(emailHtml ?? p.htmlBody)}
                 style={{ width: "100%", height: 450, border: 0 }}
               />
             ) : (
@@ -234,6 +239,7 @@ function RuleEditor({
                 templateId: "",
                 bookingConsent: undefined,
                 taskPlannerRuleId: undefined,
+                includeBookingQr: undefined,
               })
             }
           />
@@ -271,6 +277,10 @@ function RuleEditor({
             setDefinition({ ...definition, templateId: v ?? "" })
           }
         />
+        {definition.channel === 'email' && (
+          <Switch label="Include booking QR code" checked={definition.includeBookingQr === true}
+            onChange={e => setDefinition({ ...definition, includeBookingQr: e.currentTarget.checked })} />
+        )}
         {definition.channel === "whatsapp" && (
           <>
             <Switch
