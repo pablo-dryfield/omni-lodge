@@ -27,7 +27,8 @@ jest.mock('../../models/FinanceTransaction.js', () => ({
 import sequelize from '../../../config/database.js';
 import FinanceTransaction from '../../models/FinanceTransaction.js';
 import VolunteerFund from '../../models/VolunteerFund.js';
-import { createFinanceTransfer } from '../transactionService.js';
+import { createFinanceTransfer, prepareFinanceTransactionValues, prepareFinanceTransferValues } from '../transactionService.js';
+import { recordFinanceAuditLog } from '../auditLogService.js';
 
 describe('createFinanceTransfer transaction ownership', () => {
   const outerTransaction = { LOCK: { UPDATE: 'UPDATE' } } as never;
@@ -41,6 +42,42 @@ describe('createFinanceTransfer transaction ownership', () => {
       ...payload,
       toJSON: () => payload,
     }));
+  });
+
+  it('prepares exact native values without inserting or auditing a transaction', async () => {
+    const values = await prepareFinanceTransactionValues({
+      kind: 'income', date: '2026-12-01', accountId: 1, currency: 'EUR', amountMinor: 12345,
+      fxRate: '4.25', counterpartyType: 'client', counterpartyId: 10,
+    }, 9, { transaction: outerTransaction });
+    expect(values).toMatchObject({ amountMinor: 12345, fxRate: '4.25', baseAmountMinor: 52466,
+      status: 'planned', counterpartyType: 'client', counterpartyId: 10, createdBy: 9 });
+    expect(FinanceTransaction.create).not.toHaveBeenCalled();
+    expect(recordFinanceAuditLog).not.toHaveBeenCalled();
+    expect(sequelize.transaction).not.toHaveBeenCalled();
+  });
+
+  it('prepares both transfer legs without rows, audit, generated IDs or a write transaction', async () => {
+    const prepared = await prepareFinanceTransferValues({ fromAccountId: 1, toAccountId: 2,
+      amountMinor: 30000, currency: 'PLN', status: 'paid', date: '2026-12-01' }, 9);
+    expect(prepared.idsAssignedAtSave).toBe(true);
+    expect(prepared.debit).toMatchObject({ accountId: 1, amountMinor: 30000, baseAmountMinor: 30000,
+      meta: { direction: 'out', counter_account_id: 2 } });
+    expect(prepared.credit).toMatchObject({ accountId: 2, amountMinor: 30000, baseAmountMinor: 30000,
+      meta: { direction: 'in', counter_account_id: 1 } });
+    expect(prepared.debit.meta).not.toHaveProperty('transfer_group_id');
+    expect(prepared.credit.meta).not.toHaveProperty('transfer_group_id');
+    expect(FinanceTransaction.create).not.toHaveBeenCalled();
+    expect(recordFinanceAuditLog).not.toHaveBeenCalled();
+    expect(sequelize.transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the native fund account refusal in calculation-only preparation', async () => {
+    (VolunteerFund.findAll as jest.Mock).mockResolvedValue([{ id: 1, name: 'Synthetic Fund', linkedAccountId: 1 }]);
+    await expect(prepareFinanceTransactionValues({ kind: 'expense', date: '2026-12-01',
+      accountId: 1, currency: 'PLN', amountMinor: 500, counterpartyType: 'vendor', counterpartyId: 10,
+    }, 9)).rejects.toThrow(/fund/i);
+    expect(FinanceTransaction.create).not.toHaveBeenCalled();
+    expect(recordFinanceAuditLog).not.toHaveBeenCalled();
   });
 
   it('creates both rows in a supplied outer transaction without nesting a new one', async () => {

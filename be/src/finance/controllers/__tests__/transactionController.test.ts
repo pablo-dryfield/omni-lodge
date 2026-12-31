@@ -30,6 +30,8 @@ jest.mock('../../../services/staffPayoutReceiptProtectionService.js', () => ({
 jest.mock('../../../services/configService.js', () => ({
   getConfigValue: jest.fn(),
 }));
+jest.mock('../../../services/mcp/delegation.js', () => ({ getVerifiedMcpWriteContext: jest.fn() }));
+jest.mock('../../services/ledgerWorkflowService.js', () => ({ previewLedgerWorkflow: jest.fn(), executeLedgerWorkflow: jest.fn() }));
 jest.mock('../../../middleware/authorizationMiddleware.js', () => ({
   hasModuleActionPermission: jest.fn(),
 }));

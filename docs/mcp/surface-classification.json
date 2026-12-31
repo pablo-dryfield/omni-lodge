@@ -9884,6 +9884,35 @@
     {
       "kind": "endpoint",
       "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:b2157953ffe1820138f8",
+      "detail": {
+        "method": "POST",
+        "path": "/transactions/preview",
+        "paths": [
+          "/api/finance/transactions/preview"
+        ],
+        "handlers": [
+          "previewTransactionHandler"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
       "key": "endpoint:be/src/finance/routes/financeRoutes.ts:b77571e8f917fb7a905c",
       "detail": {
         "method": "POST",

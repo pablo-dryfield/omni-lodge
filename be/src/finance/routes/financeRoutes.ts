@@ -41,6 +41,7 @@ import {
   listPlannedExpenseTransactions,
   applyPlannedExpenseActionHandler,
   getTransaction,
+  previewTransactionHandler,
   createTransactionHandler,
   updateTransactionHandler,
   deleteTransaction,
@@ -158,6 +159,7 @@ router.get('/files/:id/download', transactionViewGuard, downloadFinanceFileHandl
 router.post('/files', upload.single('file'), uploadFinanceFileHandler);
 
 // Transactions
+router.post('/transactions/preview', previewTransactionHandler);
 router.get('/transactions', transactionViewGuard, listTransactions);
 router.get('/transactions/planned-expenses', transactionViewGuard, listPlannedExpenseTransactions);
 router.post(

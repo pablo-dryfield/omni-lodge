@@ -1096,3 +1096,42 @@ current page/product-scope/ownership reductions and unapproved operations.
 Provider access is blocked; no production finance record or message is changed.
 Production deployment, real-client approved mutation acceptance and remaining
 full-application functionality remain separately evidenced.
+
+## Reviewed finance ledger calculations and writes
+
+`finance.transactions.create_preview`, `finance.transactions.update_preview`
+and `finance.transfers.create_preview` calculate the exact existing native
+proposal in a PostgreSQL read-only repeatable-read transaction. The results
+include normalized amounts, calculated base amounts, defaults and reference
+labels. They create no ledger rows or finance audit records. Create/transfer
+requires the native transaction-create action; editing also requires native
+transaction-view and update actions. All retain current Finance page, role,
+company, product-scope and account boundaries.
+
+The corresponding three reviewed writes use the same native services. Stable
+creation UUIDs are retained by migration `202612310003`, extending the existing
+finance draft fence. Both transfer legs commit in one transaction. The source
+revision includes the reviewed transaction, calculated values and every financial
+reference; write execution recalculates and locks those records. A changed source
+requires a new review. Ordinary UI routes retain their previous behavior.
+
+Amounts are integer minor units. FX rates permit six fractional digits; base
+amount overflow is refused. Server-owned system metadata, approver identity and
+fund/receipt bypass flags are excluded. Existing staff-payment, invoice-purpose,
+volunteer-fund spend and allocation protections still apply. Editing an existing
+transfer changes only that native ledger leg, as the existing UI does.
+
+Ledger entries, native audits, retained before/after/reason metadata, the durable
+draft identity and encrypted receipt commit atomically. In-flight recovery cannot
+pass the receipt fence; lost-acknowledgement recovery never repeats the business
+action. Unexpected write failures remain uncertain rather than being described
+as a validation refusal. No bank/provider transfer, customer charge, Stripe
+refund or staff payout is performed by these bookkeeping operations.
+
+Native-router fixtures cover all three writes, pure calculations, equivalent
+default/FX duplicate proposals, durable draft reuse, partial counterparty edits,
+editor/reference races, row/reference locks held through receipt persistence,
+receipt-failure rollback, current permission reductions and protected workflow
+refusals. Outbound provider access is blocked in disposable local databases.
+Ledger deletion remains pending because its native invoice cleanup can delete a
+Google Drive resource and needs a separately qualified provider-outcome adapter.
