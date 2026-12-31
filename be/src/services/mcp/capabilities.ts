@@ -25,6 +25,7 @@ import {financeRoutingCapabilities} from './financeRoutingCapabilities.js';
 import {financePlannedExpenseCapabilities} from './financePlannedExpenseCapabilities.js';
 import {socialPlannerReadCapabilities} from './socialPlannerReadCapabilities.js';
 import {socialPlannerWriteCapabilities} from './socialPlannerWriteCapabilities.js';
+import {socialPlannerStageCapabilities} from './socialPlannerStageCapabilities.js';
 import {staffPayoutReadCapabilities} from './staffPayoutReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
@@ -70,6 +71,7 @@ const capabilities:Capability[]=[
   ...financePlannedExpenseCapabilities,
   ...socialPlannerReadCapabilities,
   ...socialPlannerWriteCapabilities,
+  ...socialPlannerStageCapabilities,
   ...staffPayoutReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,

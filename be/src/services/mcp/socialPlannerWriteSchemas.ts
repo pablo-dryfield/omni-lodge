@@ -9,5 +9,9 @@ export const socialPlannerPreviewInput = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('create'), data: socialPlannerCreateData }),
   z.strictObject({ mode: z.literal('update_brief'), id, changes: socialPlannerBriefChanges }),
   z.strictObject({ mode: z.literal('archive'), id }),
+  z.strictObject({ mode: z.literal('plan'), id, scheduledDate: z.iso.date() }),
+  z.strictObject({ mode: z.literal('start_production'), id }),
 ]);
+export const socialPlannerPreviewOutput = z.strictObject({ before: z.json(), proposed: z.json(), recordDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  previewOnly: z.literal(true), persistedContent: z.literal(false), effects: z.array(z.string()) });
 export type SocialPlannerPreviewInput = z.infer<typeof socialPlannerPreviewInput>;

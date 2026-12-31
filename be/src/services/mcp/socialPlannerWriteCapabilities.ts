@@ -2,10 +2,8 @@ import { z } from 'zod';
 import HttpError from '../../errors/HttpError.js';
 import { callMcpApi } from './gateway.js';
 import { type Capability } from './contracts.js';
-import { socialPlannerCreateData, socialPlannerBriefChanges, socialPlannerPreviewInput } from './socialPlannerWriteSchemas.js';
+import { socialPlannerCreateData, socialPlannerBriefChanges, socialPlannerPreviewInput, socialPlannerPreviewOutput as source } from './socialPlannerWriteSchemas.js';
 const id = z.number().int().positive().max(2147483647), reason = z.string().trim().min(3).max(2000);
-const source = z.strictObject({ before: z.json(), proposed: z.json(), recordDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
-  previewOnly: z.literal(true), persistedContent: z.literal(false), effects: z.array(z.string()) });
 const common = { module: 'Social Media Planner', version: 1, pageAnyOf: ['social-media'],
   permission: 'Current Social Media page and exact native content action; company-administration and external-portal boundaries. The native brief, published-history and workflow validation remains authoritative.' };
 const previewPath = '/api/social-media/content/preview';
@@ -16,7 +14,7 @@ export const socialPlannerWriteCapabilities: Capability[] = [
   { ...common, name: 'social_planner.preview', risk: 'read', input: socialPlannerPreviewInput, output: source,
     moduleActionsAnyOf: [['social-media-content','create'],['social-media-content','update'],['social-media-content','delete']],
     backend: 'POST ' + previewPath,
-    description: 'Validate a proposed idea creation, brief edit or archive in a PostgreSQL read-only transaction. Checks the exact selected action permission dynamically. Shows native before/proposed data and revision without saving content, audit, task or receipt rows, invoking providers or creating files. Brief edits do not replace stored thumbnails or workflow/credit fields.',
+    description: 'Validate a proposed idea creation, brief edit, archive, unpublished planning date or production start in a PostgreSQL read-only transaction. Checks the exact selected action permission dynamically. Shows native before/proposed data and revision without saving content, audit, task or receipt rows, invoking providers or creating files. Brief edits do not replace stored thumbnails or workflow/credit fields.',
     request: raw => ({ capability: 'social_planner.preview', method: 'POST', path: previewPath, body: socialPlannerPreviewInput.parse(raw), write: false }) },
   ...(['create','update_brief','archive'] as const).map((mode): Capability => {
     const input = mode === 'create' ? create : mode === 'update_brief' ? update : archive;

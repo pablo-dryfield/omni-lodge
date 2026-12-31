@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "0a1c39a96bdd54a13785b8a8fc4674a93aff9d04a34fdbdac062900e8034ed7e",
+  "sourceDigest": "f9d2153e027a195dca76215a2570d79e3a25785502f441797eda803a760cc754",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -30431,19 +30431,20 @@
         "authMiddleware",
         "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
         "startSocialMediaProduction",
-        "requireActorId(req)",
-        "requireSequelize()"
+        "requireActorId(req)"
       ],
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.start_production"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:100"
     },
     {
@@ -31257,20 +31258,21 @@
         "authMiddleware",
         "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
         "planSocialMediaContent",
-        "requireActorId(req)",
-        "requireSequelize()"
+        "requireActorId(req)"
       ],
       "fields": [
         "body.scheduledDate",
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.plan"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:99"
     },
     {

@@ -1,3 +1,12 @@
+jest.mock('../../services/socialMediaContentMutationService.js', () => ({
+  withSocialContentMutation: async (_req: unknown, _mode: string, id: number, apply: Function) => {
+    const model = require('../../models/SocialMediaContent.js').default;
+    return model.sequelize.transaction(async (transaction: unknown) => {
+      const content = await model.findByPk(id, { transaction, lock: (transaction as { LOCK: { UPDATE: string } }).LOCK.UPDATE });
+      return (await apply(transaction, content, new Date())).item;
+    });
+  },
+}));
 jest.mock('../../models/SocialMediaContent.js', () => ({
   __esModule: true,
   default: {

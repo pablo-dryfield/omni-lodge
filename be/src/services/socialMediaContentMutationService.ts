@@ -9,8 +9,9 @@ import { getVerifiedMcpWriteContext } from './mcp/delegation.js';
 import { beginMcpBusinessMutation, recordMcpBusinessReceipt } from './mcp/businessReceipts.js';
 import { redactMcpResult } from './mcp/safety.js';
 import { socialPlannerPreviewInput } from './mcp/socialPlannerWriteSchemas.js';
+import { assertUnpublishedSocialMediaStage } from './socialMediaStagePreparation.js';
 
-export type SocialContentMutation = 'create' | 'update_brief' | 'archive';
+export type SocialContentMutation = 'create' | 'update_brief' | 'archive' | 'plan' | 'start_production';
 /** Hash only native content columns, not joined contributor/profile/asset data. */
 export const socialContentRecordDigest = (content: SocialMediaContent) => jsonDigest(JSON.parse(JSON.stringify(Object.fromEntries(
   Object.keys(SocialMediaContent.rawAttributes).map(key => [key, content.get(key)]),
@@ -35,6 +36,7 @@ export async function withSocialContentMutation<T extends { id: number }>(
     if (context) await beginMcpBusinessMutation(context, transaction);
     const content = mode === 'create' ? null : await SocialMediaContent.findByPk(id!, { transaction, lock: transaction.LOCK.UPDATE });
     if (mode !== 'create' && !content) throw new HttpError(404, 'Social Media content was not found.');
+    if (context && (mode === 'plan' || mode === 'start_production')) assertUnpublishedSocialMediaStage(content!);
     if (context && mode !== 'create') {
       if (typeof body.expectedRecordDigest !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRecordDigest)) throw new HttpError(400, 'A reviewed content revision is required.');
       if (socialContentRecordDigest(content!) !== body.expectedRecordDigest) throw new HttpError(409, 'This content changed. Review a new preview.');

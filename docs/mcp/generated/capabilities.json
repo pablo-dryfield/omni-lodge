@@ -23821,7 +23821,7 @@
     {
       "name": "social_planner.preview",
       "module": "Social Media Planner",
-      "description": "Validate a proposed idea creation, brief edit or archive in a PostgreSQL read-only transaction. Checks the exact selected action permission dynamically. Shows native before/proposed data and revision without saving content, audit, task or receipt rows, invoking providers or creating files. Brief edits do not replace stored thumbnails or workflow/credit fields.",
+      "description": "Validate a proposed idea creation, brief edit, archive, unpublished planning date or production start in a PostgreSQL read-only transaction. Checks the exact selected action permission dynamically. Shows native before/proposed data and revision without saving content, audit, task or receipt rows, invoking providers or creating files. Brief edits do not replace stored thumbnails or workflow/credit fields.",
       "permission": "Current Social Media page and exact native content action; company-administration and external-portal boundaries. The native brief, published-history and workflow validation remains authoritative.",
       "pageAnyOf": [
         "social-media"
@@ -23962,6 +23962,50 @@
               "mode": {
                 "type": "string",
                 "const": "archive"
+              },
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "mode",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "const": "plan"
+              },
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "scheduledDate": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": [
+              "mode",
+              "id",
+              "scheduledDate"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "const": "start_production"
               },
               "id": {
                 "type": "integer",
@@ -24383,6 +24427,158 @@
         ]
       },
       "backend": "DELETE /api/social-media/content/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "social_planner.plan",
+      "module": "Social Media Planner",
+      "description": "Set the reviewed planning date of unpublished content. An idea must have its native complete planning brief and becomes Planned; later active unpublished stages keep their stage. Does not schedule provider publication or complete a task. Locked source revision, actor/time before/after/reason audit and encrypted recovery receipt commit together.",
+      "permission": "Current Social Media page and native content-update permission, with company-administration and external-portal boundaries. Published content and completed-task dates require their separate task-aware workflow.",
+      "pageAnyOf": [
+        "social-media"
+      ],
+      "moduleActions": [
+        [
+          "social-media-content",
+          "update"
+        ]
+      ],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "scheduledDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id",
+          "scheduledDate",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/social-media/content/:id/plan",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "social_planner.start_production",
+      "module": "Social Media Planner",
+      "description": "Start production of the exact reviewed Planned record and record the authenticated producer and actual save time. Does not create Drive folders, upload media, publish or complete tasks. Published-content history stays separate. Locked source revision, actor/time before/after/reason audit and encrypted recovery receipt commit together.",
+      "permission": "Current Social Media page and native content-update permission, with company-administration and external-portal boundaries. Published content and completed-task dates require their separate task-aware workflow.",
+      "pageAnyOf": [
+        "social-media"
+      ],
+      "moduleActions": [
+        [
+          "social-media-content",
+          "update"
+        ]
+      ],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/social-media/content/:id/start-production",
       "recovery": "transactional-database-receipt-v1",
       "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
     },

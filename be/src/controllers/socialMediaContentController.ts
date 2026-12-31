@@ -20,6 +20,7 @@ import HttpError from '../errors/HttpError.js';
 import { socialPlannerPreviewInput } from '../services/mcp/socialPlannerWriteSchemas.js';
 import { socialContentRecordDigest, withSocialContentMutation } from '../services/socialMediaContentMutationService.js';
 import { redactMcpResult } from '../services/mcp/safety.js';
+import { assertUnpublishedSocialMediaStage, prepareSocialMediaPlan, prepareSocialMediaProduction } from '../services/socialMediaStagePreparation.js';
 
 const TASK_READY_STATUSES: SocialMediaContentStatus[] = [
   'planned',
@@ -620,7 +621,19 @@ export const previewSocialMediaContentMutation = async (req: AuthenticatedReques
       const full = content ? await loadSocialMediaContent(content.id, transaction) : null;
       const before = full ? serializeSocialMediaContent(full) : null;
       let proposed: unknown;
-      if (input.mode === 'archive') {
+      if (input.mode === 'plan' || input.mode === 'start_production') {
+        assertUnpublishedSocialMediaStage(content!);
+        if (input.mode === 'plan') {
+          const prepared = prepareSocialMediaPlan(content!, input.scheduledDate);
+          if (!prepared.values) throw new HttpError(409, 'This content already has this planning date.');
+          proposed = prepared.values;
+        } else {
+          const prepared = prepareSocialMediaProduction(content!, new Date());
+          if (!prepared) throw new HttpError(409, 'Production has already started for this content.');
+          if (!req.authContext?.id) throw new HttpError(401, 'An authenticated producer is required.');
+          proposed = { status: prepared.status, producedBy: req.authContext.id, productionStartedAtGeneratedAtSave: true };
+        }
+      } else if (input.mode === 'archive') {
         if (content!.status === 'archived') throw new HttpError(409, 'This content is already archived.');
         proposed = { id: input.id, status: 'archived' };
       } else {
@@ -634,7 +647,7 @@ export const previewSocialMediaContentMutation = async (req: AuthenticatedReques
       }
       return { before, proposed, recordDigest: content ? socialContentRecordDigest(content) : null,
         previewOnly: true, persistedContent: false,
-        effects: input.mode === 'archive' ? ['Archives the planner record. Public posts and files remain in their providers. Existing task/audit references remain intact; derived volunteer progress can change.'] : ['Saves the selected native idea/brief fields only. Does not plan dates, start production, publish, assign credits, complete tasks or call a provider.'] };
+        effects: input.mode === 'archive' ? ['Archives the planner record. Public posts and files remain in their providers. Existing task/audit references remain intact; derived volunteer progress can change.'] : input.mode === 'plan' ? ['Sets the native planning date and moves a complete idea to Planned. Other active unpublished stages keep their stage. Does not schedule provider publication or complete a task.'] : input.mode === 'start_production' ? ['Starts production for planned content and records the authenticated producer and actual save time. Does not create a Drive folder, upload files, publish or complete a task.'] : ['Saves the selected native idea/brief fields only. Does not plan dates, start production, publish, assign credits, complete tasks or call a provider.'] };
     });
     res.status(200).json(result);
   } catch (error) { respondError(res, error, 'Failed to preview the Social Media content action.'); }

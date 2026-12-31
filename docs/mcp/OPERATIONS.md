@@ -1277,8 +1277,8 @@ return credentials, private stored photo paths or downloaded media files.
 
 These reads do not refresh Drive, change stages, publish posts, assign credits,
 link or complete tasks, mark messages read or create business audit/receipt rows.
-Publishing, workflow actions, uploads and downloads remain separate pending
-contracts. Disposable native-router verification covers full pagination,
+Publishing, remaining workflow actions, uploads and downloads use separate
+contracts; the planning and production transitions are described below. Disposable native-router verification covers full pagination,
 legacy UI compatibility, safe details, permission reductions, product/external
 restrictions, live limits, revoked grants and zero business mutations.
 
@@ -1289,8 +1289,8 @@ social_planner.preview validates one creation, brief edit or archive in a native
 read-only transaction, checking the exact selected action permission dynamically.
 The three reviewed writes use the original normalizers, fixed idea defaults and
 published-task immutability. Brief edits cover title, idea, captions and hashtags;
-workflow fields, attribution, scheduling and thumbnail replacement remain their
-separate pending actions. New thumbnail URLs can be provided for idea creation
+workflow fields, attribution and thumbnail replacement use their separate actions.
+Unpublished planning dates and production starts are described below. New thumbnail URLs can be provided for idea creation
 only when they contain no protected credentials. No provider is contacted.
 
 Native UI and MCP writers share a content-row transaction before reading editable
@@ -1310,5 +1310,31 @@ creation. Receipt recovery returns the committed result without running it again
 Archiving retains provider posts/files, task references and audit history. Derived
 volunteer progress can change because archived content is excluded. It does not
 promise to remove public content, reverse earned task credit or undo a provider
-operation. File transfers, planning/production transitions, publication dates,
-attribution and provider publishing remain explicitly pending contracts.
+operation. File transfers, published-content dates, attribution and provider
+publishing remain explicitly pending contracts.
+
+
+## Reviewed unpublished planning and production
+
+social_planner.preview also validates plan and start_production modes using a
+read-only snapshot and the exact native update permission. social_planner.plan
+sets the date-only planning date: an idea needs on-video captions, a platform
+caption and hashtags before it becomes Planned. Later active unpublished stages
+keep their stage when changing that date. This is a planner date, not a queued
+public-provider publication.
+
+social_planner.start_production accepts only a Planned record. The current
+connected user becomes the producer and the actual save time becomes the start
+time; neither field is selectable in tool input. Its preview shows that the
+save-time clock will be generated, instead of binding a stale preview timestamp.
+Both stage operations lock and recheck the complete native content revision,
+then commit content, actor/time before/after/reason audit and encrypted recovery
+receipt together. A lost acknowledgement is recovered without another transition.
+
+Published records, a publication timestamp or a completed publication-task
+reference are rejected by these MCP stage contracts. The original native UI's
+published-date change and task-evidence synchronization remain available in their
+existing workflow; this addition neither changes nor bypasses them. Starting
+production does not create Drive folders, upload files, complete a task or call
+an external provider. Remaining stages and provider actions require their own
+review and recovery contracts.

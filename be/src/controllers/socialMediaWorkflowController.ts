@@ -3,6 +3,8 @@ import path from 'path';
 import type { Response } from 'express';
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import HttpError from '../errors/HttpError.js';
+import { withSocialContentMutation } from '../services/socialMediaContentMutationService.js';
+import { parseSocialMediaStageDate as parseDateOnly, prepareSocialMediaPlan, prepareSocialMediaProduction } from '../services/socialMediaStagePreparation.js';
 import { readSocialMediaPage, socialMediaReadSnapshot, SocialMediaPageValidationError } from '../utils/socialMediaReadPagination.js';
 import AuditLog from '../models/AuditLog.js';
 import SocialMediaContent from '../models/SocialMediaContent.js';
@@ -117,23 +119,6 @@ const assertCanPublish = (req: AuthenticatedRequest): void => {
   }
 };
 
-const parseDateOnly = (value: unknown, label = 'planned date'): string => {
-  const normalized = typeof value === 'string' ? value.trim() : '';
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(normalized)) {
-    throw new SocialMediaWorkflowError(`Choose a valid ${label}.`);
-  }
-  const [year, month, day] = normalized.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (
-    parsed.getUTCFullYear() !== year
-    || parsed.getUTCMonth() !== month - 1
-    || parsed.getUTCDate() !== day
-  ) {
-    throw new SocialMediaWorkflowError(`Choose a valid ${label}.`);
-  }
-  return normalized;
-};
-
 const normalizeUrl = (value: unknown, label: string): string => {
   if (typeof value !== 'string' || !value.trim()) {
     throw new SocialMediaWorkflowError(`${label} is required.`);
@@ -159,19 +144,6 @@ const normalizePublishLinks = (value: unknown): Record<string, string> => {
     instagram: normalizeUrl(source.instagram, 'Instagram link'),
     tiktok: normalizeUrl(source.tiktok, 'TikTok link'),
   };
-};
-
-const assertPlanningBrief = (content: SocialMediaContent): void => {
-  const missing = [
-    !content.onVideoCaptions?.trim() ? 'on-video captions' : null,
-    !content.platformCaption?.trim() ? 'platform caption' : null,
-    !Array.isArray(content.hashtags) || content.hashtags.length === 0 ? 'hashtags' : null,
-  ].filter((value): value is string => Boolean(value));
-  if (missing.length > 0) {
-    throw new SocialMediaWorkflowError(
-      `Complete ${missing.join(', ')} before moving this idea to Planned.`,
-    );
-  }
 };
 
 const assertStatus = (
@@ -364,69 +336,35 @@ const respondError = (res: Response, error: unknown, fallback: string): void => 
   res.status(500).json({ message: fallback });
 };
 
-export const planSocialMediaContent = async (
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> => {
+export const planSocialMediaContent = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const contentId = parseId(req.params.id);
-    const actorId = requireActorId(req);
-    const scheduledAt = parseDateOnly(req.body?.scheduledDate);
-    await requireSequelize().transaction(async (transaction) => {
-      const content = await loadLockedContent(contentId, transaction);
-      if (content.status !== 'idea' && content.scheduledAt === scheduledAt) {
-        return;
+    const contentId = parseId(req.params.id), actorId = requireActorId(req), scheduledAt = parseDateOnly(req.body?.scheduledDate);
+    const item = await withSocialContentMutation(req, 'plan', contentId, async (transaction, content) => {
+      if (!transaction || !content) throw new HttpError(404, 'Social Media content was not found.');
+      const before = serializeSocialMediaContent(await loadSocialMediaContent(contentId, transaction) ?? content);
+      const prepared = prepareSocialMediaPlan(content, scheduledAt);
+      if (prepared.values) {
+        await content.update({ ...prepared.values, updatedBy: actorId }, { transaction });
+        if (prepared.syncPublishedTask) await syncPublishedSocialMediaTaskEvidence({ content, actorId, transaction });
       }
-      if (content.status === 'idea') {
-        assertPlanningBrief(content);
-        await content.update({
-          status: 'planned',
-          scheduledAt,
-          updatedBy: actorId,
-        }, { transaction });
-        return;
-      }
-      if (!['planned', 'in_production', 'ready', 'published'].includes(content.status)) {
-        throw new SocialMediaWorkflowError(
-          'Only planned or later active content can change its planned date.',
-          409,
-        );
-      }
-      await content.update({ scheduledAt, updatedBy: actorId }, { transaction });
-      if (content.status === 'published') {
-        await syncPublishedSocialMediaTaskEvidence({ content, actorId, transaction });
-      }
+      return { before, item: serializeSocialMediaContent(await loadSocialMediaContent(contentId, transaction) ?? content) };
     });
-    await respondWithItem(res, contentId);
-  } catch (error) {
-    respondError(res, error, 'Failed to plan the Social Media idea.');
-  }
+    res.status(200).json({ item });
+  } catch (error) { respondError(res, error, 'Failed to plan the Social Media idea.'); }
 };
 
-export const startSocialMediaProduction = async (
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> => {
+export const startSocialMediaProduction = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const contentId = parseId(req.params.id);
-    const actorId = requireActorId(req);
-    await requireSequelize().transaction(async (transaction) => {
-      const content = await loadLockedContent(contentId, transaction);
-      if (content.status === 'in_production') {
-        return;
-      }
-      assertStatus(content, 'planned', 'start production');
-      await content.update({
-        status: 'in_production',
-        productionStartedAt: new Date(),
-        producedBy: actorId,
-        updatedBy: actorId,
-      }, { transaction });
+    const contentId = parseId(req.params.id), actorId = requireActorId(req);
+    const item = await withSocialContentMutation(req, 'start_production', contentId, async (transaction, content, clock) => {
+      if (!transaction || !content) throw new HttpError(404, 'Social Media content was not found.');
+      const before = serializeSocialMediaContent(await loadSocialMediaContent(contentId, transaction) ?? content);
+      const prepared = prepareSocialMediaProduction(content, clock);
+      if (prepared) await content.update({ ...prepared, producedBy: actorId, updatedBy: actorId }, { transaction });
+      return { before, item: serializeSocialMediaContent(await loadSocialMediaContent(contentId, transaction) ?? content) };
     });
-    await respondWithItem(res, contentId);
-  } catch (error) {
-    respondError(res, error, 'Failed to start Social Media production.');
-  }
+    res.status(200).json({ item });
+  } catch (error) { respondError(res, error, 'Failed to start Social Media production.'); }
 };
 
 export const createSocialMediaProjectFolder = async (
