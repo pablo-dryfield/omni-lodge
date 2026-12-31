@@ -106308,6 +106308,33 @@
     {
       "kind": "ui",
       "file": "ui/src/components/messageCenter/Automations.tsx",
+      "key": "ui:ui/src/components/messageCenter/Automations.tsx:53100e119a391fe3c1a8",
+      "detail": {
+        "component": "RuleEditor",
+        "tag": "Switch",
+        "attributes": {
+          "label": "Include booking QR code",
+          "checked": {
+            "expression": "BinaryExpression",
+            "calls": []
+          },
+          "onChange": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "setDefinition"
+            ]
+          }
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
+      "file": "ui/src/components/messageCenter/Automations.tsx",
       "key": "ui:ui/src/components/messageCenter/Automations.tsx:535c6adc3ac7804f6417",
       "detail": {
         "component": "History",
