@@ -143,12 +143,25 @@ test('native Message Center saved groups and local read markers have atomic audi
       const executing=executeMcpOperation(owner,p.id);await entered;await change();pause=null;release();const result=await executing;assert.equal(result.status,'failed');assert.equal(result.result.status,409);
     }
     await race('messages.update_recipient_group',{groupId:uiId,name:'Stale update',criteria:{},reason:'Synthetic source race'},()=>store.rows('UPDATE message_center_groups SET name=\'Concurrent native change\',updated_at=now() WHERE id=:id RETURNING id',{id:uiId}),'message-group-race');
-    await race('messages.mark_read',{conversationId:chat.id},()=>store.rows('UPDATE message_center_conversations SET last_inbound_at=now(),last_message_at=now() WHERE id=:id RETURNING id',{id:chat.id}),'message-inbound-race');
+    await race('messages.mark_read',{conversationId:chat.id},async()=>{
+      const current=await store.conversation(chat.id);
+      await store.archiveMessage({channel:'email',account:'primary',threadId:'abc123',address:'alex@example.invalid',providerId:'synthetic-same-timestamp-inbound',direction:'inbound',content:{text:'New incoming message at exactly the retained timestamp'},at:new Date(current.last_inbound_at)});
+      const after=await store.conversation(chat.id);assert.equal(new Date(after.last_inbound_at).toISOString(),new Date(current.last_inbound_at).toISOString());assert.equal(new Date(after.last_message_at).toISOString(),new Date(current.last_message_at).toISOString());
+    },'message-inbound-race');
     assert.equal(await count('mcp_business_receipts'),4);
     // New linked campaigns change the destructive preview; no old approval can detach them silently.
     const stale=await approved('messages.delete_recipient_group',{groupId:uiId,reason:'Synthetic dependency race'},'message-dependency-race');
     await store.rows('UPDATE message_center_campaigns SET group_id=:group WHERE id=:id RETURNING id',{id:cid,group:uiId});
     await assert.rejects(executeMcpOperation(owner,stale.id),/underlying information changed/);assert.equal(await count('message_center_groups'),1);
+    const sameCount=await approved('messages.delete_recipient_group',{groupId:uiId,reason:'Synthetic equal-count dependency swap'},'message-dependency-identity-race');
+    const replacementId=randomUUID();
+    await store.rows(`INSERT INTO message_center_campaigns(id,name,channel,account_key,kind,criteria,payload_encrypted,request_hash,status,created_by) VALUES(:id,'Synthetic reference replacement','email','primary','individual','{}'::jsonb,CAST(:payload AS jsonb),'synthetic-swap','paused',1) RETURNING id`,{id:replacementId,payload:seal({text:'Synthetic retained replacement',subject:'Synthetic',mode:'new'})});
+    await store.rows('UPDATE message_center_campaigns SET group_id=NULL WHERE id=:id RETURNING id',{id:cid});
+    await store.rows('UPDATE message_center_campaigns SET group_id=:group WHERE id=:id RETURNING id',{id:replacementId,group:uiId});
+    assert.equal((await readCapability(owner,'messages.recipient_group',{groupId:uiId})).data.campaigns,sameCount.before.campaigns);
+    await assert.rejects(executeMcpOperation(owner,sameCount.id),/underlying information changed/);
+    await store.rows('UPDATE message_center_campaigns SET group_id=NULL WHERE id=:id RETURNING id',{id:replacementId});
+    await store.rows('UPDATE message_center_campaigns SET group_id=:group WHERE id=:id RETURNING id',{id:cid,group:uiId});
     // The source row remains locked through native audit and receipt commit.
     const locked=await approved('messages.update_recipient_group',{groupId:uiId,name:'Locked until commit',criteria:{},reason:'Synthetic row lock fence'},'message-group-lock');
     let auditEntered,auditRelease;const atAudit=new Promise(resolve=>{auditEntered=resolve;}),holdAudit=new Promise(resolve=>{auditRelease=resolve;});
@@ -173,7 +186,7 @@ test('native Message Center saved groups and local read markers have atomic audi
     await assert.rejects(executeMcpOperation(manager,deniedDelete.id),/module permission/);
     await models.RoleModulePermission.update({allowed:false},{where:{userTypeId:2,moduleId:module.id,actionId:actions.view.id}});
     await assert.rejects(readCapability(manager,'messages.read_state',{conversationId:chat.id}),/module permission/);
-    assert.equal(await count('message_center_messages'),1);assert.equal(await count('message_center_contact_preferences'),0);
+    assert.equal(await count('message_center_messages'),2);assert.equal(await count('message_center_contact_preferences'),0);
     assert.equal((await store.rows('SELECT status FROM message_center_recipients WHERE id=:id',{id:rid}))[0].status,'queued');
     // Queue controls never reset failed/uncertain/in-flight sends. They use the
     // same worker claim lock and receipt transaction, with providers disabled.
@@ -220,7 +233,7 @@ test('native Message Center saved groups and local read markers have atomic audi
     try {const lock=await worker.query("SELECT pg_try_advisory_xact_lock(hashtext('message-center-dispatch')) AS acquired");assert.equal(lock.rows[0].acquired,false);}
     finally {await worker.end();models.AuditLog.removeHook('beforeCreate','synthetic-worker-fence');fenceRelease();}
     assert.equal((await fencedExecution).status,'succeeded');assert.equal(await count('mcp_business_receipts'),9);
-    assert.equal(await count('message_center_messages'),1);assert.equal(await count('message_center_contact_preferences'),0);
+    assert.equal(await count('message_center_messages'),2);assert.equal(await count('message_center_contact_preferences'),0);
   } finally {
     if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     if (sequelize) await sequelize.close(); if (!/^codex_mcp_messages_[a-f0-9]{12}$/.test(database)) throw new Error('Unexpected disposable database name');

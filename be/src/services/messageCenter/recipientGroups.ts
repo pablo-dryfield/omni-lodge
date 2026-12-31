@@ -19,9 +19,12 @@ export async function recipientGroupDetails(id: string, transaction?: Transactio
   if (!group) throw new HttpError(404, 'Group not found.');
   // A group stores selection criteria. Campaigns keep their own immutable
   // criteria snapshot; removing the group only nulls this optional reference.
-  const [usage] = await rows<{ campaigns: number }>('SELECT count(*)::integer campaigns FROM message_center_campaigns WHERE group_id=:id', { id }, transaction);
-  const source = plain({ group, campaigns: usage.campaigns });
-  return { ...source, sourceDigest: resultDigest(source) };
+  const campaignReferences = await rows<{ id: string; name: string }>('SELECT id,name FROM message_center_campaigns WHERE group_id=:id ORDER BY id' + (transaction ? ' FOR UPDATE' : ''), { id }, transaction);
+  const source = plain({ group, campaigns: campaignReferences.length, campaignReferences });
+  // Equal counts do not prove equal targets: bind the actual reference IDs.
+  // Locking those rows plus the group fences both detachments and new FK links
+  // until the change, native audit and receipt have committed.
+  return { ...source, sourceDigest: resultDigest({ group: source.group, campaignIds: campaignReferences.map(c => c.id) }) };
 }
 
 function assertSource(raw: Record<string, unknown>, actual: string, context?: VerifiedMcpWriteContext) {
@@ -76,7 +79,11 @@ export async function deleteRecipientGroup(req: AuthenticatedRequest, id: string
 export async function conversationReadState(id: string, userId: number, transaction?: Transaction) {
   const c = await conversation(requireUuid(id), transaction);
   const [read] = await rows<{ read_at: string }>('SELECT read_at FROM message_center_reads WHERE conversation_id=:id AND user_id=:actor', { id, actor: userId }, transaction);
-  const source = plain({ id: c.id, channel: c.channel, account: c.account_key, lastMessageAt: c.last_message_at, lastInboundAt: c.last_inbound_at, readAt: read?.read_at ?? null });
+  const [messages] = await rows<{ inbound_count: string }>("SELECT count(*)::text inbound_count FROM message_center_messages WHERE conversation_id=:id AND direction='inbound'", { id }, transaction);
+  // Provider timestamps can be equal, and JS dates truncate PostgreSQL's
+  // sub-millisecond precision. A second incoming message must still invalidate
+  // the preview and become a distinct read intent.
+  const source = plain({ id: c.id, channel: c.channel, account: c.account_key, lastMessageAt: c.last_message_at, lastInboundAt: c.last_inbound_at, inboundMessageCount: messages.inbound_count, readAt: read?.read_at ?? null });
   return { ...source, sourceDigest: resultDigest(source) };
 }
 

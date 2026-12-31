@@ -73,8 +73,8 @@ export const messageWorkflowCapabilities: Capability[] = [
     input: z.strictObject({ conversationId: uuid }), backend: 'POST /api/message-center/conversations/:id/read',
     intent: (raw, preview) => {
       const p = z.strictObject({ conversationId: uuid }).parse(raw);
-      const before = z.looseObject({ lastMessageAt: z.string(), lastInboundAt: z.string().nullable() }).parse(preview.before);
-      return { conversationId: p.conversationId, lastMessageAt: before.lastMessageAt, lastInboundAt: before.lastInboundAt };
+      const before = z.looseObject({ lastMessageAt: z.string(), lastInboundAt: z.string().nullable(), inboundMessageCount: z.string().regex(/^\d+$/) }).parse(preview.before);
+      return { conversationId: p.conversationId, lastMessageAt: before.lastMessageAt, lastInboundAt: before.lastInboundAt, inboundMessageCount: before.inboundMessageCount };
     },
     description: 'Mark a conversation read for this connected user in OmniLodge after review. Does not change another user’s unread marker, send a WhatsApp/provider read receipt or send a customer message.',
     preview: async (accessToken, raw) => {

@@ -595,6 +595,9 @@ Group changes bind a source fingerprint and hold the group row lock through
 native before/after audit and transactional receipt commit. FK insertion and
 deletion therefore cannot silently detach a campaign absent from the reviewed
 dependency count. A stale selection/dependency count requires a new preview.
+The fingerprint binds the actual referenced dispatch IDs, so exchanging one
+reference for another while keeping the same count also invalidates approval.
+Referenced dispatch rows are locked with the group until commit.
 Ordinary UI actions use the same service and keep their native JSON responses;
 they do not fabricate MCP receipts. Group deletion in the UI remains idempotent
 when the group is already absent.
@@ -606,7 +609,8 @@ It never calls the provider's read-receipt API. A later incoming message changes
 the business intent and permits a new legitimate read action; an unchanged
 conversation does not bypass duplicate-action protection. The conversation row
 remains locked through marker, audit and receipt commit, and incoming changes
-after preview are refused.
+after preview are refused. The guard includes the incoming-message count, so
+two provider messages with the same timestamp are still distinguished.
 
 All four mutations have atomic business receipts. Lost acknowledgements recover
 the verified committed result without repeating the action. Missing receipts

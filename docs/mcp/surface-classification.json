@@ -22855,6 +22855,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:297770a6683b8930d7e8",
+      "detail": {
+        "method": "POST",
+        "path": "/campaigns/:id/action",
+        "paths": [
+          "/api/message-center/campaigns/:id/action"
+        ],
+        "handlers": [
+          "route(\"update\", inline:String,changeCampaign,getVerifiedMcpWriteContext,json,requireUuid)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:29d493c6220297975637",
       "detail": {
         "method": "PATCH",
@@ -22940,36 +22970,6 @@
       "classification": "eligible",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:35e82e842633170ac0f1",
-      "detail": {
-        "method": "POST",
-        "path": "/campaigns/:id/action",
-        "paths": [
-          "/api/message-center/campaigns/:id/action"
-        ],
-        "handlers": [
-          "route(\"update\", inline:String,audit,changeCampaign,json,requireUuid)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
     },
     {
@@ -23543,6 +23543,36 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:7a7d6ac3166e3f850c8c",
+      "detail": {
+        "method": "GET",
+        "path": "/campaigns/:id/action-preview",
+        "paths": [
+          "/api/message-center/campaigns/:id/action-preview"
+        ],
+        "handlers": [
+          "route(\"view\", inline:campaignActionPreview,json,requireUuid)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",

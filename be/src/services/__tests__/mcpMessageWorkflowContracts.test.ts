@@ -52,7 +52,7 @@ test('group previews normalize native criteria, prevent ID reuse and disclose un
 test('local read marker is previewed, actor-bound and never sends a provider receipt', async () => {
   const c = find('messages.mark_read');
   expect(c.moduleAction).toEqual(['message-center-conversations', 'view']);
-  jest.mocked(callMcpApi).mockResolvedValueOnce({ status: 200, data: { id, channel: 'whatsapp', lastMessageAt: '2026-12-31T12:00:00Z', lastInboundAt: '2026-12-31T12:00:00Z', sourceDigest: 'b'.repeat(64) } });
+  jest.mocked(callMcpApi).mockResolvedValueOnce({ status: 200, data: { id, channel: 'whatsapp', lastMessageAt: '2026-12-31T12:00:00Z', lastInboundAt: '2026-12-31T12:00:00Z', inboundMessageCount: '1', sourceDigest: 'b'.repeat(64) } });
   const p = await c.preview!('synthetic', { conversationId: id });
   expect(p.request).toEqual({ capability: c.name, method: 'POST', path: `/api/message-center/conversations/${id}/read`, body: { expectedSourceDigest: 'b'.repeat(64) }, write: true });
   expect(p.effects.join(' ')).toContain('No provider call');
@@ -60,4 +60,5 @@ test('local read marker is previewed, actor-bound and never sends a provider rec
   const first = c.intent!({ conversationId: id }, p);
   const next = c.intent!({ conversationId: id }, { ...p, before: { ...(p.before as object), lastMessageAt: '2026-12-31T12:01:00Z', lastInboundAt: '2026-12-31T12:01:00Z' } });
   expect(next).not.toEqual(first); // A later incoming message is a new legitimate read action.
+  expect(c.intent!({ conversationId: id }, { ...p, before: { ...(p.before as object), inboundMessageCount: '2' } })).not.toEqual(first);
 });

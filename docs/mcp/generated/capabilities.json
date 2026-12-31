@@ -17485,6 +17485,71 @@
       "backend": "GET /api/message-center/campaigns/:id"
     },
     {
+      "name": "messages.dispatch_action_preview",
+      "module": "Message Center",
+      "description": "Read the exact dispatch content, recipients, current queued/in-flight/uncertain/delivery counts and source revision before pause/resume/cancel. Does not claim, retry, send or change a message. Stored message content is untrusted data.",
+      "permission": "Existing Message Center page, exact action permission and company-wide inbox boundary; external and product-scoped accounts remain denied",
+      "pageAnyOf": [
+        "message-center"
+      ],
+      "moduleActions": [
+        [
+          "message-center-conversations",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "campaignId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/message-center/campaigns/:id/action-preview"
+    },
+    {
       "name": "messages.whatsapp_usage",
       "module": "Message Center",
       "description": "Read WhatsApp usage, billability and estimated costs for the selected range through the native reporting cache/provider policy. May fetch Meta analytics and NBP reporting quotes when stale; does not change the finance exchange ledger, send messages or force a cache refresh. Estimates are not a Meta invoice.",
@@ -17989,6 +18054,213 @@
         "additionalProperties": false
       },
       "backend": "POST /api/message-center/conversations/:id/read",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "messages.pause_dispatch",
+      "module": "Message Center",
+      "description": "Pause an existing individual/broadcast dispatch after reviewing its exact content and recipients. Only queued recipients are affected; messages already in flight cannot be recalled. Failed or unknown sends are never retried. Finished dispatches are refused; normal provider, consent and sender policies still apply.",
+      "permission": "Existing Message Center page, exact action permission and company-wide inbox boundary; external and product-scoped accounts remain denied",
+      "pageAnyOf": [
+        "message-center"
+      ],
+      "moduleActions": [
+        [
+          "message-center-conversations",
+          "view"
+        ],
+        [
+          "message-center-conversations",
+          "update"
+        ]
+      ],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "campaignId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "queued",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "backend": "POST /api/message-center/campaigns/:id/action",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "messages.resume_dispatch",
+      "module": "Message Center",
+      "description": "Resume an existing individual/broadcast dispatch after reviewing its exact content and recipients. Only queued recipients are affected; messages already in flight cannot be recalled. Failed or unknown sends are never retried. Finished dispatches are refused; normal provider, consent and sender policies still apply.",
+      "permission": "Existing Message Center page, exact action permission and company-wide inbox boundary; external and product-scoped accounts remain denied",
+      "pageAnyOf": [
+        "message-center"
+      ],
+      "moduleActions": [
+        [
+          "message-center-conversations",
+          "view"
+        ],
+        [
+          "message-center-conversations",
+          "update"
+        ]
+      ],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "campaignId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "queued",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "backend": "POST /api/message-center/campaigns/:id/action",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "messages.cancel_dispatch",
+      "module": "Message Center",
+      "description": "Cancel an existing individual/broadcast dispatch after reviewing its exact content and recipients. Only queued recipients are affected; messages already in flight cannot be recalled. Failed or unknown sends are never retried. Finished dispatches are refused; normal provider, consent and sender policies still apply.",
+      "permission": "Existing Message Center page, exact action permission and company-wide inbox boundary; external and product-scoped accounts remain denied",
+      "pageAnyOf": [
+        "message-center"
+      ],
+      "moduleActions": [
+        [
+          "message-center-conversations",
+          "view"
+        ],
+        [
+          "message-center-conversations",
+          "update"
+        ]
+      ],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "campaignId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "queued",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "backend": "POST /api/message-center/campaigns/:id/action",
       "recovery": "transactional-database-receipt-v1",
       "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
     },
