@@ -165,7 +165,7 @@ export async function renderAutomation(
         ...(def.includeBookingQr && 'bookingQrAttachment' in rendered ? {
           bookingQrAttachment: rendered.bookingQrAttachment,
           emailDraft: { templateId: Number(def.templateId), templateType: template.templateType,
-            subjectTemplate: template.subjectTemplate, bodyTemplate: template.bodyTemplate, bookingId: b.id },
+            subjectTemplate: template.subjectTemplate, bodyTemplate: template.bodyTemplate, bookingId: Number(b.id) },
         } : {}),
       } as DispatchPayload,
       preview: rendered,

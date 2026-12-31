@@ -47,6 +47,8 @@ test('preview resolves saved template and exact real recipient, preserving the f
   expect(preview.request).toMatchObject({ capability: send.name, method: 'POST', path: '/api/message-center/campaigns', write: true,
     body: { id: uuid, kind: 'individual', channel: 'email', address: 'customer@example.test', payload: { mode: 'new', emailPreviewHash: 'a'.repeat(64), emailDraft: { templateId: 3, bookingId: 7 } } } });
   expect(api.mock.calls.every(([, request]) => request.write === false)).toBe(true);
+  expect(send.input.parse(raw)).not.toHaveProperty('includeBookingQr');
+  expect(api.mock.calls[2][1].body).not.toHaveProperty('includeBookingQr');
 });
 
 test('missing/inactive saved templates refuse before resolving or queuing any recipient', async () => {

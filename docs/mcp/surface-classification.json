@@ -22915,6 +22915,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/messageCenterRoutes.ts",
+      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:29e7720d790443b6c0b6",
+      "detail": {
+        "method": "POST",
+        "path": "/templates/email/preview",
+        "paths": [
+          "/api/message-center/templates/email/preview"
+        ],
+        "handlers": [
+          "route(\"view\", inline:Number,findByPk,isSafeInteger,json,normalizeEmailDraft,payloadHash,renderEmailTemplatePreview)"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware",
+          "inline:next,setHeader"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/messageCenterRoutes.ts",
       "key": "endpoint:be/src/routes/messageCenterRoutes.ts:31caaa42ecdc0271f5a3",
       "detail": {
         "method": "GET",
@@ -23782,36 +23812,6 @@
       "classification": "eligible",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "registered locally; complete contract/live verification pending"
-    },
-    {
-      "kind": "endpoint",
-      "file": "be/src/routes/messageCenterRoutes.ts",
-      "key": "endpoint:be/src/routes/messageCenterRoutes.ts:8bf40bd750e1b7de843f",
-      "detail": {
-        "method": "POST",
-        "path": "/templates/email/preview",
-        "paths": [
-          "/api/message-center/templates/email/preview"
-        ],
-        "handlers": [
-          "route(\"view\", inline:Number,findByPk,isSafeInteger,json,normalizeEmailDraft,payloadHash,renderEmailDispatchDraft)"
-        ],
-        "guards": [
-          "cookieParser()",
-          "cors(corsOptions)",
-          "instrumentMiddleware",
-          "json()",
-          "contentSecurityPolicy(…)",
-          "apiLimiter => rateLimit(…)",
-          "authMiddleware",
-          "inline:next,setHeader"
-        ]
-      },
-      "count": 1,
-      "classification": "eligible",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending"
     },
     {

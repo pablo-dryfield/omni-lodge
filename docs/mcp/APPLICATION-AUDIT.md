@@ -1,6 +1,6 @@
 # Application audit and coverage review
 
-Source digest: `0d4445bf2aec6f60d7fe1bb36bbe81f4abdc9603e23cbf7710ee5cef2c9a4928`. Inventory and contract registration do not enable operations or establish production readiness.
+Source digest: `42e2bd9c3c87c777790849e461930053606937703275b874df0b5dd1f4deb372`. Inventory and contract registration do not enable operations or establish production readiness.
 
 All active TS/JS application sources, frontend routes and controls, controller/service call sites, models/relationships, jobs, configuration definitions and native/operations supporting files were scanned. The standalone management server and Go adapter are included. Historical copies, dependencies, tests and compiled output are excluded from active runtime actions.
 
@@ -249,7 +249,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | permissions | 415 |
 | configuration | 365 |
 | nonExpressOperations | 53 |
-| handlers | 13344 |
+| handlers | 13346 |
 
 ## Verification status
 

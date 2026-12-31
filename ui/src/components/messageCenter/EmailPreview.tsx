@@ -10,7 +10,11 @@ import {
   Text,
 } from "@mantine/core";
 import type { RenderedPreview } from "../../api/messageAutomations";
-export const templatePreviewDocument = (html: string) => {
+export const templatePreviewDocument = (html: string, qr?: RenderedPreview["bookingQrAttachment"]) => {
+  if (qr && /^booking-qr-[1-9]\d*@omnilodge$/.test(qr.contentId)
+    && qr.contentBase64.length <= 2000000 && /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(qr.contentBase64)) {
+    html = html.split(`cid:${qr.contentId}`).join(`data:image/png;base64,${qr.contentBase64}`);
+  }
   const guard = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src 'none'; base-uri 'none'; form-action 'none'"><style>html,body{overflow-wrap:anywhere}body{margin:0}img{max-width:100%;height:auto}a{pointer-events:none}</style>`;
   return /<head[\s>]/i.test(html)
     ? html.replace(/<head([^>]*)>/i, `<head$1>${guard}`)
@@ -70,7 +74,7 @@ export default function EmailPreview({ value }: { value: RenderedPreview }) {
             title="Email template preview"
             sandbox=""
             referrerPolicy="no-referrer"
-            srcDoc={templatePreviewDocument(value.htmlBody)}
+            srcDoc={templatePreviewDocument(value.htmlBody, value.bookingQrAttachment)}
             style={{
               display: "block",
               width: width === "mobile" ? 390 : "100%",

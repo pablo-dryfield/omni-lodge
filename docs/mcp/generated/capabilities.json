@@ -17612,7 +17612,7 @@
         ]
       ],
       "risk": "read",
-      "version": 1,
+      "version": 2,
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -17628,14 +17628,12 @@
             "maximum": 9007199254740991
           },
           "includeBookingQr": {
-            "default": false,
             "type": "boolean"
           }
         },
         "required": [
           "templateId",
-          "bookingId",
-          "includeBookingQr"
+          "bookingId"
         ],
         "additionalProperties": false
       },
@@ -18151,7 +18149,7 @@
         ]
       ],
       "risk": "high-impact",
-      "version": 1,
+      "version": 2,
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -18186,7 +18184,6 @@
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
           "includeBookingQr": {
-            "default": false,
             "type": "boolean"
           },
           "name": {
@@ -18205,7 +18202,6 @@
           "bookingId",
           "templateId",
           "account",
-          "includeBookingQr",
           "reason"
         ],
         "additionalProperties": false
