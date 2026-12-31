@@ -5,6 +5,9 @@ import { normalizeTemplateDelivery } from './whatsappDraft.js';
 import { normalizeEmailDraft, renderEmailDraft } from './emailTemplates.js';
 import { renderEmailDispatchDraft } from './emailBookingQr.js';
 import EmailTemplate from '../../models/EmailTemplate.js';
+import AuditLog from '../../models/AuditLog.js';
+import type { Transaction } from 'sequelize';
+import { resultDigest } from '../mcp/canonicalJson.js';
 import { bookingEmailSourceSnapshot } from './emailSourceSnapshot.js';
 import { emailTemplateSourceDigest } from './emailTemplateSnapshot.js';
 import { randomUUID } from "node:crypto";
@@ -331,10 +334,30 @@ export async function campaignDetail(id: string) {
     })),
   };
 }
-export async function changeCampaign(id: string, action: string) {
+export async function campaignActionPreview(id: string, transaction?: Transaction) {
+  id = requireUuid(id);
+  const [c] = await rows<Campaign & { updated_at: string }>('SELECT * FROM message_center_campaigns WHERE id=:id' + (transaction ? ' FOR UPDATE' : ''), { id }, transaction);
+  if (!c) throw new HttpError(404, 'Message not found.');
+  const recipients = await rows<Recipient & { display_name: string; updated_at: string }>('SELECT * FROM message_center_recipients WHERE campaign_id=:id ORDER BY id' + (transaction ? ' FOR UPDATE' : ''), { id }, transaction);
+  const counts: Record<string, number> = {};
+  for (const recipient of recipients) counts[recipient.status] = (counts[recipient.status] ?? 0) + 1;
+  const before = JSON.parse(JSON.stringify({ id: c.id, name: c.name, channel: c.channel, account: c.account_key, kind: c.kind, status: c.status,
+    criteria: c.criteria, payload: unseal<DispatchPayload>(c.payload_encrypted), counts,
+    recipients: recipients.map(r => ({ id: r.id, name: r.display_name, address: unseal<string>(r.address_encrypted), bookingIds: r.booking_ids, status: r.status })) })) as Record<string, unknown>;
+  // Hash all retained recipient states/times, including uncertain/in-flight
+  // outcomes. Neither the preview nor execution silently drops those rows.
+  const sourceDigest = resultDigest(JSON.parse(JSON.stringify({ campaign: c, recipients })));
+  return { ...before, counts, sourceDigest };
+}
+
+export async function changeCampaign(id: string, action: string, options?: { req: AuthenticatedRequest; context?: VerifiedMcpWriteContext }) {
   if (!["pause", "resume", "cancel"].includes(action))
     throw new HttpError(400, "Choose Pause, Resume or Cancel.");
   return sequelize.transaction(async (transaction) => {
+    if (options?.context) await beginMcpBusinessMutation(options.context, transaction);
+    // The queue worker takes this same lock before locking recipients and then
+    // campaigns. Fence new claims and avoid the old inverse parent/child order.
+    await rows("SELECT pg_advisory_xact_lock(hashtext('message-center-dispatch'))", {}, transaction);
     const [c] = await rows<Campaign>(
       "SELECT * FROM message_center_campaigns WHERE id=:id FOR UPDATE",
       { id },
@@ -343,6 +366,10 @@ export async function changeCampaign(id: string, action: string) {
     if (!c) throw new HttpError(404, "Message not found.");
     if (["completed", "cancelled"].includes(c.status))
       throw new HttpError(409, "This dispatch is already finished.");
+    const before = options ? await campaignActionPreview(id, transaction) : null;
+    if (options?.context && (options.req.body.expectedSourceDigest !== before?.sourceDigest)) {
+      throw new HttpError(409, 'The dispatch or recipient outcomes changed. Review a fresh preview.');
+    }
     await rows(
       "UPDATE message_center_campaigns SET status=:status,updated_at=now() WHERE id=:id RETURNING id",
       {
@@ -362,7 +389,7 @@ export async function changeCampaign(id: string, action: string) {
         { id },
         transaction,
       );
-    return {
+    const result = {
       id,
       status:
         action === "pause"
@@ -371,6 +398,11 @@ export async function changeCampaign(id: string, action: string) {
             ? "queued"
             : "cancelled",
     };
+    if (options) await AuditLog.create({ actorId: options.req.authContext!.id, action: 'dispatch.' + action, entity: 'message_center', entityId: id,
+      metaJson: { before: { status: c.status, counts: before?.counts ?? null, sourceDigest: before?.sourceDigest ?? null }, after: result,
+        ...(options.context ? { reason: textField(options.req.body.reason, 2000, 'Reason', true) } : {}) } }, { transaction });
+    if (options?.context) await recordMcpBusinessReceipt(options.context, { status: 200, data: result }, transaction);
+    return result;
   });
 }
 
