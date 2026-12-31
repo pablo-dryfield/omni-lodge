@@ -19,7 +19,7 @@ import User from '../models/User.js';
 import Product from '../models/Product.js';
 import { PartnerAffiliate, PartnerBooking, PartnerCredential, PartnerDelivery, PartnerEvent, PartnerMember, PartnerOffering, PartnerProfile, PartnerWebhook, PartnerAmendment } from '../models/Partner.js';
 import { upgradeAffiliateToPartner } from '../services/partners/partnerAffiliateService.js';
-import { enablePartnerTrackingLinks, previewPartnerTrackingActivation, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../services/partners/partnerTrackingLinkService.js';
+import { enablePartnerTrackingLinks, previewPartnerTrackingActivation, previewPartnerTrackingLink, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../services/partners/partnerTrackingLinkService.js';
 import { partnerCustomerView, partnerRevenueView } from '../services/partners/partnerCustomerPrivacy.js';
 import { partnerSalesReport } from '../services/partners/partnerSalesReportService.js';
 import HttpError from '../errors/HttpError.js';
@@ -115,8 +115,11 @@ router.get('/:partnerId/tracking-links/photos/download', partnerPhotos.download)
 router.post('/:partnerId/tracking-links/check', route(async (req, res) => {
   return res.json(await checkPartnerTrackingLink(await resolvePartner(req), req.body));
 }));
+router.post('/:partnerId/tracking-links/preview', route(async (req, res) => {
+  return res.json(await previewPartnerTrackingLink(await resolvePartner(req), req.body));
+}));
 router.post('/:partnerId/tracking-links', route(async (req, res) => {
-  return res.json(await savePartnerTrackingLink(await resolvePartner(req), req.body));
+  return res.json(await savePartnerTrackingLink(await resolvePartner(req), req.body, getVerifiedMcpWriteContext(req, 'partners.save_tracking_link')));
 }));
 
 router.get('/:partnerId/notifications', route(async (req, res) => {

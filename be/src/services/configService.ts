@@ -826,7 +826,7 @@ export const updateConfigValue = async (params: {
     return {key:params.key,label:source.record.label,description:source.record.description,category:source.record.category,valueType:source.record.valueType,
       impact:source.record.impact,value:raw,isSecret:false,isEditable:true,isSet:raw!==null,isCleared:raw===null,updatedAt,updatedBy:params.actorId};
   }
-  if(params.key.startsWith('SYSTEM_MANAGEMENT_') || params.key === 'AFFILIATE_TAG_ASSIGNMENTS')return withSystemManagementConfigLock(async()=>{
+  if(params.key.startsWith('SYSTEM_MANAGEMENT_') || ['AFFILIATE_TAG_ASSIGNMENTS','AFFILIATE_LINK_DESTINATIONS'].includes(params.key))return withSystemManagementConfigLock(async()=>{
     const transaction=managementConfigTransaction.getStore()!,definition=resolveDefinition(params.key);
     const record=await ConfigKey.findByPk(params.key,{transaction});
     if(!record?.isEditable)throw new HttpError(403,'This configuration key is not editable.');

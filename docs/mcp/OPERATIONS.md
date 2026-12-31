@@ -877,8 +877,33 @@ access on every stored-data entry point, independently of execution eligibility.
 source/medium/campaign combination. It preserves current enabled-account and own-
 link boundaries and hides other affiliates' identities, even for an administrator
 using the partner projection. A check does not reserve tags or save a link.
-Creating/editing tracking URLs, affiliate upgrades, binary photo downloads and
-remaining Partner payment/booking/integration workflows are still separate work.
+Affiliate upgrades, binary photo downloads and remaining Partner payment/booking/
+integration workflows are still separate work.
+
+## Reviewed Partner tracking-link saves
+
+`partners.tracking_link_preview` validates a new or edited link and renders the
+exact URL without saving. `partners.save_tracking_link` uses the same native
+affiliate assignment service after human review. External owners/agents manage
+only their own enabled login; company-wide managers can choose an active enabled
+member. Existing link ID/version or a stable new UUID draft ID is required.
+Approved website origins, tag conflicts and the native rule that tags with
+matching bookings cannot change are preserved. Ownership and the earlier
+attribution start time cannot be transferred. New links start at commit time.
+
+Configuration serialization fences both assignments and approved destinations.
+The delegated transaction locks its operation, sorted account identities/current
+role/scope, partner, attribution and memberships before rechecking the exact
+assignment/destination/agreement/webhook source. The setting/history, native
+partner event, optional existing webhook queue and business receipt commit
+together. The process cache publishes the assignment only after commit. Audit or
+receipt failure rolls everything back; lost acknowledgement recovers that saved
+link without another rule/event. Missing evidence stays uncertain, with no retry.
+Stored previews/outcomes recheck current ownership and company membership on
+every entry point. Protected credential URLs cannot be written back as masked
+values. No booking, price, commission agreement, payment or customer message is
+created or changed. Standalone affiliate administration has separate adapters;
+this capability covers the Partner portal's native create/edit operation.
 
 Disposable native-router tests cover pure reads, cross-company and role refusals,
 lost-response recovery, duplicate/uncertain-intent protection, membership/account/
