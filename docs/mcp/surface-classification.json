@@ -17492,6 +17492,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/currencyRoutes.ts",
+      "key": "endpoint:be/src/routes/currencyRoutes.ts:65ada416805075776285",
+      "detail": {
+        "method": "GET",
+        "path": "/:code/deletion-preview",
+        "paths": [
+          "/api/currencies/:code/deletion-preview"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireRoles([\"admin\"])",
+          "currencyDeletionPreview"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/currencyRoutes.ts",
       "key": "endpoint:be/src/routes/currencyRoutes.ts:79910451836db8b632a9",
       "detail": {
         "method": "DELETE",

@@ -5,7 +5,7 @@ import Addon from '../models/Addon.js';
 import { toAddonConfig } from '../services/counterMetricUtils.js';
 import { ErrorWithMessage } from '../types/ErrorWithMessage.js';
 import HttpError from '../errors/HttpError.js';
-import {withCatalogVersion} from '../services/catalogMutationGuard.js';
+import {withCatalogCreate,withCatalogVersion} from '../services/catalogMutationGuard.js';
 
 const buildAddonColumns = () => {
   const attributes = Addon.getAttributes();
@@ -89,11 +89,11 @@ export const createAddon = async (req: Request, res: Response): Promise<void> =>
       isActive: req.body.isActive ?? true,
     };
 
-    const created = await Addon.create(payload);
+    const created = await withCatalogCreate(req,'catalog.addons.create',transaction=>Addon.create(payload,transaction?{transaction}:{}));
     res.status(201).json([created]);
   } catch (error) {
     const errorMessage = (error as ErrorWithMessage).message;
-    res.status(500).json([{ message: errorMessage }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: errorMessage }]);
   }
 };
 
@@ -117,7 +117,7 @@ export const updateAddon = async (req: Request, res: Response): Promise<void> =>
       const options=transaction?{transaction}:{};
       const [updated]=await Addon.update(payload,{where:{id},...options});
       return updated?Addon.findByPk(id,options):null;
-    });
+    },{request:req,capability:'catalog.addons.update',response:'record'});
     if (!addon) {
       res.status(404).json([{ message: 'Addon not found' }]);
       return;
@@ -133,7 +133,7 @@ export const updateAddon = async (req: Request, res: Response): Promise<void> =>
 export const deleteAddon = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await withCatalogVersion(Addon,id,req.body??{},transaction=>Addon.destroy({where:{id},...(transaction?{transaction}:{})}));
+    const deleted = await withCatalogVersion(Addon,id,req.body??{},transaction=>Addon.destroy({where:{id},...(transaction?{transaction}:{})}),{request:req,capability:'catalog.addons.delete',response:'no-content'});
 
     if (!deleted) {
       res.status(404).json([{ message: 'Addon not found' }]);

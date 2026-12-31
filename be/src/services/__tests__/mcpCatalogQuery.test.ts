@@ -6,6 +6,17 @@ const records=[{id:2,name:'Beta',basePrice:'12.50',isActive:false,updatedAt:'202
   {id:3,name:'Alpha',basePrice:'25.00',isActive:true,updatedAt:'2026-12-29T12:00:00Z'},
   {id:1,name:'Alpha',basePrice:'12.50',isActive:true,updatedAt:null}];
 const select=(input:unknown)=>selectCatalogRows(records,schema.parse(input),fields,['basePrice']);
+
+test('string-key catalogs search their code and keep a stable code order and configured date semantics',()=>{
+  const currencyFields=['code','name','exchangeRateToPln','lastRateUpdatedAt'];
+  const rows=[{code:'USD',name:'Dollar',exchangeRateToPln:'4.000000',lastRateUpdatedAt:'2026-12-30T12:00:00Z'},
+    {code:'EUR',name:'Euro',exchangeRateToPln:'4.300000',lastRateUpdatedAt:'2026-12-29T12:00:00Z'}];
+  const currencySchema=catalogQuerySchema(currencyFields);
+  const options={searchFields:['code','name'],stableField:'code',dateFields:['lastRateUpdatedAt']};
+  expect(selectCatalogRows(rows,currencySchema.parse({}),currencyFields,['exchangeRateToPln'],options).selected.map(r=>r.code)).toEqual(['EUR','USD']);
+  expect(selectCatalogRows(rows,currencySchema.parse({search:'usd'}),currencyFields,['exchangeRateToPln'],options).selected.map(r=>r.code)).toEqual(['USD']);
+  expect(selectCatalogRows(rows,currencySchema.parse({filters:[{field:'lastRateUpdatedAt',operator:'gte',value:'2026-12-30T13:00:00+01:00'}]}),currencyFields,['exchangeRateToPln'],options).selected.map(r=>r.code)).toEqual(['USD']);
+});
 test('all/any conditions and numeric decimals preserve exact scope and stable sorting',()=>{
   const all=select({filters:[{field:'isActive',operator:'equals',value:true},{field:'basePrice',operator:'gte',value:20}]});
   expect(all.selected.map(row=>row.id)).toEqual([3]);

@@ -3,7 +3,7 @@ import { DataType } from 'sequelize-typescript';
 import ProductType from '../models/ProductType.js';
 import { ErrorWithMessage } from '../types/ErrorWithMessage.js';
 import HttpError from '../errors/HttpError.js';
-import {withCatalogVersion,catalogMutationData} from '../services/catalogMutationGuard.js';
+import {withCatalogCreate,withCatalogVersion,catalogMutationData} from '../services/catalogMutationGuard.js';
 
 // Get All ProductTypes
 export const getAllProductTypes = async (req: Request, res: Response): Promise<void> => {
@@ -53,11 +53,11 @@ export const getProductTypeById = async (req: Request, res: Response): Promise<v
 // Create New ProductType
 export const createProductType = async (req: Request, res: Response): Promise<void> => {
   try {
-    const newProductType = await ProductType.create(req.body);
+    const newProductType = await withCatalogCreate(req,'catalog.product_types.create',transaction=>ProductType.create(req.body,transaction?{transaction}:{}));
     res.status(201).json([newProductType]);
   } catch (error) {
     const e = error as ErrorWithMessage;
-    res.status(500).json([{ message: e.message }]);
+    res.status(error instanceof HttpError?error.status:500).json([{ message: e.message }]);
   }
 };
 
@@ -69,7 +69,7 @@ export const updateProductType = async (req: Request, res: Response): Promise<vo
       const options=transaction?{transaction}:{};
       const [updated]=await ProductType.update(catalogMutationData(req.body),{where:{id},...options});
       return updated?ProductType.findByPk(id,options):null;
-    });
+    },{request:req,capability:'catalog.product_types.update',response:'record'});
     if (!updatedProductType) {
       res.status(404).json([{ message: 'ProductType not found' }]);
       return;
@@ -86,7 +86,7 @@ export const updateProductType = async (req: Request, res: Response): Promise<vo
 export const deleteProductType = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const deleted = await withCatalogVersion(ProductType,id,req.body??{},transaction=>ProductType.destroy({where:{id},...(transaction?{transaction}:{})}));
+    const deleted = await withCatalogVersion(ProductType,id,req.body??{},transaction=>ProductType.destroy({where:{id},...(transaction?{transaction}:{})}),{request:req,capability:'catalog.product_types.delete',response:'no-content'});
 
     if (!deleted) {
       res.status(404).json([{ message: 'ProductType not found' }]);

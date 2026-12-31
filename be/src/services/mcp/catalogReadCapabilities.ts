@@ -6,12 +6,11 @@ import {read,query,noInput,positiveId as id,calendarDate as day,managerRoles,typ
 const catalogs=[
   ['channels','Channels','/api/channels'],['channel_commissions','Channels','/api/channelCommissions'],['channel_prices','Channels','/api/channelProductPrices'],
   ['product_prices','Products','/api/productPrices'],['product_addons','Products','/api/productAddons'],
-  ['currencies','Finance','/api/currencies'],
   ['venue_terms','Venues','/api/venueCompensationTerms'],['venue_rates','Venues','/api/venueCompensationTermRates'],
   ['review_platforms','Reviews','/api/reviewPlatforms'],['staff_types','Staff','/api/userTypes'],['shift_roles','Schedules','/api/shiftRoles'],
 ] as const;
 export const catalogReadCapabilities:Capability[]=[
-  ...catalogs.map(([name,module,path])=>read({name:`catalog.${name}`,module,description:`Read the existing ${name.replace(/_/g,' ')} catalog. Existing API permissions apply; does not create, edit or deactivate records.`,permission:'Existing authenticated catalog and product/account boundaries',...(name==='currencies'?{roles:['admin']}:{}),backend:`GET ${path}`,input:noInput,path:()=>path})),
+  ...catalogs.map(([name,module,path])=>read({name:`catalog.${name}`,module,description:`Read the existing ${name.replace(/_/g,' ')} catalog. Existing API permissions apply; does not create, edit or deactivate records.`,permission:'Existing authenticated catalog and product/account boundaries',backend:`GET ${path}`,input:noInput,path:()=>path})),
   read({name:'schedules.staff_by_departure_date',module:'Schedules',description:'Read the published/scheduled staff for an experience product and date.',permission:'Existing manager roles',roles:managerRoles,backend:'GET /api/schedules/shift-assignments/by-date-product',input:z.strictObject({date:day,productId:id}),path:p=>query('/api/schedules/shift-assignments/by-date-product',p)}),
   read({name:'tasks.templates',module:'Task Planner',description:'Read task templates, required evidence and configured task behaviour.',permission:'Existing task-manager roles',roles:managerRoles,backend:'GET /api/assistantManagerTasks/templates',input:z.strictObject({includeAssignments:z.boolean().default(false)}),path:p=>query('/api/assistantManagerTasks/templates',p)}),
   read({name:'tasks.logs',module:'Task Planner',description:'Read task logs for a date range and optional permitted assignee. Existing all/self access restrictions remain enforced.',permission:'Existing task-manager and log visibility policies',roles:managerRoles,backend:'GET /api/assistantManagerTasks/logs',input:z.strictObject({startDate:day,endDate:day,scope:z.enum(['all','self']).default('self'),userId:id.optional()}),path:p=>query('/api/assistantManagerTasks/logs',p)}),

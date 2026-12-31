@@ -3,6 +3,9 @@ import { DataType } from 'sequelize-typescript';
 import Currency from '../models/Currency.js';
 import CurrencyExchangeRate from '../models/CurrencyExchangeRate.js';
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
+import type {Transaction} from 'sequelize';
+import HttpError from '../errors/HttpError.js';
+import {mutateCurrency,previewCurrencyDeletion} from '../services/currencyMutationService.js';
 
 const CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
@@ -40,6 +43,7 @@ const recordExchangeRate = async (
   currency: Currency,
   request: Request,
   note?: string,
+  transaction?:Transaction,
 ): Promise<void> => {
   await CurrencyExchangeRate.create({
     currencyCode: currency.code,
@@ -48,7 +52,7 @@ const recordExchangeRate = async (
     source: 'manual',
     note: note || null,
     createdBy: actorId(request),
-  });
+  },transaction?{transaction}:{});
 };
 
 export const listCurrencies = async (_req: Request, res: Response): Promise<void> => {
@@ -69,41 +73,40 @@ export const createCurrency = async (req: Request, res: Response): Promise<void>
   try {
     const now = new Date();
     const payload = parseCurrencyPayload(req.body ?? {});
-    const created = await Currency.create({
-      ...payload,
-      lastRateUpdatedAt: now,
+    const created=await mutateCurrency(req,'create',payload.code,async(_currency,transaction)=>{
+      const currency=await Currency.create({...payload,lastRateUpdatedAt:now},{transaction});
+      await recordExchangeRate(currency,req,'Initial rate',transaction);
+      return currency;
     });
-    await recordExchangeRate(created, req, 'Initial rate');
     res.status(201).json(created);
   } catch (error) {
-    res.status(400).json({ message: (error as Error).message });
+    res.status(error instanceof HttpError?error.status:400).json({ message: (error as Error).message });
   }
 };
 
 export const updateCurrency = async (req: Request, res: Response): Promise<void> => {
   const code = normalizeCode(req.params.code);
-  const currency = await Currency.findByPk(code);
-  if (!currency) {
-    res.status(404).json({ message: 'Currency not found.' });
-    return;
-  }
   try {
-    const payload = parseCurrencyPayload({ ...req.body, code });
-    const previousRate = Number(currency.exchangeRateToPln);
-    const nextRate = Number(payload.exchangeRateToPln);
-    const rateChanged = Math.abs(previousRate - nextRate) > 0.000001;
-    await currency.update({
-      name: payload.name,
-      exchangeRateToPln: nextRate,
-      isActive: payload.isActive,
-      lastRateUpdatedAt: rateChanged ? new Date() : currency.lastRateUpdatedAt,
+    const updated=await mutateCurrency(req,'update',code,async(currency,transaction)=>{
+      if(!currency)throw new HttpError(404,'Currency not found.');
+      const payload = parseCurrencyPayload({ ...req.body, code });
+      const previousRate = Number(currency.exchangeRateToPln);
+      const nextRate = Number(payload.exchangeRateToPln);
+      const rateChanged = previousRate.toFixed(6) !== nextRate.toFixed(6);
+      await currency.update({
+        name: payload.name,
+        exchangeRateToPln: nextRate,
+        isActive: payload.isActive,
+        lastRateUpdatedAt: rateChanged ? new Date() : currency.lastRateUpdatedAt,
+      },{transaction});
+      if (rateChanged) {
+        await recordExchangeRate(currency, req, String(req.body?.note ?? '').trim().slice(0, 1000),transaction);
+      }
+      return currency;
     });
-    if (rateChanged) {
-      await recordExchangeRate(currency, req, String(req.body?.note ?? '').trim().slice(0, 1000));
-    }
-    res.json(currency);
+    res.json(updated);
   } catch (error) {
-    res.status(400).json({ message: (error as Error).message });
+    res.status(error instanceof HttpError?error.status:400).json({ message: (error as Error).message });
   }
 };
 
@@ -113,20 +116,38 @@ export const deleteCurrency = async (req: Request, res: Response): Promise<void>
     res.status(400).json({ message: 'PLN cannot be deleted.' });
     return;
   }
-  const deleted = await Currency.destroy({ where: { code } });
-  if (!deleted) {
-    res.status(404).json({ message: 'Currency not found.' });
-    return;
+  try{
+    await mutateCurrency(req,'delete',code,async(currency,transaction)=>{
+      if(!currency)throw new HttpError(404,'Currency not found.');
+      await currency.destroy({transaction});
+      return null;
+    });
+    res.status(204).send();
+  }catch(error){
+    res.status(error instanceof HttpError?error.status:500).json({message:(error as Error).message});
   }
-  res.status(204).send();
+};
+
+export const currencyDeletionPreview=async(req:Request,res:Response):Promise<void>=>{
+  try{res.json(await previewCurrencyDeletion(normalizeCode(req.params.code)));}
+  catch(error){res.status(error instanceof HttpError?error.status:500).json({message:(error as Error).message});}
 };
 
 export const listCurrencyExchangeRateHistory = async (req: Request, res: Response): Promise<void> => {
   const code = normalizeCode(req.params.code);
-  const data = await CurrencyExchangeRate.findAll({
-    where: { currencyCode: code },
-    order: [['effectiveAt', 'DESC'], ['id', 'DESC']],
-    limit: 200,
-  });
-  res.json({ data });
+  const parsePage=(value:unknown,fallback:number,min:number,max:number)=>{
+    if(value===undefined)return fallback;
+    if(typeof value!=='string'||!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<min||Number(value)>max)throw new HttpError(400,'Use a valid currency history page.');
+    return Number(value);
+  };
+  try{
+    const limit=parsePage(req.query.limit,200,1,200),offset=parsePage(req.query.offset,0,0,1000000);
+    const rows = await CurrencyExchangeRate.findAll({
+      where: { currencyCode: code },
+      order: [['effectiveAt', 'DESC'], ['id', 'DESC']],
+      limit:limit+1,offset,
+    });
+    const hasMore=rows.length>limit;
+    res.json({data:rows.slice(0,limit),limit,offset,hasMore,nextOffset:hasMore?offset+limit:null});
+  }catch(error){res.status(error instanceof HttpError?error.status:500).json({message:(error as Error).message});}
 };
