@@ -19,7 +19,7 @@ import User from '../models/User.js';
 import Product from '../models/Product.js';
 import { PartnerAffiliate, PartnerBooking, PartnerCredential, PartnerDelivery, PartnerEvent, PartnerMember, PartnerOffering, PartnerProfile, PartnerWebhook, PartnerAmendment } from '../models/Partner.js';
 import { upgradeAffiliateToPartner } from '../services/partners/partnerAffiliateService.js';
-import { enablePartnerTrackingLinks, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../services/partners/partnerTrackingLinkService.js';
+import { enablePartnerTrackingLinks, previewPartnerTrackingActivation, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../services/partners/partnerTrackingLinkService.js';
 import { partnerCustomerView, partnerRevenueView } from '../services/partners/partnerCustomerPrivacy.js';
 import { partnerSalesReport } from '../services/partners/partnerSalesReportService.js';
 import HttpError from '../errors/HttpError.js';
@@ -98,7 +98,10 @@ router.post('/affiliate-upgrades', route(async (req, res) => {
 }));
 
 router.post('/:partnerId/tracking-links/enable', route(async (req, res) => {
-  return res.json(await enablePartnerTrackingLinks(await resolvePartner(req, 'admin'), req.body));
+  return res.json(await enablePartnerTrackingLinks(await resolvePartner(req, 'admin'), req.body, getVerifiedMcpWriteContext(req, 'partners.enable_tracking')));
+}));
+router.post('/:partnerId/tracking-links/activation-preview', route(async (req, res) => {
+  return res.json(await previewPartnerTrackingActivation(await resolvePartner(req, 'admin'), req.body));
 }));
 router.get('/:partnerId/tracking-links', route(async (req, res) => {
   return res.json(await getPartnerTrackingLinks(await resolvePartner(req), req.query.userId));

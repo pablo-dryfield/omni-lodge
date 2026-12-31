@@ -845,3 +845,45 @@ in-flight account demotion, stored-data access revocation/restoration, native UI
 compatibility and transaction rollback. Its injected audit and receipt failures
 must leave business rows, event queues and receipts unchanged. No production
 business/provider mutation is claimed by this local verification.
+
+## Partner tracking eligibility and tag checks
+
+`partners.tracking_activation_preview` validates an exact existing login and
+partner company without writing an association or event. `partners.enable_tracking`
+uses that preview for human-approved activation under native company-wide
+administration. It requires an active, approved Partner/Affiliate login with an
+active owner/agent membership in the selected active company. Existing attribution
+to another company cannot be transferred. External partner owners, developers,
+agents, API credentials, previews and product-restricted management accounts do
+not acquire company-administration authority.
+
+Activation preserves the same login/account type, earlier attribution and saved
+booking/payment records. The durable association makes the existing partner portal
+the login's destination and applies the native agreement from its effective time.
+It does not create an actual tracking URL, invite a user or pay commission. The
+native event, any configured existing webhook queue entry and recovery receipt
+commit atomically. The receipt proves that database commit, not webhook delivery.
+A lost response recovers the association without another event. Missing receipts
+remain uncertain, and a new idempotency key cannot retry the same uncertain intent.
+
+Account/role/scope identity, target account and target role are locked before the
+partner. Membership, existing attribution and exact agreement/webhook revisions
+are checked under the transaction. This preserves the user-before-partner order
+and prevents a target-role/partner cycle with another owner's settings save.
+Retained activation previews and outcomes require current company-wide management
+access on every stored-data entry point, independently of execution eligibility.
+
+`partners.check_tracking_link` is a pure native availability/hint check for one
+source/medium/campaign combination. It preserves current enabled-account and own-
+link boundaries and hides other affiliates' identities, even for an administrator
+using the partner projection. A check does not reserve tags or save a link.
+Creating/editing tracking URLs, affiliate upgrades, binary photo downloads and
+remaining Partner payment/booking/integration workflows are still separate work.
+
+Disposable native-router tests cover pure reads, cross-company and role refusals,
+lost-response recovery, duplicate/uncertain-intent protection, membership/account/
+webhook changes after approval, existing foreign attribution, audit and receipt
+rollback, current actor demotion, account/target-role lock fencing, management
+identity, retained-history revocation/restoration and native UI compatibility.
+Booking/payment/order/notification/credential records stay unchanged. These tests
+do not establish a production human-approved write or provider delivery.

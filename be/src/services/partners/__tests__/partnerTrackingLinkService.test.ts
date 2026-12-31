@@ -6,6 +6,8 @@ jest.mock('../../../models/Partner.js', () => ({
   PartnerMember: { findOne: jest.fn() }, PartnerProfile: { findByPk: jest.fn() },
 }));
 jest.mock('../partnerEvents.js', () => ({ partnerEvent: jest.fn() }));
+jest.mock('../partnerMutationGuard.js', () => ({ lockPartnerAccountAuthority: jest.fn() }));
+jest.mock('../partnerSalesPageSettings.js', () => ({ partnerSettingsSource: jest.fn() }));
 jest.mock('../../affiliateLinkService.js', () => ({ getAffiliateLinkChoices: jest.fn(), getAffiliateLinks: jest.fn(), checkAffiliateLink: jest.fn(), saveAffiliateLink: jest.fn() }));
 import sequelize from '../../../config/database';
 import User from '../../../models/User';
@@ -13,12 +15,14 @@ import UserType from '../../../models/UserType';
 import { PartnerAffiliate, PartnerMember, PartnerProfile } from '../../../models/Partner';
 import { getAffiliateLinkChoices, getAffiliateLinks, checkAffiliateLink, saveAffiliateLink } from '../../affiliateLinkService';
 import { partnerEvent } from '../partnerEvents';
+import { lockPartnerAccountAuthority } from '../partnerMutationGuard';
+import { partnerSettingsSource } from '../partnerSalesPageSettings';
 import { enablePartnerTrackingLinks, getPartnerLinkChoices, getPartnerTrackingLinks, checkPartnerTrackingLink, savePartnerTrackingLink } from '../partnerTrackingLinkService';
 import type { PartnerContext } from '../partnerAccess';
 import { defaultAgreement } from '../partnerPolicy';
 
-const transaction = { LOCK: { UPDATE: 'UPDATE' } };
-const partner = { id: 9, status: 'active', version: 3, agreement: { ...defaultAgreement, productIds: [28], commissionPercent: 20 } };
+const transaction = { LOCK: { UPDATE: 'UPDATE', SHARE: 'SHARE' } };
+const partner = { id: 9, name: 'Synthetic partner', status: 'active', version: 3, agreement: { ...defaultAgreement, productIds: [28], commissionPercent: 20 } };
 const admin = { partner, admin: true, actorId: 1, role: 'administrator', scopes: null } as PartnerContext;
 const external = { ...admin, admin: false, actorId: 7, role: 'owner' };
 const input = { userId: 7, version: 3, reason: 'Enable referral sales' };
@@ -27,10 +31,12 @@ const link = { userId: 7, partnerId: 9, effectiveAt: new Date('2026-12-15T12:00:
 beforeEach(() => {
   jest.resetAllMocks();
   (sequelize.transaction as jest.Mock).mockImplementation(callback => callback(transaction));
-  (User.findByPk as jest.Mock).mockResolvedValue({ id: 7, userTypeId: 4, status: true, approved: true });
-  (UserType.findByPk as jest.Mock).mockResolvedValue({ slug: 'partner' });
+  (User.findByPk as jest.Mock).mockResolvedValue({ id: 7, firstName: 'Synthetic', lastName: 'login', email: 'synthetic@example.invalid', userTypeId: 4, status: true, approved: true });
+  (UserType.findByPk as jest.Mock).mockResolvedValue({ slug: 'partner', status: true });
+  (lockPartnerAccountAuthority as jest.Mock).mockResolvedValue([{ id: 1, userTypeId: 1, status: true, approved: true }, { id: 7, userTypeId: 4, status: true, approved: true }]);
+  (partnerSettingsSource as jest.Mock).mockResolvedValue({ webhook: { active: false, origin: null }, sourceDigest: 'a'.repeat(64) });
   (PartnerProfile.findByPk as jest.Mock).mockResolvedValue(partner);
-  (PartnerMember.findOne as jest.Mock).mockResolvedValue({ role: 'owner', active: true });
+  (PartnerMember.findOne as jest.Mock).mockResolvedValue({ id: 11, role: 'owner', active: true });
   (PartnerAffiliate.findOne as jest.Mock).mockResolvedValue(null);
   (getAffiliateLinks as jest.Mock).mockResolvedValue({ currentUserId: 7, links: [{ userId: 7 }] });
   (checkAffiliateLink as jest.Mock).mockResolvedValue({ available: false, conflictCount: 1, conflicts: [{ userId: 99 }] });
@@ -41,7 +47,8 @@ it('enables referral attribution on the existing Partner login and snapshots its
   expect(result).toMatchObject({ userId: 7, partnerId: 9, alreadyEnabled: false });
   expect(PartnerAffiliate.create).toHaveBeenCalledWith({ userId: 7, partnerId: 9, effectiveAt: expect.any(Date), createdBy: 1 }, { transaction });
   expect(partnerEvent).toHaveBeenCalledWith(9, 'tracking_links.enabled', expect.objectContaining({ userId: 7, agreement: partner.agreement, reason: input.reason }), 1, null, transaction);
-  expect(User.findByPk).toHaveBeenCalledWith(7, { transaction, lock: transaction.LOCK.UPDATE });
+  expect(lockPartnerAccountAuthority).toHaveBeenCalledWith(admin, transaction, undefined, [7]);
+  expect(UserType.findByPk).toHaveBeenCalledWith(4, { transaction, lock: transaction.LOCK.SHARE });
 });
 it('reuses an existing attribution identity without duplicating history', async () => {
   (PartnerAffiliate.findOne as jest.Mock).mockResolvedValue(link);
@@ -65,7 +72,7 @@ it('rejects stale configuration and ineligible member roles', async () => {
   await expect(enablePartnerTrackingLinks(admin, { ...input, version: 2 })).rejects.toMatchObject({ status: 409 });
   (PartnerMember.findOne as jest.Mock).mockResolvedValue({ role: 'developer' });
   await expect(enablePartnerTrackingLinks(admin, input)).rejects.toMatchObject({ status: 400 });
-  (UserType.findByPk as jest.Mock).mockResolvedValue({ slug: 'manager' });
+  (UserType.findByPk as jest.Mock).mockResolvedValue({ slug: 'manager', status: true });
   await expect(enablePartnerTrackingLinks(admin, input)).rejects.toMatchObject({ status: 400 });
   expect(PartnerAffiliate.create).not.toHaveBeenCalled();
 });
