@@ -1,9 +1,12 @@
 import { useCounterDepartureOptions } from '../hooks/useCounterDepartureOptions';
 import { useCounterEventRouting } from '../hooks/useCounterEventRouting';
+import { isCounterAdministratorRole } from '../utils/counterManagerRoles';
+import CounterSummaryCustomerCard from '../components/counters/CounterSummaryCustomerCard';
 import WristbandBadge from '../components/counters/WristbandBadge';
+import EventCapacitySummary from '../components/counters/EventCapacitySummary';
+import ReassignWristband from '../components/counters/ReassignWristband';
 import HeldWristbands from '../components/counters/HeldWristbands';
-import WristbandNotice,{type WristbandNoticeValue} from '../components/counters/WristbandNotice';
-import { partnerCashOnArrival, reservationChannelId, walkInReservationBaseline } from '../utils/reservationChannel';
+import { partnerCashOnArrival, reservationChannelId, reservationChannelIds, walkInReservationBaseline } from '../utils/reservationChannel';
 import BookingBalancePayment from '../components/counters/BookingBalancePayment';
 import type {BalanceState} from '../api/bookingBalance';
 import { buildWalkInSummary, formatWalkInSummaryNotes, staffRowsFromNotes } from '../utils/walkInSummary';
@@ -2094,6 +2097,9 @@ const Counters = (props: GenericPageProps) => {
     if (loggedUserId == null) {
       return false;
     }
+    if (catalog.managers.some(manager=>manager.id===loggedUserId&&isCounterAdministratorRole(manager.userTypeSlug))) {
+      return true;
+    }
     if (managerUserIdSet.size > 0) {
       return managerUserIdSet.has(loggedUserId);
     }
@@ -2126,13 +2132,11 @@ const Counters = (props: GenericPageProps) => {
   const [counterPage, setCounterPage] = useState(1);
   const [counterPageSize, setCounterPageSize] = useState(10);
   const [modalMode, setModalMode] = useState<'create' | 'update' | null>(null);
-  const eventRouting = useCounterEventRouting(registry.counter?.counter.id ?? null, modalMode !== null, loggedUserId);
-  const {reserve:reserveEventWristband,getReservedRevision:getWristbandRevision,getReservedAssignment:getWristbandAssignment}=eventRouting;
-  const [wristbandNotice,setWristbandNotice]=useState<WristbandNoticeValue|null>(null);
-  useEffect(()=>{setWristbandNotice(null);},[loggedUserId,registry.counter?.counter.id,modalMode]);
   const [activeRegistryStep, setActiveRegistryStep] = useState<RegistryStep>(
     requestedStep ?? 'details',
   );
+  const eventRouting = useCounterEventRouting(registry.counter?.counter.id ?? null, modalMode !== null && (activeRegistryStep === 'reservations' || activeRegistryStep === 'summary'), loggedUserId, activeRegistryStep === 'reservations');
+  const {validateDraftAssignment,getReservedRevision:getWristbandRevision,refresh:refreshEventRouting}=eventRouting;
   const [confirmingMetrics, setConfirmingMetrics] = useState(false);
   const [ensuringCounter, setEnsuringCounter] = useState(false);
   const [pendingProductId, setPendingProductId] = useState<number | null>(null);
@@ -2278,11 +2282,9 @@ const Counters = (props: GenericPageProps) => {
       }));
       setOnlineReservationsNotice(null);
       setOnlineReservationsError(null);
-      const assigned=getWristbandAssignment(bookingId);
-      if(assigned&&getOrderAttendedTotal(nextOrder)>getOrderAttendedTotal(order))setWristbandNotice({assignment:assigned,customerName:order.customerName??''});
       return nextOrder;
     },
-    [getWristbandRevision,getWristbandAssignment],
+    [getWristbandRevision],
   );
   const applyAddonRefundActionResult = useCallback((bookingId: number, result: AddonRefundActionResponse) => {
     setOnlineReservationOrders((prev) =>
@@ -2663,7 +2665,7 @@ const Counters = (props: GenericPageProps) => {
         });
       });
       allCatalogUsers.forEach((user) => {
-        if (managerUserIdSet.has(user.id)) {
+        if (managerUserIdSet.has(user.id)||isCounterAdministratorRole(user.userTypeSlug)) {
           map.set(user.id, user);
         }
       });
@@ -4717,18 +4719,30 @@ useEffect(() => {
   const hasDirtyMetrics = dirtyMetricCount > 0;
   const walkInChannelIdSet = useMemo(() => new Set(walkInChannelIds), [walkInChannelIds]);
 
+  const onlineChannelIdByPlatform = useMemo(() => {
+    const map = new Map<string, number>();
+    registry.channels.forEach((channel) => {
+      const key = normalizePlatformLookupKey(channel.name);
+      const normalizedName = (channel.name ?? '').trim().toLowerCase();
+      const isWalkInChannel = normalizedName === WALK_IN_CHANNEL_SLUG;
+      if (!key || isWalkInChannel || isCashPaymentChannel(channel)) return;
+      map.set(key, channel.id);
+    });
+    return map;
+  }, [registry.channels]);
+
   const effectiveSelectedChannelIds = useMemo<number[]>(() => {
     const base =
       selectedChannelIds.length > 0 ? selectedChannelIds : savedPlatformChannelIds;
     const combined = new Set<number>(base);
-    onlineReservationOrders.forEach(order => { const id = Number(order.rawData?.channelId); if (Number.isSafeInteger(id) && id > 0 && registry.channels.some(channel => channel.id === id)) combined.add(id); });
+    reservationChannelIds(onlineReservationOrders,onlineChannelIdByPlatform,new Set(registry.channels.map(channel=>channel.id))).forEach(id=>combined.add(id));
     channelIdsWithAnyData.forEach((id) => {
       if (!walkInChannelIdSet.has(id)) {
         combined.add(id);
       }
     });
     return Array.from(combined);
-  }, [channelIdsWithAnyData, savedPlatformChannelIds, selectedChannelIds, walkInChannelIdSet, onlineReservationOrders, registry.channels]);
+  }, [channelIdsWithAnyData, savedPlatformChannelIds, selectedChannelIds, walkInChannelIdSet, onlineReservationOrders, onlineChannelIdByPlatform, registry.channels]);
 
   const effectiveAfterCutoffIds = useMemo<number[]>(() => {
     const base =
@@ -4780,20 +4794,6 @@ useEffect(() => {
       return changed ? Array.from(merged) : prev;
     });
   }, [autoAfterCutoffChannelIds]);
-
-  const onlineChannelIdByPlatform = useMemo(() => {
-    const map = new Map<string, number>();
-    registry.channels.forEach((channel) => {
-      const key = normalizePlatformLookupKey(channel.name);
-      const normalizedName = (channel.name ?? '').trim().toLowerCase();
-      const isWalkInChannel = normalizedName === WALK_IN_CHANNEL_SLUG;
-      if (!key || isWalkInChannel || isCashPaymentChannel(channel)) {
-        return;
-      }
-      map.set(key, channel.id);
-    });
-    return map;
-  }, [registry.channels]);
 
   const resolveBookingCashCollection = useCallback(
     (
@@ -5321,6 +5321,7 @@ useEffect(() => {
     setOnlineReservationsError(null);
     try {
       await axiosInstance.post('/bookings/ingest-emails', {}, { withCredentials: true });
+      await refreshEventRouting();
       setOnlineReservationsRefreshToken((prev) => prev + 1);
     } catch (error) {
       const message =
@@ -5333,7 +5334,7 @@ useEffect(() => {
     } finally {
       setOnlineReservationsSyncing(false);
     }
-  }, [onlineReservationsLoading, onlineReservationsSyncing, syncingPendingAttendance]);
+  }, [onlineReservationsLoading, onlineReservationsSyncing, syncingPendingAttendance, refreshEventRouting]);
 
   const onlineReservationsScoped = useMemo(() => {
     const scoped = onlineReservationOrders.filter((order) => {
@@ -5433,17 +5434,14 @@ useEffect(() => {
     });
   }, [onlineReservationsByAttendanceView, onlineReservationsSearch, scannedBookingId]);
 
-  const reserveReservationWristband = useCallback(async (order: UnifiedOrder) => {
+  const canStageReservationWristband = useCallback((order: UnifiedOrder) => {
     const bookingId=getOrderBookingId(order);
     if(!bookingId){setOnlineReservationsError('Booking ID is missing for this reservation.');return false;}
-    if(!(await reserveEventWristband(bookingId)))return false;
-    const revision=getWristbandRevision(bookingId);
-    setPendingBookingAttendanceById(previous=>previous[bookingId]?{...previous,[bookingId]:{...previous[bookingId],wristbandRevision:revision}}:previous);
-    return true;
-  },[reserveEventWristband,getWristbandRevision]);
+    return validateDraftAssignment(bookingId,pendingBookingAttendanceById[bookingId]?.wristbandRevision);
+  },[validateDraftAssignment,pendingBookingAttendanceById]);
   const handleBookingFullCheckIn = useCallback(
-    async (order: UnifiedOrder) => {
-      if (!(await reserveReservationWristband(order))) return;
+    (order: UnifiedOrder) => {
+      if (!canStageReservationWristband(order)) return;
       const current = getOrderAttendedTotal(order);
       const allowance = getOrderEntryAllowance(order);
       const target = current + allowance;
@@ -5484,7 +5482,7 @@ useEffect(() => {
         }
       }
     },
-    [applyBookingAttendanceLocally, resolveBookingCashCollection, stageBookingCashCollection, reserveReservationWristband],
+    [applyBookingAttendanceLocally, resolveBookingCashCollection, stageBookingCashCollection, canStageReservationWristband],
   );
 
   const closePartialCheckInEditor = useCallback(() => {
@@ -5498,13 +5496,13 @@ useEffect(() => {
   }, []);
 
   const openPartialCheckInEditor = useCallback(
-    async (order: UnifiedOrder) => {
+    (order: UnifiedOrder) => {
       const bookingId = getOrderBookingId(order);
       if (!bookingId) {
         setOnlineReservationsError('Booking ID is missing for this reservation.');
         return;
       }
-      if (!(await reserveReservationWristband(order))) return;
+      if (!canStageReservationWristband(order)) return;
       const peopleMax = Math.max(0, getOrderAttendedTotal(order) + getOrderEntryAllowance(order));
       const purchasedExtras: OrderExtras = {
         cocktails: Math.max(0, Math.round(Number(order.extras?.cocktails ?? 0) || 0)),
@@ -5521,6 +5519,7 @@ useEffect(() => {
         currentAttendedExtras.tshirts > 0 ||
         currentAttendedExtras.photos > 0;
       const nextDraft: StagedBookingAttendance = {
+        wristbandRevision: pendingBookingAttendanceById[bookingId]?.wristbandRevision ?? getWristbandRevision(bookingId),
         attendedTotal: hasExistingAttendance ? Math.min(currentAttendedTotal, peopleMax) : peopleMax,
         attendedExtras: hasExistingAttendance
           ? {
@@ -5550,7 +5549,7 @@ useEffect(() => {
       setPartialCheckInRefundState(createDefaultPartialCheckInRefundState());
       setOnlineReservationsError(null);
     },
-    [pendingBookingAttendanceById, reserveReservationWristband],
+    [pendingBookingAttendanceById, canStageReservationWristband, getWristbandRevision],
   );
 
   const handlePartialEditorPeopleAdjust = useCallback(
@@ -5631,6 +5630,7 @@ useEffect(() => {
         ? onlineReservationOrders.find((entry) => getOrderBookingId(entry) === bookingId) ?? partialCheckInEditorOrder
         : partialCheckInEditorOrder);
     const applied = applyBookingAttendanceLocally(sourceOrder, {
+      wristbandRevision: partialCheckInEditorDraft.wristbandRevision,
       attendedTotal: partialCheckInEditorDraft.attendedTotal,
       attendedExtras: partialCheckInEditorDraft.attendedExtras,
       attendedTshirtSizes: partialCheckInEditorDraft.attendedTshirtSizes,
@@ -5663,6 +5663,7 @@ useEffect(() => {
         isXperiencePolandCashArrivalOrder(sourceOrder) &&
         Math.max(0, Math.round(Number(partialCheckInEditorDraft.attendedTotal) || 0)) <= 0;
       const payload: BookingAttendancePatchPayload = {
+        wristbandRevision: partialCheckInEditorDraft.wristbandRevision,
         attendedTotal: partialCheckInEditorDraft.attendedTotal,
         attendedExtras: partialCheckInEditorDraft.attendedExtras,
         attendedTshirtSizes: partialCheckInEditorDraft.attendedTshirtSizes,
@@ -6897,7 +6898,7 @@ useEffect(() => {
       const statusToCommit =
         statusCandidate && statusCandidate !== counterStatus ? statusCandidate : undefined;
       const attendanceUpdates =
-        (options.attendanceUpdates ?? (staffFreeChanges ? Object.entries(pendingBookingAttendanceById).map(([id, staged]) => ({ bookingId: Number(id), ...staged })) : []))?.filter(
+        (options.attendanceUpdates ?? Object.entries(pendingBookingAttendanceById).map(([id, staged]) => ({ bookingId: Number(id), ...staged })))?.filter(
           (row) => Number.isFinite(row.bookingId) && row.bookingId > 0,
         ) ?? [];
 
@@ -7495,7 +7496,7 @@ useEffect(() => {
           return;
         }
 
-        setAndPersistCounterStep(nextStep);
+        await handleReturnToSetup();
       })();
     },
     [
@@ -7504,8 +7505,8 @@ useEffect(() => {
       handleProceedToReservationsFromSetup,
       handleProceedToReservations,
       handleProceedToSummary,
+      handleReturnToSetup,
       hasCounter,
-      setAndPersistCounterStep,
     ],
   );
 
@@ -7856,8 +7857,7 @@ useEffect(() => {
                 {eventRouting.error && <Alert severity="error">{eventRouting.error}</Alert>}
                 {eventRouting.data && <Stack spacing={0.75} alignItems="center">
                   <Stack direction="row" flexWrap="wrap" justifyContent="center" gap={1}>
-                    {eventRouting.data.departures.map(d=><Chip key={d.time} label={`${d.time} · ${d.guests} guests`} />)}
-                    {eventRouting.data.routes.map(r=><Chip key={r.key} label={[r.name,(r.capacity===null?String(r.reserved):`${r.reserved} / ${r.capacity}`)+' reserved'].join(' · ')} color={r.capacity!==null&&r.reserved>r.capacity?'error':'default'} />)}
+                    <EventCapacitySummary routes={eventRouting.data.routes} departure={registry.counter?.counter.departureTime ?? null} />
                   </Stack>
                   {eventRouting.data.unresolved.length>0&&<Alert severity="warning">{eventRouting.data.unresolved.length} reservations need their departure checked before wristband assignment.</Alert>}
                   {counterId!==null&&<HeldWristbands counterId={counterId} reservations={eventRouting.data.heldReservations??[]} canManage={['admin','administrator','owner','manager','assistantmanager'].includes(balanceRole)}/>}
@@ -7943,6 +7943,10 @@ useEffect(() => {
                               borderRadius: 1.25,
                               backgroundColor: (theme) =>
                                 theme.palette.mode === 'light' ? 'rgba(0, 0, 0, 0.02)' : 'rgba(255, 255, 255, 0.04)',
+                              ...(wristband?.assignment && /^#[0-9a-f]{6}$/i.test(wristband.assignment.colour.hex) ? {
+                                borderColor: wristband.assignment.colour.hex,
+                                backgroundColor: `${wristband.assignment.colour.hex}22`,
+                              } : {}),
                               boxShadow: (theme) =>
                                 theme.palette.mode === 'light'
                                   ? '0 1px 2px rgba(0, 0, 0, 0.08)'
@@ -7987,7 +7991,7 @@ useEffect(() => {
                                     <Chip size="small" label={isAddonOnlyOrder ? 'Add-on upgrade' : `${currentAttended}/${maxAttended}`} />
                                   </Stack>
                                 </Box>
-                                {wristband && <WristbandBadge assignment={wristband.assignment} needsReview={wristband.needsReview} />}
+                                {wristband && <WristbandBadge assignment={wristband.assignment} needsReview={wristband.needsReview} action={counterId!==null&&wristband.assignment&&<ReassignWristband counterId={counterId} bookingId={bookingId!} customerName={order.customerName||'Guest'} guests={wristband.guests} departure={wristband.departure} attended={currentAttended} assignment={wristband.assignment} needsReview={wristband.needsReview} routes={eventRouting.data?.routes??[]} fixedRoute={eventRouting.data?.departureRoutes?.[wristband.departure??'']} canManage={['admin','administrator','owner','manager','assistantmanager'].includes(balanceRole)} onChanged={eventRouting.refresh}/>}/>}
                                 {hasAddonCounters && (
                                   <Stack
                                     direction="row"
@@ -9840,7 +9844,6 @@ type SummaryRowOptions = {
           </Button>}
         </DialogActions>
       </Dialog>
-      <WristbandNotice value={wristbandNotice} onClose={()=>setWristbandNotice(null)}/>
       <Dialog
         open={Boolean(partialCheckInEditorOrder && partialCheckInEditorDraft)}
         onClose={closePartialCheckInEditor}
@@ -10277,10 +10280,9 @@ type SummaryRowOptions = {
                   const phoneRevealed = revealedCustomerPhoneKeys.has(revealKey);
 
                   return (
-                    <Stack
+                    <CounterSummaryCustomerCard
                       key={`attended-${order.id}-${order.platformBookingId}`}
-                      spacing={0.75}
-                      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.25 }}
+                      assignment={eventRouting.getReservedAssignment(getOrderBookingId(order)??0)}
                     >
                       <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
                         <Typography variant="subtitle2" fontWeight={700}>
@@ -10354,7 +10356,7 @@ type SummaryRowOptions = {
                           Email
                         </Button>
                       </Stack>
-                    </Stack>
+                    </CounterSummaryCustomerCard>
                   );
                 })}
               </Stack>
@@ -10408,10 +10410,9 @@ type SummaryRowOptions = {
                 const phoneRevealed = revealedCustomerPhoneKeys.has(revealKey);
 
                 return (
-                  <Stack
+                  <CounterSummaryCustomerCard
                     key={`no-show-${order.id}-${order.platformBookingId}`}
-                    spacing={0.75}
-                    sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.25 }}
+                    assignment={eventRouting.getReservedAssignment(getOrderBookingId(order)??0)}
                   >
                     <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
                       <Typography variant="subtitle2" fontWeight={700}>
@@ -10489,7 +10490,7 @@ type SummaryRowOptions = {
                         Email
                       </Button>
                     </Stack>
-                  </Stack>
+                  </CounterSummaryCustomerCard>
                 );
               })}
             </Stack>
@@ -10542,10 +10543,9 @@ type SummaryRowOptions = {
                   const phoneRevealed = revealedCustomerPhoneKeys.has(revealKey);
 
                   return (
-                    <Stack
+                    <CounterSummaryCustomerCard
                       key={`addon-booking-${order.id}-${order.platformBookingId}`}
-                      spacing={0.75}
-                      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.25 }}
+                      assignment={eventRouting.getReservedAssignment(getOrderBookingId(order)??0)}
                     >
                       <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
                         <Typography variant="subtitle2" fontWeight={700}>
@@ -10629,7 +10629,7 @@ type SummaryRowOptions = {
                           onRectified={applyCounterAddonRefundResult}
                         />
                       )}
-                    </Stack>
+                    </CounterSummaryCustomerCard>
                   );
                 })
               )}

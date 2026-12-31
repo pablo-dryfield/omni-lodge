@@ -636,3 +636,35 @@ describe('read-only counter snapshots', () => {
     expect(ensure).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('counter manager account roles',()=>{
+  afterEach(()=>jest.restoreAllMocks());
+  const methods=CounterRegistryService as unknown as {buildContext:(...args:unknown[])=>Promise<unknown>;buildPayload:(context:unknown)=>unknown};
+  function fixture(slug:string,currentManager=5){
+    jest.clearAllMocks();
+    const counter={id:800,userId:currentManager,status:'reservations',set:jest.fn(),save:jest.fn(async()=>{})};
+    counter.set.mockImplementation((values:object)=>Object.assign(counter,values));
+    jest.spyOn(CounterRegistryService,'loadCounterById').mockResolvedValue(counter as never);
+    jest.spyOn(CounterRegistryService,'loadUser').mockResolvedValue({id:5,role:{slug}} as never);
+    jest.spyOn(methods,'buildContext').mockResolvedValue({counter});
+    jest.spyOn(methods,'buildPayload').mockImplementation(context=>context);
+    mockCounterFindByPk.mockResolvedValue(counter);
+    mockTransaction.mockImplementation(async(callback:(transaction:object)=>unknown)=>callback({LOCK:{UPDATE:'UPDATE'}}));
+    return counter;
+  }
+  it.each(['admin','administrator','Administrator','owner','manager','assistant-manager'])('accepts %s when reopening the saved manager',async slug=>{
+    fixture(slug);
+    await expect(CounterRegistryService.updateCounterMetadata(800,{userId:5},1)).resolves.toBeDefined();
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+  it('can change an existing counter manager to an administrator through the native save',async()=>{
+    const counter=fixture('administrator',2);
+    await CounterRegistryService.updateCounterMetadata(800,{userId:5},1);
+    expect(counter.set).toHaveBeenCalledWith({userId:5});expect(counter.save).toHaveBeenCalledTimes(1);
+  });
+  it.each(['partner','affiliate','volunteer','pub-crawl-guide'])('keeps %s ineligible for manager metadata changes',async slug=>{
+    fixture(slug,2);
+    await expect(CounterRegistryService.updateCounterMetadata(800,{userId:5},1)).rejects.toThrow('Counter manager must be');
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+});

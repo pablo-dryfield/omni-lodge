@@ -1,8 +1,9 @@
 import express, { Router } from 'express';
-import { readCounterEventRouting, reserveCounterEventRoute, releaseReservedWristbands,readEventOverview } from '../controllers/eventRoutingController.js';
+import { readCounterEventRouting, reserveCounterEventRoute, releaseReservedWristbands,readEventOverview,reviewEventPreparation,prepareEventRoutes } from '../controllers/eventRoutingController.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import {
   createOrLoadCounter,
+  previewCounterCreation,
   upsertCounterSetup,
   getCounterByDate,
   getCounterDepartures,
@@ -23,6 +24,8 @@ const router: Router = express.Router();
 const staffFreeRoles = requireRoles(['admin', 'administrator', 'owner', 'manager', 'assistant-manager']);
 
 router.get('/:id/event-routing', authMiddleware, requireCounterProductScope, readCounterEventRouting);
+router.get('/:id/event-routing/preparation', authMiddleware, requireCounterProductScope, reviewEventPreparation);
+router.post('/:id/event-routing/prepare', authMiddleware, requireCounterProductScope, prepareEventRoutes);
 router.post('/:id/event-routing/:bookingId', authMiddleware, requireCounterProductScope,
   (req,res,next)=>req.body?.routeKey!==undefined?staffFreeRoles(req,res,next):next(), reserveCounterEventRoute);
 router.delete('/:id/event-routing/:bookingId', authMiddleware, requireCounterProductScope, staffFreeRoles, releaseReservedWristbands);
@@ -33,6 +36,7 @@ router.post('/:id/staff-free-entries', authMiddleware, requireCounterProductScop
 router.post('/:id/staff-free-entries/:entryId/cancel', authMiddleware, requireCounterProductScope, staffFreeRoles, removeStaffFreeEntry);
 
 router.post('/', authMiddleware, createOrLoadCounter);
+router.post('/creation-preview', authMiddleware, previewCounterCreation);
 router.post('/setup', authMiddleware, upsertCounterSetup);
 router.get('/', authMiddleware, getCounterByDate);
 router.get('/departure-options', authMiddleware, getCounterDepartures);

@@ -17011,6 +17011,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/counterRoutes.ts",
+      "key": "endpoint:be/src/routes/counterRoutes.ts:beb0136ff85f59e0231f",
+      "detail": {
+        "method": "GET",
+        "path": "/:id/event-routing/preparation",
+        "paths": [
+          "/api/counters/:id/event-routing/preparation"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireCounterProductScope",
+          "reviewEventPreparation"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/counterRoutes.ts",
       "key": "endpoint:be/src/routes/counterRoutes.ts:dc56c3430156a487e2e9",
       "detail": {
         "method": "GET",
@@ -17041,6 +17071,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/counterRoutes.ts",
+      "key": "endpoint:be/src/routes/counterRoutes.ts:e05f8163e0da1c99dd4c",
+      "detail": {
+        "method": "POST",
+        "path": "/:id/event-routing/prepare",
+        "paths": [
+          "/api/counters/:id/event-routing/prepare"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "requireCounterProductScope",
+          "prepareEventRoutes"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/counterRoutes.ts",
       "key": "endpoint:be/src/routes/counterRoutes.ts:e496daf99fa3d4837e79",
       "detail": {
         "method": "GET",
@@ -17065,6 +17125,35 @@
       "classification": "eligible",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/counterRoutes.ts",
+      "key": "endpoint:be/src/routes/counterRoutes.ts:f7e35bfe7a445a29f58a",
+      "detail": {
+        "method": "POST",
+        "path": "/creation-preview",
+        "paths": [
+          "/api/counters/creation-preview"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "previewCounterCreation"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
     },
     {
@@ -101557,6 +101646,149 @@
     },
     {
       "kind": "ui",
+      "file": "ui/src/components/counters/ReassignWristband.tsx",
+      "key": "ui:ui/src/components/counters/ReassignWristband.tsx:4910244137dfd19a98ae",
+      "detail": {
+        "component": "ReassignWristband",
+        "tag": "IconButton",
+        "attributes": {
+          "size": "small",
+          "aria-label": "Reassign colour for {props.customerName}",
+          "disabled": {
+            "expression": "PrefixUnaryExpression",
+            "calls": []
+          },
+          "onClick": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "setConfirmed",
+              "setError",
+              "setOpen",
+              "setReason",
+              "setReview",
+              "setRouteKey",
+              "some"
+            ]
+          }
+        },
+        "handler": {
+          "expression": "ArrowFunction",
+          "calls": [
+            "setConfirmed",
+            "setError",
+            "setOpen",
+            "setReason",
+            "setReview",
+            "setRouteKey",
+            "some"
+          ]
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
+      "file": "ui/src/components/counters/ReassignWristband.tsx",
+      "key": "ui:ui/src/components/counters/ReassignWristband.tsx:5b9ab4186ec7136e37d1",
+      "detail": {
+        "component": "ReassignWristband",
+        "tag": "Button",
+        "attributes": {
+          "onClick": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "setOpen"
+            ]
+          },
+          "disabled": {
+            "expression": "saving",
+            "calls": []
+          }
+        },
+        "handler": {
+          "expression": "ArrowFunction",
+          "calls": [
+            "setOpen"
+          ]
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
+      "file": "ui/src/components/counters/ReassignWristband.tsx",
+      "key": "ui:ui/src/components/counters/ReassignWristband.tsx:9b3d02bfd2cdbb3330b9",
+      "detail": {
+        "component": "ReassignWristband",
+        "tag": "Button",
+        "attributes": {
+          "variant": "contained",
+          "onClick": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "save"
+            ]
+          },
+          "disabled": {
+            "expression": "BinaryExpression",
+            "calls": [
+              "trim"
+            ]
+          }
+        },
+        "handler": {
+          "expression": "ArrowFunction",
+          "calls": [
+            "save"
+          ]
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
+      "file": "ui/src/components/counters/ReassignWristband.tsx",
+      "key": "ui:ui/src/components/counters/ReassignWristband.tsx:eb7cf752b55729ed13ad",
+      "detail": {
+        "component": "ReassignWristband",
+        "tag": "Checkbox",
+        "attributes": {
+          "checked": {
+            "expression": "confirmed",
+            "calls": []
+          },
+          "onChange": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "setConfirmed"
+            ]
+          },
+          "disabled": {
+            "expression": "saving",
+            "calls": []
+          }
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
       "file": "ui/src/components/counters/ReservationSearch.tsx",
       "key": "ui:ui/src/components/counters/ReservationSearch.tsx:23f7c6e21973b0664d3a",
       "detail": {
@@ -102437,31 +102669,6 @@
             "onFreeChange",
             "setRemove"
           ]
-        }
-      },
-      "count": 1,
-      "classification": "ui-only",
-      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
-      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
-      "status": "inventoried; semantic mapping pending"
-    },
-    {
-      "kind": "ui",
-      "file": "ui/src/components/counters/WristbandNotice.tsx",
-      "key": "ui:ui/src/components/counters/WristbandNotice.tsx:1d37c2f83965312b212d",
-      "detail": {
-        "component": "WristbandNotice",
-        "tag": "Button",
-        "attributes": {
-          "variant": "contained",
-          "onClick": {
-            "expression": "onClose",
-            "calls": []
-          }
-        },
-        "handler": {
-          "expression": "onClose",
-          "calls": []
         }
       },
       "count": 1,
@@ -106090,6 +106297,33 @@
             "onBooking",
             "onClose"
           ]
+        }
+      },
+      "count": 1,
+      "classification": "ui-only",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "ui",
+      "file": "ui/src/components/messageCenter/Automations.tsx",
+      "key": "ui:ui/src/components/messageCenter/Automations.tsx:53100e119a391fe3c1a8",
+      "detail": {
+        "component": "RuleEditor",
+        "tag": "Switch",
+        "attributes": {
+          "label": "Include booking QR code",
+          "checked": {
+            "expression": "BinaryExpression",
+            "calls": []
+          },
+          "onChange": {
+            "expression": "ArrowFunction",
+            "calls": [
+              "setDefinition"
+            ]
+          }
         }
       },
       "count": 1,

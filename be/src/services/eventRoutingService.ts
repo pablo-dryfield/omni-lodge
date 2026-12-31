@@ -13,24 +13,26 @@ import { getConfigValue, refreshConfigCacheKeys } from './configService.js';
 import { bookingMatchesCounterDeparture } from './counterDepartureScope.js';
 import {counterDepartureTimeZone} from './counterDepartureScope.js';
 import { canonicalBookingSql } from './bookings/canonicalBookingScope.js';
-import { chooseReservationRoute,protectedDepartureGuests,type RouteAssignment } from './eventRoutingPolicy.js';
+import { chooseReservationRoute,protectedDepartureGuests,eventRouteCapacity,type RouteAssignment } from './eventRoutingPolicy.js';
 import type {VerifiedMcpWriteContext} from './mcp/delegation.js';
+import {resultDigest} from './mcp/canonicalJson.js';
 dayjs.extend(utc);dayjs.extend(timezone);
 
 type Source = { id: number; productId: number; experienceDate: string; experienceStartAt: Date | null; guests: number; attended: number; departure: string | null; status: string };
 type Saved = { booking_id: string; route_key: string; guests: number; departure: string; colour_name: string; colour_hex: string; revision: number; scope_hash: string; released_at:Date|null };
 type AssertEventAccess=(productIds:number[])=>Promise<void>;
 const scopeHash=(r:EventRoutingRule)=>createHash('sha256').update(JSON.stringify([r.date,[...r.productIds].sort((a,b)=>a-b),r.timeZone])).digest('hex');
+const snapshotDigest=(value:unknown)=>resultDigest(JSON.parse(JSON.stringify(value)));
 async function rules(){await refreshConfigCacheKeys([EVENT_ROUTING_KEY]);return parseEventRoutingRules(getConfigValue(EVENT_ROUTING_KEY)??[]).filter(r=>r.enabled);}
 async function counterEvent(counterId:number){const counter=await Counter.findByPk(counterId);if(!counter)throw new HttpError(404,'Counter not found.');const rule=(await rules()).find(r=>r.date===counter.date&&r.productIds.includes(Number(counter.productId)));return {counter,rule};}
 export async function getCounterEventProductIds(counterId:number){return (await counterEvent(counterId)).rule?.productIds??[];}
-async function sources(rule:Pick<EventRoutingRule,'date'|'productIds'|'timeZone'>,transaction?:Transaction):Promise<Source[]>{
+async function sources(rule:Pick<EventRoutingRule,'date'|'productIds'|'timeZone'>,transaction?:Transaction,lock=false):Promise<Source[]>{
   const rows=await sequelize.query<Omit<Source,'departure'>>(`SELECT b.id,b.product_id AS "productId",b.experience_date::text AS "experienceDate",b.experience_start_at AS "experienceStartAt",
     GREATEST(COALESCE(b.party_size_total,COALESCE(b.party_size_adults,0)+COALESCE(b.party_size_children,0)),COALESCE(b.attended_total,0))::int AS guests,
     COALESCE(b.attended_total,0)::int AS attended,b.status FROM bookings b
     WHERE b.experience_date=:date AND b.product_id IN(:products) AND ${canonicalBookingSql('b')}
     AND b.status IN('pending','confirmed','amended','completed')
-    ORDER BY b.created_at,b.id`,{replacements:{date:rule.date,products:rule.productIds},type:QueryTypes.SELECT,transaction});
+    ORDER BY b.created_at,b.id${lock?' FOR SHARE OF b':''}`,{replacements:{date:rule.date,products:rule.productIds},type:QueryTypes.SELECT,transaction});
   return rows.map(b=>({...b,id:Number(b.id),productId:Number(b.productId),departure:b.experienceStartAt&&dayjs(b.experienceStartAt).tz(rule.timeZone).format('YYYY-MM-DD')===rule.date?dayjs(b.experienceStartAt).tz(rule.timeZone).format('HH:mm'):null})).filter(b=>b.guests>0);
 }
 export async function getEventOverviewScope(date:string,productId:number){return (await rules()).find(r=>r.date===date&&r.productIds.includes(productId))?.productIds??[productId];}
@@ -47,7 +49,7 @@ export async function getEventOverview(date:string,productId:number,assertAccess
   return {date,timeZone,productIds:rule?.productIds??[productId],bookings:bookings.length,guests:bookings.reduce((sum,b)=>sum+b.guests,0),attendedGuests:bookings.reduce((sum,b)=>sum+b.attended,0),
     departures:departures.map(time=>({time,bookings:bookings.filter(b=>b.departure===time).length,guests:bookings.filter(b=>b.departure===time).reduce((sum,b)=>sum+b.guests,0),configured:rule?rule.departures.includes(time):null})),
     unresolved:bookings.filter(b=>!b.departure||rule&&!rule.departures.includes(b.departure)).map(b=>({bookingId:b.id,departure:b.departure,guests:b.guests})),
-    routes:rule?.routes.map(r=>({key:r.key,name:r.name,capacity:r.capacity,colours:r.colours,reserved:saved.filter(a=>a.routeKey===r.key).reduce((sum,a)=>sum+a.guests,0)+(protectedDepartureGuests(rule,bookings,saved)[r.key]??0)}))??[],
+    routes:rule?.routes.map(r=>({key:r.key,name:r.name,capacity:r.capacity,colours:r.colours,...eventRouteCapacity(rule,bookings,saved,r.key)}))??[],
     departureRoutes:rule?.departureRoutes??{},
     routingConfigured:Boolean(rule),observedAt:new Date().toISOString()};
 }
@@ -62,11 +64,71 @@ export async function getCounterEventRouting(counterId:number,assertAccess?:Asse
   const {counter,rule}=await counterEvent(counterId);if(!rule)return null;
   await assertAccess?.(rule.productIds);
   const bookings=await sources(rule),saved=await assignments(rule);
-  return {eventId:rule.id,date:rule.date,timeZone:rule.timeZone,departures:rule.departures.map(time=>({time,bookings:bookings.filter(b=>b.departure===time).length,guests:bookings.filter(b=>b.departure===time).reduce((s,b)=>s+b.guests,0)})),
-    routes:rule.routes.map(r=>({...r,reserved:saved.filter(a=>a.routeKey===r.key).reduce((s,a)=>s+a.guests,0)+(protectedDepartureGuests(rule,bookings,saved)[r.key]??0)})),
+  return {eventId:rule.id,date:rule.date,timeZone:rule.timeZone,departureRoutes:rule.departureRoutes??{},departures:rule.departures.map(time=>({time,bookings:bookings.filter(b=>b.departure===time).length,guests:bookings.filter(b=>b.departure===time).reduce((s,b)=>s+b.guests,0)})),
+    routes:rule.routes.map(r=>({...r,...eventRouteCapacity(rule,bookings,saved,r.key)})),
     unresolved:bookings.filter(b=>!b.departure||!rule.departures.includes(b.departure)).map(b=>({bookingId:b.id,departure:b.departure,guests:b.guests})),
     heldReservations:saved.filter(a=>!bookings.some(b=>b.id===a.bookingId)).map(a=>({...a,routeName:rule.routes.find(r=>r.key===a.routeKey)?.name??a.routeKey})),
     reservations:bookings.filter(b=>bookingMatchesCounterDeparture(counter,b)).map(b=>{const assigned=saved.find(a=>a.bookingId===b.id);return {bookingId:b.id,guests:b.guests,departure:b.departure,assignment:assigned?{...assigned,routeName:rule.routes.find(r=>r.key===assigned.routeKey)?.name??assigned.routeKey}:null,needsReview:!!assigned&&(assigned.guests<b.guests||assigned.departure!==b.departure||!rule.routes.some(r=>r.key===assigned.routeKey))};})};
+}
+
+async function routePreparationSource(counter:Counter,rule:EventRoutingRule,transaction:Transaction,lockSources=false){
+  const bookings=await sources(rule,transaction,lockSources),saved=await assignments(rule,transaction);
+  const selected=bookings.filter(b=>bookingMatchesCounterDeparture(counter,b));
+  const planned:Array<ReturnType<typeof chooseReservationRoute>&{bookingId:number}>=[];
+  const current=[...saved],needsReview:Array<{bookingId:number;reason:string}>=[];
+  let unchanged=0;
+  for(const booking of selected){
+    const assigned=saved.find(a=>a.bookingId===booking.id);
+    if(assigned){
+      if(assigned.guests<booking.guests||assigned.departure!==booking.departure||!rule.routes.some(r=>r.key===assigned.routeKey))needsReview.push({bookingId:booking.id,reason:'The booking changed. A manager must review its existing wristbands.'});
+      else unchanged++;
+      continue;
+    }
+    try{
+      const after=chooseReservationRoute(rule,booking,current,undefined,protectedDepartureGuests(rule,bookings,current,booking.id));
+      planned.push({...after,bookingId:booking.id});current.push({...after,bookingId:booking.id,revision:0});
+    }catch(error){if(!(error instanceof HttpError))throw error;needsReview.push({bookingId:booking.id,reason:error.message});}
+  }
+  const sourceHash=snapshotDigest({rule,counter:{id:counter.id,date:counter.date,productId:counter.productId,departureTime:counter.departureTime,status:counter.status,updatedAt:counter.updatedAt},bookings,saved});
+  return {sourceHash,counterId:counter.id,eventId:rule.id,planned,unchanged,needsReview};
+}
+
+/** Pure source-bound review. Opening this endpoint never reserves wristbands. */
+export async function reviewCounterEventPreparation(counterId:number,assertAccess?:AssertEventAccess){
+  const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));
+  if(!rule)throw new HttpError(409,'This counter has no event routing rule.');
+  return sequelize.transaction({readOnly:true},async transaction=>{
+    await sequelize.query('SET TRANSACTION READ ONLY',{transaction});
+    return routePreparationSource(counter,rule,transaction);
+  });
+}
+
+/** The UI explicitly prepares its counter on opening. Durable allocations make
+ * the visible card colour stable before check-in, without an extra confirmation. */
+export async function prepareCounterEventRoutes(counterId:number,actorId:number,options:{expectedSourceHash?:string;reason?:string}={},assertAccess?:AssertEventAccess,mcpContext?:VerifiedMcpWriteContext){
+  const {counter,rule}=await counterEvent(counterId);await assertAccess?.(rule?.productIds??(counter.productId?[counter.productId]:[]));
+  if(!rule){if(mcpContext)throw new HttpError(409,'This counter no longer has event routing.');return {counterId,eventId:null,assigned:[],unchanged:0,needsReview:[]};}
+  if(!Number.isSafeInteger(actorId)||actorId<1)throw new HttpError(401,'Authentication is required.');
+  return sequelize.transaction(async transaction=>{
+    if(mcpContext)await (await import('./mcp/businessReceipts.js')).beginMcpBusinessMutation(mcpContext,transaction);
+    await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:event))',{replacements:{event:'event-routing:'+rule.id},transaction});
+    const [configuration]=await sequelize.query<{value:string}>('SELECT value FROM config_values WHERE key=:key FOR SHARE',{replacements:{key:EVENT_ROUTING_KEY},type:QueryTypes.SELECT,transaction});
+    const currentRule=parseEventRoutingRules(configuration?.value??[]).find(r=>r.id===rule.id&&r.enabled);
+    if(!currentRule||snapshotDigest(currentRule)!==snapshotDigest(rule))throw new HttpError(409,'The event routing configuration changed. Refresh the counter.');
+    const currentCounter=await Counter.findByPk(counterId,{transaction,lock:transaction.LOCK.SHARE});
+    if(!currentCounter||snapshotDigest(currentCounter.toJSON())!==snapshotDigest(counter.toJSON()))throw new HttpError(409,'The counter changed. Refresh before preparing wristbands.');
+    const review=await routePreparationSource(currentCounter,currentRule,transaction,true);
+    if(options.expectedSourceHash!==undefined&&options.expectedSourceHash!==review.sourceHash)throw new HttpError(409,'The bookings or wristbands changed. Review the current allocation again.');
+    const assigned=[];
+    for(const plan of review.planned){
+      const after=await reserveEventRoute(currentRule,plan.bookingId,actorId,{counter:currentCounter,expectedRevision:0,expectedGuests:plan.guests,expectedDeparture:plan.departure,reason:options.reason??'Wristbands preassigned when opening reservation check',transaction});
+      if(snapshotDigest({routeKey:after.routeKey,guests:after.guests,departure:after.departure,colour:after.colour})!==snapshotDigest({routeKey:plan.routeKey,guests:plan.guests,departure:plan.departure,colour:plan.colour}))throw new HttpError(409,'The allocation source changed. Review the current wristbands.');
+      assigned.push(after);
+    }
+    const result={counterId,eventId:rule.id,assigned,unchanged:review.unchanged,needsReview:review.needsReview};
+    if(mcpContext)await (await import('./mcp/businessReceipts.js')).recordMcpBusinessReceipt(mcpContext,{status:200,data:result},transaction);
+    return result;
+  });
 }
 export async function reserveEventRoute(rule:EventRoutingRule,bookingId:number,actorId:number,options:{counter?:Counter;routeKey?:string;expectedRevision?:number;expectedGuests?:number;expectedDeparture?:string;reason?:string;confirmedNoWristbandsIssued?:boolean;transaction?:Transaction}={}){
   parseEventRoutingRules([rule]);

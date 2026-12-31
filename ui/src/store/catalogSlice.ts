@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import axiosInstance from '../utils/axiosInstance';
+import { isCounterManagerRole } from '../utils/counterManagerRoles';
 import type {
   AddonConfig,
   CatalogProduct,
@@ -155,10 +156,7 @@ export const loadCatalog = createAsyncThunk<CatalogPayload, CatalogLoadOptions |
 
       const allUsers = payload.users.map(mapUserToStaffOption);
       const managers = uniqueById(
-        allUsers.filter((user) => {
-          const slug = user.userTypeSlug?.toLowerCase();
-          return slug === 'manager' || slug === 'assistant-manager';
-        }),
+        allUsers.filter((user) => isCounterManagerRole(user.userTypeSlug)),
       );
       const staff = uniqueById(
         allUsers.filter((user) => {

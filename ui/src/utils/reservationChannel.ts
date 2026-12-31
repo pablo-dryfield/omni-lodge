@@ -6,6 +6,11 @@ export function reservationChannelId(order: Pick<UnifiedOrder, 'rawData' | 'plat
   const id = Number(order.rawData?.channelId);
   return Number.isSafeInteger(id) && id > 0 ? id : fallback.get(String(order.platform || '').toLowerCase().replace(/[^a-z0-9]+/g, ''));
 }
+/** Include legacy reservations without a stored channel ID when their platform
+ * maps to an existing channel, while preserving explicit partner attribution. */
+export function reservationChannelIds(orders: Pick<UnifiedOrder, 'rawData' | 'platform'>[], fallback: ReadonlyMap<string, number>, allowed: ReadonlySet<number>): number[] {
+  return [...new Set(orders.map(order=>reservationChannelId(order,fallback)).filter((id):id is number=>id!==undefined&&allowed.has(id)))];
+}
 export function partnerCashOnArrival(order: Pick<UnifiedOrder, 'rawData' | 'platform' | 'paymentStatus'>): boolean {
   return String(order.platform).toLowerCase() === 'omnilodge'
     && String(order.rawData?.paymentMethod || '').toLowerCase() === 'cash'
