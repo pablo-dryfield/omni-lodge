@@ -721,9 +721,16 @@ Each adapter locks the partner/current membership, rechecks applicable mutable
 authority and commits its before/after native audit and business receipt together.
 The route also records its authenticated account role and product-scope identity.
 The transaction rechecks that identity after locking the actor, active role and
-existing scope rows. Role FK locks fence new scope rows through commit. A cached
+existing scope rows, before locking the partner and current membership. Interactive
+native UI calls use the same user-before-partner order as native tracking activation,
+affiliate upgrades and payouts. Actor and target-user rows are locked in sorted ID
+order with `FOR NO KEY UPDATE`: account changes remain blocked while native audit
+and created-by foreign-key checks can acquire their compatible key-share locks.
+Role FK locks still fence new scope rows through commit. A cached
 administrator flag cannot survive an in-flight account demotion, role change,
-deactivation or scope restriction. Native UI callers keep their existing flow.
+deactivation or scope restriction. Native UI response and permission contracts stay
+unchanged. Disposable tests include concurrent native tracking activation with both
+owner and internal-management MCP saves, using the real audit-actor foreign key.
 Lost acknowledgements recover an attested result without replay. Receipt or
 native-audit failure rolls back the setting change. Missing receipts remain
 uncertain and are not retried. Disposable native-router verification includes

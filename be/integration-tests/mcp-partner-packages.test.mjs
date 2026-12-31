@@ -132,11 +132,11 @@ test('reviewed native packages preserve exact company, feature, source, event, r
     assert.equal((await getMcpOperation(ownerToken,p.id)).status,'succeeded','Hidden integration metadata does not require the disabled integration feature');
     const adminCandidate=await approved(fresh({...values,name:'Must not survive account authority change'}),adminToken,1);
     const offeringCount=await count('partner_offerings');let changedAdmin=false;
-    models.PartnerProfile.addHook('beforeFind','synthetic-admin-authority-change',async options=>{
+    models.User.addHook('beforeFind','synthetic-admin-authority-change',async options=>{
       if(options.transaction&&!changedAdmin){changedAdmin=true;await models.User.update({userTypeId:2},{where:{id:1}});}
     });
     try{await assert.rejects(executeMcpOperation(adminToken,adminCandidate.id),error=>error.status===403);}
-    finally{models.PartnerProfile.removeHook('beforeFind','synthetic-admin-authority-change');}
+    finally{models.User.removeHook('beforeFind','synthetic-admin-authority-change');}
     assert.equal(await count('partner_offerings'),offeringCount,'Account demotion after route authorization must refuse the business commit');
     await models.User.update({userTypeId:1},{where:{id:1}});
     const jwt=(await import('jsonwebtoken')).default,session=jwt.sign({id:2},process.env.JWT_SECRET,{expiresIn:600});const n=await count('mcp_business_receipts');

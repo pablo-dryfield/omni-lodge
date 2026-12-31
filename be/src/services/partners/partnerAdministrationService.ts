@@ -53,7 +53,7 @@ export async function createPartnerProfile(ctx: Actor, raw: Record<string, unkno
   admin(ctx); const channelId = positiveId(raw.channelId), agreement = parseAgreement(raw.agreement), reason = partnerMutationReason(raw, context);
   return sequelize.transaction(async transaction => {
     if (context) await beginMcpBusinessMutation(context, transaction);
-    if (context) await lockPartnerAccountAuthority(ctx, transaction, context);
+    await lockPartnerAccountAuthority(ctx, transaction, context);
     const channel = await Channel.findByPk(channelId, { attributes: ['id', 'name', 'paymentMethodId'], ...lock(transaction) });
     if (!channel) throw new HttpError(404, 'Channel not found.');
     if (await PartnerProfile.findOne({ where: { channelId }, ...lock(transaction) })) throw new HttpError(409, 'This Channel is already enabled as a partner. Select it in the company picker.');

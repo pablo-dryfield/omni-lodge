@@ -155,8 +155,8 @@ test('native partner administration binds companies, agreements and team access 
     try{await assert.rejects(executeMcpOperation(adminToken,authorityCreate.id),error=>error.status===403);}finally{models.User.removeHook('beforeFind','fixture_admin_create_demoted');}
     assert.equal(actorChanged,true);assert.equal(await models.PartnerProfile.count({where:{channelId:staleChannel.id}}),0);await models.User.update({userTypeId:1},{where:{id:1}});
     const authorityAgreement=await approved('partners.update_agreement',{partnerId,changes:{creditLimit:7000},reason});let changed=false;
-    models.PartnerProfile.addHook('beforeFind','fixture_admin_agreement_demoted',async options=>{if(options.transaction&&!changed){changed=true;await models.User.update({userTypeId:2},{where:{id:1}});}});
-    try{await assert.rejects(executeMcpOperation(adminToken,authorityAgreement.id),error=>error.status===403);}finally{models.PartnerProfile.removeHook('beforeFind','fixture_admin_agreement_demoted');}
+    models.User.addHook('beforeFind','fixture_admin_agreement_demoted',async options=>{if(options.transaction&&!changed){changed=true;await models.User.update({userTypeId:2},{where:{id:1}});}});
+    try{await assert.rejects(executeMcpOperation(adminToken,authorityAgreement.id),error=>error.status===403);}finally{models.User.removeHook('beforeFind','fixture_admin_agreement_demoted');}
     await own.reload();assert.equal(own.agreement.creditLimit,5000);await models.User.update({userTypeId:1},{where:{id:1}});
     const rollback=await approved('partners.save_member',{partnerId,target:{type:'userId',userId:9},role:'developer',active:false,reason});
     const beforeRollbackEvents=await models.PartnerEvent.count(),beforeRollbackQueue=await models.PartnerDelivery.count(),beforeRollbackReceipts=await count('mcp_business_receipts');
@@ -182,6 +182,36 @@ test('native partner administration binds companies, agreements and team access 
         assert.notEqual((await recoverMcpOperation(adminToken,p.id)).status,'succeeded');
       }
     }finally{await sequelize.query('ALTER TABLE mcp_business_receipts DROP CONSTRAINT fixture_admin_receipt_reject');}
+    // Match the native migration's audit-actor FK. Concurrent native tracking
+    // changes must not deadlock a delegated owner or administrator settings save.
+    await sequelize.query('ALTER TABLE partner_events ADD CONSTRAINT fixture_admin_actor_fk FOREIGN KEY(actor_id) REFERENCES users(id) ON DELETE RESTRICT');
+    const concurrencyJwt=(await import('jsonwebtoken')).default,concurrencySession=concurrencyJwt.sign({id:1},process.env.JWT_SECRET,{expiresIn:600});
+    const nativeBase='http://127.0.0.1:'+process.env.PORT;
+    for(const mode of ['owner-tracking','administrator-audit-fk']){
+      const ownerMode=mode==='owner-tracking',token=ownerMode?ownerToken:adminToken,actorId=ownerMode?2:1;
+      const config=await prepared('partners.update_payment_details',{partnerId,changes:{companyName:'Concurrent native '+mode},reason},token);await approveOwnMcpOperation(config.id,actorId,true,config.previewHash);
+      let signalParent,signalUser,parentObserved=false,userObserved=false;
+      const parentHeld=new Promise(resolve=>{signalParent=resolve;}),userHeld=new Promise(resolve=>{signalUser=resolve;});
+      const fallback=setTimeout(()=>{signalParent();signalUser();},3000);
+      models.PartnerProfile.addHook('afterFind','fixture_concurrent_parent',async(row,options)=>{
+        if(options.transaction&&options.lock&&row&&Number(row.id)===partnerId&&!parentObserved){parentObserved=true;signalParent();await userHeld;}
+      });
+      models.User.addHook('afterFind','fixture_concurrent_user',async(row,options)=>{
+        if(!options.transaction||!options.lock||!row)return;
+        const selected=Array.isArray(row)?row:[row];
+        if(selected.some(u=>Number(u.id)===(ownerMode?2:1))&&!userObserved){userObserved=true;signalUser();}
+      });
+      try{
+        await own.reload();
+        const nativeCall=()=>fetch(nativeBase+`/api/partners/${partnerId}/tracking-links/enable`,{method:'POST',headers:{authorization:'Bearer '+concurrencySession,'content-type':'application/json'},
+          body:JSON.stringify({userId:ownerMode?2:7,version:own.version,reason})});
+        let delegated,native;
+        if(ownerMode){delegated=executeMcpOperation(token,config.id);await parentHeld;native=nativeCall();}
+        else{native=nativeCall();await parentHeld;delegated=executeMcpOperation(token,config.id);}
+        const[result,response]=await Promise.all([delegated,native]);
+        assert.equal(response.status,200,await response.clone().text());assert.equal(result.status,'succeeded',JSON.stringify(result));assert.equal(parentObserved,true);assert.equal(userObserved,true);
+      }finally{clearTimeout(fallback);models.PartnerProfile.removeHook('afterFind','fixture_concurrent_parent');models.User.removeHook('afterFind','fixture_concurrent_user');}
+    }
     // Stored creation/agreement/member data is inaccessible after authority loss,
     // even when the account retains the Partners page and another company membership.
     await models.PartnerMember.create({partnerId:Number(other.id),userId:1,role:'owner',active:true});await models.User.update({userTypeId:2},{where:{id:1}});
