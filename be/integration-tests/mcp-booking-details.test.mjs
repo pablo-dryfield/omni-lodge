@@ -45,9 +45,9 @@ test('booking detail reads preserve native product/action scope and business dat
     for(const [key,value]of [['MCP_INTEGRATION_ENABLED','true'],['MCP_WRITES_ENABLED','false'],['MCP_COMPANY_ID',randomUUID()]])await models.ConfigValue.create({key,value});
     const {mcpOAuthProvider:provider,approveMcpAuthorization}=await import('../src/services/mcp/oauth.ts');
     const resource=new URL('https://omni-lodge.com/api/mcp'),client=await provider.clientsStore.registerClient({client_name:'Synthetic booking detail reader',redirect_uris:['https://chatgpt.com/connector/oauth/synthetic-booking-details'],token_endpoint_auth_method:'none'});
-    async function connect(userId){
+    async function connect(userId,write=false){
       const verifier=randomBytes(32).toString('base64url');let redirect;
-      await provider.authorize(client,{redirectUri:client.redirect_uris[0],codeChallenge:createHash('sha256').update(verifier).digest('base64url'),resource,scopes:['app:read']},{setHeader(){},redirect(url){redirect=url;}});
+      await provider.authorize(client,{redirectUri:client.redirect_uris[0],codeChallenge:createHash('sha256').update(verifier).digest('base64url'),resource,scopes:write?['app:read','app:write']:['app:read']},{setHeader(){},redirect(url){redirect=url;}});
       const consent=await approveMcpAuthorization(new URL(redirect).searchParams.get('request'),userId,true);
       return(await provider.exchangeAuthorizationCode(client,new URL(consent.redirectUrl).searchParams.get('code'),verifier,client.redirect_uris[0],resource)).access_token;
     }
@@ -79,6 +79,32 @@ test('booking detail reads preserve native product/action scope and business dat
     await assert.rejects(readCapability(access,'bookings.merge_history',{bookingId:bookingIds[0]}),/page permission/);
     assert.equal(await snapshot(),before,'Read adapters must preserve business records');
     assert.equal(Number((await sequelize.query('SELECT count(*)::int AS n FROM mcp_operations'))[0][0].n),0);
+    // Separate retained-action checks: no booking action is executed. Native
+    // management-role and product access must protect old previews as well as
+    // fresh reads, without requiring the old business action to remain valid.
+    await models.RolePagePermission.update({canView:true},{where:{userTypeId:1,pageId:page.id}});
+    await models.ConfigValue.update({value:'true'},{where:{key:'MCP_WRITES_ENABLED'}});
+    const writer=await connect(1,true),scopedWriter=await connect(3,true);
+    const {prepareMcpOperation,getMcpOperation,reviewOwnMcpOperation,approveOwnMcpOperation,executeMcpOperation,recoverMcpOperation}=await import('../src/services/mcp/operations.ts');
+    const input={bookingId:bookingIds[0],pickupDate:'2027-01-02',pickupTime:'21:00',sendCustomerEmail:false,reason:'Synthetic retained booking authority'};
+    const saved=await prepareMcpOperation(writer,'bookings.local_amend',input,'retained-booking-authority');
+    await models.UserType.update({slug:'volunteer'},{where:{id:1}});
+    for(const action of [()=>getMcpOperation(writer,saved.id),()=>getMcpOperation(writer,'retained-booking-authority',true),()=>reviewOwnMcpOperation(saved.id,1),
+      ()=>approveOwnMcpOperation(saved.id,1,true,saved.previewHash),()=>executeMcpOperation(writer,saved.id),()=>recoverMcpOperation(writer,saved.id),
+      ()=>prepareMcpOperation(writer,'bookings.local_amend',input,'retained-booking-authority')])await assert.rejects(action,error=>error.status===403);
+    await models.UserType.update({slug:'admin'},{where:{id:1}});
+    assert.equal((await getMcpOperation(writer,saved.id)).status,'prepared');
+    const extra=await models.Booking.create({platform:'viator',platformBookingId:'BR-SYNTHETIC-SCOPED-HISTORY',productId:food.id,productName:food.name,status:'confirmed',paymentStatus:'paid',experienceDate:'2026-12-31',partySizeTotal:1});
+    const scopedInput={...input,bookingId:Number(extra.id)};
+    const scopedSaved=await prepareMcpOperation(scopedWriter,'bookings.local_amend',scopedInput,'retained-food-authority');
+    await models.UserTypeProductType.update({productTypeId:1},{where:{userTypeId:3}});
+    await assert.rejects(getMcpOperation(scopedWriter,scopedSaved.id),error=>error.status===403);
+    await models.UserTypeProductType.update({productTypeId:700},{where:{userTypeId:3}});
+    await extra.update({productId:pub.id});await assert.rejects(getMcpOperation(scopedWriter,scopedSaved.id),error=>error.status===403);
+    await extra.update({productId:food.id,status:'cancelled'});
+    assert.equal((await getMcpOperation(scopedWriter,scopedSaved.id)).status,'prepared');
+    await assert.rejects(prepareMcpOperation(scopedWriter,'bookings.local_amend',{...scopedInput,productId:Number(pub.id)},'retained-target-refusal'),error=>error.status===403);
+    assert.equal(await models.BookingEvent.count(),0,'No booking mutation or notification is executed for retained-data checks');
   }finally{
     if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
     if(sequelize)await sequelize.close();if(!/^codex_mcp_booking_details_[a-f0-9]{12}$/.test(database))throw new Error('Unexpected disposable database name');

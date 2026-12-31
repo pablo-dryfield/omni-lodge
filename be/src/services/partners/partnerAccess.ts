@@ -6,8 +6,10 @@ import { PartnerCredential, PartnerMember, PartnerProfile } from '../../models/P
 import HttpError from '../../errors/HttpError.js';
 import { hashToken, positiveId } from './partnerPolicy.js';
 import { assertPartnerCapability } from './partnerCapabilities.js';
+import { getAllowedProductTypeIds } from '../productScopeService.js';
 
-export type PartnerContext = { partner: PartnerProfile; actorId: number | null; role: string; admin: boolean; scopes: string[] | null; preview?: { userId: number | null; name: string; role: string } };
+export type PartnerContext = { partner: PartnerProfile; actorId: number | null; role: string; admin: boolean; scopes: string[] | null; preview?: { userId: number | null; name: string; role: string };
+  authority?: { userTypeId: number | null; roleSlug: string | null; productTypeIds: number[] | null } };
 export const partnerAdministrator = (request: AuthenticatedRequest): boolean => request.productTypeScope == null
   && ['admin', 'administrator', 'owner', 'manager'].includes(request.authContext?.roleSlug || '');
 export const isPartnerPreview = (request: AuthenticatedRequest): boolean => request.query?.previewPartner === '1';
@@ -30,6 +32,7 @@ export async function partnerPreviewContext(request: AuthenticatedRequest, partn
   return { partner, actorId: preview.userId, role: preview.role, admin: false, scopes: null, preview };
 }
 export async function resolvePartner(request: AuthenticatedRequest, scope = 'read'): Promise<PartnerContext> {
+  const productTypeIds = await getAllowedProductTypeIds(request);
   const partner = await PartnerProfile.findByPk(positiveId(request.params.partnerId));
   if (!partner) throw new HttpError(404, 'Partner not found.');
   const preview = isPartnerPreview(request) ? await partnerPreviewContext(request, partner) : null;
@@ -59,7 +62,8 @@ export async function resolvePartner(request: AuthenticatedRequest, scope = 'rea
   if (scopes && !scopes.includes(scope)) throw new HttpError(403, `This API token does not permit ${scope}.`);
   if (!admin && !scopes && ((['team', 'settings', 'settle'].includes(scope) && role !== 'owner') || (scope === 'integrations' && role === 'agent') || (['book', 'amend', 'cancel', 'refund'].includes(scope) && role === 'developer'))) throw new HttpError(403, 'Your partner role cannot perform this action.');
   if (scope === 'admin' && !admin) throw new HttpError(403, 'Company-wide management access is required.');
-  const context = { partner, actorId, role, admin, scopes, ...(preview ? { preview: preview.preview } : {}) };
+  const context = { partner, actorId, role, admin, scopes, ...(preview ? { preview: preview.preview } : {}),
+    ...(request.authContext ? { authority: { userTypeId: request.authContext.userTypeId, roleSlug: request.authContext.roleSlug, productTypeIds: productTypeIds === null ? null : [...productTypeIds] } } : {}) };
   if (scopes || scope === 'integrations') assertPartnerCapability(context, 'integrations');
   if (scope === 'book') assertPartnerCapability(context, 'createBookings');
   if (usedCredential) await usedCredential.update({ lastUsedAt: new Date() });

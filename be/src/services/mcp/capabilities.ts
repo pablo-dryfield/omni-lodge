@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {assertStoredBookingAccess} from './storedAccess.js';
 import HttpError from '../../errors/HttpError.js';
 import type {AuthenticatedRequest} from '../../types/AuthenticatedRequest.js';
 import {hasModuleActionPermission} from '../../middleware/authorizationMiddleware.js';
@@ -18,6 +19,8 @@ import {schedulingRequestCapabilities} from './schedulingRequestCapabilities.js'
 import {financeReadCapabilities} from './financeReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
+import {partnerSettingsCapabilities} from './partnerSettingsCapabilities.js';
+import {partnerPackageCapabilities} from './partnerPackageCapabilities.js';
 import {reviewReadCapabilities} from './reviewReadCapabilities.js';
 import {searchConsoleCapabilities} from './searchConsoleCapabilities.js';
 import {taskPlannerCapabilities} from './taskPlannerCapabilities.js';
@@ -48,6 +51,8 @@ const capabilities:Capability[]=[
   ...financeReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,
+  ...partnerSettingsCapabilities,
+  ...partnerPackageCapabilities,
   ...reviewReadCapabilities,
   ...searchConsoleCapabilities,
   ...taskPlannerCapabilities,
@@ -78,6 +83,7 @@ const localInput=z.strictObject({bookingId:id,reason:z.string().trim().min(1).ma
 for(const operation of ['amend','cancel'] as const){
   const input=operation==='amend'?localInput.extend({pickupDate:day,pickupTime:time,productId:id.optional()}):localInput;
   capabilities.push({name:`bookings.local_${operation}`,version:1,module:'Bookings',description:`${operation==='amend'?'Amend the product/date/time of':'Cancel'} an eligible booking in OmniLodge only. Does not change the supplier reservation or issue a refund. Customer email is explicit, off by default.`,
+    authorizeStored:(userId,raw,preview)=>assertStoredBookingAccess(userId,z.looseObject({bookingId:id}).parse(raw).bookingId,preview),
     permission:'Existing local booking-action role, module and product policies',moduleAction:['booking-management','update'],risk:operation==='cancel'?'destructive':'high-impact',input,output:jsonOutput,backend:`POST /api/bookings/:bookingId/local-actions/${operation}`,
     preview:async(accessToken,raw)=>{
       const p=input.parse(raw),before=await readData(accessToken,`bookings.local_${operation}`,`/api/bookings/${p.bookingId}/local-actions/preview`) as {booking?:{updatedAt?:string}};

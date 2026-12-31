@@ -675,3 +675,134 @@ and unchanged booking/payment/notification records with MCP writes disabled.
 It does not qualify live positive Stripe calls, downloadable files or the
 remaining Partner mutations. Booking, payment, agreement, membership, package,
 integration credential and file workflows remain explicitly pending.
+
+## Reviewed Partner portal settings
+
+Three reviewed mutations cover per-login email notifications, owner/internal
+payment details and booking-page appearance/saved variants. All use the native
+Partners page, role, membership and feature gates. Native UI calls reuse the
+same transactions and return their normal JSON. An MCP request cannot submit an
+actor, partner preview, integration credential or unrestricted field map.
+
+`partners.update_notifications` reviews the target login, actual delivery email,
+current preferences and affected pending-email count. External members can only
+select themselves. Newly enabled kinds start at the save time without historical
+backfill. Disabling skips only pending rows; sending, failed and unknown outcomes
+are preserved. The preference, account email and exact pending IDs/kinds are
+bound to the preview. Commit locks the same preference-before-pending order as
+the worker, so changed queues require a fresh review and new FK inserts wait.
+
+`partners.update_payment_details` preserves unsupplied identity and banking
+fields, applies native IBAN/SWIFT checks and binds the billing-detail version.
+It records preferences only. It never transfers money, changes commission,
+generates an invoice or alters an earlier payment's billing snapshot. VAT remains
+inside the agreed gross value. Owners and internal management retain their
+native access; agent/developer membership does not grant bank-detail access.
+
+`partners.save_sales_page` patches supplied defaults and optionally replaces the
+complete saved booking-page variant list. Preview explicitly shows removed
+variants; removing/disabling a variant makes that link unavailable. Existing
+variant IDs/codes are preserved. New MCP variants require stable UUID draft IDs
+and receive deterministic native-length public link codes, so fresh-preview
+validation and recovery do not create another variant. The native UI continues
+to generate its own IDs/codes; ordinary callers cannot enable this MCP identity
+adapter. These are public booking-page variants, not API credentials or affiliate
+tracking assignments. Native approved-product and integrations gates still apply.
+The preview also discloses an active partner event webhook's origin. Its exact
+configuration/signing-key revision is bound without exposing credentials. The
+save locks existing webhook rows and the parent FK boundary; destination or key
+changes require another preview. Native event-webhook queuing commits with the
+change and receipt. Recovery does not repeat that enqueue, and the receipt does
+not claim remote webhook delivery. Customer email/WhatsApp sends are not created.
+Complete-form replacements containing credential masking markers require the
+native settings form; an undisclosed value is never overwritten by a marker.
+
+Each adapter locks the partner/current membership, rechecks applicable mutable
+authority and commits its before/after native audit and business receipt together.
+The route also records its authenticated account role and product-scope identity.
+The transaction rechecks that identity after locking the actor, active role and
+existing scope rows. Role FK locks fence new scope rows through commit. A cached
+administrator flag cannot survive an in-flight account demotion, role change,
+deactivation or scope restriction. Native UI callers keep their existing flow.
+Lost acknowledgements recover an attested result without replay. Receipt or
+native-audit failure rolls back the setting change. Missing receipts remain
+uncertain and are not retried. Disposable native-router verification includes
+all three adapters, concurrent source/queue changes, held operation/partner/
+membership/preference locks, queue FK insertion, permission revocation, per-user
+and upgraded-affiliate access, native UI compatibility and unchanged bookings,
+payments and uncertain/in-flight deliveries. This is not live write acceptance;
+other Partner booking, settlement, package, membership, file and credential
+lifecycles remain pending in the full application goal.
+
+Partner settings also declare an independent stored-action authority check.
+Returning a saved preview/result, browser review, approval, execution, recovery
+and exact idempotency-key reuse all recheck current native company membership,
+field-level role, notification-recipient and integration-feature access. This
+check does not rerun the old business preview or require that a completed action
+remain executable. A former owner cannot retrieve an old bank-settings snapshot
+after demotion merely because the Partners page remains visible. Removing one
+company membership cannot expose its saved snapshots through another membership.
+Restored legitimate access permits history reads again without replaying a write.
+All stored write actions additionally recheck the current native external-portal,
+restricted-reviewer and product-scope API boundaries before returning data. A
+page/module grant cannot retain a company-wide inbox or setting snapshot after
+the account becomes restricted. Product-scoped actions require native passthrough
+policy and an explicit current-record adapter; a new adapter cannot silently
+fall back to company-wide history. These checks do not call provider APIs or
+rerun business eligibility.
+
+Current writer authority classifications are:
+
+| Family | Retained-data authority |
+| --- | --- |
+| Catalog, currencies, Control Panel and enquiries | Current page/module/action/role plus native company-wide API isolation |
+| Message Center, schedules assignment, staff follow-up tasks and event/counter management | Current page/module/action/role plus native company-wide API isolation |
+| Prepared links and bank-transfer creation | Current page/module/action/role plus native company-wide API isolation; no caller-selected identity |
+| Participant shift changes | Current page/module/action/manager requirements where applicable and native API isolation; the originating actor and immutable participant identities stay bound to the saved action |
+| Local booking amendment/cancellation | Current native booking-management role and current booking, original snapshot product and proposed target product access; channel/status execution eligibility is separate |
+| Partner settings | Current native exact-company/member/field/recipient/feature access, including product-restricted membership handling |
+
+The native PostgreSQL regressions cover all saved-data entry points after product
+scope, external/reviewer-role or management-role changes without removing page
+and module grants. They also cover source/target booking-product access changes,
+restored legitimate access and history reads when a source is already cancelled.
+No booking action or customer send is executed by those history checks. Other
+business lifecycles, provider recovery adapters, data-retention policies and the
+wider full application acceptance goal remain separate work.
+
+## Partner package configuration
+
+`partners.package_preview` is a pure native-owner/configuration preview.
+`partners.save_package` creates, replaces, archives or restores one exact partner
+package after human approval. A stable UUID draft identifies a new package;
+existing packages retain their IDs and generated codes. There is no hard-delete
+adapter because the native package workflow has no such lifecycle. Retired
+referral-voucher records cannot be overwritten by this adapter.
+
+Packages group approved experiences, their order, quantity metadata and optional
+configured times. Customers still select actual dates and guest counts, and the
+normal booking quote determines current prices and availability. These actions
+create no fixed package price, discount code, customer booking, charge, refund or
+customer message. Archiving leaves existing booking/order/payment records intact.
+
+The preview binds the current company, agreement, offering and configured event
+webhook revision. The mutation shares the native UI service, locks current
+authority and source rows, and commits the before/after event, optional existing
+webhook queue record and verified business receipt together. A lost response
+recovers the committed result without creating another offering or event. A
+missing receipt stays uncertain. A source change or an unchanged replacement is
+refused rather than generating an unnecessary update event.
+
+Only an owner or internal company manager with the existing packages capability
+can manage packages. Integration destination metadata remains hidden from package
+owners without integration access. If an old saved preview contained such
+metadata, its history also requires current integration access; a preview that
+never contained it does not gain that extra requirement. Native UI callers retain
+their ordinary generated identities and do not manufacture MCP receipts.
+
+The disposable native fixture covers stable creation, replacement, archive and
+restore, source and webhook races, lost acknowledgements, audit/receipt rollback,
+company/role/feature/voucher boundaries, retained-data authority, account demotion
+during the actual transaction, native UI compatibility and unchanged bookings,
+payments and notifications. Provider delivery and a live human-approved write
+remain separate acceptance work.

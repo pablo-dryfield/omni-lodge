@@ -19,6 +19,7 @@ test('real MCP transport and durable actions preserve exact approval, one-use de
     try{await setup.query(`CREATE TABLE "userTypes"(id integer PRIMARY KEY,status boolean,slug text);INSERT INTO "userTypes" VALUES(1,true,'owner');
       INSERT INTO "userTypes" VALUES(2,true,'volunteer');
       CREATE TABLE users(id integer PRIMARY KEY,status boolean,approved boolean,"userTypeId" integer);INSERT INTO users VALUES(1,true,true,1),(2,true,true,1);
+      CREATE TABLE user_type_product_types(id serial PRIMARY KEY,user_type_id integer,product_type_id integer);
       CREATE TABLE pages(id integer PRIMARY KEY,slug text,status boolean DEFAULT true);INSERT INTO pages(id,slug) VALUES(1,'synthetic-review');
       CREATE TABLE "rolePagePermissions"("userTypeId" integer,"pageId" integer,"canView" boolean,status boolean);INSERT INTO "rolePagePermissions" VALUES(1,1,true,true);
       CREATE TABLE modules(id integer PRIMARY KEY,slug text,status boolean);INSERT INTO modules VALUES(1,'synthetic-control',true);
