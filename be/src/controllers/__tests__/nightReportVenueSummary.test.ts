@@ -75,7 +75,7 @@ jest.mock('../../services/assistantManagerTaskWaiverService.js', () => ({
   reconcileNightReportTaskWaiversForReport: jest.fn(),
 }));
 jest.mock('../../services/configService.js', () => ({ getConfigValue: jest.fn() }));
-jest.mock('../reportController.js', () => ({ getCommissionByDateRange: jest.fn() }));
+jest.mock('../reportController.js', () => ({ previewStaffCommissionByDateRange: jest.fn() }));
 jest.mock('../../utils/logger.js', () => ({
   __esModule: true,
   default: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },

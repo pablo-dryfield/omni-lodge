@@ -44,7 +44,7 @@ import {
   reconcileNightReportTaskWaiversForReport,
 } from '../services/assistantManagerTaskWaiverService.js';
 import { getConfigValue } from '../services/configService.js';
-import { getCommissionByDateRange } from './reportController.js';
+import { previewStaffCommissionByDateRange } from './reportController.js';
 import {
   computePersistedOpenBarPayout,
   resolveOpenBarRateBands,
@@ -419,7 +419,7 @@ async function loadNightReportStaffPayoutSummary(
     },
   } as unknown as Response;
 
-  await getCommissionByDateRange(mockReq, mockRes);
+  await previewStaffCommissionByDateRange(mockReq, mockRes);
 
   const payloadArray = responsePayload as CommissionResponsePayload | null;
   const firstPayloadEntry = statusCode === 200 && payloadArray && payloadArray.length > 0 ? payloadArray[0] : null;

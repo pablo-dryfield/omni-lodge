@@ -33226,6 +33226,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/reportRoutes.ts",
+      "key": "endpoint:be/src/routes/reportRoutes.ts:9fda6daffd2ca983a168",
+      "detail": {
+        "method": "GET",
+        "path": "/staffPayouts/calculation-preview",
+        "paths": [
+          "/api/reports/staffPayouts/calculation-preview"
+        ],
+        "handlers": [
+          "authMiddleware",
+          "authorizeStaffPayoutView",
+          "PropertyAccessExpression"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/reportRoutes.ts",
       "key": "endpoint:be/src/routes/reportRoutes.ts:a0690106c746ce791bcc",
       "detail": {
         "method": "DELETE",

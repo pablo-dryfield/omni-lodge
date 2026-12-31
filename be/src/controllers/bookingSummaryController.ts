@@ -4,8 +4,8 @@ import { hasModuleActionPermission } from '../middleware/authorizationMiddleware
 import type { AuthenticatedRequest } from '../types/AuthenticatedRequest.js';
 import logger from '../utils/logger.js';
 import { listBookings } from './bookingController.js';
-import { getNightReportVenueSummary } from './nightReportController.js';
-import { getCommissionByDateRange } from './reportController.js';
+import { getNightReportVenueSummarySnapshot } from './nightReportController.js';
+import { previewStaffCommissionByDateRange } from './reportController.js';
 
 const DATE_FORMAT = 'YYYY-MM-DD';
 const FULL_STAFF_PAYOUT_MODULE = 'staff-payouts-all';
@@ -406,9 +406,9 @@ export const listBookingsWithSummary = async (
 
   const [bookingsResponse, venueResponse, staffResponse] = await Promise.all([
     captureResponse(listBookings, bookingsRequest),
-    captureResponse(getNightReportVenueSummary, venueRequest),
+    captureResponse(getNightReportVenueSummarySnapshot, venueRequest),
     canViewAllStaffPayouts
-      ? captureResponse(getCommissionByDateRange, staffRequest)
+      ? captureResponse(previewStaffCommissionByDateRange, staffRequest)
       : Promise.resolve(null),
   ]);
 

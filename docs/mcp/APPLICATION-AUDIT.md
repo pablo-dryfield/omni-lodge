@@ -1,6 +1,6 @@
 # Application audit and coverage review
 
-Source digest: `25b1dcf9e958d9c6dd9da5983d8c2321a47e84d32b570c7702f0be9916801998`. Inventory and contract registration do not enable operations or establish production readiness.
+Source digest: `2e97d8dadc1699afe9c9308347d04b4cf5b29dc2ef580b8621f504c065ce53bf`. Inventory and contract registration do not enable operations or establish production readiness.
 
 All active TS/JS application sources, frontend routes and controls, controller/service call sites, models/relationships, jobs, configuration definitions and native/operations supporting files were scanned. The standalone management server and Go adapter are included. Historical copies, dependencies, tests and compiled output are excluded from active runtime actions.
 
@@ -82,7 +82,7 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | productVideo | 5 | 5 | 0 | 0 |
 | promotionTracking | 20 | 20 | 0 | 0 |
 | promotionTrackingTest | 2 | 1 | 1 | 0 |
-| report | 44 | 44 | 0 | 0 |
+| report | 45 | 45 | 0 | 0 |
 | request | 6 | 6 | 0 | 0 |
 | requiredAction | 14 | 12 | 0 | 2 |
 | reviewCounter | 11 | 11 | 0 | 0 |
@@ -235,9 +235,9 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 
 | Surface | Count |
 | --- | ---: |
-| files | 2267 |
+| files | 2268 |
 | supportingFiles | 100 |
-| routes | 1170 |
+| routes | 1171 |
 | mounts | 173 |
 | pages | 106 |
 | uiActions | 2448 |
@@ -246,13 +246,13 @@ All active TS/JS application sources, frontend routes and controls, controller/s
 | models | 206 |
 | relationships | 198 |
 | jobs | 52 |
-| permissions | 427 |
+| permissions | 428 |
 | configuration | 365 |
 | nonExpressOperations | 53 |
-| handlers | 13425 |
+| handlers | 13430 |
 
 ## Verification status
 
-There are 250 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
+There are 253 registered local capability contracts. Registration alone does not establish full module coverage or production readiness. The complete application target remains all eligible operations; pending rows are not counted as delivered.
 
 The inventory parser regression test covers exported router selection, re-export barrels, router factories, middleware path and order, management UI controls and non-Express supporting files. The isolated OAuth and MCP client harness covers PKCE, account/company boundaries, one-use delegation, explicit approval, stale previews, duplicate attempts and uncertain outcomes. Every eligible row remains pending final contract/module/live verification until its adapter and safeguards are verified.

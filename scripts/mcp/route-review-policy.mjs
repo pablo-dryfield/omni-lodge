@@ -7,6 +7,13 @@ export function isWebhookTransport(route) {
   return /webhook/i.test(paths) && !/\b(?:authMiddleware|requireRoles|authorizeModuleAction)\b/.test(guards);
 }
 
+/** These native GET reports persist/reconcile financial ledger authority. They
+ * cannot be registered as reads merely because their HTTP verb is GET. */
+export function isLedgerRefreshReport(route) {
+  return route.method === 'GET' && (route.resolvedPaths ?? []).some(path =>
+    ['/api/reports/getCommissionByDateRange','/api/reports/staffPayouts/bootstrap','/api/nightReports/metrics/venue-summary'].includes(path));
+}
+
 /** A registered high-impact/destructive adapter must not be reported below its
  * declared risk. Pure preview contracts can identify a POST as a business read. */
 export function registeredRouteRisk(nativeRisk, bindingRisks) {

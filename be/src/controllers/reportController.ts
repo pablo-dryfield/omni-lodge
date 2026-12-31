@@ -2188,7 +2188,7 @@ const serializeReportTemplate = (
   };
 };
 
-export const getCommissionByDateRange = async (req: Request, res: Response): Promise<void> => {
+const respondStaffCommissionReport = async (req: Request, res: Response, persistLedgers: boolean): Promise<void> => {
   try {
     const { startDate, endDate, scope } = req.query;
     const authRequest = req as AuthenticatedRequest;
@@ -4639,7 +4639,7 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
     const summariesForPersistence = (shouldLimitToSelf ? data : summariesWithRecoveryState)
       .filter(summary => !summary.settlementAllocationReviewRequired);
 
-    if (isLedgerEligible && summariesForPersistence.length > 0) {
+    if (persistLedgers && isLedgerEligible && summariesForPersistence.length > 0) {
       await Promise.all(
         summariesForPersistence.map((summary) => sequelize.transaction(async (transaction) => {
           // Serialize report writers for a user, then validate and lock their
@@ -4758,10 +4758,14 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
       );
     }
 
+    const responseData = !persistLedgers && shouldLimitToSelf
+      ? data.map(summary => ({ ...summary, settlementSources: summary.settlementSources.map(source => ({ ...source, settlementIntent: null })) }))
+      : data;
     res.status(200).json([{
-      data,
+      data: responseData,
       columns: [],
       accessScope: shouldLimitToSelf ? "self" : "all",
+      ...(!persistLedgers ? { previewOnly: true, persistedLedgers: false } : {}),
     }]);
   } catch (error) {
     console.error("Error:", error);
@@ -4771,6 +4775,23 @@ export const getCommissionByDateRange = async (req: Request, res: Response): Pro
     }
     res.status(500).json([{ message: "Internal server error" }]);
   }
+};
+
+/** Ordinary Pays retains its native ledger-refresh behaviour. */
+export const getCommissionByDateRange = (req: Request, res: Response): Promise<void> =>
+  respondStaffCommissionReport(req, res, true);
+
+/** The same calculation and native scope, without ledger creation/reconciliation.
+ * This is a calculation preview, not refreshed settlement authority. */
+export const previewStaffCommissionByDateRange = async (req: Request, res: Response): Promise<void> => {
+  const { startDate, endDate } = req.query;
+  const valid = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && dayjs(value).isValid() && dayjs(value).format('YYYY-MM-DD') === value;
+  if (!valid(startDate) || !valid(endDate) || String(startDate) > String(endDate)) {
+    res.status(400).json([{ message: 'Valid ordered startDate and endDate values are required.' }]);
+    return;
+  }
+  return respondStaffCommissionReport(req, res, false);
 };
 
 const parseStaffPayoutReceiptId = (value: unknown): number | null => {
