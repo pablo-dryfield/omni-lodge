@@ -9,7 +9,7 @@ import { recordFinanceAuditLog } from './auditLogService.js';
 
 type Action = 'create' | 'update' | 'delete';
 type Definition = {
-  resource: 'accounts' | 'categories' | 'vendors' | 'clients';
+  resource: 'accounts' | 'categories' | 'vendors' | 'clients' | 'budgets';
   entity: string;
   label: string;
   model: ModelStatic<Model>;

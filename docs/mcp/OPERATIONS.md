@@ -1135,3 +1135,26 @@ receipt-failure rollback, current permission reductions and protected workflow
 refusals. Outbound provider access is blocked in disposable local databases.
 Ledger deletion remains pending because its native invoice cleanup can delete a
 Google Drive resource and needs a separately qualified provider-outcome adapter.
+## Reviewed monthly budgets
+
+`finance.budgets.create`, `finance.budgets.update` and
+`finance.budgets.delete` use the existing native Finance role/page boundary,
+monthly budget model and actor/time finance audit. Inputs contain the month,
+category, currency and integer minor-unit target only. They do not post a
+transaction or pay an expense. Budget records have no activation field.
+
+Creation uses a stable UUID and the retained finance draft fence extended by
+additive migration `202612310004`. The original month/category unique constraint
+and category references remain authoritative. Updates and deletion review the
+exact current record, recheck it under lock and commit the row change, native
+before/after/reason audit and encrypted recovery receipt atomically. A lost
+response recovers the original outcome without repeating the action. Non-empty
+budget creation history blocks destructive rollback; deletion does not promise
+automatic restoration of the original identifier.
+
+Disposable native-router tests cover all three operations, lost responses,
+durable draft reuse, partial updates, native editor races, row locks through
+receipt persistence, rollback, native duplicate/reference failures, permission
+reductions and ordinary UI creation. The shared directory contracts are checked
+as well. Final qualification must include the actual ledger merge; deployment
+and real-client write acceptance remain separate gates.

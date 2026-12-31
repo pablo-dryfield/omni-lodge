@@ -19868,6 +19868,266 @@
       "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
     },
     {
+      "name": "finance.budgets.create",
+      "module": "Finance",
+      "description": "Create one reviewed finance setup record using a stable UUID draft ID. Uses the same native finance validation, audit and role boundary. Configuration does not transfer, charge, settle or refund money. Native record, audit and recovery receipt commit together; recover a lost response rather than creating another record.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "string",
+                "pattern": "^[1-9]\\d{3}-(?:0[1-9]|1[0-2])$"
+              },
+              "categoryId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "amountMinor": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "period",
+              "categoryId",
+              "currency",
+              "amountMinor"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "draftId",
+          "data",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/finance/budgets",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.budgets.update",
+      "module": "Finance",
+      "description": "Update only the selected editable finance setup fields after reviewing the exact current record. Locks and compares its full native revision before saving. Existing native validation, actor/time audit and transaction boundaries apply. This configuration does not execute a financial payment or provider request.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "period": {
+                "type": "string",
+                "pattern": "^[1-9]\\d{3}-(?:0[1-9]|1[0-2])$"
+              },
+              "categoryId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "amountMinor": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              }
+            },
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "PUT /api/finance/budgets/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.budgets.delete",
+      "module": "Finance",
+      "description": "Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Does not recreate IDs, erase payments or promise restoration.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "DELETE /api/finance/budgets/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
       "name": "staff_payouts.calculation_preview",
       "module": "Staff Payments",
       "description": "Calculate staff commissions and balances for an exact inclusive date range using native earning, paid-source, fund, ledger and correction policies, without creating, refreshing or reconciling saved payout ledgers. Native All/Self module permissions determine rows; onlySelf can narrow full access. Self views omit settlement execution intents. Explicitly returns previewOnly/persistedLedgers flags. This is a calculation, not refreshed settlement authority, a payout, receipt confirmation or provider action. Native errors and empty-state refusals remain visible.",

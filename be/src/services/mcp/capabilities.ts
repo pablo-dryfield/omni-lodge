@@ -19,6 +19,7 @@ import {schedulingRequestCapabilities} from './schedulingRequestCapabilities.js'
 import {financeReadCapabilities} from './financeReadCapabilities.js';
 import {financeDirectoryCapabilities} from './financeDirectoryCapabilities.js';
 import {financeLedgerCapabilities} from './financeLedgerCapabilities.js';
+import {financeBudgetCapabilities} from './financeBudgetCapabilities.js';
 import {staffPayoutReadCapabilities} from './staffPayoutReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
@@ -58,6 +59,7 @@ const capabilities:Capability[]=[
   ...financeReadCapabilities,
   ...financeDirectoryCapabilities,
   ...financeLedgerCapabilities,
+  ...financeBudgetCapabilities,
   ...staffPayoutReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,

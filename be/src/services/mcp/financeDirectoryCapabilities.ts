@@ -7,6 +7,8 @@ const id = positiveId.max(2147483647), reason = z.string().trim().min(3).max(100
 const optionalText = (max: number) => z.string().max(max).nullable().optional();
 const counterparty = z.strictObject({ name: z.string().trim().min(1).max(200), taxId: optionalText(64),
   email: optionalText(160), phone: optionalText(40), defaultCategoryId: id.nullable().optional(), notes: optionalText(10000), isActive: z.boolean().optional() });
+type DirectoryDefinition = { resource: string; label: string; data: z.ZodObject<z.ZodRawShape>; effects: readonly string[];
+  defaults?: Record<string, unknown>; activeFlag?: boolean };
 const definitions = [
   { resource: 'accounts', label: 'Finance account', data: z.strictObject({ name: z.string().trim().min(1).max(120),
     type: z.enum(['cash','bank','stripe','revolut','other']), currency: z.string().regex(/^[A-Z]{3}$/),
@@ -26,14 +28,14 @@ const definitions = [
 const common = { module: 'Finance', version: 1, pageAnyOf: ['finance'], roles: managerRoles,
   permission: 'Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.' };
 
-export const financeDirectoryCapabilities: Capability[] = definitions.flatMap(definition => {
+export function buildFinanceDirectoryCapabilities(definitions: readonly DirectoryDefinition[]): Capability[] { return definitions.flatMap(definition => {
   const prefix = `finance.${definition.resource}`, path = `/api/finance/${definition.resource}`;
   const dataSchema: z.ZodObject<z.ZodRawShape> = definition.data;
   const createInput = z.strictObject({ draftId: z.string().uuid(), data: dataSchema, reason });
   const updateInput = z.strictObject({ id, changes: dataSchema.partial().refine(value => Object.keys(value).length > 0, 'Choose at least one editable field.'), reason });
   const deleteInput = z.strictObject({ id, reason });
-  const creationData = (data: z.infer<typeof createInput>['data']) => ({ isActive: true,
-    ...(definition.resource === 'accounts' ? { openingBalanceMinor: 0 } : {}), ...data });
+  const creationData = (data: z.infer<typeof createInput>['data']) => ({ ...(definition.defaults ?? { isActive: true,
+    ...(definition.resource === 'accounts' ? { openingBalanceMinor: 0 } : {}) }), ...data });
   const current = async (token: string, capability: string, recordId: number) => {
     const row = await readData(token, capability, `${path}/${recordId}`);
     const parsed = z.looseObject({ id }).safeParse(row);
@@ -46,7 +48,7 @@ export const financeDirectoryCapabilities: Capability[] = definitions.flatMap(de
     intent: raw => { const p = createInput.parse(raw); return { data: creationData(p.data) }; },
     preview: async (_token, raw) => {
       const p = createInput.parse(raw), draftId = p.draftId.toLowerCase(), data = creationData(p.data), body = { ...data, mcpDraftId: draftId, mcpReason: p.reason };
-      return { summary: `Create ${definition.label}: ${p.data.name}`, before: null, change: { ...data, reason: p.reason }, guard: { draftId, data },
+      return { summary: `Create ${definition.label}: ${p.data.name ?? p.data.period}`, before: null, change: { ...data, reason: p.reason }, guard: { draftId, data },
         effects: [...definition.effects, 'Creates one native configuration record and actor/time finance audit. Existing native validation and database references can refuse this request.',
           'Use the same draft ID for this proposed creation; do not generate a new ID to retry an uncertain result. The atomic business receipt supports recovery without another insertion.'],
         request: { capability: prefix+'.create', method: 'POST', path, body, write: true } };
@@ -65,16 +67,17 @@ export const financeDirectoryCapabilities: Capability[] = definitions.flatMap(de
         request: { capability: prefix+'.update', method: 'PUT', path: `${path}/${p.id}`, body, write: true } };
     } };
   const remove: Capability = { ...common, name: prefix+'.delete', risk: 'destructive', recovery: 'transactional-database-receipt-v1',
-    description: 'Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Deactivation may be preferable when history references the record. Does not recreate IDs, erase payments or promise restoration.',
+    description: 'Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically.'+(definition.activeFlag === false ? '' : ' Deactivation may be preferable when history references the record.')+' Does not recreate IDs, erase payments or promise restoration.',
     input: deleteInput, output: z.json(), backend: `DELETE ${path}/:id`,
     intent: (raw, preview) => ({ id: deleteInput.parse(raw).id, revision: jsonDigest(preview.before) }),
     preview: async (token, raw) => {
       const p = deleteInput.parse(raw), before = await current(token, prefix+'.delete', p.id), body = { expectedRecordDigest: jsonDigest(before), mcpReason: p.reason };
       return { summary: `Delete ${definition.label} #${p.id}`, before, change: { deleteId: p.id, reason: p.reason }, guard: before,
-        effects: ['Permanently deletes this setup record. Existing references can block deletion; setting isActive=false preserves its history instead.',
+        effects: ['Permanently deletes this setup record. Existing references can block deletion.'+(definition.activeFlag === false ? '' : ' Setting isActive=false preserves its history instead.'),
           'No transaction, payment or provider resource is reversed or refunded. There is no automatic recreation of this record or its identifiers.',
           'The deletion, retained finance audit and recovery receipt commit together; lost acknowledgement recovery does not repeat the deletion.'],
         request: { capability: prefix+'.delete', method: 'DELETE', path: `${path}/${p.id}`, body, write: true } };
     } };
   return [create, update, remove];
-});
+}); }
+export const financeDirectoryCapabilities = buildFinanceDirectoryCapabilities(definitions);
