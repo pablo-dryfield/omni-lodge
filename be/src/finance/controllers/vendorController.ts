@@ -1,14 +1,14 @@
 import { Request, Response } from 'express';
-import { Op } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import HttpError from '../../errors/HttpError.js';
 import FinanceCategory from '../models/FinanceCategory.js';
 import FinanceVendor from '../models/FinanceVendor.js';
-import { recordFinanceAuditLog } from '../services/auditLogService.js';
+import { financeDirectoryMutationHandler } from '../services/directoryMutationService.js';
 
 const hasOwn = (value: object, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
 
-const validateDefaultCategoryId = async (value: unknown): Promise<number | null> => {
+const validateDefaultCategoryId = async (value: unknown, transaction?: Transaction): Promise<number | null> => {
   if (value === null) {
     return null;
   }
@@ -27,6 +27,7 @@ const validateDefaultCategoryId = async (value: unknown): Promise<number | null>
 
   const category = await FinanceCategory.findByPk(categoryId, {
     attributes: ['id', 'kind'],
+    ...(transaction ? { transaction, lock: transaction.LOCK.SHARE } : {}),
   });
   if (!category) {
     throw new HttpError(400, 'Default category was not found.');
@@ -40,20 +41,13 @@ const validateDefaultCategoryId = async (value: unknown): Promise<number | null>
 
 const prepareVendorChanges = async (
   body: Record<string, unknown>,
+  transaction?: Transaction,
 ): Promise<Record<string, unknown>> => {
   const changes = { ...body };
   if (hasOwn(body, 'defaultCategoryId')) {
-    changes.defaultCategoryId = await validateDefaultCategoryId(body.defaultCategoryId);
+    changes.defaultCategoryId = await validateDefaultCategoryId(body.defaultCategoryId, transaction);
   }
   return changes;
-};
-
-const handleVendorError = (res: Response, error: unknown): void => {
-  if (error instanceof HttpError) {
-    res.status(error.status).json([{ message: error.message }]);
-    return;
-  }
-  res.status(500).json([{ message: (error as Error).message }]);
 };
 
 export const listVendors = async (req: Request, res: Response): Promise<void> => {
@@ -98,62 +92,14 @@ export const getVendor = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+const directory = { resource: 'vendors' as const, entity: 'finance_vendor', label: 'Vendor', model: FinanceVendor, validate: prepareVendorChanges };
+
 export const createVendor = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const changes = await prepareVendorChanges(req.body as Record<string, unknown>);
-    const vendor = await FinanceVendor.create(changes);
-    await recordFinanceAuditLog({
-      entity: 'finance_vendor',
-      entityId: vendor.id,
-      action: 'create',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-      changes: vendor.toJSON() as Record<string, unknown>,
-    });
-    res.status(201).json(vendor);
-  } catch (error) {
-    handleVendorError(res, error);
-  }
+  await financeDirectoryMutationHandler(directory, 'create')(req, res);
 };
-
 export const updateVendor = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const changes = await prepareVendorChanges(req.body as Record<string, unknown>);
-    const [count] = await FinanceVendor.update(changes, { where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Vendor not found' }]);
-      return;
-    }
-    const updated = await FinanceVendor.findByPk(req.params.id);
-    if (updated) {
-      await recordFinanceAuditLog({
-        entity: 'finance_vendor',
-        entityId: updated.id,
-        action: 'update',
-        performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-        changes,
-      });
-    }
-    res.status(200).json(updated);
-  } catch (error) {
-    handleVendorError(res, error);
-  }
+  await financeDirectoryMutationHandler(directory, 'update')(req, res);
 };
-
 export const deleteVendor = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const count = await FinanceVendor.destroy({ where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Vendor not found' }]);
-      return;
-    }
-    await recordFinanceAuditLog({
-      entity: 'finance_vendor',
-      entityId: Number(req.params.id),
-      action: 'delete',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-    });
-    res.status(204).send();
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'delete')(req, res);
 };

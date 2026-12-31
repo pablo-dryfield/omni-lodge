@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "2e97d8dadc1699afe9c9308347d04b4cf5b29dc2ef580b8621f504c065ce53bf",
+  "sourceDigest": "be186fe97f7c37aeee588fc249915eca04c1d32333eba199dde873401035acc2",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -232,13 +232,15 @@
         "createAccount"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.accounts.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:127"
     },
     {
@@ -259,16 +261,16 @@
         "financeAuthChain",
         "updateAccount"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.accounts.update"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:128"
     },
     {
@@ -289,16 +291,16 @@
         "financeAuthChain",
         "deleteAccount"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.accounts.delete"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:129"
     },
     {
@@ -417,13 +419,15 @@
         "createCategory"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.categories.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:135"
     },
     {
@@ -444,16 +448,16 @@
         "financeAuthChain",
         "updateCategory"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.categories.update"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:136"
     },
     {
@@ -474,16 +478,16 @@
         "financeAuthChain",
         "deleteCategory"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.categories.delete"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:137"
     },
     {
@@ -601,13 +605,15 @@
         "createVendor"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.vendors.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:143"
     },
     {
@@ -628,16 +634,16 @@
         "financeAuthChain",
         "updateVendor"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.vendors.update"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:144"
     },
     {
@@ -658,16 +664,16 @@
         "financeAuthChain",
         "deleteVendor"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.vendors.delete"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:145"
     },
     {
@@ -785,13 +791,15 @@
         "createClient"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.clients.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:151"
     },
     {
@@ -812,16 +820,16 @@
         "financeAuthChain",
         "updateClient"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.clients.update"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:152"
     },
     {
@@ -842,16 +850,16 @@
         "financeAuthChain",
         "deleteClient"
       ],
-      "fields": [
-        "params.id"
+      "fields": [],
+      "mcpTool": [
+        "finance.clients.delete"
       ],
-      "mcpTool": [],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/finance/routes/financeRoutes.ts:153"
     },
     {

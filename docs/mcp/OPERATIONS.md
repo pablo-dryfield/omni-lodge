@@ -1053,3 +1053,46 @@ dates, missing rows, evidence metadata and unchanged business-table hashes after
 all reads. A control call verifies the original UI report still refreshes its
 ledger and returns the same monetary calculation. Provider network access is
 blocked; no production payout, receipt, signature or message is created.
+
+
+## Reviewed finance directory configuration
+
+`finance.accounts`, `finance.categories`, `finance.vendors` and `finance.clients`
+retain their native read/detail tools. Each now has `.create`, `.update` and
+`.delete` mutations. They require the Finance page and existing finance roles;
+current product-scoped, external-portal, reviewer and account restrictions still
+apply when preparing, approving, executing or reading saved actions. These are
+configuration changes, not payment, invoice, settlement or provider operations.
+
+Typed inputs accept only editable native fields. Account opening balances use
+integer minor units; currency, opening balance and bank instructions are shown
+with their reporting/payment implications. Updates send only selected fields.
+The exact native record revision is reviewed and checked under a row lock inside
+the native API transaction, including an editor change after preview refresh.
+Native vendor defaults must still reference an expense category; validation and
+its category read participate in the MCP transaction.
+
+Create uses a stable UUID draft. The general semantic duplicate check excludes
+generated UUID and explanation changes. Migration `202612310002` also records
+the original company/user/resource/draft/operation/record identity atomically,
+so reusing that draft cannot insert another record even after the duplicate
+window or after deleting the original record. This fence stores no credentials
+or raw financial payload. Non-empty draft history blocks destructive rollback.
+
+Each MCP mutation commits its record change, native actor/time finance audit,
+before/after/reason metadata and encrypted business receipt together. A failed
+audit, reference constraint or receipt persistence rolls back the transaction.
+Lost-response recovery reads only the original receipt; it never reinserts,
+updates or deletes another record. An absent receipt leaves uncertainty visible.
+Deleting a referenced record can be refused by existing constraints; use its
+active flag when appropriate. No automatic recreation or financial reversal is
+promised. Ordinary authenticated UI calls retain their native validation,
+responses and audit without needing an MCP revision or creating MCP receipts.
+
+Disposable native-router tests exercise all twelve operations, lost responses,
+semantic duplicate keys, durable UUID reuse, reference failures, partial updates,
+editor races, receipt fencing and record/audit/draft rollback. They also cover
+current page/product-scope/ownership reductions and unapproved operations.
+Provider access is blocked; no production finance record or message is changed.
+Production deployment, real-client approved mutation acceptance and remaining
+full-application functionality remain separately evidenced.
