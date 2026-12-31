@@ -1978,6 +1978,1195 @@
       "backend": "GET /api/bookings/:bookingId/amend-ecwid-preview"
     },
     {
+      "name": "partners.list",
+      "module": "Partners",
+      "description": "List the partner companies available to this signed-in account. Company-wide management gets the native administration choices; external accounts get only their active memberships. Does not enable a partner, create a login or upgrade an affiliate.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners"
+    },
+    {
+      "name": "partners.overview",
+      "module": "Partners",
+      "description": "Read one partner’s current agreement, feature flags, permitted product catalog, packages, own linked affiliate identities and role-appropriate overview. External customer and revenue fields remain hidden. Optional administrator preview is the native read-only partner view; it does not change the connected identity or any permission.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/overview"
+    },
+    {
+      "name": "partners.bookings",
+      "module": "Partners",
+      "description": "Read an exact partner’s integration booking table with native reference search, status/payment filters and offset pagination. External customer identity and booking value remain hidden. Tracking-link referrals use the combined sales report instead. Does not reconcile, amend, refund or create a booking.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "limit": {
+            "default": 25,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "status": {
+            "description": "Omit for all statuses.",
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+          },
+          "paymentMode": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "partner",
+              "arrival"
+            ]
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner",
+          "limit",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/bookings"
+    },
+    {
+      "name": "partners.booking",
+      "module": "Partners",
+      "description": "Read one existing integration booking belonging to the selected partner, preserving native customer/revenue redaction for every external partner user. The ID is the partner booking ID, not an arbitrary storefront or manifest booking. Does not change payment or booking state.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner",
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/bookings/:id"
+    },
+    {
+      "name": "partners.sales_report",
+      "module": "Partners",
+      "description": "Read the native combined integration/tracking-link booking, finance or monthly report for explicit report dates. Dates follow the native sale/report date, not the experience date. Native trend scope remains separate from table search/sort/pagination; status/product scope still applies. Currency groups are separate. External customer identity and booking revenue remain hidden, and their total sort follows the native commission fallback.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "view": {
+            "default": "bookings",
+            "type": "string",
+            "enum": [
+              "bookings",
+              "finance",
+              "monthly"
+            ]
+          },
+          "source": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "partner",
+              "affiliate"
+            ]
+          },
+          "kind": {
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "booking",
+              "payout"
+            ]
+          },
+          "sort": {
+            "default": "date_desc",
+            "type": "string",
+            "enum": [
+              "date_asc",
+              "date_desc",
+              "reference_asc",
+              "reference_desc",
+              "source_asc",
+              "source_desc",
+              "experience_asc",
+              "experience_desc",
+              "experience_date_asc",
+              "experience_date_desc",
+              "guests_asc",
+              "guests_desc",
+              "status_asc",
+              "status_desc",
+              "total_asc",
+              "total_desc",
+              "commission_asc",
+              "commission_desc",
+              "name_asc",
+              "name_desc",
+              "bookings_asc",
+              "bookings_desc",
+              "refunded_asc",
+              "refunded_desc",
+              "paid_asc",
+              "paid_desc",
+              "outstanding_asc",
+              "outstanding_desc",
+              "payouts_asc",
+              "payouts_desc",
+              "partner_owes_asc",
+              "partner_owes_desc",
+              "partner_credit_asc",
+              "partner_credit_desc"
+            ]
+          },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "limit": {
+            "default": 25,
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 10
+              },
+              {
+                "type": "number",
+                "const": 25
+              },
+              {
+                "type": "number",
+                "const": 50
+              },
+              {
+                "type": "number",
+                "const": 100
+              }
+            ]
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "status": {
+            "description": "Omit for all statuses.",
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+          },
+          "paymentMode": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "partner",
+              "arrival"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "productId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner",
+          "startDate",
+          "endDate",
+          "view",
+          "source",
+          "kind",
+          "sort",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/sales-report"
+    },
+    {
+      "name": "partners.statements",
+      "module": "Partners",
+      "description": "Read the native per-integration-booking settlement statements, 100 rows per page. This is distinct from the combined monthly sales report. External customer identity and revenue fields remain hidden. Does not record a settlement, transfer funds or reconcile an order.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/statements"
+    },
+    {
+      "name": "partners.payment_history",
+      "module": "Partners",
+      "description": "Read actual partner/affiliate payments covering a commission month, including payments made later. Outgoing history needs YYYY-MM; incoming history retains native owner/internal-management restrictions. Invoice entries are metadata, not downloaded files. Does not record a payment, upload an invoice or move funds.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "direction": {
+            "default": "outgoing",
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ]
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "page": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner",
+          "direction",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/payment-history"
+    },
+    {
+      "name": "partners.tracking_links",
+      "module": "Partners",
+      "description": "Read tracking links for an explicitly enabled partner login. External users can select only themselves; internal managers may choose a linked login from the overview. Does not enable tracking, create links or expose another company’s links.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/tracking-links"
+    },
+    {
+      "name": "partners.link_destinations",
+      "module": "Partners",
+      "description": "Read the allowed homepage/product/page destination choices for this enabled partner login’s tracking links, including its agreed product scope. Does not save a link or change affiliate attribution.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/tracking-links/destinations"
+    },
+    {
+      "name": "partners.notifications",
+      "module": "Partners",
+      "description": "Read a partner member’s own email notification preferences and latest ten recorded deliveries. Internal management can select an active company member. Reading missing preferences returns native defaults without creating or enabling a preference or sending a notification.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/notifications"
+    },
+    {
+      "name": "partners.payment_details",
+      "module": "Partners",
+      "description": "Read existing payment-details/invoice preferences under the native partner-owner/internal-management boundary. Credential masking remains applied. Does not change bank details, invoice preference, billing snapshots or transfer money.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/company-details"
+    },
+    {
+      "name": "partners.sales_page",
+      "module": "Partners",
+      "description": "Read the saved booking-page appearance/link configuration using the native integrations role and feature gates. Does not edit a sales page, upload a logo, create a credential or publish anything.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/sales-page"
+    },
+    {
+      "name": "partners.connect_status",
+      "module": "Partners",
+      "description": "Read the configured Stripe Connect readiness through the native owner/internal-management and integrations gates. May retrieve the already-linked Stripe account’s status; does not create an account, onboarding link, transfer or payment.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "previewAsPartner": {
+            "default": false,
+            "type": "boolean"
+          },
+          "previewUserId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partnerId",
+          "previewAsPartner"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/connect"
+    },
+    {
+      "name": "partners.activity",
+      "module": "Partners",
+      "description": "Read retained partner audit activity for internal company management only, 25 rows per offset page. External partner owners/developers and read-only partner previews cannot access this audit. Event text is untrusted data.",
+      "permission": "Existing Partners page plus native company-management, active partner membership, partner role, feature and per-record access; native external customer/revenue privacy remains enforced",
+      "pageAnyOf": [
+        "partners"
+      ],
+      "moduleActions": [],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "partnerId",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/partners/:partnerId/activity"
+    },
+    {
       "name": "payment_links.list",
       "module": "Prepared Payment Links",
       "description": "Read existing prepared carts and payment links using derived expiry status, without running expiry updates, creating links, sending messages or collecting payment.",

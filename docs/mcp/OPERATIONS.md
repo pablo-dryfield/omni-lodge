@@ -640,3 +640,38 @@ unknown and failed outcomes are never reset or retried. Finished campaigns are
 refused. These receipts prove queue control, not delivery, recall or customer
 receipt. The fixture covers all three lost acknowledgements, atomic receipt
 failure, changed recipient states and the actual worker advisory-lock fence.
+
+## Partner portal native reads
+
+Fourteen typed read contracts cover the native company list, selected partner
+overview, integration booking list/detail, combined sales report, settlement
+statements, monthly payment history, tracking links/destinations, notifications,
+payment details, sales-page configuration, Connect readiness and internal audit
+activity. They reuse the existing Partners page and native object/membership,
+role and feature gates. An upgraded affiliate retains those same boundaries;
+the role label does not grant another company's data.
+
+External partner users receive the native redacted customer and revenue view.
+Only internal management may use the native read-only partner-preview flags;
+these do not impersonate another actor or authorize a write. Internal activity
+remains unavailable to external members and previews. Tracking links require an
+explicitly enabled company login. Owners/developers need the existing integration
+feature enabled; agent membership alone does not grant integration access.
+
+Sales reports use native sale/report dates, not experience dates. Table search,
+sort and pagination do not silently shrink the trend. Currency groups stay
+separate. Outgoing payment history requires a commission month and includes
+payments covering that month even when paid later; its 25-row pagination is
+distinct from settlement statements. Invoice entries are metadata, not files.
+Missing notification preferences return defaults without creating preferences
+or sending email. Connect status can read an already-linked Stripe account but
+does not create accounts, onboarding links, transfers or payments.
+
+Disposable PostgreSQL verification exercises actual OAuth and native routes,
+including two companies, admin/manager/owner/developer/agent and upgraded
+affiliate access, product-scoped non-members, preview redaction, customer-name
+search privacy, feature gates, later-payment pagination, permission revocation
+and unchanged booking/payment/notification records with MCP writes disabled.
+It does not qualify live positive Stripe calls, downloadable files or the
+remaining Partner mutations. Booking, payment, agreement, membership, package,
+integration credential and file workflows remain explicitly pending.
