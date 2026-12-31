@@ -304,11 +304,17 @@ const assertNoActiveOverlap = async (
   input: SettlementRuleInput,
   transaction: SequelizeTransaction,
   excludedId?: number,
+  lock = true,
+  virtualRules?: readonly (SettlementRuleInput & { id: number })[],
 ): Promise<void> => {
   if (!input.isActive) {
     return;
   }
-  const candidates = await CompensationSettlementRule.findAll({
+  const candidates = virtualRules ? virtualRules.filter(candidate => candidate.id !== excludedId
+    && candidate.isActive && candidate.targetScope === input.targetScope && candidate.staffType === input.staffType
+    && candidate.userId === input.userId && candidate.matchKind === input.matchKind
+    && candidate.componentId === input.componentId && candidate.matchKey === input.matchKey)
+    : await CompensationSettlementRule.findAll({
     where: {
       ...(excludedId ? { id: { [Op.ne]: excludedId } } : {}),
       targetScope: input.targetScope,
@@ -320,7 +326,7 @@ const assertNoActiveOverlap = async (
       isActive: true,
     },
     transaction,
-    lock: transaction.LOCK.UPDATE,
+    ...(lock ? { lock: transaction.LOCK.UPDATE } : {}),
   });
   if (
     candidates.some((candidate) => settlementRuleRangesOverlap(
@@ -334,28 +340,101 @@ const assertNoActiveOverlap = async (
   }
 };
 
-export const createSettlementRule = async (
-  raw: Record<string, unknown>,
-  actorId: number,
-): Promise<CompensationSettlementRule> => sequelize.transaction(async (transaction) => {
+/** Native proposal preparation shared by the UI writer and read-only review.
+ * It validates period boundaries, references and overlap without saving rows. */
+export const prepareSettlementRuleCreation = async (
+  raw: Record<string, unknown>, transaction: SequelizeTransaction, lock = false,
+  virtualRules?: readonly (SettlementRuleInput & { id: number })[],
+): Promise<SettlementRuleInput> => {
   const input = normalizeSettlementRuleInput(raw);
   assertProspectiveSettlementRule(input);
   await validateRuleReferences(input, transaction);
-  await assertNoActiveOverlap(input, transaction);
-  const created = await CompensationSettlementRule.create(
-    { ...input, createdBy: actorId, updatedBy: actorId },
-    { transaction },
-  );
-  await recordFinanceAuditLog({
-    entity: 'compensation_settlement_rule',
-    entityId: created.id,
-    action: 'create',
-    performedBy: actorId,
-    changes: created.toJSON() as Record<string, unknown>,
-    transaction,
-  });
-  return created;
-});
+  await assertNoActiveOverlap(input, transaction, undefined, lock, virtualRules);
+  return input;
+};
+
+export const prepareSettlementRuleChanges = async (
+  existing: CompensationSettlementRule, raw: Record<string, unknown>,
+  transaction: SequelizeTransaction, lock = false,
+  virtualRules?: readonly (SettlementRuleInput & { id: number })[],
+): Promise<SettlementRuleInput> => {
+  const fallback: SettlementRuleInput = {
+    targetScope: existing.targetScope,
+    staffType: existing.staffType,
+    userId: existing.userId,
+    matchKind: existing.matchKind,
+    componentId: existing.componentId,
+    matchKey: existing.matchKey,
+    destination: existing.destination,
+    fundId: existing.fundId,
+    effectiveStart: existing.effectiveStart,
+    effectiveEnd: existing.effectiveEnd,
+    isActive: existing.isActive,
+  };
+  const input = normalizeSettlementRuleInput(raw, fallback);
+  assertFullPeriodBoundaries(input);
+  const hasBegun = !existing.effectiveStart || existing.effectiveStart <= currentPeriodEnd();
+  if (hasBegun) {
+    if (
+      existing.effectiveEnd
+      && existing.effectiveEnd < dayjs().startOf('month').format('YYYY-MM-DD')
+      && input.effectiveEnd !== existing.effectiveEnd
+    ) {
+      throw new HttpError(409, 'An ended payout routing rule is immutable. Create a new successor rule instead.');
+    }
+    if (routingIdentity(input) !== routingIdentity(fallback)) {
+      throw new HttpError(
+        409,
+        'This payout routing rule has already begun and its history is immutable. End it on a month boundary, then create a successor rule for the next month.',
+      );
+    }
+    if (input.effectiveEnd !== existing.effectiveEnd) {
+      if (!input.effectiveEnd || input.effectiveEnd < currentPeriodEnd()) {
+        throw new HttpError(
+          409,
+          `A started rule can only be ended on or after ${currentPeriodEnd()}.`,
+        );
+      }
+    }
+  } else {
+    assertProspectiveSettlementRule(input);
+  }
+  await validateRuleReferences(input, transaction);
+  await assertNoActiveOverlap(input, transaction, existing.id, lock, virtualRules);
+  return input;
+};
+
+/** Serialize configuration writers before their reference/overlap reads. This
+ * closes insert phantoms between native UI edits and reviewed MCP changes.
+ * Read-only previews remain compatible with this lock. */
+export const lockSettlementRuleWrites = async (transaction: SequelizeTransaction): Promise<void> => {
+  await sequelize.query('LOCK TABLE compensation_settlement_rules IN SHARE ROW EXCLUSIVE MODE', { transaction });
+};
+
+export const createSettlementRule = async (
+  raw: Record<string, unknown>,
+  actorId: number,
+  outerTransaction?: SequelizeTransaction,
+): Promise<CompensationSettlementRule> => {
+  const execute = async (transaction: SequelizeTransaction) => {
+    await lockSettlementRuleWrites(transaction);
+    const input = await prepareSettlementRuleCreation(raw, transaction, true);
+    const created = await CompensationSettlementRule.create(
+      { ...input, createdBy: actorId, updatedBy: actorId },
+      { transaction },
+    );
+    await recordFinanceAuditLog({
+      entity: 'compensation_settlement_rule',
+      entityId: created.id,
+      action: 'create',
+      performedBy: actorId,
+      changes: created.toJSON() as Record<string, unknown>,
+      transaction,
+    });
+    return created;
+  };
+  return outerTransaction ? execute(outerTransaction) : sequelize.transaction(execute);
+};
 
 export const updateSettlementRule = async (
   id: number,
@@ -364,6 +443,7 @@ export const updateSettlementRule = async (
   outerTransaction?: SequelizeTransaction,
 ): Promise<CompensationSettlementRule> => {
   const execute = async (transaction: SequelizeTransaction): Promise<CompensationSettlementRule> => {
+    await lockSettlementRuleWrites(transaction);
     const existing = await CompensationSettlementRule.findByPk(id, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -371,49 +451,7 @@ export const updateSettlementRule = async (
     if (!existing) {
       throw new HttpError(404, 'Settlement rule not found.');
     }
-    const fallback: SettlementRuleInput = {
-      targetScope: existing.targetScope,
-      staffType: existing.staffType,
-      userId: existing.userId,
-      matchKind: existing.matchKind,
-      componentId: existing.componentId,
-      matchKey: existing.matchKey,
-      destination: existing.destination,
-      fundId: existing.fundId,
-      effectiveStart: existing.effectiveStart,
-      effectiveEnd: existing.effectiveEnd,
-      isActive: existing.isActive,
-    };
-    const input = normalizeSettlementRuleInput(raw, fallback);
-    assertFullPeriodBoundaries(input);
-    const hasBegun = !existing.effectiveStart || existing.effectiveStart <= currentPeriodEnd();
-    if (hasBegun) {
-      if (
-        existing.effectiveEnd
-        && existing.effectiveEnd < dayjs().startOf('month').format('YYYY-MM-DD')
-        && input.effectiveEnd !== existing.effectiveEnd
-      ) {
-        throw new HttpError(409, 'An ended payout routing rule is immutable. Create a new successor rule instead.');
-      }
-      if (routingIdentity(input) !== routingIdentity(fallback)) {
-        throw new HttpError(
-          409,
-          'This payout routing rule has already begun and its history is immutable. End it on a month boundary, then create a successor rule for the next month.',
-        );
-      }
-      if (input.effectiveEnd !== existing.effectiveEnd) {
-        if (!input.effectiveEnd || input.effectiveEnd < currentPeriodEnd()) {
-          throw new HttpError(
-            409,
-            `A started rule can only be ended on or after ${currentPeriodEnd()}.`,
-          );
-        }
-      }
-    } else {
-      assertProspectiveSettlementRule(input);
-    }
-    await validateRuleReferences(input, transaction);
-    await assertNoActiveOverlap(input, transaction, existing.id);
+    const input = await prepareSettlementRuleChanges(existing, raw, transaction, true);
     await existing.update({ ...input, updatedBy: actorId }, { transaction });
     await recordFinanceAuditLog({
       entity: 'compensation_settlement_rule',
@@ -431,4 +469,5 @@ export const updateSettlementRule = async (
 export const deactivateSettlementRule = async (
   id: number,
   actorId: number,
-): Promise<CompensationSettlementRule> => updateSettlementRule(id, { isActive: false }, actorId);
+  outerTransaction?: SequelizeTransaction,
+): Promise<CompensationSettlementRule> => updateSettlementRule(id, { isActive: false }, actorId, outerTransaction);

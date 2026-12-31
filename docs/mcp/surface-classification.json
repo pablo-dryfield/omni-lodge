@@ -8503,6 +8503,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:16a7783e66cc13164488",
+      "detail": {
+        "method": "POST",
+        "path": "/settlement-rules/preview",
+        "paths": [
+          "/api/finance/settlement-rules/preview"
+        ],
+        "handlers": [
+          "settlementRuleWriteGuard => requireRoles([\"admin\",\"owner\"])",
+          "previewSettlementRule"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
       "key": "endpoint:be/src/finance/routes/financeRoutes.ts:1b28d6fed82c1eae793c",
       "detail": {
         "method": "GET",
@@ -8702,6 +8732,37 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:2cb668a5b764fa48b258",
+      "detail": {
+        "method": "POST",
+        "path": "/transactions/planned-expense-preview",
+        "paths": [
+          "/api/finance/transactions/planned-expense-preview"
+        ],
+        "handlers": [
+          "transactionViewGuard => authorizeModuleAction(\"finance-transactions\", \"view\")",
+          "transactionUpdateGuard => authorizeModuleAction(\"finance-transactions\", \"update\")",
+          "previewPlannedExpenseHandler"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",

@@ -1,7 +1,11 @@
 import type { Response } from 'express';
+import { ZodError } from 'zod';
 import { Op, type WhereOptions } from 'sequelize';
 import sequelize from '../../config/database.js';
 import HttpError from '../../errors/HttpError.js';
+import { getVerifiedMcpWriteContext } from '../../services/mcp/delegation.js';
+import { financeRoutingPreviewInput, type FinanceRoutingPreviewInput } from '../../services/mcp/financeRoutingSchemas.js';
+import { executeSettlementWorkflow, previewSettlementWorkflow } from '../services/settlementWorkflowService.js';
 import CompensationComponent from '../../models/CompensationComponent.js';
 import CompensationSettlementRule from '../../models/CompensationSettlementRule.js';
 import User from '../../models/User.js';
@@ -49,6 +53,30 @@ const ruleIncludes = [
   { model: CompensationComponent, as: 'component', attributes: ['id', 'name', 'slug', 'category'] },
   { model: VolunteerFund, as: 'fund', attributes: ['id', 'name', 'slug', 'currency', 'isActive'] },
 ];
+
+export const previewSettlementRule = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    requireActorId(req);
+    const input = financeRoutingPreviewInput.parse(req.body);
+    res.status(200).json(await previewSettlementWorkflow(input));
+  } catch (error) {
+    if (error instanceof ZodError) res.status(400).json([{ message: error.message }]);
+    else handleError(res, error);
+  }
+};
+
+async function respondMcpSettlementWrite(req: AuthenticatedRequest, res: Response, mode: FinanceRoutingPreviewInput['mode']): Promise<boolean> {
+  const context = getVerifiedMcpWriteContext(req, 'finance.settlement_rules.'+mode);
+  if (!context) return false;
+  const { expectedSourceDigest, mcpReason, mcpDraftId, ...editable } = req.body ?? {};
+  if (mode === 'deactivate' && Object.keys(editable).length) throw new HttpError(400, 'Deactivation has no editable body fields.');
+  const input = financeRoutingPreviewInput.parse(mode === 'create' ? { mode, data: editable }
+    : mode === 'bulk_update' ? { mode, ...editable }
+    : mode === 'update' ? { mode, ruleId: parseId(req.params.id), changes: editable } : { mode, ruleId: parseId(req.params.id) });
+  const result = await executeSettlementWorkflow(context, input, { sourceDigest: expectedSourceDigest, draftId: mcpDraftId, reason: mcpReason });
+  res.status(result.status).json(result.data);
+  return true;
+}
 
 export const listSettlementRules = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
@@ -123,6 +151,7 @@ export const createSettlementRuleHandler = async (
   res: Response,
 ): Promise<void> => {
   try {
+    if (await respondMcpSettlementWrite(req, res, 'create')) return;
     const created = await createSettlementRule(req.body ?? {}, requireActorId(req));
     const hydrated = await CompensationSettlementRule.findByPk(created.id, { include: ruleIncludes });
     res.status(201).json(hydrated ?? created);
@@ -136,6 +165,7 @@ export const updateSettlementRuleHandler = async (
   res: Response,
 ): Promise<void> => {
   try {
+    if (await respondMcpSettlementWrite(req, res, 'update')) return;
     const id = parseId(req.params.id);
     const updated = await updateSettlementRule(id, req.body ?? {}, requireActorId(req));
     const hydrated = await CompensationSettlementRule.findByPk(updated.id, { include: ruleIncludes });
@@ -150,6 +180,7 @@ export const bulkUpdateSettlementRules = async (
   res: Response,
 ): Promise<void> => {
   try {
+    if (await respondMcpSettlementWrite(req, res, 'bulk_update')) return;
     const actorId = requireActorId(req);
     if (!Array.isArray(req.body?.ruleIds)) {
       throw new HttpError(400, 'ruleIds must be an array.');
@@ -189,6 +220,7 @@ export const deleteSettlementRuleHandler = async (
   res: Response,
 ): Promise<void> => {
   try {
+    if (await respondMcpSettlementWrite(req, res, 'deactivate')) return;
     const rule = await deactivateSettlementRule(parseId(req.params.id), requireActorId(req));
     res.status(200).json(rule);
   } catch (error) {

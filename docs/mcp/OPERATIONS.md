@@ -1190,3 +1190,64 @@ lifecycle stops, source races, receipt and audit failure rollback, concurrent lo
 permission reductions and original UI behavior with outbound access blocked.
 Manual execution of all due rules remains a separate pending operation because
 its native per-rule commits require a bounded bulk journal and partial recovery.
+
+## Reviewed compensation-routing configuration
+
+`finance.settlement_rules.preview` calculates a future rule creation, edit,
+deactivation or selected bulk update in a PostgreSQL read-only transaction.
+Only the native Finance administrator/owner authority can use these operations.
+The four corresponding writes retain native monthly effective-date boundaries,
+begun/ended period immutability, overlap and staff/component/fund validation.
+They change routing configuration only; they do not recalculate existing earnings,
+pay staff or transfer money to a fund or provider. Deactivation retains its row.
+
+Bulk previews simulate the existing sequential native loop over virtual rows,
+including conflicts between selected changes. Saving follows that same order in
+one transaction. A refused row, audit or receipt rolls back the entire batch.
+Native UI and MCP writers share a configuration table lock before overlap reads,
+closing concurrent insert/edit gaps; read-only previews remain compatible.
+Reviewed changes also lock financial references through receipt persistence.
+
+Source revisions cover routing configuration, normalized proposals, safe reference
+metadata and the current base currency from Control Panel. That configuration is
+refreshed before each preview/write. A changed source requires a new review.
+Inputs exclude system IDs, actor identity and privileged service flags. User
+references include identifier and name only, never authentication credentials.
+
+Native before/after/reason audits, stable creation identity and encrypted recovery
+receipt commit with the rules. Migration `202612310006` extends the retained
+finance draft fence and blocks destructive rollback when routing creation history
+exists. Uncertain actions must be recovered, not repeated with a new UUID/reason.
+Disposable native-router tests cover all four writes, actual sequential conflicts,
+whole-batch rollback, protected history, lost acknowledgements, locked references,
+permission reductions and original UI creation with external access blocked.
+
+## Reviewed planned-expense quick actions
+
+`finance.planned_expenses.preview` calculates a native planned supplier-expense
+action without saving a transaction or audit. Manual and recurring write tools
+retain separate permission contracts: transaction view/update for manual rows,
+and recurring-update additionally for recurring-derived rows. The native endpoint
+checks the exact provenance again; adding recurring metadata cannot weaken access.
+The compiled endpoint allowlist accepts only these two verified write contexts.
+
+Actions either record an ordinary expense paid or attribute an eligible staff
+payer and mark it awaiting reimbursement. They send no money, reimburse no staff
+and do not bypass Pays receipts, Volunteer Funds or other system-owned sources.
+The existing UI and MCP reuse native preparation, validation and transaction
+services. Selected payer references expose basic identity/status fields only.
+
+The native default payment date is calculated in the configured scheduling zone,
+then bound explicitly to the reviewed request. Generated action timestamps do
+not make the reviewed proposal stale. The transaction, payer, account/vendor
+references, protected-workflow checks and source revision are checked under the
+business transaction lock. Native audit, retained before/after/reason evidence
+and encrypted outcome receipt commit with the bookkeeping change. Lost responses
+recover the original outcome without repeating it.
+
+Disposable native-router tests cover both provenance paths, actual recurring
+generation, manual-only managers, default-date duplicate prevention, eligible
+staff attribution, receipt/audit rollback, row/reference/payer locks, native edits,
+revocation, protected source refusals and original UI behavior with no provider
+access. No new creation draft migration is needed because these actions update
+an exact existing ledger row rather than creating a business record.

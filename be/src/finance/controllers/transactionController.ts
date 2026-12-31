@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { ZodError } from 'zod';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
@@ -23,10 +24,12 @@ import {
 import { STAFF_PAYOUT_RECEIPT_TRANSACTION_PROTECTED_MESSAGE } from '../../services/staffPayoutReceiptProtectionService.js';
 import { getConfigValue } from '../../services/configService.js';
 import HttpError from '../../errors/HttpError.js';
-import { getVerifiedMcpWriteContext } from '../../services/mcp/delegation.js';
+import { getVerifiedMcpWriteContext, getVerifiedMcpWriteContextAmong } from '../../services/mcp/delegation.js';
 import { financeLedgerCreateData, financeLedgerChanges, financeLedgerTransferData, financeLedgerPreviewInput } from '../../services/mcp/financeLedgerSchemas.js';
 import { previewLedgerWorkflow, executeLedgerWorkflow } from '../services/ledgerWorkflowService.js';
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
+import { financePlannedExpensePreviewInput } from '../../services/mcp/financePlannedExpenseSchemas.js';
+import { previewPlannedExpenseWorkflow, executePlannedExpenseWorkflow } from '../services/plannedExpenseWorkflowService.js';
 import {
   applyPlannedExpenseAction,
   listEligibleExpensePayers,
@@ -289,6 +292,19 @@ export const listPlannedExpenseTransactions = async (req: Request, res: Response
  * queue. The service locks and re-checks the row, so a stale double click
  * cannot post the same expense twice.
  */
+export const previewPlannedExpenseHandler = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const request = req as AuthenticatedRequest, actorId = requireActor(request);
+    const input = financePlannedExpensePreviewInput.parse(req.body);
+    const allowRecurringUpdate = await hasModuleActionPermission(request, 'finance-recurring', 'update');
+    res.status(200).json(await previewPlannedExpenseWorkflow(input, actorId, allowRecurringUpdate));
+  } catch (error) {
+    if (error instanceof PlannedExpenseActionError || error instanceof HttpError) res.status(error.status).json([{ message: error.message }]);
+    else if (error instanceof ZodError) res.status(400).json([{ message: error.message }]);
+    else res.status(500).json([{ message: error instanceof Error ? error.message : String(error) }]);
+  }
+};
+
 export const applyPlannedExpenseActionHandler = async (
   req: Request,
   res: Response,
@@ -304,6 +320,14 @@ export const applyPlannedExpenseActionHandler = async (
       'finance-recurring',
       'update',
     );
+    const context = getVerifiedMcpWriteContextAmong(req, ['finance.planned_expenses.manual_action','finance.planned_expenses.recurring_action']);
+    if (context) {
+      const { expectedSourceDigest, mcpReason, ...data } = req.body ?? {};
+      const input = financePlannedExpensePreviewInput.parse({ sourceKind: context.capability === 'finance.planned_expenses.manual_action' ? 'manual' : 'recurring', transactionId: Number(req.params.id), data });
+      const result = await executePlannedExpenseWorkflow(context, input, allowRecurringUpdate, { sourceDigest: expectedSourceDigest, reason: mcpReason });
+      res.status(result.status).json(result.data);
+      return;
+    }
     const transaction = await applyPlannedExpenseAction(
       req.params.id,
       req.body ?? {},
@@ -312,10 +336,11 @@ export const applyPlannedExpenseActionHandler = async (
     );
     res.status(200).json({ data: transaction });
   } catch (error) {
-    if (error instanceof PlannedExpenseActionError) {
+    if (error instanceof PlannedExpenseActionError || error instanceof HttpError) {
       res.status(error.status).json([{ message: error.message }]);
       return;
     }
+    if (error instanceof ZodError) { res.status(400).json([{ message: error.message }]); return; }
     const message = error instanceof Error ? error.message : String(error);
     res.status(message === 'Missing authenticated user' ? 401 : 500).json([{ message }]);
   }

@@ -55,6 +55,7 @@ import VolunteerFund from '../../models/VolunteerFund.js';
 import VolunteerFundEntry from '../../models/VolunteerFundEntry.js';
 import {
   applyPlannedExpenseAction,
+  preparePlannedExpenseAction,
   PlannedExpenseActionError,
 } from '../plannedExpenseService.js';
 import { updateFinanceTransaction } from '../transactionService.js';
@@ -232,5 +233,29 @@ describe('applyPlannedExpenseAction', () => {
 
     expect(runTransaction).not.toHaveBeenCalled();
     expect(updateTransaction).not.toHaveBeenCalled();
+  });
+
+  it('prepares the native action without changing a row, provenance or transaction ownership', async () => {
+    const record = plannedExpense({ meta: { memo: 'preserve me', staffUserId: 99 } });
+    const before = JSON.stringify(record);
+    const prepared = await preparePlannedExpenseAction(record as unknown as FinanceTransaction,
+      { action: 'pay', paymentDate: '2026-08-31' }, 7,
+      { transaction: databaseTransaction as never, now: new Date('2026-09-01T10:00:00Z') });
+    expect(prepared.changes).toMatchObject({ status: 'paid', date: '2026-08-31', meta: {
+      memo: 'preserve me', plannedExpenseAction: 'pay', plannedExpenseScheduledFor: '2026-08-28',
+      plannedExpenseActionBy: 7, plannedExpenseActionAt: '2026-09-01T10:00:00.000Z',
+    } });
+    expect(prepared.changes.meta).not.toHaveProperty('staffUserId');
+    expect(JSON.stringify(record)).toBe(before);
+    expect(updateTransaction).not.toHaveBeenCalled(); expect(runTransaction).not.toHaveBeenCalled();
+    expect(transactionFindByPk).not.toHaveBeenCalled();
+  });
+
+  it('reuses the caller transaction so its native audit and reviewed receipt can commit together', async () => {
+    await applyPlannedExpenseAction(44, { action: 'pay', paymentDate: '2026-08-31' }, 7,
+      { transaction: databaseTransaction as never });
+    expect(runTransaction).not.toHaveBeenCalled();
+    expect(transactionFindByPk).toHaveBeenCalledWith(44, { transaction: databaseTransaction, lock: 'UPDATE' });
+    expect(updateTransaction).toHaveBeenCalledWith(44, expect.objectContaining({ status: 'paid' }), 7, { transaction: databaseTransaction });
   });
 });
