@@ -1190,3 +1190,168 @@ lifecycle stops, source races, receipt and audit failure rollback, concurrent lo
 permission reductions and original UI behavior with outbound access blocked.
 Manual execution of all due rules remains a separate pending operation because
 its native per-rule commits require a bounded bulk journal and partial recovery.
+
+## Reviewed compensation-routing configuration
+
+`finance.settlement_rules.preview` calculates a future rule creation, edit,
+deactivation or selected bulk update in a PostgreSQL read-only transaction.
+Only the native Finance administrator/owner authority can use these operations.
+The four corresponding writes retain native monthly effective-date boundaries,
+begun/ended period immutability, overlap and staff/component/fund validation.
+They change routing configuration only; they do not recalculate existing earnings,
+pay staff or transfer money to a fund or provider. Deactivation retains its row.
+
+Bulk previews simulate the existing sequential native loop over virtual rows,
+including conflicts between selected changes. Saving follows that same order in
+one transaction. A refused row, audit or receipt rolls back the entire batch.
+Native UI and MCP writers share a configuration table lock before overlap reads,
+closing concurrent insert/edit gaps; read-only previews remain compatible.
+Reviewed changes also lock financial references through receipt persistence.
+
+Source revisions cover routing configuration, normalized proposals, safe reference
+metadata and the current base currency from Control Panel. That configuration is
+refreshed before each preview/write. A changed source requires a new review.
+Inputs exclude system IDs, actor identity and privileged service flags. User
+references include identifier and name only, never authentication credentials.
+
+Native before/after/reason audits, stable creation identity and encrypted recovery
+receipt commit with the rules. Migration `202612310006` extends the retained
+finance draft fence and blocks destructive rollback when routing creation history
+exists. Uncertain actions must be recovered, not repeated with a new UUID/reason.
+Disposable native-router tests cover all four writes, actual sequential conflicts,
+whole-batch rollback, protected history, lost acknowledgements, locked references,
+permission reductions and original UI creation with external access blocked.
+
+## Reviewed planned-expense quick actions
+
+`finance.planned_expenses.preview` calculates a native planned supplier-expense
+action without saving a transaction or audit. Manual and recurring write tools
+retain separate permission contracts: transaction view/update for manual rows,
+and recurring-update additionally for recurring-derived rows. The native endpoint
+checks the exact provenance again; adding recurring metadata cannot weaken access.
+The compiled endpoint allowlist accepts only these two verified write contexts.
+
+Actions either record an ordinary expense paid or attribute an eligible staff
+payer and mark it awaiting reimbursement. They send no money, reimburse no staff
+and do not bypass Pays receipts, Volunteer Funds or other system-owned sources.
+The existing UI and MCP reuse native preparation, validation and transaction
+services. Selected payer references expose basic identity/status fields only.
+
+The native default payment date is calculated in the configured scheduling zone,
+then bound explicitly to the reviewed request. Generated action timestamps do
+not make the reviewed proposal stale. The transaction, payer, account/vendor
+references, protected-workflow checks and source revision are checked under the
+business transaction lock. Native audit, retained before/after/reason evidence
+and encrypted outcome receipt commit with the bookkeeping change. Lost responses
+recover the original outcome without repeating it.
+
+Disposable native-router tests cover both provenance paths, actual recurring
+generation, manual-only managers, default-date duplicate prevention, eligible
+staff attribution, receipt/audit rollback, row/reference/payer locks, native edits,
+revocation, protected source refusals and original UI behavior with no provider
+access. No new creation draft migration is needed because these actions update
+an exact existing ledger row rather than creating a business record.
+
+
+## Social Media Planner metadata reads
+
+Five native read capabilities cover paginated content, complete filtered stage
+counts, exact content details, selectable task content and contributor choices.
+They preserve current Social Media page/module authority and the native external
+portal and product-scoped company-administration restrictions. Contributor
+choices additionally retain the native administrator/owner/manager and module
+update authority. Discovery does not grant any of those permissions.
+
+Content counts and each page share a PostgreSQL repeatable, read-only snapshot.
+Ordering is stable within that snapshot; subsequent pages are fresh snapshots,
+so concurrent edits can change later pages. Counts cover the full selection,
+including explicit archive/stage/search/platform filters, while an empty result
+retains zero counts for every stage. Summary reads do not fetch content/assets.
+Existing unpaged UI callers retain their original response and behavior.
+
+Control Panel settings SOCIAL_MEDIA_API_PAGE_SIZE and
+SOCIAL_MEDIA_API_MAX_PAGE_SIZE refresh on each paginated request. Inputs reject
+malformed or over-limit pages. Briefs, captions and provider links are untrusted
+content. Responses use native safe contributor and asset metadata; they never
+return credentials, private stored photo paths or downloaded media files.
+
+These reads do not refresh Drive, change stages, publish posts, assign credits,
+link or complete tasks, mark messages read or create business audit/receipt rows.
+Publishing, remaining workflow actions, uploads and downloads use separate
+contracts; the planning and production transitions are described below. Disposable native-router verification covers full pagination,
+legacy UI compatibility, safe details, permission reductions, product/external
+restrictions, live limits, revoked grants and zero business mutations.
+
+
+## Reviewed Social Media idea, brief and archive actions
+
+social_planner.preview validates one creation, brief edit or archive in a native
+read-only transaction, checking the exact selected action permission dynamically.
+The three reviewed writes use the original normalizers, fixed idea defaults and
+published-task immutability. Brief edits cover title, idea, captions and hashtags;
+workflow fields, attribution and thumbnail replacement use their separate actions.
+Unpublished planning dates and production starts are described below. New thumbnail URLs can be provided for idea creation
+only when they contain no protected credentials. No provider is contacted.
+
+Native UI and MCP writers share a content-row transaction before reading editable
+state, preventing an edit from silently overwriting a concurrent archive or stage
+change. A serialization conflict returns a reload/review conflict; it never retries
+the business action automatically. Ordinary UI responses and ownership defaults
+are preserved. Existing file cleanup remains after a successful UI transaction;
+reviewed brief edits cannot enter that provider-cleanup path.
+
+MCP actions compare the exact native content revision under lock. Content changes,
+actor/time before/after/reason audit, retained creation identity and encrypted
+outcome receipt commit atomically. Migration202612310007 retains creation UUIDs
+separately from transient authorization records and blocks rollback when history
+exists. Neither a different reason nor another proposal can replay an uncertain
+creation. Receipt recovery returns the committed result without running it again.
+
+Archiving retains provider posts/files, task references and audit history. Derived
+volunteer progress can change because archived content is excluded. It does not
+promise to remove public content, reverse earned task credit or undo a provider
+operation. File transfers, published-content dates, attribution and provider
+publishing remain explicitly pending contracts.
+
+
+## Reviewed unpublished planning and production
+
+social_planner.preview also validates plan and start_production modes using a
+read-only snapshot and the exact native update permission. social_planner.plan
+sets the date-only planning date: an idea needs on-video captions, a platform
+caption and hashtags before it becomes Planned. Later active unpublished stages
+keep their stage when changing that date. This is a planner date, not a queued
+public-provider publication.
+
+social_planner.start_production accepts only a Planned record. The current
+connected user becomes the producer and the actual save time becomes the start
+time; neither field is selectable in tool input. Its preview shows that the
+save-time clock will be generated, instead of binding a stale preview timestamp.
+Both stage operations lock and recheck the complete native content revision,
+then commit content, actor/time before/after/reason audit and encrypted recovery
+receipt together. A lost acknowledgement is recovered without another transition.
+
+Published records, a publication timestamp or a completed publication-task
+reference are rejected by these MCP stage contracts. The original native UI's
+published-date change and task-evidence synchronization remain available in their
+existing workflow; this addition neither changes nor bypasses them. Starting
+production does not create Drive folders, upload files, complete a task or call
+an external provider. Remaining stages and provider actions require their own
+review and recovery contracts.
+
+
+## Request-local discovery performance and permissions
+
+Discovery shares the native role/module/action map and identical page checks only
+within one descriptor-list request. It verifies the OAuth token before collecting
+results and again before returning them. Account/role/connection changes refuse
+the result. Pagination, search, module filtering and current read/write token
+scopes still apply; descriptors are never authorization to perform an operation.
+An empty native module-permission map remains empty for that discovery call.
+
+No permission cache or actor object is retained across discovery requests or
+passed into business reads, previews, approval, execution, delegation or recovery.
+Those paths continue to authenticate and check native current permissions afresh.
+The shared role/page/module checking core prevents a separate discovery policy.
+A permission edit during an individual list may affect the next list; each actual
+operation always checks again. Neither discovery nor its caches save business data.

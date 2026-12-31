@@ -7560,6 +7560,52 @@
     },
     {
       "kind": "configuration",
+      "file": "be/src/config/socialMediaReadConfig.ts",
+      "key": "configuration:be/src/config/socialMediaReadConfig.ts:82a3e22c4be7fee7c7e8",
+      "detail": {
+        "key": "SOCIAL_MEDIA_API_MAX_PAGE_SIZE",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
+      "file": "be/src/config/socialMediaReadConfig.ts",
+      "key": "configuration:be/src/config/socialMediaReadConfig.ts:b62d8d0a6d563c3c455d",
+      "detail": {
+        "key": "SOCIAL_MEDIA_API_PAGE_SIZE",
+        "properties": [
+          "key",
+          "label",
+          "category",
+          "valueType",
+          "defaultValue",
+          "impact",
+          "validation",
+          "description"
+        ]
+      },
+      "count": 1,
+      "classification": "data-contract",
+      "reason": "Inventoried UI, scheduler or data contract; underlying business operations are classified in coverage.csv.",
+      "resolution": "Map to the existing business capability; do not enable an endpoint from inventory alone.",
+      "status": "inventoried; semantic mapping pending"
+    },
+    {
+      "kind": "configuration",
       "file": "be/src/config/socialPublisherConfig.ts",
       "key": "configuration:be/src/config/socialPublisherConfig.ts:07defe8ce85ced17cdd7",
       "detail": {
@@ -8503,6 +8549,36 @@
     {
       "kind": "endpoint",
       "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:16a7783e66cc13164488",
+      "detail": {
+        "method": "POST",
+        "path": "/settlement-rules/preview",
+        "paths": [
+          "/api/finance/settlement-rules/preview"
+        ],
+        "handlers": [
+          "settlementRuleWriteGuard => requireRoles([\"admin\",\"owner\"])",
+          "previewSettlementRule"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
       "key": "endpoint:be/src/finance/routes/financeRoutes.ts:1b28d6fed82c1eae793c",
       "detail": {
         "method": "GET",
@@ -8702,6 +8778,37 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/finance/routes/financeRoutes.ts",
+      "key": "endpoint:be/src/finance/routes/financeRoutes.ts:2cb668a5b764fa48b258",
+      "detail": {
+        "method": "POST",
+        "path": "/transactions/planned-expense-preview",
+        "paths": [
+          "/api/finance/transactions/planned-expense-preview"
+        ],
+        "handlers": [
+          "transactionViewGuard => authorizeModuleAction(\"finance-transactions\", \"view\")",
+          "transactionUpdateGuard => authorizeModuleAction(\"finance-transactions\", \"update\")",
+          "previewPlannedExpenseHandler"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "financeAuthChain"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",
@@ -22616,7 +22723,7 @@
     {
       "kind": "endpoint",
       "file": "be/src/routes/mcpRoutes.ts",
-      "key": "endpoint:be/src/routes/mcpRoutes.ts:2830aa03f1498916fcac",
+      "key": "endpoint:be/src/routes/mcpRoutes.ts:75df5ecf2bcc3ff3cd71",
       "detail": {
         "method": "ALL",
         "path": "/api/mcp",
@@ -22624,7 +22731,7 @@
           "/api/mcp"
         ],
         "handlers": [
-          "inline:assertCapabilityAccess,canonicalJson,catch,close,connect,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,map,mcpSettings,next,on,parse,prepareMcpOperation,push,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,slice,status,stringify,toLowerCase,values"
+          "inline:canonicalJson,catch,close,connect,discoverCapabilities,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,mcpSettings,next,on,parse,prepareMcpOperation,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,status,stringify"
         ],
         "guards": [
           "cookieParser()",
@@ -39068,6 +39175,35 @@
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending"
+    },
+    {
+      "kind": "endpoint",
+      "file": "be/src/routes/socialMediaRoutes.ts",
+      "key": "endpoint:be/src/routes/socialMediaRoutes.ts:ea5111a733cd1b96e37a",
+      "detail": {
+        "method": "POST",
+        "path": "/content/preview",
+        "paths": [
+          "/api/social-media/content/preview"
+        ],
+        "handlers": [
+          "previewSocialMediaContentMutation"
+        ],
+        "guards": [
+          "cookieParser()",
+          "cors(corsOptions)",
+          "instrumentMiddleware",
+          "json()",
+          "contentSecurityPolicy(…)",
+          "apiLimiter => rateLimit(…)",
+          "authMiddleware"
+        ]
+      },
+      "count": 1,
+      "classification": "eligible",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending"
     },
     {
       "kind": "endpoint",

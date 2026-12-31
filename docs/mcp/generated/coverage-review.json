@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "3ce8cfdae32b86044f323ef26dc2916e7cac31037fb9888ca2626efa20b692a4",
+  "sourceDigest": "9ecbb77065bc8cc33e1e76cc2659fb1958bbe9fe4b46a134492afe788e3d485e",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -179,7 +179,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:127"
+      "source": "be/src/finance/routes/financeRoutes.ts:129"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/accounts/:id\":7b4f461c",
@@ -211,7 +211,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:128"
+      "source": "be/src/finance/routes/financeRoutes.ts:130"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/accounts\":a1f04685",
@@ -241,7 +241,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:129"
+      "source": "be/src/finance/routes/financeRoutes.ts:131"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/accounts/:id\":b6114b9e",
@@ -271,7 +271,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:130"
+      "source": "be/src/finance/routes/financeRoutes.ts:132"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/accounts/:id\":c3b8c694",
@@ -301,7 +301,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:131"
+      "source": "be/src/finance/routes/financeRoutes.ts:133"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/categories\":35d26d12",
@@ -334,7 +334,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:134"
+      "source": "be/src/finance/routes/financeRoutes.ts:136"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/categories/search\":d084385a",
@@ -366,7 +366,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:135"
+      "source": "be/src/finance/routes/financeRoutes.ts:137"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/categories/:id\":8a7ea8f0",
@@ -398,7 +398,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:136"
+      "source": "be/src/finance/routes/financeRoutes.ts:138"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/categories\":5acc3d27",
@@ -428,7 +428,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:137"
+      "source": "be/src/finance/routes/financeRoutes.ts:139"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/categories/:id\":07f6e92f",
@@ -458,7 +458,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:138"
+      "source": "be/src/finance/routes/financeRoutes.ts:140"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/categories/:id\":2e42e58b",
@@ -488,7 +488,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:139"
+      "source": "be/src/finance/routes/financeRoutes.ts:141"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/vendors\":16cb710f",
@@ -520,7 +520,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:142"
+      "source": "be/src/finance/routes/financeRoutes.ts:144"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/vendors/search\":11fd8227",
@@ -552,7 +552,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:143"
+      "source": "be/src/finance/routes/financeRoutes.ts:145"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/vendors/:id\":81aad7bd",
@@ -584,7 +584,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:144"
+      "source": "be/src/finance/routes/financeRoutes.ts:146"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/vendors\":baaae102",
@@ -614,7 +614,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:145"
+      "source": "be/src/finance/routes/financeRoutes.ts:147"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/vendors/:id\":0a57c4f2",
@@ -644,7 +644,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:146"
+      "source": "be/src/finance/routes/financeRoutes.ts:148"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/vendors/:id\":a3c399aa",
@@ -674,7 +674,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:147"
+      "source": "be/src/finance/routes/financeRoutes.ts:149"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/clients\":509ca796",
@@ -706,7 +706,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:150"
+      "source": "be/src/finance/routes/financeRoutes.ts:152"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/clients/search\":cc74948f",
@@ -738,7 +738,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:151"
+      "source": "be/src/finance/routes/financeRoutes.ts:153"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/clients/:id\":522de80f",
@@ -770,7 +770,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:152"
+      "source": "be/src/finance/routes/financeRoutes.ts:154"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/clients\":e5499f20",
@@ -800,7 +800,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:153"
+      "source": "be/src/finance/routes/financeRoutes.ts:155"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/clients/:id\":ae4587cf",
@@ -830,7 +830,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:154"
+      "source": "be/src/finance/routes/financeRoutes.ts:156"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/clients/:id\":2c4d0d31",
@@ -860,7 +860,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:155"
+      "source": "be/src/finance/routes/financeRoutes.ts:157"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/files\":e67bdba6",
@@ -890,7 +890,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:158"
+      "source": "be/src/finance/routes/financeRoutes.ts:160"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/files/:id/download\":8c5ee0fe",
@@ -921,7 +921,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:159"
+      "source": "be/src/finance/routes/financeRoutes.ts:161"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/files\":1ec7705b",
@@ -951,7 +951,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:160"
+      "source": "be/src/finance/routes/financeRoutes.ts:162"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/transactions/preview\":208cefc8",
@@ -985,7 +985,41 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:163"
+      "source": "be/src/finance/routes/financeRoutes.ts:165"
+    },
+    {
+      "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/transactions/planned-expense-preview\":86315272",
+      "module": "finance",
+      "pageCandidates": [],
+      "action": "POST /api/finance/transactions/planned-expense-preview",
+      "backend": [
+        "be/src/finance/controllers/transactionController.ts#previewPlannedExpenseHandler"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "financeAuthChain",
+        "transactionViewGuard => authorizeModuleAction(\"finance-transactions\", \"view\")",
+        "transactionUpdateGuard => authorizeModuleAction(\"finance-transactions\", \"update\")",
+        "previewPlannedExpenseHandler",
+        "hasModuleActionPermission(request, \"finance-recurring\", \"update\")",
+        "requireActor(request)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "finance.planned_expenses.preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:166"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/transactions\":e8ce86b7",
@@ -1027,7 +1061,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:164"
+      "source": "be/src/finance/routes/financeRoutes.ts:167"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/transactions/planned-expenses\":a4c2aaa4",
@@ -1063,7 +1097,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:165"
+      "source": "be/src/finance/routes/financeRoutes.ts:168"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/transactions/:id/planned-expense-action\":4bbfa07a",
@@ -1089,14 +1123,17 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.planned_expenses.manual_action",
+        "finance.planned_expenses.recurring_action"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:166"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:169"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/transactions/:id\":97e6e645",
@@ -1129,7 +1166,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:171"
+      "source": "be/src/finance/routes/financeRoutes.ts:174"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/transactions\":75d01473",
@@ -1166,7 +1203,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:172"
+      "source": "be/src/finance/routes/financeRoutes.ts:175"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/transactions/:id\":687643c5",
@@ -1203,7 +1240,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:173"
+      "source": "be/src/finance/routes/financeRoutes.ts:176"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/transactions/:id\":2b908fb8",
@@ -1234,7 +1271,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:174"
+      "source": "be/src/finance/routes/financeRoutes.ts:177"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/transfers\":5677ae1d",
@@ -1271,7 +1308,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:175"
+      "source": "be/src/finance/routes/financeRoutes.ts:178"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/recurring-rules/preview\":73fa06f2",
@@ -1304,7 +1341,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:178"
+      "source": "be/src/finance/routes/financeRoutes.ts:181"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/recurring-rules\":bdafa122",
@@ -1335,7 +1372,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:179"
+      "source": "be/src/finance/routes/financeRoutes.ts:182"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/recurring-rules/bootstrap\":1542edcf",
@@ -1366,7 +1403,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:180"
+      "source": "be/src/finance/routes/financeRoutes.ts:183"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/recurring-rules/:id/occurrences\":6c999aa3",
@@ -1402,7 +1439,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:181"
+      "source": "be/src/finance/routes/financeRoutes.ts:184"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/recurring-rules/:id/occurrences/:transactionId/post\":47784519",
@@ -1438,7 +1475,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:187"
+      "source": "be/src/finance/routes/financeRoutes.ts:190"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/recurring-rules/:id/occurrences/:transactionId/void\":829c1fd5",
@@ -1474,7 +1511,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:193"
+      "source": "be/src/finance/routes/financeRoutes.ts:196"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/recurring-rules/:id\":227a1c25",
@@ -1507,7 +1544,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:199"
+      "source": "be/src/finance/routes/financeRoutes.ts:202"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/recurring-rules\":a29b76d2",
@@ -1539,7 +1576,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:200"
+      "source": "be/src/finance/routes/financeRoutes.ts:203"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/recurring-rules/:id\":03da4f6a",
@@ -1573,7 +1610,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:201"
+      "source": "be/src/finance/routes/financeRoutes.ts:204"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/recurring-rules/:id\":1e01612d",
@@ -1607,7 +1644,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:202"
+      "source": "be/src/finance/routes/financeRoutes.ts:205"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/recurring-runs/execute\":df744a8e",
@@ -1638,7 +1675,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:203"
+      "source": "be/src/finance/routes/financeRoutes.ts:206"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/management-requests\":680fb923",
@@ -1670,7 +1707,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:211"
+      "source": "be/src/finance/routes/financeRoutes.ts:214"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/management-requests/:id\":f8a2df67",
@@ -1702,7 +1739,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:212"
+      "source": "be/src/finance/routes/financeRoutes.ts:215"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/management-requests\":e8b94295",
@@ -1731,7 +1768,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:213"
+      "source": "be/src/finance/routes/financeRoutes.ts:216"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/management-requests/:id\":1d7e00b1",
@@ -1761,7 +1798,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:214"
+      "source": "be/src/finance/routes/financeRoutes.ts:217"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/management-requests/:id/approve\":fde2b18f",
@@ -1793,7 +1830,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:215"
+      "source": "be/src/finance/routes/financeRoutes.ts:218"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/management-requests/:id/return\":18041929",
@@ -1825,7 +1862,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:216"
+      "source": "be/src/finance/routes/financeRoutes.ts:219"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/management-requests/:id/reject\":46957d9b",
@@ -1857,7 +1894,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:217"
+      "source": "be/src/finance/routes/financeRoutes.ts:220"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/budgets\":34422ace",
@@ -1889,7 +1926,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:220"
+      "source": "be/src/finance/routes/financeRoutes.ts:223"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/budgets/:id\":e568c9d6",
@@ -1921,7 +1958,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:221"
+      "source": "be/src/finance/routes/financeRoutes.ts:224"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/budgets\":c13399c0",
@@ -1951,7 +1988,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:222"
+      "source": "be/src/finance/routes/financeRoutes.ts:225"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/budgets/:id\":70147131",
@@ -1981,7 +2018,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:223"
+      "source": "be/src/finance/routes/financeRoutes.ts:226"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/budgets/:id\":bd6467aa",
@@ -2011,7 +2048,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:224"
+      "source": "be/src/finance/routes/financeRoutes.ts:227"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/settlement-rules\":8843ce3b",
@@ -2049,7 +2086,39 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:227"
+      "source": "be/src/finance/routes/financeRoutes.ts:230"
+    },
+    {
+      "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/settlement-rules/preview\":62a71fd1",
+      "module": "finance",
+      "pageCandidates": [],
+      "action": "POST /api/finance/settlement-rules/preview",
+      "backend": [
+        "be/src/finance/controllers/compensationSettlementRuleController.ts#previewSettlementRule"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "financeAuthChain",
+        "settlementRuleWriteGuard => requireRoles([\"admin\",\"owner\"])",
+        "previewSettlementRule",
+        "requireActorId(req)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "finance.settlement_rules.preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:231"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/settlement-rules\":1c1ad0f1",
@@ -2072,14 +2141,16 @@
         "requireActorId(req)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.settlement_rules.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:228"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:232"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/settlement-rules/bulk\":4a36129c",
@@ -2105,14 +2176,16 @@
         "body.changes",
         "body.ruleIds"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.settlement_rules.bulk_update"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:229"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:233"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/settlement-rules/:id\":b75f1c42",
@@ -2144,7 +2217,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:230"
+      "source": "be/src/finance/routes/financeRoutes.ts:234"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/settlement-rules/:id\":ceba89dd",
@@ -2169,14 +2242,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.settlement_rules.update"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:231"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:235"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/settlement-rules/:id\":d4b62186",
@@ -2201,14 +2276,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "finance.settlement_rules.deactivate"
+      ],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:232"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/finance/routes/financeRoutes.ts:236"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/volunteer-funds\":f892742f",
@@ -2240,7 +2317,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:235"
+      "source": "be/src/finance/routes/financeRoutes.ts:239"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/volunteer-funds\":45a29902",
@@ -2269,7 +2346,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:236"
+      "source": "be/src/finance/routes/financeRoutes.ts:240"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/volunteer-funds/:id\":7e646a8b",
@@ -2301,7 +2378,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:237"
+      "source": "be/src/finance/routes/financeRoutes.ts:241"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:PUT:\"/volunteer-funds/:id\":80032a64",
@@ -2332,7 +2409,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:238"
+      "source": "be/src/finance/routes/financeRoutes.ts:242"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:DELETE:\"/volunteer-funds/:id\":48a2d7f1",
@@ -2363,7 +2440,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:239"
+      "source": "be/src/finance/routes/financeRoutes.ts:243"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/volunteer-funds/:id/ledger\":1c574565",
@@ -2400,7 +2477,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:240"
+      "source": "be/src/finance/routes/financeRoutes.ts:244"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/volunteer-funds/:id/adjustments\":4f0667a0",
@@ -2428,7 +2505,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:241"
+      "source": "be/src/finance/routes/financeRoutes.ts:245"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/volunteer-funds/:id/spend\":6866bba8",
@@ -2456,7 +2533,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:242"
+      "source": "be/src/finance/routes/financeRoutes.ts:246"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:POST:\"/volunteer-funds/:id/entries/:entryId/reversal\":7ad3fbcb",
@@ -2488,7 +2565,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/finance/routes/financeRoutes.ts:243"
+      "source": "be/src/finance/routes/financeRoutes.ts:247"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/reports\":15465bf5",
@@ -2521,7 +2598,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:246"
+      "source": "be/src/finance/routes/financeRoutes.ts:250"
     },
     {
       "id": "be/src/finance/routes/financeRoutes.ts#router:GET:\"/refunds\":1bc93ac1",
@@ -2556,7 +2633,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/finance/routes/financeRoutes.ts:249"
+      "source": "be/src/finance/routes/financeRoutes.ts:253"
     },
     {
       "id": "be/src/routes/accessControlRoutes.ts#router:GET:\"/me\":6c213736",
@@ -14945,7 +15022,7 @@
       "source": "be/src/routes/mcpOAuthRoutes.ts:34"
     },
     {
-      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":dbbc6a50",
+      "id": "be/src/routes/mcpRoutes.ts#router:ALL:\"/api/mcp\":b25b5cd7",
       "module": "mcp",
       "pageCandidates": [],
       "action": "ALL /api/mcp",
@@ -14956,7 +15033,7 @@
         "instrumentMiddleware",
         "json()",
         "contentSecurityPolicy(…)",
-        "inline:assertCapabilityAccess,canonicalJson,catch,close,connect,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,map,mcpSettings,next,on,parse,prepareMcpOperation,push,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,slice,status,stringify,toLowerCase,values"
+        "inline:canonicalJson,catch,close,connect,discoverCapabilities,executeMcpOperation,filter,get,getMcpOperation,handleRequest,includes,json,jsonDigest,mcpSettings,next,on,parse,prepareMcpOperation,query,readCapability,recoverMcpOperation,requireBearerAuth,result,resultDigest,setHeader,setRequestHandler,status,stringify"
       ],
       "fields": [],
       "mcpTool": [],
@@ -30337,6 +30414,73 @@
       "source": "be/src/routes/socialGalleryRoutes.ts:63"
     },
     {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/start-production\":37c4d2ef",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/:id/start-production",
+      "backend": [
+        "be/src/controllers/socialMediaWorkflowController.ts#startSocialMediaProduction"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
+        "startSocialMediaProduction",
+        "requireActorId(req)"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [
+        "social_planner.start_production"
+      ],
+      "eligibility": "eligible",
+      "risk": "high-impact",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:100"
+    },
+    {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder/check\":755c2434",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/:id/project-folder/check",
+      "backend": [
+        "be/src/controllers/socialMediaWorkflowController.ts#checkSocialMediaProjectFolderHealth"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
+        "checkSocialMediaProjectFolderHealth",
+        "requireActorId(req)",
+        "requireSequelize()"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "write",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/socialMediaRoutes.ts:101"
+    },
+    {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder\":001ed74a",
       "module": "socialMedia",
       "pageCandidates": [],
@@ -30367,7 +30511,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:100"
+      "source": "be/src/routes/socialMediaRoutes.ts:102"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets/resumable-session\":8ecbe4d7",
@@ -30400,7 +30544,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:101"
+      "source": "be/src/routes/socialMediaRoutes.ts:103"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets/resumable-complete\":d51e4e67",
@@ -30435,7 +30579,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:102"
+      "source": "be/src/routes/socialMediaRoutes.ts:104"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets\":bf74386e",
@@ -30470,7 +30614,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:103"
+      "source": "be/src/routes/socialMediaRoutes.ts:105"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id/assets/:assetId\":55493672",
@@ -30504,7 +30648,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:104"
+      "source": "be/src/routes/socialMediaRoutes.ts:106"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/ready\":2ef7f1fd",
@@ -30537,7 +30681,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:105"
+      "source": "be/src/routes/socialMediaRoutes.ts:107"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/publish\":13713d26",
@@ -30572,7 +30716,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:106"
+      "source": "be/src/routes/socialMediaRoutes.ts:108"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/publication-links\":f9e3ba93",
@@ -30606,7 +30750,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:107"
+      "source": "be/src/routes/socialMediaRoutes.ts:109"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/publication-date\":ddd0126a",
@@ -30641,7 +30785,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:108"
+      "source": "be/src/routes/socialMediaRoutes.ts:110"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/attribution\":bc01586a",
@@ -30675,7 +30819,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:109"
+      "source": "be/src/routes/socialMediaRoutes.ts:111"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id/thumbnail\":9565284b",
@@ -30706,7 +30850,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:110"
+      "source": "be/src/routes/socialMediaRoutes.ts:112"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/thumbnail\":ef224940",
@@ -30738,7 +30882,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:111"
+      "source": "be/src/routes/socialMediaRoutes.ts:113"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id\":7a381b37",
@@ -30762,14 +30906,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.archive"
+      ],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:112"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:114"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content\":5fdd8d7f",
@@ -30796,14 +30942,17 @@
         "query.search",
         "query.status"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.content",
+        "social_planner.content_summary"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:88"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:89"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/users/:id/profile-photo\":a119db5c",
@@ -30834,7 +30983,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:89"
+      "source": "be/src/routes/socialMediaRoutes.ts:90"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/attribution-users\":4c75f96f",
@@ -30857,14 +31006,16 @@
         "requireActorId(req)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.contributors"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:90"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:91"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/selectable\":9aa12fca",
@@ -30888,14 +31039,16 @@
       "fields": [
         "query.search"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.selectable_content"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:91"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:92"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/:id/thumbnail\":7908e60d",
@@ -30926,7 +31079,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:92"
+      "source": "be/src/routes/socialMediaRoutes.ts:93"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/:id\":003ccd9e",
@@ -30950,14 +31103,47 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.content_details"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:93"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:94"
+    },
+    {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/preview\":4035b61a",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/preview",
+      "backend": [
+        "be/src/controllers/socialMediaContentController.ts#previewSocialMediaContentMutation"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "previewSocialMediaContentMutation",
+        "hasModuleActionPermission(req, \"social-media-content\", action)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "social_planner.preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:95"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content\":7218b3ea",
@@ -30979,14 +31165,16 @@
         "createSocialMediaContent"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:94"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:96"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PUT:\"/content/:id\":548560b3",
@@ -31010,14 +31198,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.update_brief"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:95"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:97"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id\":548560b3",
@@ -31048,7 +31238,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:96"
+      "source": "be/src/routes/socialMediaRoutes.ts:98"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/plan\":021fb1b9",
@@ -31068,86 +31258,21 @@
         "authMiddleware",
         "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
         "planSocialMediaContent",
-        "requireActorId(req)",
-        "requireSequelize()"
+        "requireActorId(req)"
       ],
       "fields": [
         "body.scheduledDate",
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.plan"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:97"
-    },
-    {
-      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/start-production\":37c4d2ef",
-      "module": "socialMedia",
-      "pageCandidates": [],
-      "action": "POST /api/social-media/content/:id/start-production",
-      "backend": [
-        "be/src/controllers/socialMediaWorkflowController.ts#startSocialMediaProduction"
-      ],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
-        "startSocialMediaProduction",
-        "requireActorId(req)",
-        "requireSequelize()"
-      ],
-      "fields": [
-        "params.id"
-      ],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "write",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:98"
-    },
-    {
-      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder/check\":755c2434",
-      "module": "socialMedia",
-      "pageCandidates": [],
-      "action": "POST /api/social-media/content/:id/project-folder/check",
-      "backend": [
-        "be/src/controllers/socialMediaWorkflowController.ts#checkSocialMediaProjectFolderHealth"
-      ],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
-        "checkSocialMediaProjectFolderHealth",
-        "requireActorId(req)",
-        "requireSequelize()"
-      ],
-      "fields": [
-        "params.id"
-      ],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "write",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/socialMediaRoutes.ts:99"
     },
     {

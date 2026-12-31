@@ -1,6 +1,6 @@
 jest.mock('../../../config/database.js', () => ({
   __esModule: true,
-  default: { transaction: jest.fn() },
+  default: { transaction: jest.fn(), query: jest.fn() },
 }));
 jest.mock('../auditLogService.js', () => ({ recordFinanceAuditLog: jest.fn() }));
 jest.mock('../../../services/configService.js', () => ({ getConfigValue: jest.fn(() => 'PLN') }));
@@ -25,10 +25,14 @@ import HttpError from '../../../errors/HttpError.js';
 import sequelize from '../../../config/database.js';
 import CompensationSettlementRule from '../../../models/CompensationSettlementRule.js';
 import VolunteerFund from '../../models/VolunteerFund.js';
+import { recordFinanceAuditLog } from '../auditLogService.js';
 import {
   assertProspectiveSettlementRule,
   deactivateSettlementRule,
   normalizeSettlementRuleInput,
+  prepareSettlementRuleCreation,
+  prepareSettlementRuleChanges,
+  createSettlementRule,
   settlementRuleRangesOverlap,
   updateSettlementRule,
 } from '../compensationSettlementRuleService.js';
@@ -208,5 +212,39 @@ describe('compensation settlement rule validation', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('prepares native proposals without writes, audits, nested transactions or row locks', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-08-29T12:00:00.000Z'));
+    try {
+      const transaction = { LOCK: { UPDATE: 'UPDATE' } } as never;
+      (CompensationSettlementRule.findAll as jest.Mock).mockResolvedValue([]);
+      const data = { targetScope: 'global', matchKind: 'default', destination: 'staff_vendor', effectiveStart: '2026-09-01' };
+      const prepared = await prepareSettlementRuleCreation(data, transaction);
+      const existing = { id: 8, ...prepared, update: jest.fn() };
+      const changed = await prepareSettlementRuleChanges(existing as unknown as CompensationSettlementRule, { destination: 'excluded' }, transaction);
+      expect(changed.destination).toBe('excluded');
+      expect(CompensationSettlementRule.findAll).toHaveBeenLastCalledWith(expect.not.objectContaining({ lock: expect.anything() }));
+      expect(CompensationSettlementRule.create).not.toHaveBeenCalled();
+      expect(existing.update).not.toHaveBeenCalled();
+      expect(recordFinanceAuditLog).not.toHaveBeenCalled();
+      expect(sequelize.transaction).not.toHaveBeenCalled();
+      expect(sequelize.query).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+
+  it('native creation can reuse its caller transaction for atomic reviewed receipts', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-08-29T12:00:00.000Z'));
+    try {
+      const transaction = { LOCK: { UPDATE: 'UPDATE' } } as never;
+      (CompensationSettlementRule.findAll as jest.Mock).mockResolvedValue([]);
+      const created = { id: 20, toJSON: () => ({ id: 20 }) };
+      (CompensationSettlementRule.create as jest.Mock).mockResolvedValue(created);
+      await expect(createSettlementRule({ targetScope: 'global', matchKind: 'default', destination: 'staff_vendor', effectiveStart: '2026-09-01' }, 1, transaction)).resolves.toBe(created);
+      expect(sequelize.transaction).not.toHaveBeenCalled();
+      expect(sequelize.query).toHaveBeenCalledWith('LOCK TABLE compensation_settlement_rules IN SHARE ROW EXCLUSIVE MODE', { transaction });
+      expect(CompensationSettlementRule.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: 1, updatedBy: 1 }), { transaction });
+      expect(recordFinanceAuditLog).toHaveBeenCalledWith(expect.objectContaining({ entityId: 20, transaction }));
+    } finally { jest.useRealTimers(); }
   });
 });

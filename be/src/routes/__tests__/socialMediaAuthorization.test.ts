@@ -34,6 +34,7 @@ jest.mock('../../controllers/socialMediaContentController.js', () => {
   return {
     archiveSocialMediaContent: jest.fn(respond),
     createSocialMediaContent: jest.fn(respond),
+    previewSocialMediaContentMutation: jest.fn(respond),
     getSocialMediaContent: jest.fn(respond),
     listSelectableSocialMediaContent: jest.fn(respond),
     listSocialMediaContent: jest.fn(respond),

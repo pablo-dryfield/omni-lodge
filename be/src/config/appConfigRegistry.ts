@@ -1,5 +1,6 @@
 import { CART_FOLLOWUP_KEY, CART_FOLLOWUP_BATCH_KEY, DEFAULT_CART_FOLLOWUP } from './storefrontCartFollowupConfig.js';
 import { MCP_CONFIG } from './mcpConfig.js';
+import { SOCIAL_MEDIA_READ_CONFIG } from './socialMediaReadConfig.js';
 import {socialGalleryConfigDefinitions} from './socialGalleryConfig.js';
 import {metaApiConfigDefinitions} from './metaApiConfig.js';
 import {META_REVIEW_CONFIG} from './metaReviewConfig.js';
@@ -50,6 +51,7 @@ export type ConfigDefinition = {
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   ...MCP_CONFIG,
+  ...SOCIAL_MEDIA_READ_CONFIG,
   {
     key: 'SCHED_ASSIGNMENT_REVIEW_LIMIT', label: 'Maximum assignments per reviewed batch', category: 'Scheduling',
     valueType: 'number', defaultValue: 100, impact: 'medium',

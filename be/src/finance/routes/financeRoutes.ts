@@ -40,6 +40,7 @@ import {
   listTransactions,
   listPlannedExpenseTransactions,
   applyPlannedExpenseActionHandler,
+  previewPlannedExpenseHandler,
   getTransaction,
   previewTransactionHandler,
   createTransactionHandler,
@@ -89,6 +90,7 @@ import {
   deleteSettlementRuleHandler,
   getSettlementRule,
   listSettlementRules,
+  previewSettlementRule,
   updateSettlementRuleHandler,
 } from '../controllers/compensationSettlementRuleController.js';
 import {
@@ -161,6 +163,7 @@ router.post('/files', upload.single('file'), uploadFinanceFileHandler);
 
 // Transactions
 router.post('/transactions/preview', previewTransactionHandler);
+router.post('/transactions/planned-expense-preview', transactionViewGuard, transactionUpdateGuard, previewPlannedExpenseHandler);
 router.get('/transactions', transactionViewGuard, listTransactions);
 router.get('/transactions/planned-expenses', transactionViewGuard, listPlannedExpenseTransactions);
 router.post(
@@ -225,6 +228,7 @@ router.delete('/budgets/:id', deleteBudget);
 
 // Compensation settlement routing
 router.get('/settlement-rules', listSettlementRules);
+router.post('/settlement-rules/preview', settlementRuleWriteGuard, previewSettlementRule);
 router.post('/settlement-rules', settlementRuleWriteGuard, createSettlementRuleHandler);
 router.put('/settlement-rules/bulk', settlementRuleWriteGuard, bulkUpdateSettlementRules);
 router.get('/settlement-rules/:id', getSettlementRule);
