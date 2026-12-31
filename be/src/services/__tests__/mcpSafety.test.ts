@@ -19,6 +19,21 @@ test('request bindings ignore object key order but distinguish actual values, me
   expect(()=>canonicalJson({a:Infinity})).toThrow();
 });
 
+test('native payment-method catalog foreign keys are preserved without admitting provider credentials',()=>{
+  for(const id of [1,37,2147483647]){
+    expect(()=>assertMcpApiRequest('POST','/api/channels',{paymentMethodId:id})).not.toThrow();
+    expect(redactMcpResult({paymentMethodId:id,payment_method_id:id})).toEqual({paymentMethodId:id,payment_method_id:id});
+  }
+  for(const value of ['37','pm_synthetic',0,-1,1.5,2147483648,NaN,Infinity,null]){
+    expect(()=>assertMcpApiRequest('POST','/api/channels',{paymentMethodId:value})).toThrow();
+    expect(redactMcpResult({paymentMethodId:value})).toEqual({});
+  }
+  for(const body of [{stripePaymentMethodId:37},{stripePaymentMethodId:'pm_synthetic'},{cardNumber:1234567890123456},{nested:{paymentMethodId:'pm_synthetic'}}])expect(()=>assertMcpApiRequest('POST','/api/channels',body)).toThrow();
+  expect(redactMcpResult({paymentMethodId:37,stripePaymentMethodId:37,cardNumber:1234567890123456,nested:{paymentMethodId:'pm_synthetic'}})).toEqual({paymentMethodId:37,nested:{}});
+  expect(()=>assertMcpApiRequest('GET','/api/channels?paymentMethodId=37',undefined)).toThrow();
+  expect(redactMcpResult({url:'https://example.invalid/?paymentMethodId=pm_synthetic'})).toEqual({url:'[credential-bearing link removed]'});
+});
+
 test('secret metadata cannot expose default, fallback or historical values through generic fields',()=>{
   for(const flag of ['isSecret','is_secret']){
     const secret={key:'PROVIDER_CREDENTIAL',label:'Provider credential',[flag]:true,isSet:true,maskedValue:'********',

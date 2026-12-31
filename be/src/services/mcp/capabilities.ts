@@ -28,12 +28,14 @@ import {counterCreationCapabilities} from './counterCreationCapabilities.js';
 import {customerEnquiryCapabilities} from './customerEnquiryCapabilities.js';
 import {controlPanelCapabilities} from './controlPanelCapabilities.js';
 import {currencyCapabilities} from './currencyCapabilities.js';
+import {bookingDetailCapabilities} from './bookingDetailCapabilities.js';
 export type {Capability,CapabilityPreview} from './contracts.js';
 const jsonOutput=z.json();
 const bookingFilters=z.strictObject({pickupFrom:day.optional(),pickupTo:day.optional(),date:day.optional(),productId:id.optional(),productTypeId:id.optional(),productTypeIds:z.array(id).max(100).optional(),
   time:time.optional(),search:z.string().max(200).optional(),dateField:z.enum(['experience_date','source_received_at']).optional(),ordersOnly:z.boolean().optional(),includeCostInsights:z.boolean().optional()});
 const capabilities:Capability[]=[
   ...catalogReadCapabilities,
+  ...bookingDetailCapabilities,
   ...cartCapabilities,
   ...counterCreationCapabilities,
   ...catalogCrudCapabilities,
