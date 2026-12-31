@@ -189,11 +189,14 @@ function ensureMeta(meta: Record<string, unknown> | null | undefined): Record<st
   return { ...meta };
 }
 
-export async function createFinanceTransaction(
+/** Prepare the exact native values and validate references without inserting a
+ * transaction or audit row. Internal fund/receipt callers retain their existing
+ * service options; those privileged options are never accepted as MCP input. */
+export async function prepareFinanceTransactionValues(
   data: FinanceTransactionInput,
   userId: number,
   options?: FinanceTransactionServiceOptions,
-): Promise<FinanceTransaction> {
+) {
   const amountMinor = Number(data.amountMinor);
   if (!Number.isFinite(amountMinor)) {
     throw new Error('amountMinor must be a finite number');
@@ -226,8 +229,7 @@ export async function createFinanceTransaction(
 
   const meta = ensureMeta(data.meta);
 
-  const record = await FinanceTransaction.create(
-    {
+  return {
       kind: data.kind,
       date: data.date,
       accountId: data.accountId,
@@ -254,11 +256,16 @@ export async function createFinanceTransaction(
       receiptLineOrder: data.receiptLineOrder ?? null,
       createdBy: userId,
       approvedBy: data.approvedBy ?? null,
-    },
-    {
-      transaction: options?.transaction,
-    },
-  );
+    };
+}
+
+export async function createFinanceTransaction(
+  data: FinanceTransactionInput,
+  userId: number,
+  options?: FinanceTransactionServiceOptions,
+): Promise<FinanceTransaction> {
+  const values = await prepareFinanceTransactionValues(data, userId, options);
+  const record = await FinanceTransaction.create(values, { transaction: options?.transaction });
 
   await recordFinanceAuditLog({
     entity: 'finance_transaction',
@@ -272,34 +279,13 @@ export async function createFinanceTransaction(
   return record;
 }
 
-export async function updateFinanceTransaction(
-  id: number,
+/** Validate and calculate the native patch without updating or auditing a row. */
+export async function prepareFinanceTransactionChanges(
+  record: FinanceTransaction,
   changes: Partial<FinanceTransactionInput>,
-  userId: number,
-  options?: FinanceTransactionServiceOptions,
-): Promise<FinanceTransaction> {
-  if (!options?.transaction) {
-    return sequelize.transaction((transaction) =>
-      updateFinanceTransaction(id, changes, userId, {
-        transaction,
-        allowStaffPayoutReceiptFlow: options?.allowStaffPayoutReceiptFlow,
-        allowVolunteerFundSpendForFundId: options?.allowVolunteerFundSpendForFundId,
-        allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId,
-        allowVolunteerFundSpendReversal: options?.allowVolunteerFundSpendReversal,
-        allowVolunteerFundAllocationReversal: options?.allowVolunteerFundAllocationReversal,
-      }),
-    );
-  }
-
+  options: FinanceTransactionServiceOptions = {},
+): Promise<Partial<FinanceTransaction>> {
   const transaction = options.transaction;
-  const record = await FinanceTransaction.findByPk(id, {
-    transaction,
-    lock: transaction.LOCK.UPDATE,
-  });
-  if (!record) {
-    throw new Error('Transaction not found');
-  }
-
   const volunteerFundEntry = await VolunteerFundEntry.findOne({
     attributes: ['id', 'entryType'],
     where: {
@@ -423,6 +409,39 @@ export async function updateFinanceTransaction(
     ...('approvedBy' in changes ? { approvedBy: changes.approvedBy ?? null } : {}),
   };
 
+  return payload;
+}
+
+export async function updateFinanceTransaction(
+  id: number,
+  changes: Partial<FinanceTransactionInput>,
+  userId: number,
+  options?: FinanceTransactionServiceOptions,
+): Promise<FinanceTransaction> {
+  if (!options?.transaction) {
+    return sequelize.transaction((transaction) =>
+      updateFinanceTransaction(id, changes, userId, {
+        transaction,
+        allowStaffPayoutReceiptFlow: options?.allowStaffPayoutReceiptFlow,
+        allowVolunteerFundSpendForFundId: options?.allowVolunteerFundSpendForFundId,
+        allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId,
+        allowVolunteerFundSpendReversal: options?.allowVolunteerFundSpendReversal,
+        allowVolunteerFundAllocationReversal: options?.allowVolunteerFundAllocationReversal,
+      }),
+    );
+  }
+
+  const transaction = options.transaction;
+  const record = await FinanceTransaction.findByPk(id, {
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (!record) {
+    throw new Error('Transaction not found');
+  }
+
+  const payload = await prepareFinanceTransactionChanges(record, changes, options);
+
   await record.update(payload, { transaction });
 
   await recordFinanceAuditLog({
@@ -437,7 +456,7 @@ export async function updateFinanceTransaction(
   return record;
 }
 
-type TransferInput = {
+export type TransferInput = {
   fromAccountId: number;
   toAccountId: number;
   amountMinor: number;
@@ -450,102 +469,55 @@ type TransferInput = {
   date: string;
 };
 
-export async function createFinanceTransfer(
-  data: TransferInput,
-  userId: number,
-  options?: Pick<
-    FinanceTransactionServiceOptions,
-    'transaction' | 'allowVolunteerFundAllocationForFundId'
-  >,
-): Promise<{ debit: FinanceTransaction; credit: FinanceTransaction }> {
-  if (data.fromAccountId === data.toAccountId) {
-    throw new Error('Transfer accounts must be different');
-  }
+type FinanceTransferServiceOptions = Pick<FinanceTransactionServiceOptions,
+  'transaction' | 'allowVolunteerFundAllocationForFundId'>;
 
+function prepareTransferInputs(data: TransferInput, transferGroupId?: string): {
+  debit: FinanceTransactionInput; credit: FinanceTransactionInput;
+} {
+  if (data.fromAccountId === data.toAccountId) throw new Error('Transfer accounts must be different');
   const amountMinor = Number(data.amountMinor);
-  if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
-    throw new Error('Transfer amount must be positive');
-  }
-
+  if (!Number.isFinite(amountMinor) || amountMinor <= 0) throw new Error('Transfer amount must be positive');
   const fxRate = data.fxRate ?? 1;
   const baseAmountMinor = calculateBaseAmount(amountMinor, fxRate);
-  const transferGroupId = crypto.randomUUID();
+  const common = {
+    kind: 'transfer' as const, date: data.date, currency: data.currency, amountMinor, fxRate, baseAmountMinor,
+    categoryId: null, counterpartyType: 'none' as const, counterpartyId: null, paymentMethod: null,
+    status: data.status ?? 'planned', description: data.description ?? null, tags: data.tags ?? null,
+  };
+  const group = transferGroupId ? { transfer_group_id: transferGroupId } : {};
+  return {
+    debit: { ...common, accountId: data.fromAccountId, meta: { ...(data.meta ?? {}), direction: 'out', ...group, counter_account_id: data.toAccountId } },
+    credit: { ...common, accountId: data.toAccountId, meta: { ...(data.meta ?? {}), direction: 'in', ...group, counter_account_id: data.fromAccountId } },
+  };
+}
 
+/** Prepare both native transfer legs without rows, audit or generated IDs. */
+export async function prepareFinanceTransferValues(
+  data: TransferInput, userId: number, options?: FinanceTransferServiceOptions,
+) {
+  const inputs = prepareTransferInputs(data);
+  await assertVolunteerFundAccountUse({ accountIds: [data.fromAccountId, data.toAccountId], operation: 'transfer',
+    trustedFundId: options?.allowVolunteerFundAllocationForFundId, transaction: options?.transaction });
+  const nativeOptions = { transaction: options?.transaction,
+    allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId };
+  const debit = await prepareFinanceTransactionValues(inputs.debit, userId, nativeOptions);
+  const credit = await prepareFinanceTransactionValues(inputs.credit, userId, nativeOptions);
+  return { debit, credit, idsAssignedAtSave: true as const };
+}
+
+export async function createFinanceTransfer(
+  data: TransferInput, userId: number, options?: FinanceTransferServiceOptions,
+): Promise<{ debit: FinanceTransaction; credit: FinanceTransaction }> {
+  const inputs = prepareTransferInputs(data, crypto.randomUUID());
   const createPair = async (transaction: SequelizeTransaction) => {
-    await assertVolunteerFundAccountUse({
-      accountIds: [data.fromAccountId, data.toAccountId],
-      operation: 'transfer',
-      trustedFundId: options?.allowVolunteerFundAllocationForFundId,
-      transaction,
-    });
-    const debitMeta = {
-      ...(data.meta ?? {}),
-      direction: 'out',
-      transfer_group_id: transferGroupId,
-      counter_account_id: data.toAccountId,
-    };
-
-    const creditMeta = {
-      ...(data.meta ?? {}),
-      direction: 'in',
-      transfer_group_id: transferGroupId,
-      counter_account_id: data.fromAccountId,
-    };
-
-    const debit = await createFinanceTransaction(
-      {
-        kind: 'transfer',
-        date: data.date,
-        accountId: data.fromAccountId,
-        currency: data.currency,
-        amountMinor,
-        fxRate,
-        baseAmountMinor,
-        categoryId: null,
-        counterpartyType: 'none',
-        counterpartyId: null,
-        paymentMethod: null,
-        status: data.status ?? 'planned',
-        description: data.description ?? null,
-        tags: data.tags ?? null,
-        meta: debitMeta,
-      },
-      userId,
-      {
-        transaction,
-        allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId,
-      },
-    );
-
-    const credit = await createFinanceTransaction(
-      {
-        kind: 'transfer',
-        date: data.date,
-        accountId: data.toAccountId,
-        currency: data.currency,
-        amountMinor,
-        fxRate,
-        baseAmountMinor,
-        categoryId: null,
-        counterpartyType: 'none',
-        counterpartyId: null,
-        paymentMethod: null,
-        status: data.status ?? 'planned',
-        description: data.description ?? null,
-        tags: data.tags ?? null,
-        meta: creditMeta,
-      },
-      userId,
-      {
-        transaction,
-        allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId,
-      },
-    );
-
+    await assertVolunteerFundAccountUse({ accountIds: [data.fromAccountId, data.toAccountId], operation: 'transfer',
+      trustedFundId: options?.allowVolunteerFundAllocationForFundId, transaction });
+    const nativeOptions = { transaction,
+      allowVolunteerFundAllocationForFundId: options?.allowVolunteerFundAllocationForFundId };
+    const debit = await createFinanceTransaction(inputs.debit, userId, nativeOptions);
+    const credit = await createFinanceTransaction(inputs.credit, userId, nativeOptions);
     return { debit, credit };
   };
-
-  return options?.transaction
-    ? createPair(options.transaction)
-    : sequelize.transaction(createPair);
+  return options?.transaction ? createPair(options.transaction) : sequelize.transaction(createPair);
 }

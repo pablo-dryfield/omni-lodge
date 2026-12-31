@@ -22,6 +22,10 @@ import {
 } from '../services/transactionDeletionService.js';
 import { STAFF_PAYOUT_RECEIPT_TRANSACTION_PROTECTED_MESSAGE } from '../../services/staffPayoutReceiptProtectionService.js';
 import { getConfigValue } from '../../services/configService.js';
+import HttpError from '../../errors/HttpError.js';
+import { getVerifiedMcpWriteContext } from '../../services/mcp/delegation.js';
+import { financeLedgerCreateData, financeLedgerChanges, financeLedgerTransferData, financeLedgerPreviewInput } from '../../services/mcp/financeLedgerSchemas.js';
+import { previewLedgerWorkflow, executeLedgerWorkflow } from '../services/ledgerWorkflowService.js';
 import { hasModuleActionPermission } from '../../middleware/authorizationMiddleware.js';
 import {
   applyPlannedExpenseAction,
@@ -338,25 +342,53 @@ export const getTransaction = async (req: Request, res: Response): Promise<void>
   }
 };
 
-export const createTransactionHandler = async (req: Request, res: Response): Promise<void> => {
+export const previewTransactionHandler = async (req: Request, res: Response): Promise<void> => {
   try {
     const actorId = requireActor(req as AuthenticatedRequest);
+    const input = financeLedgerPreviewInput.parse(req.body);
+    const actions = input.mode === 'update' ? ['view', 'update'] : ['create'];
+    for (const action of actions) if (!(await hasModuleActionPermission(req as AuthenticatedRequest, 'finance-transactions', action))) throw new HttpError(403, 'Forbidden');
+    res.status(200).json(await previewLedgerWorkflow(input, actorId));
+  } catch (error) {
+    res.status(error instanceof HttpError ? error.status : 400).json([{ message: (error as Error).message }]);
+  }
+};
+
+export const createTransactionHandler = async (req: Request, res: Response): Promise<void> => {
+  let mcpWrite = false;
+  try {
+    const actorId = requireActor(req as AuthenticatedRequest);
+    const context = getVerifiedMcpWriteContext(req, 'finance.transactions.create');
+    mcpWrite = Boolean(context);
+    if (context) {
+      const { expectedPreviewDigest, mcpDraftId, mcpReason, ...data } = req.body;
+      const result = await executeLedgerWorkflow(context, { mode: 'create', data: financeLedgerCreateData.parse(data) }, { revision: expectedPreviewDigest, draftId: mcpDraftId, reason: mcpReason });
+      res.status(result.status).json(result.data); return;
+    }
     const transaction = await createFinanceTransaction(req.body, actorId);
     res.status(201).json(transaction);
   } catch (error) {
-    res.status(400).json([{ message: (error as Error).message }]);
+    res.status(error instanceof HttpError ? error.status : mcpWrite ? 500 : 400).json([{ message: (error as Error).message }]);
   }
 };
 
 export const updateTransactionHandler = async (req: Request, res: Response): Promise<void> => {
+  let mcpWrite = false;
   try {
     const actorId = requireActor(req as AuthenticatedRequest);
     const transactionId = Number(req.params.id);
+    const context = getVerifiedMcpWriteContext(req, 'finance.transactions.update');
+    mcpWrite = Boolean(context);
+    if (context) {
+      const { expectedPreviewDigest, mcpReason, ...changes } = req.body;
+      const result = await executeLedgerWorkflow(context, { mode: 'update', transactionId, changes: financeLedgerChanges.parse(changes) }, { revision: expectedPreviewDigest, reason: mcpReason });
+      res.status(result.status).json(result.data); return;
+    }
     const transaction = await updateFinanceTransaction(transactionId, req.body, actorId);
     res.status(200).json(transaction);
   } catch (error) {
     const message = (error as Error).message;
-    const status = message === 'Transaction not found'
+    const status = error instanceof HttpError ? error.status : mcpWrite ? 500 : message === 'Transaction not found'
       ? 404
       : message === STAFF_PAYOUT_RECEIPT_TRANSACTION_PROTECTED_MESSAGE
         || message === VOLUNTEER_FUND_ALLOCATION_TRANSFER_PROTECTED_MESSAGE
@@ -394,11 +426,19 @@ export const deleteTransaction = async (req: Request, res: Response): Promise<vo
 };
 
 export const createTransferHandler = async (req: Request, res: Response): Promise<void> => {
+  let mcpWrite = false;
   try {
     const actorId = requireActor(req as AuthenticatedRequest);
+    const context = getVerifiedMcpWriteContext(req, 'finance.transfers.create');
+    mcpWrite = Boolean(context);
+    if (context) {
+      const { expectedPreviewDigest, mcpDraftId, mcpReason, ...data } = req.body;
+      const result = await executeLedgerWorkflow(context, { mode: 'transfer', data: financeLedgerTransferData.parse(data) }, { revision: expectedPreviewDigest, draftId: mcpDraftId, reason: mcpReason });
+      res.status(result.status).json(result.data); return;
+    }
     const { debit, credit } = await createFinanceTransfer(req.body, actorId);
     res.status(201).json({ debit, credit });
   } catch (error) {
-    res.status(400).json([{ message: (error as Error).message }]);
+    res.status(error instanceof HttpError ? error.status : mcpWrite ? 500 : 400).json([{ message: (error as Error).message }]);
   }
 };
