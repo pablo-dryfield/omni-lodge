@@ -11,6 +11,7 @@ import {callMcpApi,McpUncertainOutcome} from './gateway.js';
 import {assertMcpApiRequest,redactMcpResult} from './safety.js';
 import {RECEIPT_CAPABILITIES,decodeBusinessReceipt,type BusinessReceipt} from './businessReceipts.js';
 import {assertStoredApiBoundary} from './storedAccess.js';
+import {PROVIDER_JOURNAL_CAPABILITIES,readMcpProviderOutcome} from './providerJournal.js';
 
 type Cipher=ReturnType<typeof encryptSecret>;
 type StoredPreview=CapabilityPreview&{version:number;previewHash:string};
@@ -94,7 +95,7 @@ export async function recoverMcpOperation(accessToken: string, id: string) {
   const capability = getCapability(o.capability);
   await assertCapabilityAccess(accessToken, capability); await checkConnection(o);
   await assertStoredAuthority(o,capability);
-  if (!RECEIPT_CAPABILITIES.has(o.capability)) throw new HttpError(409, 'This capability needs its own verified recovery adapter. Do not retry its uncertain business action.');
+  if (!RECEIPT_CAPABILITIES.has(o.capability) && !PROVIDER_JOURNAL_CAPABILITIES.has(o.capability)) throw new HttpError(409, 'This capability needs its own verified recovery adapter. Do not retry its uncertain business action.');
   if (!['running', 'unknown'].includes(o.status)) return { ...display(o, settings.origin), recovery: { state: 'not-needed' } };
   let state = 'no-verified-receipt';
   try {
@@ -105,6 +106,26 @@ export async function recoverMcpOperation(accessToken: string, id: string) {
       if (!locked) throw new HttpError(404, 'Operation not found.');
       if (!['running', 'unknown'].includes(locked.status)) { state = 'not-needed'; return; }
       if (locked.approved_by !== locked.user_id || !locked.approved_at || !locked.request_hash) throw new HttpError(409, 'This action has no verified approval/request binding.');
+      if (PROVIDER_JOURNAL_CAPABILITIES.has(locked.capability)) {
+        const journal = await readMcpProviderOutcome({ operation_id: locked.id, grant_id: locked.grant_id, user_id: locked.user_id,
+          company_id: locked.company_id, capability: locked.capability, request_hash: locked.request_hash }, transaction);
+        if (journal.state !== 'sealed-provider-outcome') {
+          state = journal.state;
+          await audit(locked, 'operation.recovery-provider-incomplete', { state, repeatedProviderAction: false }, transaction);
+          return;
+        }
+        capability.output.parse(journal.outcome.data);
+        if (!capability.resultState || capability.resultState(journal.outcome.data) !== journal.outcomeState) throw new HttpError(409, 'The native outcome classification could not be verified. Leave this action uncertain.');
+        const verified = { ...journal.outcome, recovery: { source: 'native-provider-journal', version: journal.version, nativeId: journal.nativeId,
+          nativeDigest: journal.nativeDigest, nativeJournalCommitVerified: true, repeatedProviderAction: false } };
+        await sequelize.query("UPDATE mcp_operations SET status=:status,result_encrypted=CAST(:result AS jsonb),finished_at=now(),updated_at=now() WHERE id=:id AND status IN('running','unknown')", {
+          replacements: { id, status: journal.outcomeState, result: encode(verified) }, transaction,
+        });
+        await audit(locked, 'operation.recovered', { source: 'native-provider-journal', version: journal.version, nativeId: journal.nativeId,
+          outcomeHash: journal.outcomeHash, outcomeState: journal.outcomeState, repeatedProviderAction: false }, transaction);
+        state = journal.outcomeState === 'unknown' ? 'provider-outcome-uncertain' : 'native-provider-outcome-verified';
+        return;
+      }
       const [receipt] = await sequelize.query<BusinessReceipt>('SELECT * FROM mcp_business_receipts WHERE operation_id=:id', {
         replacements: { id }, type: QueryTypes.SELECT, transaction,
       });
@@ -133,7 +154,7 @@ export async function recoverMcpOperation(accessToken: string, id: string) {
     state = 'business-transaction-in-flight';
   }
   return { ...await getMcpOperation(accessToken, id), recovery: { state,
-    repeatedBusinessAction: false, ...(state === 'no-verified-receipt' ? { instruction: 'Keep this action uncertain. Missing evidence does not establish rollback; do not retry it.' } : {}) } };
+    repeatedBusinessAction: false, ...(['no-verified-receipt','no-attempt-evidence','provider-outcome-uncertain'].includes(state) ? { instruction: 'Keep this action uncertain. Missing evidence does not establish rollback; do not retry it.' } : {}) } };
 }
 
 export async function executeMcpOperation(accessToken:string,id:string){
@@ -155,8 +176,9 @@ export async function executeMcpOperation(accessToken:string,id:string){
   // exits after this point, a later call sees running/unknown, never a new attempt.
   await audit(started,'operation.started',{requestHash:hash});
   try{
-    const result=await callMcpApi(accessToken,request),status=result.status<400?'succeeded':'failed';
+    const result=await callMcpApi(accessToken,request);
     if(result.status<400)result.data=c.output.parse(result.data);
+    const status=result.status<400?(c.resultState?.(result.data)??'succeeded'):'failed';
     await sequelize.transaction(async transaction=>{
       await sequelize.query("UPDATE mcp_operations SET status=:status,result_encrypted=CAST(:result AS jsonb),finished_at=now(),updated_at=now() WHERE id=:id AND status IN('running','unknown')",{replacements:{id,status,result:encode(result)},transaction});
       await audit(started,'operation.'+status,{httpStatus:result.status,resultHash:resultDigest(result)},transaction);

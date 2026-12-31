@@ -8,7 +8,10 @@ import User from '../models/User.js';
 import {MetaApiOperation} from '../models/MetaApi.js';
 import {META_TOKEN_KINDS,type MetaTokenKind} from '../config/metaApiConfig.js';
 import {MetaApiError} from '../services/metaApiPolicy.js';
-import {executeMetaOperation,getMetaControlStatus,getMetaOperation,listMetaOperations,listMetaResources,metaAudit,prepareMetaOperation,prepareMetaWorkflow,reviewUncertainMetaOperation} from '../services/metaApiControlService.js';
+import {executeMetaOperation,previewMetaExecution,previewMetaPreparation,getMetaControlStatus,getMetaOperation,listMetaOperations,listMetaResources,metaAudit,prepareMetaOperation,prepareMetaWorkflow,reviewUncertainMetaOperation} from '../services/metaApiControlService.js';
+import {getVerifiedMcpWriteContext} from '../services/mcp/delegation.js';
+import {getAllowedProductTypeIds} from '../services/productScopeService.js';
+import HttpError from '../errors/HttpError.js';
 import {checkMetaCredential,disconnectMetaCredential,discoverMetaAssets,finishMetaOAuth,renewMetaCredential,selectMetaPage,setMetaAssetScope,startMetaOAuth} from '../services/metaApiConnectionService.js';
 import {listMetaWebhooks,readMetaWebhook,receiveMetaWebhook,verifyMetaWebhookChallenge} from '../services/metaApiWebhookService.js';
 import {decryptSecret} from '../services/configEncryptionService.js';
@@ -22,6 +25,7 @@ const action=(key:string)=>authorizeModuleAction('meta-api-control',key);
 const run=(fn:(req:AuthenticatedRequest,res:Response)=>Promise<unknown>)=>async(req:AuthenticatedRequest,res:Response):Promise<void>=>{
   try{await fn(req,res);}catch(error){
     if(error instanceof MetaApiError){res.status(error.status).json({message:error.message,code:error.code});return;}
+    if(error instanceof HttpError){res.status(error.status).json({message:error.message});return;}
     if(error instanceof Error&&error.name==='SequelizeUniqueConstraintError'){res.status(409).json({message:'A matching action is already running. Inspect operation history.'});return;}
     logger.error('[meta-api] Request failed; credentials and provider payloads are omitted.');res.status(500).json({message:'Unable to complete this Meta API request.'});
   }
@@ -36,7 +40,12 @@ router.post('/maintenance/check',action('update'),run(async(_req,res)=>res.json(
 router.get('/gallery/cache-plan',run(async(req,res)=>res.json(ktkGalleryCachePlan(req.query.environment))));
 router.post('/gallery/cache-purge',action('update'),run(async(req,res)=>res.json(await purgeKtkGalleryCache(req.body?.environment,req.body?.requestId,actor(req),req.body?.confirmed))));
 router.get('/resources',run(async(req,res)=>res.json(await listMetaResources(str(req.query.feature),str(req.query.assetId),str(req.query.credential)||undefined))));
-router.post('/workflows/prepare',action('create'),run(async(req,res)=>res.status(201).json(await prepareMetaWorkflow(req.body,actor(req)))));
+router.post('/workflows/preparation-preview',action('create'),run(async(req,res)=>res.json(await previewMetaPreparation(req.body?.workflow,str(req.body?.draftId),true))));
+router.post('/workflows/prepare',action('create'),run(async(req,res)=>{
+  const context=getVerifiedMcpWriteContext(req,'meta.prepare_workflow');
+  res.status(201).json(await prepareMetaWorkflow(context?req.body?.workflow:req.body,actor(req),context?{context,draftId:str(req.body?.draftId),expectedSourceDigest:str(req.body?.expectedSourceDigest),
+    authority:{userTypeId:req.authContext!.userTypeId,roleSlug:req.authContext!.roleSlug,productTypeIds:await getAllowedProductTypeIds(req)}}:{}));
+}));
 router.post('/credentials/:kind/check',action('update'),run(async(req,res)=>res.json(await checkMetaCredential(kind(req),actor(req)))));
 router.post('/credentials/:kind/renew',action('update'),run(async(req,res)=>res.json(await renewMetaCredential(kind(req),actor(req)))));
 router.delete('/credentials/:kind',action('delete'),run(async(req,res)=>res.json(await disconnectMetaCredential(kind(req),actor(req)))));
@@ -48,10 +57,18 @@ router.get('/oauth/callback',action('update'),async(req:AuthenticatedRequest,res
   try{if(req.query.error)throw new MetaApiError(409,'Authorization cancelled.');await finishMetaOAuth(str(req.query.state),str(req.query.code),actor(req));res.redirect(303,'/social-media?section=meta&connection=connected');}
   catch{res.redirect(303,'/social-media?section=meta&connection=failed');}
 });
-router.post('/operations/prepare',action('create'),run(async(req,res)=>res.status(201).json(await prepareMetaOperation(req.body,actor(req)))));
+router.post('/operations/preparation-preview',action('create'),run(async(req,res)=>res.json(await previewMetaPreparation(req.body?.request,str(req.body?.draftId)))));
+router.post('/operations/prepare',action('create'),run(async(req,res)=>{
+  const context=getVerifiedMcpWriteContext(req,'meta.prepare_operation');
+  res.status(201).json(await prepareMetaOperation(context?req.body?.request:req.body,actor(req),context?{context,draftId:str(req.body?.draftId),expectedSourceDigest:str(req.body?.expectedSourceDigest),
+    authority:{userTypeId:req.authContext!.userTypeId,roleSlug:req.authContext!.roleSlug,productTypeIds:await getAllowedProductTypeIds(req)}}:{}));
+}));
+router.post('/operations/:id/execution-preview',action('update'),run(async(req,res)=>res.json(await previewMetaExecution(req.params.id,str(req.body?.digest),actor(req)))));
 router.post('/operations/:id/execute',action('update'),run(async(req,res)=>{
   if(req.body?.confirmed!==true)throw new MetaApiError(400,'Confirm the saved request preview first.');
-  res.json(await executeMetaOperation(req.params.id,str(req.body?.digest),actor(req)));
+  const context=getVerifiedMcpWriteContext(req,'meta.execute_operation');
+  res.json(await executeMetaOperation(req.params.id,str(req.body?.digest),actor(req),context?{context,expectedSourceDigest:str(req.body?.expectedSourceDigest),
+    authority:{userTypeId:req.authContext!.userTypeId,roleSlug:req.authContext!.roleSlug,productTypeIds:await getAllowedProductTypeIds(req)}}:{}));
 }));
 router.get('/operations',run(async(req,res)=>res.json(await listMetaOperations({page:page(req.query.page,1),limit:page(req.query.limit,25),feature:str(req.query.feature),status:str(req.query.status),search:str(req.query.search),direction:str(req.query.direction)}))));
 router.get('/operations/:id',run(async(req,res)=>res.json(await getMetaOperation(req.params.id))));

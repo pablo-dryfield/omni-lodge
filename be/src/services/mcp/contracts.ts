@@ -5,7 +5,9 @@ import type {FixedApiRequest} from './delegation.js';
 
 export type CapabilityPreview={summary:string;before:unknown;change:unknown;effects:string[];guard:unknown;request:FixedApiRequest};
 export type Capability={name:string;version:number;module:string;description:string;permission:string;risk:'read'|'write'|'high-impact'|'destructive';
-  recovery?:'transactional-database-receipt-v1';
+  recovery?:'transactional-database-receipt-v1'|'native-provider-journal-v1';
+  /** Classify the native business outcome separately from HTTP transport. */
+  resultState?:(data:unknown)=>'succeeded'|'failed'|'unknown';
   input:z.ZodType;output:z.ZodType;backend:string;roles?:readonly string[];moduleAction?:[string,string];moduleActions?:readonly (readonly [string,string])[];pageAnyOf?:readonly string[];
   request?:(input:unknown)=>FixedApiRequest;projectRead?:(data:unknown,input:unknown)=>unknown;preview?:(accessToken:string,input:unknown)=>Promise<CapabilityPreview>;
   intent?:(input:unknown,preview:CapabilityPreview)=>unknown;

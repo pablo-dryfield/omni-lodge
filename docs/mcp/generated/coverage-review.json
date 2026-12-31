@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "678f69cf9f5f715be6858146c9e400f290de3ee4025065cf4c74ec64a642f427",
+  "sourceDigest": "25b1dcf9e958d9c6dd9da5983d8c2321a47e84d32b570c7702f0be9916801998",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -16751,7 +16751,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:34"
+      "source": "be/src/routes/metaApiRoutes.ts:38"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/maintenance/check\":32432a80",
@@ -16782,7 +16782,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:35"
+      "source": "be/src/routes/metaApiRoutes.ts:39"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/gallery/cache-plan\":a669d07f",
@@ -16814,7 +16814,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:36"
+      "source": "be/src/routes/metaApiRoutes.ts:40"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/gallery/cache-purge\":b8da0f93",
@@ -16845,7 +16845,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:37"
+      "source": "be/src/routes/metaApiRoutes.ts:41"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/resources\":6a75768e",
@@ -16877,10 +16877,43 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:38"
+      "source": "be/src/routes/metaApiRoutes.ts:42"
     },
     {
-      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/workflows/prepare\":8fb3637b",
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/workflows/preparation-preview\":89975a0b",
+      "module": "metaApi",
+      "pageCandidates": [],
+      "action": "POST /api/meta-api/workflows/preparation-preview",
+      "backend": [],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "inline:next,setHeader",
+        "authMiddleware",
+        "requireRoles([\"admin\",\"owner\"])",
+        "action(\"view\")",
+        "rateLimit(…)",
+        "action(\"create\")",
+        "run(inline:json,previewMetaPreparation,str)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "meta.workflow_preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:43"
+    },
+    {
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/workflows/prepare\":609116e9",
       "module": "metaApi",
       "pageCandidates": [],
       "action": "POST /api/meta-api/workflows/prepare",
@@ -16898,17 +16931,19 @@
         "action(\"view\")",
         "rateLimit(…)",
         "action(\"create\")",
-        "run(inline:actor,json,prepareMetaWorkflow,status)"
+        "run(inline:actor,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,prepareMetaWorkflow,status,str)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.prepare_workflow"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:39"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:44"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/credentials/:kind/check\":d5981e35",
@@ -16939,7 +16974,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:40"
+      "source": "be/src/routes/metaApiRoutes.ts:49"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/credentials/:kind/renew\":0ebc1e4c",
@@ -16970,7 +17005,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:41"
+      "source": "be/src/routes/metaApiRoutes.ts:50"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:DELETE:\"/credentials/:kind\":2cea5ebf",
@@ -17001,7 +17036,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:42"
+      "source": "be/src/routes/metaApiRoutes.ts:51"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/assets/discover\":9e4ef5c3",
@@ -17032,7 +17067,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:43"
+      "source": "be/src/routes/metaApiRoutes.ts:52"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:PUT:\"/assets\":da7d095f",
@@ -17063,7 +17098,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:44"
+      "source": "be/src/routes/metaApiRoutes.ts:53"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/assets/page\":e300c782",
@@ -17094,7 +17129,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:45"
+      "source": "be/src/routes/metaApiRoutes.ts:54"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/oauth/start\":080eaea8",
@@ -17125,7 +17160,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:46"
+      "source": "be/src/routes/metaApiRoutes.ts:55"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/oauth/callback\":0fe837ff",
@@ -17156,10 +17191,43 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:47"
+      "source": "be/src/routes/metaApiRoutes.ts:56"
     },
     {
-      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/prepare\":d08a7789",
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/preparation-preview\":89975a0b",
+      "module": "metaApi",
+      "pageCandidates": [],
+      "action": "POST /api/meta-api/operations/preparation-preview",
+      "backend": [],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "inline:next,setHeader",
+        "authMiddleware",
+        "requireRoles([\"admin\",\"owner\"])",
+        "action(\"view\")",
+        "rateLimit(…)",
+        "action(\"create\")",
+        "run(inline:json,previewMetaPreparation,str)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "meta.preparation_preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:60"
+    },
+    {
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/prepare\":62c11417",
       "module": "metaApi",
       "pageCandidates": [],
       "action": "POST /api/meta-api/operations/prepare",
@@ -17177,20 +17245,55 @@
         "action(\"view\")",
         "rateLimit(…)",
         "action(\"create\")",
-        "run(inline:actor,json,prepareMetaOperation,status)"
+        "run(inline:actor,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,prepareMetaOperation,status,str)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.prepare_operation"
+      ],
       "eligibility": "eligible",
       "risk": "write",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:51"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:61"
     },
     {
-      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/:id/execute\":f6c8f628",
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/:id/execution-preview\":7326d9b4",
+      "module": "metaApi",
+      "pageCandidates": [],
+      "action": "POST /api/meta-api/operations/:id/execution-preview",
+      "backend": [],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "inline:next,setHeader",
+        "authMiddleware",
+        "requireRoles([\"admin\",\"owner\"])",
+        "action(\"view\")",
+        "rateLimit(…)",
+        "action(\"update\")",
+        "run(inline:actor,json,previewMetaExecution,str)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "meta.execution_preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:66"
+    },
+    {
+      "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/:id/execute\":6751eb6a",
       "module": "metaApi",
       "pageCandidates": [],
       "action": "POST /api/meta-api/operations/:id/execute",
@@ -17208,17 +17311,19 @@
         "action(\"view\")",
         "rateLimit(…)",
         "action(\"update\")",
-        "run(inline:actor,executeMetaOperation,json,str)"
+        "run(inline:actor,executeMetaOperation,getAllowedProductTypeIds,getVerifiedMcpWriteContext,json,str)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.execute_operation"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:52"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/metaApiRoutes.ts:67"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/operations\":45d12fda",
@@ -17250,7 +17355,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:56"
+      "source": "be/src/routes/metaApiRoutes.ts:73"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/operations/:id\":950962e3",
@@ -17282,7 +17387,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:57"
+      "source": "be/src/routes/metaApiRoutes.ts:74"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/:id/review\":ae311d31",
@@ -17313,7 +17418,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:58"
+      "source": "be/src/routes/metaApiRoutes.ts:75"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:POST:\"/operations/:id/live-credentials\":120f8f6b",
@@ -17344,7 +17449,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:59"
+      "source": "be/src/routes/metaApiRoutes.ts:76"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/webhooks\":96c523de",
@@ -17376,7 +17481,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:67"
+      "source": "be/src/routes/metaApiRoutes.ts:84"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#router:GET:\"/webhooks/:id\":19df112c",
@@ -17408,7 +17513,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/metaApiRoutes.ts:68"
+      "source": "be/src/routes/metaApiRoutes.ts:85"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#webhook:GET:\"/\":104958e9",
@@ -17431,7 +17536,7 @@
       "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
       "status": "accounted; not an MCP business tool",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:71"
+      "source": "be/src/routes/metaApiRoutes.ts:88"
     },
     {
       "id": "be/src/routes/metaApiRoutes.ts#webhook:POST:\"/\":b7c1e408",
@@ -17455,7 +17560,7 @@
       "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
       "status": "accounted; not an MCP business tool",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/metaApiRoutes.ts:72"
+      "source": "be/src/routes/metaApiRoutes.ts:89"
     },
     {
       "id": "be/src/routes/metaReviewRoutes.ts#router:GET:\"/status\":4b4cba22",

@@ -24,6 +24,7 @@ import {partnerPackageCapabilities} from './partnerPackageCapabilities.js';
 import {partnerAdministrationCapabilities} from './partnerAdministrationCapabilities.js';
 import {partnerTrackingCapabilities} from './partnerTrackingCapabilities.js';
 import {metaReadCapabilities} from './metaReadCapabilities.js';
+import {metaActionCapabilities} from './metaActionCapabilities.js';
 import {reviewReadCapabilities} from './reviewReadCapabilities.js';
 import {searchConsoleCapabilities} from './searchConsoleCapabilities.js';
 import {taskPlannerCapabilities} from './taskPlannerCapabilities.js';
@@ -59,6 +60,7 @@ const capabilities:Capability[]=[
   ...partnerAdministrationCapabilities,
   ...partnerTrackingCapabilities,
   ...metaReadCapabilities,
+  ...metaActionCapabilities,
   ...reviewReadCapabilities,
   ...searchConsoleCapabilities,
   ...taskPlannerCapabilities,
