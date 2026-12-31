@@ -171,6 +171,29 @@ Use the actual account/workspace's custom MCP connection screen, complete OmniLo
 
 ## Actions and uncertain outcomes
 
+### Native booking-detail reads
+
+Booking capabilities also expose saved Combined Origin rules, retained merge
+history, scoped replacement-product choices, paginated pending external refunds,
+the native payment panel and native Ecwid/partial-refund previews. Each binding is
+a fixed GET with normal Bookings page/module, exact product and native
+role/provider policies. Replacement-product choices require native update access.
+Read availability never authorizes a merge, amendment, refund or reconciliation.
+Provider previews retain unavailable/unsupported states and do not invent a
+payment. Payment event reads accept the native bounded cursor for older pages.
+
+The disposable native-router fixture verifies permitted data, restricted product
+scopes, denied external users, action/page permission changes, existing unsupported
+platform/provider refusals and unchanged business records with MCP writes disabled.
+It does not claim successful live Stripe/Ecwid pagination or execute a refund.
+
+The safety layer distinguishes the required numeric `PaymentMethod.id` catalog
+foreign key from provider payment credentials. Only the exact `paymentMethodId`
+key (including its snake-case spelling) with a positive PostgreSQL INTEGER value
+is preserved in business bodies/results. Strings, provider-prefixed keys, invalid
+IDs, card credentials and credential-bearing URLs remain protected. Native input
+schemas and foreign-key validation still apply.
+
 ### Reviewed staff and guide assignments
 
 `schedules.assign_staff` is a manager-only action using the scheduling page, builder view/create permissions and the normal assignment API. A preview is limited to one existing, unpublished week and includes the exact people, roles, dates, times and existing assignments. `SCHED_ASSIGNMENT_REVIEW_LIMIT` is a live Control Panel limit (default 100, maximum 1,000). Neither preview nor execution publishes a schedule or notifies staff.

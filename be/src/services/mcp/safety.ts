@@ -3,6 +3,11 @@ import {canonicalJson} from './canonicalJson.js';
 
 const credentialKey=/(?:password|passwd|secret|authorization|cookie|privatekey|encryptionkey|accesstoken|refreshtoken|clientsecret|apikey|streamkey|rtmpurl|cardnumber|cardcvc|cardcvv|paymentmethodid|stripeclientsecret)/i;
 const normalize=(key:string)=>key.replace(/[^a-z0-9]/gi,'');
+// PaymentMethod.id is a positive PostgreSQL INTEGER catalog key. It is not a
+// Stripe pm_* credential. Only this exact, typed key gets an exception; string
+// values, provider-prefixed keys and credential-bearing URLs remain protected.
+const nativePaymentMethodId=(key:string,value:unknown)=>normalize(key).toLowerCase()==='paymentmethodid'
+  &&typeof value==='number'&&Number.isInteger(value)&&value>0&&value<=2147483647;
 const secretValueFields=new Set(['value','rawvalue','effectivevalue','previousvalue','oldvalue','newvalue','defaultvalue','fallbackvalue']);
 const redactCredentialUrls=(text:string)=>text.replace(/https?:\/\/[^\s<>"']+/gi,raw=>{
   try{
@@ -23,7 +28,7 @@ export function assertMcpApiRequest(method:string,path:string,body:unknown){
   const visit=(v:unknown)=>{
     if(Array.isArray(v)){v.forEach(visit);return;}
     if(v&&typeof v==='object')for(const [key,value]of Object.entries(v)){
-      if(credentialKey.test(normalize(key))||['token','sql','shell','command','codeverifier','codechallenge'].includes(normalize(key)))throw new HttpError(400,'Credentials, SQL and host commands are not MCP business inputs.');
+      if((credentialKey.test(normalize(key))&&!nativePaymentMethodId(key,value))||['token','sql','shell','command','codeverifier','codechallenge'].includes(normalize(key)))throw new HttpError(400,'Credentials, SQL and host commands are not MCP business inputs.');
       visit(value);
     }
   };
@@ -45,6 +50,7 @@ export function redactMcpResult(value:unknown):unknown{
         // credential from an ordinary setting. Never expose a legacy/default
         // credential merely because it uses another generic value field.
         if(k.toLowerCase()==='issecret'&&typeof child==='boolean'){out[key]=child;continue;}
+        if(nativePaymentMethodId(k,child)){out[key]=child;continue;}
         if(credentialKey.test(k)||['token','passwordhash','encryptedvalue','encryptioniv','encryptiontag','profilephotopath'].includes(k))continue;
         // Control Panel secret rows can use a generic value property.
         if((source.isSecret===true||source.is_secret===true)&&secretValueFields.has(k.toLowerCase()))continue;

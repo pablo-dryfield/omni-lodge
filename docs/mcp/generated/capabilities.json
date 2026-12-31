@@ -1447,7 +1447,7 @@
     {
       "name": "booking_payments.history",
       "module": "Bookings",
-      "description": "Read recorded booking payment events without charging or refunding.",
+      "description": "Read recorded booking payment events using the native event cursor where returned. Does not charge, refund or repeat a payment.",
       "permission": "Existing exact booking product scope and payment visibility",
       "pageAnyOf": [
         "bookings",
@@ -1469,6 +1469,11 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         },
         "required": [
@@ -1575,6 +1580,541 @@
         ]
       },
       "backend": "GET /api/bookings/:bookingId/balance/history"
+    },
+    {
+      "name": "bookings.origin_rules",
+      "module": "Bookings",
+      "description": "Read the saved Combined Origin rules used by the Origin Report and whether this account can manage them. Refreshes the native configuration cache only; does not change attribution rules or booking data.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/origin-rules"
+    },
+    {
+      "name": "bookings.merge_history",
+      "module": "Bookings",
+      "description": "Read recorded source/principal booking merges involving the exact permitted booking, including reason and recorded time. Does not merge, change the principal, collect money or change reporting counts.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/merge/history"
+    },
+    {
+      "name": "bookings.amend_products",
+      "module": "Bookings",
+      "description": "Read active replacement experience choices for one permitted booking using its normal amendment policy. Requires native management/update access and retains allowed product-type scope. Does not amend the booking or supplier reservation.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ],
+        [
+          "booking-management",
+          "view"
+        ],
+        [
+          "booking-management",
+          "update"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/amend-products"
+    },
+    {
+      "name": "bookings.pending_external_refunds",
+      "module": "Bookings",
+      "description": "Read the existing paginated queue of outstanding external refund work within the connected manager account product scope. Does not acknowledge, refund or reconcile a supplier payment.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 8,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "limit",
+          "offset"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/pending-external-refunds"
+    },
+    {
+      "name": "booking_payments.details",
+      "module": "Bookings",
+      "description": "Read the normal booking payment panel: recorded amounts, linked provider charges/refunds/disputes, safe method details, native truncation/warnings and actual provider availability. May query the existing payment provider; does not charge, refund or refresh a payment into a new paid state. Credentials are excluded.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/payments"
+    },
+    {
+      "name": "bookings.partial_refund_preview",
+      "module": "Bookings",
+      "description": "Read the native partial-refund preview for an eligible permitted booking, including people/add-on amounts and the provider remaining balance. Existing refund-specific access rules apply. This is a read of provider state, never a refund request or approval.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/partial-refund-preview"
+    },
+    {
+      "name": "bookings.ecwid_refund_preview",
+      "module": "Bookings",
+      "description": "Read the existing Ecwid refund preview for the exact permitted Ecwid booking. Provider availability and missing transaction references remain explicit. Does not cancel a reservation, issue a refund or repair Ecwid data.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/refund-preview"
+    },
+    {
+      "name": "bookings.ecwid_amend_preview",
+      "module": "Bookings",
+      "description": "Read the native Ecwid amendment preview and current eligibility for the exact permitted booking. Native management/product rules and provider availability still apply. Does not change the supplier order, price, guests or booking.",
+      "permission": "Existing booking-management view, exact booking/product scope and native role/provider/refund policies. Preview availability is not authorization to execute a change.",
+      "pageAnyOf": [
+        "bookings",
+        "bookings-manifest"
+      ],
+      "moduleActions": [
+        [
+          "booking-management",
+          "view"
+        ]
+      ],
+      "risk": "read",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "GET /api/bookings/:bookingId/amend-ecwid-preview"
     },
     {
       "name": "payment_links.list",
