@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "9071cee383afa17c8d2c49dabf70368679578945d1243b52142429a4585859bc",
+  "sourceDigest": "16d8711fdac6aa38e10592d70245b09a5d676875a34fddda49f33c4f5162393a",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -9979,6 +9979,36 @@
       "source": "be/src/routes/currencyRoutes.ts:20"
     },
     {
+      "id": "be/src/routes/customerEnquiryRoutes.ts#router:PATCH:\"/:requestId\":d90eacc1",
+      "module": "customerEnquiry",
+      "pageCandidates": [],
+      "action": "PATCH /api/customer-enquiries/:requestId",
+      "backend": [],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "inline:next,setHeader",
+        "requirePermission(\"customer-enquiries-inbox\", \"update\")",
+        "route(inline:beginMcpBusinessMutation,byteLength,create,findByPk,findOne,getVerifiedMcpWriteContext,id,includes,isSafeInteger,json,keys,recordMcpBusinessReceipt,some,summary,transaction,update)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "enquiries.update_followup"
+      ],
+      "eligibility": "eligible",
+      "risk": "high-impact",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:114"
+    },
+    {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:GET:\"/templates\":1acf5c4c",
       "module": "customerEnquiry",
       "pageCandidates": [],
@@ -9997,14 +10027,16 @@
         "route(inline:enquiryTemplateDefaults,find,findAll,json,map)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.templates"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:34"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:36"
     },
     {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:POST:\"/templates/:formId/preview\":abc26786",
@@ -10025,17 +10057,19 @@
         "route(inline:enquiryFormById,enquirySamplePayload,json,renderEnquiryTemplate,validateEnquiryTemplate)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.preview_template"
+      ],
       "eligibility": "eligible",
-      "risk": "high-impact",
+      "risk": "read",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:38"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:40"
     },
     {
-      "id": "be/src/routes/customerEnquiryRoutes.ts#router:PUT:\"/templates/:formId\":58b8f3f5",
+      "id": "be/src/routes/customerEnquiryRoutes.ts#router:PUT:\"/templates/:formId\":dd1d42ab",
       "module": "customerEnquiry",
       "pageCandidates": [],
       "action": "PUT /api/customer-enquiries/templates/:formId",
@@ -10050,17 +10084,19 @@
         "authMiddleware",
         "inline:next,setHeader",
         "requirePermission(\"customer-enquiry-templates\", \"update\")",
-        "route(inline:create,enquiryFormById,enquiryTemplateDefaults,findByPk,includes,isSafeInteger,json,keys,some,transaction,update,validateEnquiryTemplate)"
+        "route(inline:beginMcpBusinessMutation,create,enquiryFormById,enquiryTemplateDefaults,findByPk,getVerifiedMcpWriteContext,includes,isSafeInteger,json,keys,recordMcpBusinessReceipt,some,transaction,update,validateEnquiryTemplate)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.update_template"
+      ],
       "eligibility": "eligible",
       "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:42"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:44"
     },
     {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:GET:\"/\":38520f2e",
@@ -10081,14 +10117,16 @@
         "route(inline:String,assign,filter,findAll,findAndCountAll,includes,integer,join,json,keys,map,replace,some,trim)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.search"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:57"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:62"
     },
     {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:GET:\"/:requestId\":2e3404de",
@@ -10109,14 +10147,16 @@
         "route(inline:encodeURIComponent,findAll,findByPk,id,json,map,summary,test)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.details"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:72"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:77"
     },
     {
       "id": "be/src/routes/customerEnquiryRoutes.ts#router:GET:\"/:requestId/removal-preview\":4bdf202e",
@@ -10138,17 +10178,19 @@
         "route(inline:findAll,findByPk,getConfigValue,id,json,previewEnquiryRemoval,refreshConfigCacheKeys,transaction)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.removal_preview"
+      ],
       "eligibility": "eligible",
-      "risk": "destructive",
+      "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:78"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:83"
     },
     {
-      "id": "be/src/routes/customerEnquiryRoutes.ts#router:POST:\"/:requestId/remove-contents\":0145a560",
+      "id": "be/src/routes/customerEnquiryRoutes.ts#router:POST:\"/:requestId/remove-contents\":497e2e6f",
       "module": "customerEnquiry",
       "pageCandidates": [],
       "action": "POST /api/customer-enquiries/:requestId/remove-contents",
@@ -10164,45 +10206,19 @@
         "inline:next,setHeader",
         "requirePermission(\"customer-enquiries-inbox\", \"view\")",
         "requirePermission(\"customer-enquiries-inbox\", \"delete\")",
-        "route(inline:getConfigValue,id,json,refreshConfigCacheKeys,removeEnquiryContents,transaction,validateRemovalInput)"
+        "route(inline:beginMcpBusinessMutation,getConfigValue,getVerifiedMcpWriteContext,id,json,readConfigValueSnapshot,recordMcpBusinessReceipt,refreshConfigCacheKeys,removeEnquiryContents,transaction,validateRemovalInput)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "enquiries.remove_contents"
+      ],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:90"
-    },
-    {
-      "id": "be/src/routes/customerEnquiryRoutes.ts#router:PATCH:\"/:requestId\":e97ec05b",
-      "module": "customerEnquiry",
-      "pageCandidates": [],
-      "action": "PATCH /api/customer-enquiries/:requestId",
-      "backend": [],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "inline:next,setHeader",
-        "requirePermission(\"customer-enquiries-inbox\", \"update\")",
-        "route(inline:byteLength,create,findByPk,findOne,id,includes,isSafeInteger,json,keys,some,summary,transaction,update)"
-      ],
-      "fields": [],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "high-impact",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/customerEnquiryRoutes.ts:97"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/customerEnquiryRoutes.ts:95"
     },
     {
       "id": "be/src/routes/databaseWorkspaceRoutes.ts#router:GET:\"/capabilities\":7a06e853",

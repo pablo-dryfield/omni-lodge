@@ -1,4 +1,6 @@
 const mockPermission=jest.fn(),mockPage=jest.fn(),mockPageGrant=jest.fn(),mockScope=jest.fn(),mockList=jest.fn(),mockFind=jest.fn(),mockEvents=jest.fn(),mockConfig=jest.fn();
+jest.mock('../../services/mcp/delegation.js',()=>({getVerifiedMcpWriteContext:jest.fn(()=>undefined)}));
+jest.mock('../../services/mcp/businessReceipts.js',()=>({beginMcpBusinessMutation:jest.fn(),recordMcpBusinessReceipt:jest.fn()}));
 jest.mock('../../services/configService.js',()=>({getConfigValue:(...a:any[])=>mockConfig(...a),refreshConfigCacheKeys:jest.fn(async()=>{})}));
 jest.mock('../../middleware/authMiddleware.js',()=>({__esModule:true,default:(req:any,res:any,next:any)=>{if(!req.headers.authorization){res.sendStatus(401);return;}req.authContext={id:1,userTypeId:1,roleSlug:'owner'};next();}}));
 jest.mock('../../middleware/authorizationMiddleware.js',()=>({hasModuleActionPermission:(...args:any[])=>mockPermission(...args)}));

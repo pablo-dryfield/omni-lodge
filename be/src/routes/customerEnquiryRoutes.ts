@@ -14,8 +14,10 @@ import Page from '../models/Page.js';
 import User from '../models/User.js';
 import {ENQUIRY_FORMS} from '../services/websiteEnquiryContract.js';
 import {enquiryFormById,enquirySamplePayload,enquiryTemplateDefaults,renderEnquiryTemplate,validateEnquiryTemplate} from '../services/customerEnquiryTemplates.js';
-import {getConfigValue,refreshConfigCacheKeys} from '../services/configService.js';
+import {getConfigValue,readConfigValueSnapshot,refreshConfigCacheKeys} from '../services/configService.js';
 import {ENQUIRY_REMOVAL_KEY,previewEnquiryRemoval,removeEnquiryContents,validateRemovalInput} from '../services/customerEnquiryRemoval.js';
+import {getVerifiedMcpWriteContext} from '../services/mcp/delegation.js';
+import {beginMcpBusinessMutation,recordMcpBusinessReceipt} from '../services/mcp/businessReceipts.js';
 
 const router=Router();
 const statuses=['new','in_progress','replied','closed'];
@@ -42,14 +44,17 @@ router.post('/templates/:formId/preview',requirePermission('customer-enquiry-tem
 router.put('/templates/:formId',requirePermission('customer-enquiry-templates','update'),route(async(req,res)=>{
   const form=enquiryFormById(req.params.formId),draft=validateEnquiryTemplate(req.body,form),expected=req.body.version;
   if(!Number.isSafeInteger(expected)||expected<0||Object.keys(req.body).some(k=>!['subjectTemplate','bodyTemplate','layout','version'].includes(k)))throw new HttpError(400,'Invalid template update.');
+  const mcpContext=getVerifiedMcpWriteContext(req,'enquiries.update_template');
   try{
     const saved=await sequelize.transaction(async transaction=>{
+      if(mcpContext)await beginMcpBusinessMutation(mcpContext,transaction);
       const current=await CustomerEnquiryTemplate.findByPk(form.id,{transaction,lock:transaction.LOCK.UPDATE});
       if((current?.version??0)!==expected)throw new HttpError(409,'This template changed in another session. Reload before saving; your draft has been kept.');
       const previous=current?{subjectTemplate:current.subjectTemplate,bodyTemplate:current.bodyTemplate,layout:current.layout}:enquiryTemplateDefaults(form);
       const values={...draft,version:expected+1,updatedBy:req.authContext!.id};
       const row=current?await current.update(values,{transaction}):await CustomerEnquiryTemplate.create({formId:form.id,...values},{transaction});
       await CustomerEnquiryEvent.create({requestId:null,formId:form.id,kind:'template.updated',actorId:req.authContext!.id,changes:{before:previous,after:draft,version:row.version}},{transaction});
+      if(mcpContext)await recordMcpBusinessReceipt(mcpContext,{status:200,data:{version:row.version,updatedAt:row.updatedAt}},transaction);
       return row;
     });res.json({version:saved.version,updatedAt:saved.updatedAt});
   }catch(error){if(error instanceof UniqueConstraintError)throw new HttpError(409,'This template changed in another session. Reload before saving; your draft has been kept.');throw error;}
@@ -89,21 +94,37 @@ router.get('/:requestId/removal-preview',requirePermission('customer-enquiries-i
 }));
 router.post('/:requestId/remove-contents',requirePermission('customer-enquiries-inbox','view'),requirePermission('customer-enquiries-inbox','delete'),route(async(req,res)=>{
   const requestId=id(req.params.requestId),input=validateRemovalInput(req.body,requestId);
+  const mcpContext=getVerifiedMcpWriteContext(req,'enquiries.remove_contents');
   await refreshConfigCacheKeys([ENQUIRY_REMOVAL_KEY]);
   if(getConfigValue(ENQUIRY_REMOVAL_KEY)!==true)throw new HttpError(423,'Contents removal is disabled. No record was changed.');
-  const receipt=await sequelize.transaction(transaction=>removeEnquiryContents(requestId,input,req.authContext!.id,transaction));
+  const receipt=await sequelize.transaction(async transaction=>{
+    if(mcpContext){
+      await beginMcpBusinessMutation(mcpContext,transaction);
+      // An existing enabled Control Panel row is held through commit. The MCP
+      // path never enables removal or relies on an unlocked environment fallback.
+      const setting=await readConfigValueSnapshot(ENQUIRY_REMOVAL_KEY,transaction,true);
+      if(!setting.source.stored||setting.value!==true)throw new HttpError(423,'Save and enable the contents-removal setting before using this reviewed action. No record was changed.');
+    }
+    const outcome=await removeEnquiryContents(requestId,input,req.authContext!.id,transaction);
+    if(mcpContext)await recordMcpBusinessReceipt(mcpContext,{status:200,data:outcome},transaction);
+    return outcome;
+  });
   res.json(receipt);
 }));
 router.patch('/:requestId',requirePermission('customer-enquiries-inbox','update'),route(async(req,res)=>{
   const requestId=id(req.params.requestId),v=req.body;
   if(!v||typeof v!=='object'||Object.keys(v).some(k=>!['version','handlingStatus','assignedTo','staffNotes'].includes(k))||!Number.isSafeInteger(v.version)||v.version<1||!statuses.includes(v.handlingStatus)||typeof v.staffNotes!=='string'||Buffer.byteLength(v.staffNotes)>20000||(v.assignedTo!==null&&(!Number.isSafeInteger(v.assignedTo)||v.assignedTo<1)))throw new HttpError(400,'Choose a status, an optional assignee and notes up to20000 bytes.');
+  const mcpContext=getVerifiedMcpWriteContext(req,'enquiries.update_followup');
   const row=await sequelize.transaction(async transaction=>{
+    if(mcpContext)await beginMcpBusinessMutation(mcpContext,transaction);
     const r=await WebsiteEnquiryDelivery.findByPk(requestId,{transaction,lock:transaction.LOCK.UPDATE});if(!r)throw new HttpError(404,'Enquiry not found.');
     if(r.redactedAt)throw new HttpError(409,'Removed enquiry contents cannot be edited or restored through follow-up.');
     if(r.version!==v.version)throw new HttpError(409,'This enquiry changed in another session. Reload before saving; your draft has been kept.');
-    if(v.assignedTo!==null&&!await User.findOne({where:{id:v.assignedTo,status:true},attributes:['id'],transaction}))throw new HttpError(400,'Choose an active team member.');
+    if(v.assignedTo!==null&&!await User.findOne({where:{id:v.assignedTo,status:true},attributes:['id'],transaction,...(mcpContext?{lock:transaction.LOCK.SHARE}:{})}))throw new HttpError(400,'Choose an active team member.');
     await CustomerEnquiryEvent.create({requestId,formId:r.formId,kind:'enquiry.updated',actorId:req.authContext!.id,changes:{before:{handlingStatus:r.handlingStatus,assignedTo:r.assignedTo},after:{handlingStatus:v.handlingStatus,assignedTo:v.assignedTo},notesChanged:r.staffNotes!==v.staffNotes,version:r.version+1}},{transaction});
-    return r.update({handlingStatus:v.handlingStatus,assignedTo:v.assignedTo,staffNotes:v.staffNotes,version:r.version+1},{transaction});
+    const updated=await r.update({handlingStatus:v.handlingStatus,assignedTo:v.assignedTo,staffNotes:v.staffNotes,version:r.version+1},{transaction});
+    if(mcpContext)await recordMcpBusinessReceipt(mcpContext,{status:200,data:summary(updated)},transaction);
+    return updated;
   });res.json(summary(row));
 }));
 export default router;
