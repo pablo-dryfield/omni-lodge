@@ -1281,3 +1281,34 @@ Publishing, workflow actions, uploads and downloads remain separate pending
 contracts. Disposable native-router verification covers full pagination,
 legacy UI compatibility, safe details, permission reductions, product/external
 restrictions, live limits, revoked grants and zero business mutations.
+
+
+## Reviewed Social Media idea, brief and archive actions
+
+social_planner.preview validates one creation, brief edit or archive in a native
+read-only transaction, checking the exact selected action permission dynamically.
+The three reviewed writes use the original normalizers, fixed idea defaults and
+published-task immutability. Brief edits cover title, idea, captions and hashtags;
+workflow fields, attribution, scheduling and thumbnail replacement remain their
+separate pending actions. New thumbnail URLs can be provided for idea creation
+only when they contain no protected credentials. No provider is contacted.
+
+Native UI and MCP writers share a content-row transaction before reading editable
+state, preventing an edit from silently overwriting a concurrent archive or stage
+change. A serialization conflict returns a reload/review conflict; it never retries
+the business action automatically. Ordinary UI responses and ownership defaults
+are preserved. Existing file cleanup remains after a successful UI transaction;
+reviewed brief edits cannot enter that provider-cleanup path.
+
+MCP actions compare the exact native content revision under lock. Content changes,
+actor/time before/after/reason audit, retained creation identity and encrypted
+outcome receipt commit atomically. Migration202612310007 retains creation UUIDs
+separately from transient authorization records and blocks rollback when history
+exists. Neither a different reason nor another proposal can replay an uncertain
+creation. Receipt recovery returns the committed result without running it again.
+
+Archiving retains provider posts/files, task references and audit history. Derived
+volunteer progress can change because archived content is excluded. It does not
+promise to remove public content, reverse earned task credit or undo a provider
+operation. File transfers, planning/production transitions, publication dates,
+attribution and provider publishing remain explicitly pending contracts.

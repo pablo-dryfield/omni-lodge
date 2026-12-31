@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "d4b4386a3213a8bf29b6301d73933525a24f2dc7df43183c771973d42c874940",
+  "sourceDigest": "0a1c39a96bdd54a13785b8a8fc4674a93aff9d04a34fdbdac062900e8034ed7e",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -30414,6 +30414,72 @@
       "source": "be/src/routes/socialGalleryRoutes.ts:63"
     },
     {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/start-production\":37c4d2ef",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/:id/start-production",
+      "backend": [
+        "be/src/controllers/socialMediaWorkflowController.ts#startSocialMediaProduction"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
+        "startSocialMediaProduction",
+        "requireActorId(req)",
+        "requireSequelize()"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "write",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/socialMediaRoutes.ts:100"
+    },
+    {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder/check\":755c2434",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/:id/project-folder/check",
+      "backend": [
+        "be/src/controllers/socialMediaWorkflowController.ts#checkSocialMediaProjectFolderHealth"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
+        "checkSocialMediaProjectFolderHealth",
+        "requireActorId(req)",
+        "requireSequelize()"
+      ],
+      "fields": [
+        "params.id"
+      ],
+      "mcpTool": [],
+      "eligibility": "eligible",
+      "risk": "write",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
+      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "source": "be/src/routes/socialMediaRoutes.ts:101"
+    },
+    {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder\":001ed74a",
       "module": "socialMedia",
       "pageCandidates": [],
@@ -30444,7 +30510,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:100"
+      "source": "be/src/routes/socialMediaRoutes.ts:102"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets/resumable-session\":8ecbe4d7",
@@ -30477,7 +30543,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:101"
+      "source": "be/src/routes/socialMediaRoutes.ts:103"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets/resumable-complete\":d51e4e67",
@@ -30512,7 +30578,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:102"
+      "source": "be/src/routes/socialMediaRoutes.ts:104"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/assets\":bf74386e",
@@ -30547,7 +30613,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:103"
+      "source": "be/src/routes/socialMediaRoutes.ts:105"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id/assets/:assetId\":55493672",
@@ -30581,7 +30647,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:104"
+      "source": "be/src/routes/socialMediaRoutes.ts:106"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/ready\":2ef7f1fd",
@@ -30614,7 +30680,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:105"
+      "source": "be/src/routes/socialMediaRoutes.ts:107"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/publish\":13713d26",
@@ -30649,7 +30715,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:106"
+      "source": "be/src/routes/socialMediaRoutes.ts:108"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/publication-links\":f9e3ba93",
@@ -30683,7 +30749,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:107"
+      "source": "be/src/routes/socialMediaRoutes.ts:109"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/publication-date\":ddd0126a",
@@ -30718,7 +30784,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:108"
+      "source": "be/src/routes/socialMediaRoutes.ts:110"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id/attribution\":bc01586a",
@@ -30752,7 +30818,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:109"
+      "source": "be/src/routes/socialMediaRoutes.ts:111"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id/thumbnail\":9565284b",
@@ -30783,7 +30849,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:110"
+      "source": "be/src/routes/socialMediaRoutes.ts:112"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/thumbnail\":ef224940",
@@ -30815,7 +30881,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:111"
+      "source": "be/src/routes/socialMediaRoutes.ts:113"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:DELETE:\"/content/:id\":7a381b37",
@@ -30839,14 +30905,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.archive"
+      ],
       "eligibility": "eligible",
       "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:112"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:114"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content\":5fdd8d7f",
@@ -30883,7 +30951,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/socialMediaRoutes.ts:88"
+      "source": "be/src/routes/socialMediaRoutes.ts:89"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/users/:id/profile-photo\":a119db5c",
@@ -30914,7 +30982,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:89"
+      "source": "be/src/routes/socialMediaRoutes.ts:90"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/attribution-users\":4c75f96f",
@@ -30946,7 +31014,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/socialMediaRoutes.ts:90"
+      "source": "be/src/routes/socialMediaRoutes.ts:91"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/selectable\":9aa12fca",
@@ -30979,7 +31047,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/socialMediaRoutes.ts:91"
+      "source": "be/src/routes/socialMediaRoutes.ts:92"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/:id/thumbnail\":7908e60d",
@@ -31010,7 +31078,7 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:92"
+      "source": "be/src/routes/socialMediaRoutes.ts:93"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:GET:\"/content/:id\":003ccd9e",
@@ -31043,7 +31111,38 @@
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
       "status": "registered locally; complete contract/live verification pending",
       "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
-      "source": "be/src/routes/socialMediaRoutes.ts:93"
+      "source": "be/src/routes/socialMediaRoutes.ts:94"
+    },
+    {
+      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/preview\":4035b61a",
+      "module": "socialMedia",
+      "pageCandidates": [],
+      "action": "POST /api/social-media/content/preview",
+      "backend": [
+        "be/src/controllers/socialMediaContentController.ts#previewSocialMediaContentMutation"
+      ],
+      "permission": [
+        "cookieParser()",
+        "cors(corsOptions)",
+        "instrumentMiddleware",
+        "json()",
+        "contentSecurityPolicy(…)",
+        "apiLimiter => rateLimit(…)",
+        "authMiddleware",
+        "previewSocialMediaContentMutation",
+        "hasModuleActionPermission(req, \"social-media-content\", action)"
+      ],
+      "fields": [],
+      "mcpTool": [
+        "social_planner.preview"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:95"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content\":7218b3ea",
@@ -31065,14 +31164,16 @@
         "createSocialMediaContent"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.create"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:94"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:96"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PUT:\"/content/:id\":548560b3",
@@ -31096,14 +31197,16 @@
       "fields": [
         "params.id"
       ],
-      "mcpTool": [],
+      "mcpTool": [
+        "social_planner.update_brief"
+      ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:95"
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
+      "source": "be/src/routes/socialMediaRoutes.ts:97"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:PATCH:\"/content/:id\":548560b3",
@@ -31134,7 +31237,7 @@
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:96"
+      "source": "be/src/routes/socialMediaRoutes.ts:98"
     },
     {
       "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/plan\":021fb1b9",
@@ -31159,72 +31262,6 @@
       ],
       "fields": [
         "body.scheduledDate",
-        "params.id"
-      ],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "write",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:97"
-    },
-    {
-      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/start-production\":37c4d2ef",
-      "module": "socialMedia",
-      "pageCandidates": [],
-      "action": "POST /api/social-media/content/:id/start-production",
-      "backend": [
-        "be/src/controllers/socialMediaWorkflowController.ts#startSocialMediaProduction"
-      ],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
-        "startSocialMediaProduction",
-        "requireActorId(req)",
-        "requireSequelize()"
-      ],
-      "fields": [
-        "params.id"
-      ],
-      "mcpTool": [],
-      "eligibility": "eligible",
-      "risk": "write",
-      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
-      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
-      "source": "be/src/routes/socialMediaRoutes.ts:98"
-    },
-    {
-      "id": "be/src/routes/socialMediaRoutes.ts#router:POST:\"/content/:id/project-folder/check\":755c2434",
-      "module": "socialMedia",
-      "pageCandidates": [],
-      "action": "POST /api/social-media/content/:id/project-folder/check",
-      "backend": [
-        "be/src/controllers/socialMediaWorkflowController.ts#checkSocialMediaProjectFolderHealth"
-      ],
-      "permission": [
-        "cookieParser()",
-        "cors(corsOptions)",
-        "instrumentMiddleware",
-        "json()",
-        "contentSecurityPolicy(…)",
-        "apiLimiter => rateLimit(…)",
-        "authMiddleware",
-        "updateGuard => authorizeModuleAction(\"social-media-content\", \"update\")",
-        "checkSocialMediaProjectFolderHealth",
-        "requireActorId(req)",
-        "requireSequelize()"
-      ],
-      "fields": [
         "params.id"
       ],
       "mcpTool": [],

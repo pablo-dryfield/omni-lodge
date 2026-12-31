@@ -8,6 +8,7 @@ import { streamSocialMediaContributorPhoto } from '../controllers/socialMediaCon
 import {
   archiveSocialMediaContent,
   createSocialMediaContent,
+  previewSocialMediaContentMutation,
   getSocialMediaContent,
   listSelectableSocialMediaContent,
   listSocialMediaContent,
@@ -91,6 +92,7 @@ router.get('/attribution-users', updateGuard, listSocialMediaAttributionUsers);
 router.get('/content/selectable', viewGuard, listSelectableSocialMediaContent);
 router.get('/content/:id/thumbnail', viewGuard, streamSocialMediaThumbnail);
 router.get('/content/:id', viewGuard, getSocialMediaContent);
+router.post('/content/preview', previewSocialMediaContentMutation);
 router.post('/content', createGuard, createSocialMediaContent);
 router.put('/content/:id', updateGuard, updateSocialMediaContent);
 router.patch('/content/:id', updateGuard, updateSocialMediaContent);

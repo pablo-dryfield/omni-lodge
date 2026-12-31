@@ -1,3 +1,10 @@
+jest.mock('../../services/socialMediaContentMutationService.js', () => ({
+  socialContentRecordDigest: jest.fn(),
+  withSocialContentMutation: async (_req: unknown, mode: string, id: number | null, apply: Function) => {
+    const content = mode === 'create' ? null : await require('../../models/SocialMediaContent.js').default.findByPk(id);
+    return (await apply(undefined, content, new Date())).item;
+  },
+}));
 jest.mock('../../models/SocialMediaContent.js', () => ({
   __esModule: true,
   SOCIAL_MEDIA_CONTENT_STATUSES: [

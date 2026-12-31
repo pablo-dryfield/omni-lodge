@@ -16,6 +16,10 @@ import {
   storeSocialMediaThumbnail,
 } from '../services/socialMediaThumbnailStorageService.js';
 import logger from '../utils/logger.js';
+import HttpError from '../errors/HttpError.js';
+import { socialPlannerPreviewInput } from '../services/mcp/socialPlannerWriteSchemas.js';
+import { socialContentRecordDigest, withSocialContentMutation } from '../services/socialMediaContentMutationService.js';
+import { redactMcpResult } from '../services/mcp/safety.js';
 
 const TASK_READY_STATUSES: SocialMediaContentStatus[] = [
   'planned',
@@ -275,6 +279,7 @@ const validatePlanningGate = (values: NormalizedContentPayload['values']): void 
 const normalizePayload = (
   bodyValue: unknown,
   existing?: SocialMediaContent,
+  clock = new Date(),
 ): NormalizedContentPayload => {
   const body = bodyValue && typeof bodyValue === 'object'
     ? bodyValue as Record<string, unknown>
@@ -341,10 +346,10 @@ const normalizePayload = (
     thumbnailDriveFileId,
     thumbnailOriginalName,
     thumbnailMimeType,
-    archivedAt: status === 'archived' ? existing?.archivedAt ?? new Date() : null,
+    archivedAt: status === 'archived' ? existing?.archivedAt ?? clock : null,
   };
   if (values.status === 'published' && !values.publishedAt) {
-    values.publishedAt = new Date();
+    values.publishedAt = clock;
   }
   validatePlanningGate(values);
   return { values, storedThumbnailToDelete };
@@ -420,8 +425,8 @@ export const serializeSocialMediaContent = (content: SocialMediaContent) => ({
   updatedAt: isoDate(content.updatedAt),
 });
 
-export const loadSocialMediaContent = (id: number): Promise<SocialMediaContent | null> =>
-  SocialMediaContent.findByPk(id, { include: CONTENT_INCLUDE });
+export const loadSocialMediaContent = (id: number, transaction?: Transaction): Promise<SocialMediaContent | null> =>
+  SocialMediaContent.findByPk(id, { include: CONTENT_INCLUDE, ...(transaction ? { transaction } : {}) });
 
 const parseId = (value: unknown): number => {
   const id = Number(value);
@@ -432,6 +437,7 @@ const parseId = (value: unknown): number => {
 };
 
 const respondError = (res: Response, error: unknown, fallback: string): void => {
+  if (error instanceof HttpError) { res.status(error.status).json({ message: error.message }); return; }
   if (
     error instanceof SocialMediaContentValidationError || error instanceof SocialMediaPageValidationError ||
     error instanceof SocialMediaThumbnailValidationError
@@ -601,92 +607,92 @@ export const getSocialMediaContent = async (
   }
 };
 
-export const createSocialMediaContent = async (
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> => {
+export const previewSocialMediaContentMutation = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const actorId = req.authContext?.id ?? null;
-    const body = req.body && typeof req.body === 'object'
-      ? req.body as Record<string, unknown>
-      : {};
-    const { values } = normalizePayload({
-      ...body,
-      targetPlatforms: DEFAULT_TARGET_PLATFORMS,
-      status: 'idea',
-      scheduledAt: null,
-      publishedAt: null,
-      driveProjectUrl: null,
-      platformLinks: {},
+    const parsed = socialPlannerPreviewInput.safeParse(req.body);
+    if (!parsed.success) throw new SocialMediaContentValidationError('Choose a valid content action and editable fields.');
+    const input = parsed.data, action = input.mode === 'create' ? 'create' : input.mode === 'archive' ? 'delete' : 'update';
+    const { hasModuleActionPermission } = await import('../middleware/authorizationMiddleware.js');
+    if (!await hasModuleActionPermission(req, 'social-media-content', action)) throw new HttpError(403, 'You do not have this content action permission.');
+    const result = await socialMediaReadSnapshot(async transaction => {
+      const content = input.mode === 'create' ? null : await SocialMediaContent.findByPk(input.id, { transaction });
+      if (input.mode !== 'create' && !content) throw new HttpError(404, 'Social Media content was not found.');
+      const full = content ? await loadSocialMediaContent(content.id, transaction) : null;
+      const before = full ? serializeSocialMediaContent(full) : null;
+      let proposed: unknown;
+      if (input.mode === 'archive') {
+        if (content!.status === 'archived') throw new HttpError(409, 'This content is already archived.');
+        proposed = { id: input.id, status: 'archived' };
+      } else {
+        if (content && (content.status === 'published' || content.publishedAt || content.publishedTaskLogId)) throw new SocialMediaContentValidationError('Published Social Media content cannot be edited because its brief is part of the completed task audit.');
+        const body = input.mode === 'create' ? { ...input.data, targetPlatforms: DEFAULT_TARGET_PLATFORMS, status: 'idea', scheduledAt: null, publishedAt: null, driveProjectUrl: null, platformLinks: {} } : input.changes;
+        const { values, storedThumbnailToDelete } = normalizePayload(body, content ?? undefined);
+        if (storedThumbnailToDelete) throw new HttpError(409, 'Stored thumbnail replacement requires its separate file workflow.');
+        const proposedFields = input.mode === 'create' ? ['title','idea','onVideoCaptions','platformCaption','hashtags','targetPlatforms','status','scheduledAt','thumbnailUrl'] : Object.keys(input.changes);
+        proposed = Object.fromEntries(proposedFields.map(key => [key, values[key as keyof typeof values]]));
+        if (JSON.stringify(redactMcpResult(proposed)) !== JSON.stringify(proposed)) throw new HttpError(409, 'Use content fields without protected credentials.');
+      }
+      return { before, proposed, recordDigest: content ? socialContentRecordDigest(content) : null,
+        previewOnly: true, persistedContent: false,
+        effects: input.mode === 'archive' ? ['Archives the planner record. Public posts and files remain in their providers. Existing task/audit references remain intact; derived volunteer progress can change.'] : ['Saves the selected native idea/brief fields only. Does not plan dates, start production, publish, assign credits, complete tasks or call a provider.'] };
     });
-    const created = await SocialMediaContent.create({
-      ...values,
-      createdBy: actorId,
-      updatedBy: actorId,
-    });
-    const content = await loadSocialMediaContent(created.id) ?? created;
-    res.status(201).json({ item: serializeSocialMediaContent(content) });
-  } catch (error) {
-    respondError(res, error, 'Failed to create Social Media content.');
-  }
+    res.status(200).json(result);
+  } catch (error) { respondError(res, error, 'Failed to preview the Social Media content action.'); }
 };
 
-export const updateSocialMediaContent = async (
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> => {
+export const createSocialMediaContent = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const content = await loadSocialMediaContent(parseId(req.params.id));
-    if (!content) {
-      res.status(404).json({ message: 'Social Media content was not found.' });
-      return;
-    }
-    if (content.status === 'published' || content.publishedAt || content.publishedTaskLogId) {
-      throw new SocialMediaContentValidationError(
-        'Published Social Media content cannot be edited because its brief is part of the completed task audit.',
-      );
-    }
-    const body = req.body && typeof req.body === 'object'
-      ? req.body as Record<string, unknown>
-      : {};
-    const controlledField = Object.keys(body).find((key) => WORKFLOW_CONTROLLED_FIELDS.has(key));
-    if (controlledField) {
-      throw new SocialMediaContentValidationError(
-        'Use the guided workflow actions to change stage, dates, Drive folder, or publication links.',
-      );
-    }
-    const { values, storedThumbnailToDelete } = normalizePayload(req.body, content);
-    await content.update({ ...values, updatedBy: req.authContext?.id ?? null });
+    const item = await withSocialContentMutation(req, 'create', null, async (transaction, _existing, clock) => {
+      const actorId = req.authContext?.id ?? null;
+      const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+      const { values } = normalizePayload({ ...body, targetPlatforms: DEFAULT_TARGET_PLATFORMS, status: 'idea',
+        scheduledAt: null, publishedAt: null, driveProjectUrl: null, platformLinks: {} }, undefined, clock);
+      const data = { ...values, createdBy: actorId, updatedBy: actorId };
+      const created = transaction ? await SocialMediaContent.create(data, { transaction }) : await SocialMediaContent.create(data);
+      const content = await loadSocialMediaContent(created.id, transaction) ?? created;
+      return { item: serializeSocialMediaContent(content), before: null };
+    });
+    res.status(201).json({ item });
+  } catch (error) { respondError(res, error, 'Failed to create Social Media content.'); }
+};
+
+export const updateSocialMediaContent = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  let storedThumbnailToDelete: string | null = null;
+  try {
+    const item = await withSocialContentMutation(req, 'update_brief', parseId(req.params.id), async (transaction, content, clock) => {
+      if (!content) throw new HttpError(404, 'Social Media content was not found.');
+      if (content.status === 'published' || content.publishedAt || content.publishedTaskLogId) throw new SocialMediaContentValidationError('Published Social Media content cannot be edited because its brief is part of the completed task audit.');
+      const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+      if (Object.keys(body).some(key => WORKFLOW_CONTROLLED_FIELDS.has(key))) throw new SocialMediaContentValidationError('Use the guided workflow actions to change stage, dates, Drive folder, or publication links.');
+      const beforeContent = await loadSocialMediaContent(content.id, transaction) ?? content;
+      const before = serializeSocialMediaContent(beforeContent);
+      const normalized = normalizePayload(body, content, clock);
+      storedThumbnailToDelete = normalized.storedThumbnailToDelete;
+      const values = { ...normalized.values, updatedBy: req.authContext?.id ?? null };
+      if (transaction) await content.update(values, { transaction }); else await content.update(values);
+      const updated = await loadSocialMediaContent(content.id, transaction) ?? content;
+      return { item: serializeSocialMediaContent(updated), before };
+    });
     await safelyDeleteStoredThumbnail(storedThumbnailToDelete);
-    const updated = await loadSocialMediaContent(content.id) ?? content;
-    res.status(200).json({ item: serializeSocialMediaContent(updated) });
-  } catch (error) {
-    respondError(res, error, 'Failed to update Social Media content.');
-  }
+    res.status(200).json({ item });
+  } catch (error) { respondError(res, error, 'Failed to update Social Media content.'); }
 };
 
-export const archiveSocialMediaContent = async (
-  req: AuthenticatedRequest,
-  res: Response,
-): Promise<void> => {
+export const archiveSocialMediaContent = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const content = await loadSocialMediaContent(parseId(req.params.id));
-    if (!content) {
-      res.status(404).json({ message: 'Social Media content was not found.' });
-      return;
-    }
-    if (content.status !== 'archived') {
-      await content.update({
-        status: 'archived',
-        archivedAt: new Date(),
-        updatedBy: req.authContext?.id ?? null,
-      });
-    }
-    const archived = await loadSocialMediaContent(content.id) ?? content;
-    res.status(200).json({ item: serializeSocialMediaContent(archived) });
-  } catch (error) {
-    respondError(res, error, 'Failed to archive Social Media content.');
-  }
+    const item = await withSocialContentMutation(req, 'archive', parseId(req.params.id), async (transaction, content, clock) => {
+      if (!content) throw new HttpError(404, 'Social Media content was not found.');
+      const full = await loadSocialMediaContent(content.id, transaction) ?? content;
+      const before = serializeSocialMediaContent(full);
+      if (content.status !== 'archived') {
+        const values = { status: 'archived', archivedAt: clock, updatedBy: req.authContext?.id ?? null };
+        if (transaction) await content.update(values, { transaction }); else await content.update(values);
+      }
+      const archived = await loadSocialMediaContent(content.id, transaction) ?? content;
+      return { item: serializeSocialMediaContent(archived), before };
+    });
+    res.status(200).json({ item });
+  } catch (error) { respondError(res, error, 'Failed to archive Social Media content.'); }
 };
 
 export const uploadSocialMediaThumbnail = async (
