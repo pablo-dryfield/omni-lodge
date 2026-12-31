@@ -1158,3 +1158,35 @@ receipt persistence, rollback, native duplicate/reference failures, permission
 reductions and ordinary UI creation. The shared directory contracts are checked
 as well. Final qualification must include the actual ledger merge; deployment
 and real-client write acceptance remain separate gates.
+
+## Reviewed recurring finance rules and occurrences
+
+`finance.recurring_rules.preview` calculates a native creation, edit, deletion,
+occurrence posting or void proposal inside a PostgreSQL read-only transaction.
+It rechecks the exact mode's native recurring and transaction permissions; access
+to one mode does not authorize another. No rule, occurrence or audit is saved.
+
+Five corresponding reviewed actions create, update or delete rules and post or
+void exact unposted occurrences. They preserve native role, company, page,
+product-scope, fund and staff-payment protections. Posting changes the ledger's
+status only; it performs no bank transfer, card charge or staff payment. Active
+rules can generate planned entries under the existing scheduler's catch-up limits.
+
+Editable templates exclude system metadata, approval identities and execution
+cursors. Partial template edits preserve existing server-owned metadata. Pausing
+or completing alone retains native failure history and can stop a rule even when
+its financial references are stale. A source change after preview requires a new
+review. Rule, occurrence and reference locks remain held through the receipt.
+
+Native changes, actor/time before/after/reason audit, encrypted outcome receipt
+and stable creation identity commit together. Migration `202612310005` extends
+the retained finance draft fence. Deleting a rule leaves its existing ledger
+occurrences and audit history intact; retained creation history blocks destructive
+migration rollback. Recovery never repeats a business action after a lost response
+and uncertain outcomes cannot be replaced with a fresh equivalent proposal.
+
+Disposable native-router tests cover all five actions, scheduling, partial edits,
+lifecycle stops, source races, receipt and audit failure rollback, concurrent locks,
+permission reductions and original UI behavior with outbound access blocked.
+Manual execution of all due rules remains a separate pending operation because
+its native per-rule commits require a bounded bulk journal and partial recovery.
