@@ -4,6 +4,7 @@ import { positiveId, readData, type Capability } from './contracts.js';
 import { parsePartnerBilling } from '../partners/partnerBillingService.js';
 import { parseSalesPageConfig, salesAppearanceDefaults, type SalesPageConfig } from '../partners/partnerSalesPresentation.js';
 import { mcpSalesLinkIdentity } from '../partners/partnerSalesPageSettings.js';
+import { assertPartnerStoredAccess } from './partnerStoredAccess.js';
 
 const reason = z.string().trim().min(3).max(1000);
 const common = { module: 'Partners', version: 1, pageAnyOf: ['partners'],
@@ -46,6 +47,7 @@ const salesState = z.looseObject({ version: z.number().int().positive(), sourceD
 
 export const partnerSettingsCapabilities: Capability[] = [
   { ...common, name: 'partners.update_notifications', risk: 'high-impact', recovery: 'transactional-database-receipt-v1',
+    authorizeStored: (userId, raw, preview) => assertPartnerStoredAccess(userId, z.looseObject({ partnerId: positiveId }).parse(raw).partnerId, 'notifications', z.looseObject({ userId: positiveId }).parse(preview.before).userId),
     description: 'Review and update one partner login\'s email notification preferences. External users may change only themselves; internal management may select an active company member. Shows the exact destination and pending deliveries affected. Opt-in starts from now, without historical backfill. Does not send immediately, recall in-flight email or retry an uncertain delivery.',
     input: notificationInput, output: z.json(), backend: 'PUT /api/partners/:partnerId/notifications',
     intent: (raw, preview) => ({ partnerId: notificationInput.parse(raw).partnerId, values: z.object({ userId: positiveId, preferences, deliveryEmail: z.string() }).parse(preview.change), sourceDigest: notificationState.parse(preview.before).sourceDigest }),
@@ -68,6 +70,7 @@ export const partnerSettingsCapabilities: Capability[] = [
         request: { capability: 'partners.update_notifications', method: 'PUT', path, body: { ...values, userId: before.userId, expectedSourceDigest: before.sourceDigest, reason: p.reason }, write: true } };
     } },
   { ...common, name: 'partners.update_payment_details', risk: 'high-impact', recovery: 'transactional-database-receipt-v1',
+    authorizeStored: (userId, raw) => assertPartnerStoredAccess(userId, z.looseObject({ partnerId: positiveId }).parse(raw).partnerId, 'payment-details'),
     description: 'Review and update the partner\'s individual/company identity, optional invoice preference and bank-transfer details. Existing owner/internal-management restrictions and native IBAN/SWIFT checks apply. VAT stays included in agreed gross amounts. Does not transfer money, change commission, generate an invoice or alter earlier payment snapshots.',
     input: billingInput, output: z.json(), backend: 'PUT /api/partners/:partnerId/company-details',
     intent: (raw, preview) => ({ partnerId: billingInput.parse(raw).partnerId, values: z.object({ details: billing }).parse(preview.change), version: billingState.parse(preview.before).details.version }),
@@ -84,6 +87,7 @@ export const partnerSettingsCapabilities: Capability[] = [
         guard: before, request: { capability: 'partners.update_payment_details', method: 'PUT', path, body: { ...values, reason: p.reason }, write: true } };
     } },
   { ...common, name: 'partners.save_sales_page', risk: 'high-impact', recovery: 'transactional-database-receipt-v1',
+    authorizeStored: (userId, raw) => assertPartnerStoredAccess(userId, z.looseObject({ partnerId: positiveId }).parse(raw).partnerId, 'sales-page'),
     description: 'Review and save the partner booking page\'s allowed appearance defaults and optional complete saved-link list. Supports creating, editing, disabling/enabling and removing public booking-page variants. Current approved products, integrations feature and native owner/developer/internal rules apply. Omitted links are removed only when a complete replacement list is supplied; omitted defaults stay intact. These are booking-page links, separate from affiliate tracking links. Does not change prices, commissions, bookings or send messages.',
     input: salesInput, output: z.json(), backend: 'PUT /api/partners/:partnerId/sales-page',
     intent: (raw, preview) => ({ partnerId: salesInput.parse(raw).partnerId, values: z.object({ defaults: appearance, links: z.array(z.json()) }).parse(preview.change), sourceDigest: salesState.parse(preview.before).sourceDigest }),

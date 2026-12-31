@@ -11,6 +11,7 @@ test('partner settings accept fixed reviewed operations and reject authority, pr
   expect(partnerSettingsCapabilities).toHaveLength(3);
   for (const c of partnerSettingsCapabilities) {
     expect(c.pageAnyOf).toEqual(['partners']); expect(c.risk).toBe('high-impact'); expect(c.recovery).toBe('transactional-database-receipt-v1'); expect(c.backend.startsWith('PUT /api/partners/:partnerId/')).toBe(true);
+    expect(typeof c.authorizeStored).toBe('function');
     const base = { partnerId: 7, reason: 'Reviewed change', ...(c.name === 'partners.save_sales_page' ? { defaults: { title: 'Reviewed title' } } : { changes: c.name === 'partners.update_notifications' ? { trackingBookings: true } : { companyName: 'Reviewed company' } }) };
     expect(c.input.safeParse(base).success).toBe(true);
     for (const extra of [{ actorId: 1 }, { previewAsPartner: true }, { url: '/api/other' }, { accessToken: 'forbidden' }]) expect(c.input.safeParse({ ...base, ...extra }).success).toBe(false);

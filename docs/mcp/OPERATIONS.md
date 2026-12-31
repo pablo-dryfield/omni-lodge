@@ -728,3 +728,16 @@ and upgraded-affiliate access, native UI compatibility and unchanged bookings,
 payments and uncertain/in-flight deliveries. This is not live write acceptance;
 other Partner booking, settlement, package, membership, file and credential
 lifecycles remain pending in the full application goal.
+
+Partner settings also declare an independent stored-action authority check.
+Returning a saved preview/result, browser review, approval, execution, recovery
+and exact idempotency-key reuse all recheck current native company membership,
+field-level role, notification-recipient and integration-feature access. This
+check does not rerun the old business preview or require that a completed action
+remain executable. A former owner cannot retrieve an old bank-settings snapshot
+after demotion merely because the Partners page remains visible. Removing one
+company membership cannot expose its saved snapshots through another membership.
+Restored legitimate access permits history reads again without replaying a write.
+This verifies the three Partner settings adapters; stored-authority classification
+and native record checks for other scoped mutation families remain audit work in
+the full application goal.

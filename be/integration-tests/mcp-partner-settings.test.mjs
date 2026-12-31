@@ -69,11 +69,12 @@ test('reviewed native partner settings preserve atomic audit, per-member authori
     app.use('/api/partners',(await import('../src/routes/partnerRoutes.ts')).default);
     app.use((error,_req,res,_next)=>{console.error('Synthetic partner settings refusal:',error.message);res.status(error.status??500).json({message:error.message});});
     server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));process.env.PORT=String(server.address().port);
-    const {prepareMcpOperation,approveOwnMcpOperation,executeMcpOperation,recoverMcpOperation}=await import('../src/services/mcp/operations.ts');
+    const {prepareMcpOperation,getMcpOperation,reviewOwnMcpOperation,approveOwnMcpOperation,executeMcpOperation,recoverMcpOperation}=await import('../src/services/mcp/operations.ts');
     const partnerId=Number(own.id),reason='Synthetic reviewed preference change';
     const notifications=changes=>({partnerId,changes,reason}),billing=changes=>({partnerId,changes,reason});
     const count=async table=>Number((await sequelize.query(`SELECT count(*)::int AS n FROM ${table}`))[0][0].n);
-    async function prepared(name,input,token=ownerToken){return prepareMcpOperation(token,name,input,randomUUID());}
+    const preparedInputs=new Map();
+    async function prepared(name,input,token=ownerToken){const key=randomUUID(),p=await prepareMcpOperation(token,name,input,key);preparedInputs.set(p.id,{key,name,input,token});return p;}
     async function approved(name,input,token=ownerToken,userId=2){const p=await prepared(name,input,token);await approveOwnMcpOperation(p.id,userId,true,p.previewHash);return p;}
     async function recovered(p,token=ownerToken){const receipts=await count('mcp_business_receipts');loseResponse=true;let lost;try{lost=await executeMcpOperation(token,p.id);}finally{loseResponse=false;}
       assert.equal(lost.status,'unknown',JSON.stringify(lost));assert.equal(await count('mcp_business_receipts'),receipts+1);
@@ -131,8 +132,21 @@ test('reviewed native partner settings preserve atomic audit, per-member authori
     await assert.rejects(prepared('partners.update_notifications',notifications({trackingBookings:true}),readOnly),error=>error.status===403);
     await assert.rejects(prepared('partners.update_notifications',notifications({secondaryEmail:'a@example.invalid,b@example.invalid'})),error=>error.status===400);
     await assert.rejects(prepared('partners.update_payment_details',billing({useBankTransfer:true,accountNumber:'INVALID!'})),error=>error.status===400);
-    const revocation=await approved('partners.update_payment_details',billing({companyName:'Must not apply after demotion'}));race=async()=>models.PartnerMember.update({role:'agent'},{where:{partnerId,userId:2}});assert.equal((await executeMcpOperation(ownerToken,revocation.id)).status,'failed');await own.reload();assert.equal(own.billingDetails.companyName,'Concurrent company');
+    const pendingPrivate=await prepared('partners.update_payment_details',billing({companyName:'Pending private edit'}));
+    const revocation=await approved('partners.update_payment_details',billing({companyName:'Must not apply after demotion'}));race=async()=>models.PartnerMember.update({role:'agent'},{where:{partnerId,userId:2}});await assert.rejects(executeMcpOperation(ownerToken,revocation.id),error=>error.status===403);await own.reload();assert.equal(own.billingDetails.companyName,'Concurrent company');
+    await assert.rejects(getMcpOperation(ownerToken,firstBilling.id),error=>error.status===403);
+    await assert.rejects(reviewOwnMcpOperation(firstBilling.id,2),error=>error.status===403);
+    assert.equal((await getMcpOperation(ownerToken,n.id)).status,'succeeded'); // Agents may still read/configure their own notifications.
+    await assert.rejects(executeMcpOperation(ownerToken,firstBilling.id),error=>error.status===403);
+    await assert.rejects(recoverMcpOperation(ownerToken,firstBilling.id),error=>error.status===403);
+    await assert.rejects(getMcpOperation(ownerToken,pendingPrivate.id),error=>error.status===403);
+    await assert.rejects(approveOwnMcpOperation(pendingPrivate.id,2,true,pendingPrivate.previewHash),error=>error.status===403);
+    const retry=preparedInputs.get(firstBilling.id);await assert.rejects(prepareMcpOperation(retry.token,retry.name,retry.input,retry.key),error=>error.status===403);
     await models.PartnerMember.update({role:'owner'},{where:{partnerId,userId:2}});
+    assert.equal((await getMcpOperation(ownerToken,firstBilling.id)).status,'succeeded');assert.equal((await getMcpOperation(ownerToken,pendingPrivate.id)).status,'prepared');
+    await own.reload();await own.update({agreement:{...own.agreement,allowIntegrations:false}});
+    await assert.rejects(getMcpOperation(ownerToken,sales.id),error=>error.status===403);await assert.rejects(reviewOwnMcpOperation(sales.id,2),error=>error.status===403);
+    await own.update({agreement:{...own.agreement,allowIntegrations:true}});assert.equal((await getMcpOperation(ownerToken,sales.id)).status,'succeeded');
     const upgraded=await approved('partners.update_notifications',{partnerId,changes:{integrationBookings:true},reason},upgradedToken,8);assert.equal((await executeMcpOperation(upgradedToken,upgraded.id)).status,'succeeded');assert.equal((await models.PartnerNotificationPreference.findOne({where:{partnerId,userId:8}})).integrationBookings,true);
     const managerChange=await approved('partners.update_notifications',{partnerId,userId:2,changes:{integrationBookings:true},reason},adminToken,1);assert.equal((await executeMcpOperation(adminToken,managerChange.id)).status,'succeeded');
     // Hold the real mutation at receipt insertion. Recovery sees an in-flight
@@ -167,6 +181,11 @@ test('reviewed native partner settings preserve atomic audit, per-member authori
     const native=await fetch(base+`/api/partners/${partnerId}/notifications`,{method:'PUT',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({userId:2,version:preference.version,secondaryEmail:'',trackingBookings:false,integrationBookings:true,paymentsReceived:true})});assert.equal(native.status,200);assert.equal((await native.json()).preferences.secondaryEmail,'');assert.equal(await count('mcp_business_receipts'),receipts);
     await own.reload();const nativeBilling=await fetch(base+`/api/partners/${partnerId}/company-details`,{method:'PUT',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({...own.billingDetails,companyName:'Native UI company'})});assert.equal(nativeBilling.status,200);assert.equal((await nativeBilling.json()).details.companyName,'Native UI company');assert.equal(await count('mcp_business_receipts'),receipts);
     await own.reload();const forgedDraft=randomUUID();const nativePage=await fetch(base+`/api/partners/${partnerId}/sales-page`,{method:'PUT',headers:{authorization:'Bearer '+session,'content-type':'application/json'},body:JSON.stringify({version:own.version,defaults:{title:'Native UI page'},links:[{draftId:forgedDraft,name:'Native UI link',active:true,overrides:{}}],reason:'Synthetic native UI edit'})});assert.equal(nativePage.status,200);const nativePageData=await nativePage.json();assert.equal(nativePageData.defaults.title,'Native UI page');assert.notEqual(nativePageData.links[0].id,forgedDraft);assert.equal(await count('mcp_business_receipts'),receipts);
+    await models.PartnerMember.create({partnerId:other.id,userId:2,role:'owner',active:true});
+    await models.PartnerMember.update({active:false},{where:{partnerId,userId:2}});
+    await assert.rejects(getMcpOperation(ownerToken,n.id),error=>error.status===403);await assert.rejects(reviewOwnMcpOperation(n.id,2),error=>error.status===403);
+    await assert.rejects(getMcpOperation(adminToken,managerChange.id),error=>error.status===403);
+    await models.PartnerMember.update({active:true},{where:{partnerId,userId:2}});assert.equal((await getMcpOperation(ownerToken,n.id)).status,'succeeded');
     // No booking/payment values or settlement audit entries changed, and no
     // queued/sending/unknown notification was transformed into a sent result.
     assert.equal(JSON.stringify((await models.PartnerBooking.findAll({order:[['id','ASC']]})).map(row=>row.toJSON())),JSON.stringify(JSON.parse(originalBusiness).bookings));

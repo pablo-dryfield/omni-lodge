@@ -6,7 +6,7 @@ import {encryptSecret,decryptSecret} from '../configEncryptionService.js';
 import {canonicalJson,jsonDigest,resultDigest,apiRequestDigest} from './canonicalJson.js';
 import {mcpSettings} from './settings.js';
 import {mcpOAuthProvider,mcpActor} from './oauth.js';
-import {getCapability,assertCapabilityAccess,assertCapabilityActorAccess,parseCapabilityInput,type CapabilityPreview} from './capabilities.js';
+import {getCapability,assertCapabilityAccess,assertCapabilityActorAccess,parseCapabilityInput,type Capability,type CapabilityPreview} from './capabilities.js';
 import {callMcpApi,McpUncertainOutcome} from './gateway.js';
 import {assertMcpApiRequest,redactMcpResult} from './safety.js';
 import {RECEIPT_CAPABILITIES,decodeBusinessReceipt,type BusinessReceipt} from './businessReceipts.js';
@@ -16,6 +16,9 @@ type StoredPreview=CapabilityPreview&{version:number;previewHash:string};
 type Operation={id:string;grant_id:string;user_id:number;company_id:string;capability:string;idempotency_key:string;input_hash:string;request_hash:string|null;input_encrypted:Cipher;preview_encrypted:Cipher;result_encrypted:Cipher|null;status:string;expires_at:Date;approved_by:number|null;approved_at:Date|null;error_reference:string|null};
 const encode=(value:unknown)=>JSON.stringify(encryptSecret(canonicalJson(value,{maxBytes:20971520,maxItems:100000})));
 const decode=<T>(value:Cipher):T=>JSON.parse(decryptSecret(value)) as T;
+async function assertStoredAuthority(o:Operation,c:Capability=getCapability(o.capability)){
+  if(c.authorizeStored)await c.authorizeStored(Number(o.user_id),decode(o.input_encrypted),decode<StoredPreview>(o.preview_encrypted));
+}
 async function audit(o:Operation,event:string,details:Record<string,unknown>,transaction?:Transaction){await sequelize.query('INSERT INTO mcp_audit_events(grant_id,operation_id,actor_id,event,details) VALUES(:grant,:operation,:user,:event,CAST(:details AS jsonb))',{replacements:{grant:o.grant_id,operation:o.id,user:o.user_id,event,details:JSON.stringify(details)},transaction});}
 const validId=(id:string)=>{if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))throw new HttpError(400,'Choose a valid operation.');};
 async function ownOperation(id:string,user:number,company:string,transaction?:Transaction){validId(id);const [row]=await sequelize.query<Operation>('SELECT * FROM mcp_operations WHERE id=:id AND user_id=:user AND company_id=:company'+(transaction?' FOR UPDATE':''),{replacements:{id,user,company},type:QueryTypes.SELECT,transaction});if(!row)throw new HttpError(404,'Operation not found.');return row;}
@@ -30,8 +33,9 @@ export async function prepareMcpOperation(accessToken:string,name:string,input:u
   const auth=await assertCapabilityAccess(accessToken,c),settings=await mcpSettings();if(!settings.writes)throw new HttpError(403,'MCP writes are suspended.');
   const parsed=parseCapabilityInput(c,input),fullInputHash=jsonDigest(parsed),grant=String(auth.extra?.grantId),user=Number(auth.extra?.userId);
   const [existing]=await sequelize.query<Operation>('SELECT * FROM mcp_operations WHERE grant_id=:grant AND idempotency_key=:key',{replacements:{grant,key:idempotencyKey},type:QueryTypes.SELECT});
-  if(existing){if(existing.capability!==name||jsonDigest(decode(existing.input_encrypted))!==fullInputHash)throw new HttpError(409,'This idempotency key already belongs to a different action.');return display(existing,settings.origin);}
+  if(existing){if(existing.capability!==name||jsonDigest(decode(existing.input_encrypted))!==fullInputHash)throw new HttpError(409,'This idempotency key already belongs to a different action.');await assertStoredAuthority(existing,c);return display(existing,settings.origin);}
   const preview=await c.preview(accessToken,parsed);assertMcpApiRequest(preview.request.method,preview.request.path,preview.request.body);
+  if(c.authorizeStored)await c.authorizeStored(user,parsed,preview);
   // Exact key reuse is bound to the encrypted canonical input. A compiled
   // business-intent hash may exclude a generated dispatch identity while
   // retaining the actual normalized recipient and rendered message.
@@ -59,15 +63,16 @@ export async function getMcpOperation(accessToken:string,id:string,byKey=false){
   if(!byKey)validId(id);
   const auth=await mcpOAuthProvider.verifyAccessToken(accessToken),settings=await mcpSettings();
   const [row]=await sequelize.query<Operation>(`SELECT * FROM mcp_operations WHERE ${byKey?'idempotency_key':'id'}=:id AND grant_id=:grant AND user_id=:user AND company_id=:company`,{replacements:{id,grant:auth.extra?.grantId,user:auth.extra?.userId,company:settings.companyId},type:QueryTypes.SELECT});
-  if(!row)throw new HttpError(404,'Operation not found.');await assertCapabilityAccess(accessToken,getCapability(row.capability));return display(row,settings.origin);
+  if(!row)throw new HttpError(404,'Operation not found.');const capability=getCapability(row.capability);await assertCapabilityAccess(accessToken,capability);await assertStoredAuthority(row,capability);return display(row,settings.origin);
 }
 /** Browser-account only. Never register this as an MCP/business capability. */
-export async function reviewOwnMcpOperation(id:string,user:number){const s=await mcpSettings();await mcpActor(user);const o=await ownOperation(id,user,s.companyId);await checkConnection(o);await assertCapabilityActorAccess(user,getCapability(o.capability));return display(o,s.origin);}
+export async function reviewOwnMcpOperation(id:string,user:number){const s=await mcpSettings();await mcpActor(user);const o=await ownOperation(id,user,s.companyId);await checkConnection(o);await assertCapabilityActorAccess(user,getCapability(o.capability));await assertStoredAuthority(o);return display(o,s.origin);}
 export async function approveOwnMcpOperation(id:string,user:number,allow:boolean,previewHash:string){
   const s=await mcpSettings();await mcpActor(user);
   return sequelize.transaction(async transaction=>{
     const o=await ownOperation(id,user,s.companyId,transaction);await checkConnection(o);
     await assertCapabilityActorAccess(user,getCapability(o.capability));
+    await assertStoredAuthority(o);
     if(o.status!=='prepared'||new Date(o.expires_at).getTime()<=Date.now())throw new HttpError(409,'This preview is no longer awaiting approval.');
     const preview=decode<StoredPreview>(o.preview_encrypted);if(preview.previewHash!==previewHash)throw new HttpError(409,'Review the current action preview.');
     await sequelize.query("UPDATE mcp_operations SET status=:status,approved_at=CASE WHEN :allow THEN now() END,approved_by=CASE WHEN :allow THEN :user END,updated_at=now() WHERE id=:id",{replacements:{id,user,allow,status:allow?'approved':'rejected'},transaction});
@@ -84,6 +89,7 @@ export async function recoverMcpOperation(accessToken: string, id: string) {
   if (o.grant_id !== auth.extra?.grantId) throw new HttpError(404, 'Operation not found.');
   const capability = getCapability(o.capability);
   await assertCapabilityAccess(accessToken, capability); await checkConnection(o);
+  await assertStoredAuthority(o,capability);
   if (!RECEIPT_CAPABILITIES.has(o.capability)) throw new HttpError(409, 'This capability needs its own verified recovery adapter. Do not retry its uncertain business action.');
   if (!['running', 'unknown'].includes(o.status)) return { ...display(o, settings.origin), recovery: { state: 'not-needed' } };
   let state = 'no-verified-receipt';
@@ -131,6 +137,7 @@ export async function executeMcpOperation(accessToken:string,id:string){
   const o=await ownOperation(id,Number(auth.extra?.userId),settings.companyId);
   if(o.grant_id!==auth.extra?.grantId)throw new HttpError(404,'Operation not found.');
   const c=getCapability(o.capability);await assertCapabilityAccess(accessToken,c);await checkConnection(o);
+  await assertStoredAuthority(o,c);
   if(['succeeded','failed','unknown','running'].includes(o.status))return display(o,settings.origin);
   if(o.status!=='approved'||o.approved_by!==o.user_id||!o.approved_at||new Date(o.expires_at).getTime()<=Date.now())throw new HttpError(409,'Approve this unexpired action preview in OmniLodge before executing it.');
   const original=decode<StoredPreview>(o.preview_encrypted),parsed=parseCapabilityInput(c,decode<unknown>(o.input_encrypted));
