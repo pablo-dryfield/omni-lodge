@@ -27,6 +27,7 @@ import {eventPreparationCapabilities} from './eventPreparationCapabilities.js';
 import {counterCreationCapabilities} from './counterCreationCapabilities.js';
 import {customerEnquiryCapabilities} from './customerEnquiryCapabilities.js';
 import {controlPanelCapabilities} from './controlPanelCapabilities.js';
+import {currencyCapabilities} from './currencyCapabilities.js';
 export type {Capability,CapabilityPreview} from './contracts.js';
 const jsonOutput=z.json();
 const bookingFilters=z.strictObject({pickupFrom:day.optional(),pickupTo:day.optional(),date:day.optional(),productId:id.optional(),productTypeId:id.optional(),productTypeIds:z.array(id).max(100).optional(),
@@ -36,6 +37,7 @@ const capabilities:Capability[]=[
   ...cartCapabilities,
   ...counterCreationCapabilities,
   ...catalogCrudCapabilities,
+  ...currencyCapabilities,
   ...schedulingCapabilities,
   ...schedulingRequestCapabilities,
   ...financeReadCapabilities,

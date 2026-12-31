@@ -212,6 +212,31 @@ operation/source locks and the normal UI response. These reliability checks do
 not establish complete catalog lifecycle or destructive-dependency preview
 coverage; those audit rows remain pending their own verification.
 
+Currency capabilities cover filtered lists, exact ISO-code details, inline CSV,
+active form choices, paginated rate history, deletion impact and reviewed
+create/update/delete. Currencies uses the existing Product Prices settings page
+and administrator policy; active options retain the Finance/Product Prices form
+access and native account boundaries. No new role grants are added.
+
+A currency and its manual rate history now commit atomically for both native UI
+and MCP writes. Delegated actions also commit an encrypted business receipt.
+Stored six-decimal rate changes, including a one-unit change at the last decimal,
+record history; PLN remains 1. Unspecified fields survive MCP edits. Rates are
+manual values for existing business calculations, not a live market-rate feed or
+a conversion of historical bookings/payments.
+
+Deletion previews disclose the exact cascading rate-history count and restricting
+finance-account/product-price counts. PLN and referenced currencies remain
+blocked. A delegated deletion rechecks both the record revision and dependency
+snapshot under the parent lock. Recovery proves the committed result without
+deleting again; it cannot recreate deleted history. History pages expose
+hasMore/nextOffset instead of silently stopping at the newest 200 entries.
+
+The disposable PostgreSQL fixture uses the native cascade/restrict constraints,
+tests all three lost-response recoveries and receipt-failure rollback, preserves
+native UI response shapes, verifies six-decimal rate history, checks permissions
+and rejects record/dependency races. No production currency/rate is a test.
+
 `schedules.assign_staff` stores an encrypted receipt, request binding and outcome hash in the same transaction as the staff assignments and audit records. A receipt can only be written with an attested, consumed internal delegation context; a supplied operation identifier, request header or body cannot create that context. The business transaction locks its operation row before mutation. Normal UI requests retain their existing call shape and do not manufacture MCP receipts.
 
 `omnilodge_recover` checks the same active connection, account, company, approved operation and current capability permissions, then reconciles only supported committed receipts. A verified receipt can recover a lost successful API response without running the assignment workflow again. An in-flight transaction returns immediately as in-flight. Missing, mismatched, unsupported or unverifiable evidence never establishes rollback or authorizes another attempt. The original error reference and independent audit history remain available.

@@ -17,8 +17,8 @@ export function catalogRows(payload:unknown):Record<string,unknown>[]{
 type Query=ReturnType<ReturnType<typeof catalogQuerySchema>['parse']>;
 const text=(value:unknown)=>value==null?'':String(value).toLocaleLowerCase('en');
 const empty=(value:unknown)=>value==null||value==='';
-export function selectCatalogRows(records:Record<string,unknown>[],input:Query,fields:readonly string[],numericFields:readonly string[]){
-  const numbers=new Set(['id','createdBy','updatedBy',...numericFields]),dates=new Set(['createdAt','updatedAt']);
+export function selectCatalogRows(records:Record<string,unknown>[],input:Query,fields:readonly string[],numericFields:readonly string[],options:{searchFields?:readonly string[];stableField?:string;dateFields?:readonly string[]}={}){
+  const numbers=new Set(['id','createdBy','updatedBy',...numericFields]),dates=new Set(['createdAt','updatedAt',...(options.dateFields??[])]);
   const compareValue=(field:string,value:unknown)=>{
     if(empty(value))return null;
     if(numbers.has(field)){const n=typeof value==='number'||typeof value==='string'?Number(value):NaN;if(!Number.isFinite(n))throw new HttpError(400,`Use a numeric value for ${field}.`);return n;}
@@ -43,8 +43,8 @@ export function selectCatalogRows(records:Record<string,unknown>[],input:Query,f
   // must not change its meaning merely because there are currently no rows.
   for(const filter of input.filters)matches({},filter);
   const search=input.search.trim().toLocaleLowerCase('en');
-  const selected=records.filter(record=>(!search||['name','description'].filter(field=>fields.includes(field)).some(field=>text(record[field]).includes(search)))&&(!input.filters.length||(input.filterMode==='any'?input.filters.some(filter=>matches(record,filter)):input.filters.every(filter=>matches(record,filter)))));
-  const sort=[...input.sort,{field:'id',direction:'asc' as const}];
+  const selected=records.filter(record=>(!search||(options.searchFields??['name','description']).filter(field=>fields.includes(field)).some(field=>text(record[field]).includes(search)))&&(!input.filters.length||(input.filterMode==='any'?input.filters.some(filter=>matches(record,filter)):input.filters.every(filter=>matches(record,filter)))));
+  const sort=[...input.sort,{field:options.stableField??'id',direction:'asc' as const}];
   selected.sort((left,right)=>{for(const entry of sort){const a=compareValue(entry.field,left[entry.field]),b=compareValue(entry.field,right[entry.field]);if(a===b)continue;if(a===null)return 1;if(b===null)return -1;const direction=entry.direction==='asc'?1:-1;return (typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b),'en'))*direction;}return 0;});
   const columns=input.columns??[...fields],project=(record:Record<string,unknown>)=>Object.fromEntries(columns.filter(field=>record[field]!==undefined).map(field=>[field,record[field]]));
   return {selected,columns,project,total:selected.length,loaded:records.length};
