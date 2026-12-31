@@ -16767,6 +16767,1367 @@
       "backend": "GET /api/finance/refunds"
     },
     {
+      "name": "finance.accounts.create",
+      "module": "Finance",
+      "description": "Create one reviewed finance setup record using a stable UUID draft ID. Uses the same native finance validation, audit and role boundary. Configuration does not transfer, charge, settle or refund money. Native record, audit and recovery receipt commit together; recover a lost response rather than creating another record.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "bank",
+                  "stripe",
+                  "revolut",
+                  "other"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "accountHolderName": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "accountNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "swiftCode": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bankName": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bankTransferInstructions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "openingBalanceMinor": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "draftId",
+          "data",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/finance/accounts",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.accounts.update",
+      "module": "Finance",
+      "description": "Update only the selected editable finance setup fields after reviewing the exact current record. Locks and compares its full native revision before saving. Existing native validation, actor/time audit and transaction boundaries apply. This configuration does not execute a financial payment or provider request.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "bank",
+                  "stripe",
+                  "revolut",
+                  "other"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "accountHolderName": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "accountNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "swiftCode": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bankName": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bankTransferInstructions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "openingBalanceMinor": {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "PUT /api/finance/accounts/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.accounts.delete",
+      "module": "Finance",
+      "description": "Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Deactivation may be preferable when history references the record. Does not recreate IDs, erase payments or promise restoration.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "DELETE /api/finance/accounts/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.categories.create",
+      "module": "Finance",
+      "description": "Create one reviewed finance setup record using a stable UUID draft ID. Uses the same native finance validation, audit and role boundary. Configuration does not transfer, charge, settle or refund money. Native record, audit and recovery receipt commit together; recover a lost response rather than creating another record.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "income",
+                  "expense"
+                ]
+              },
+              "parentId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "draftId",
+          "data",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/finance/categories",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.categories.update",
+      "module": "Finance",
+      "description": "Update only the selected editable finance setup fields after reviewing the exact current record. Locks and compares its full native revision before saving. Existing native validation, actor/time audit and transaction boundaries apply. This configuration does not execute a financial payment or provider request.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "income",
+                  "expense"
+                ]
+              },
+              "parentId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "PUT /api/finance/categories/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.categories.delete",
+      "module": "Finance",
+      "description": "Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Deactivation may be preferable when history references the record. Does not recreate IDs, erase payments or promise restoration.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "DELETE /api/finance/categories/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.vendors.create",
+      "module": "Finance",
+      "description": "Create one reviewed finance setup record using a stable UUID draft ID. Uses the same native finance validation, audit and role boundary. Configuration does not transfer, charge, settle or refund money. Native record, audit and recovery receipt commit together; recover a lost response rather than creating another record.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "taxId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "phone": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "defaultCategoryId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "draftId",
+          "data",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/finance/vendors",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.vendors.update",
+      "module": "Finance",
+      "description": "Update only the selected editable finance setup fields after reviewing the exact current record. Locks and compares its full native revision before saving. Existing native validation, actor/time audit and transaction boundaries apply. This configuration does not execute a financial payment or provider request.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "taxId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "phone": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "defaultCategoryId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "PUT /api/finance/vendors/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.vendors.delete",
+      "module": "Finance",
+      "description": "Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Deactivation may be preferable when history references the record. Does not recreate IDs, erase payments or promise restoration.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "DELETE /api/finance/vendors/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.clients.create",
+      "module": "Finance",
+      "description": "Create one reviewed finance setup record using a stable UUID draft ID. Uses the same native finance validation, audit and role boundary. Configuration does not transfer, charge, settle or refund money. Native record, audit and recovery receipt commit together; recover a lost response rather than creating another record.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "taxId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "phone": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "defaultCategoryId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "draftId",
+          "data",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "POST /api/finance/clients",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.clients.update",
+      "module": "Finance",
+      "description": "Update only the selected editable finance setup fields after reviewing the exact current record. Locks and compares its full native revision before saving. Existing native validation, actor/time audit and transaction boundaries apply. This configuration does not execute a financial payment or provider request.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "high-impact",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "taxId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "phone": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "defaultCategoryId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isActive": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "PUT /api/finance/clients/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
+      "name": "finance.clients.delete",
+      "module": "Finance",
+      "description": "Permanently delete the exact reviewed finance setup record only if the existing database dependencies permit it. Reviews and locks its revision, and records the native audit and business receipt atomically. Deactivation may be preferable when history references the record. Does not recreate IDs, erase payments or promise restoration.",
+      "permission": "Current Finance page and the existing native finance administrator/owner/manager/assistant-manager role boundary; company/account restrictions are rechecked on use.",
+      "pageAnyOf": [
+        "finance"
+      ],
+      "moduleActions": [],
+      "risk": "destructive",
+      "version": 1,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#"
+            }
+          }
+        ]
+      },
+      "backend": "DELETE /api/finance/clients/:id",
+      "recovery": "transactional-database-receipt-v1",
+      "duplicateIntent": "Compiled business intent, including normalized recipients and rendered content where applicable"
+    },
+    {
       "name": "staff_payouts.calculation_preview",
       "module": "Staff Payments",
       "description": "Calculate staff commissions and balances for an exact inclusive date range using native earning, paid-source, fund, ledger and correction policies, without creating, refreshing or reconciling saved payout ledgers. Native All/Self module permissions determine rows; onlySelf can narrow full access. Self views omit settlement execution intents. Explicitly returns previewOnly/persistedLedgers flags. This is a calculation, not refreshed settlement authority, a payout, receipt confirmation or provider action. Native errors and empty-state refusals remain visible.",

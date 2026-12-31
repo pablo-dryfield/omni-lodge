@@ -15,6 +15,11 @@ jest.mock('../../models/FinanceVendor.js', () => ({
 jest.mock('../../services/auditLogService.js', () => ({
   recordFinanceAuditLog: jest.fn(),
 }));
+// These controller checks exercise the unchanged ordinary UI validation. The
+// actual MCP transaction/receipt path is exercised through native PostgreSQL.
+jest.mock('../../../config/database.js', () => ({ __esModule: true, default: {} }));
+jest.mock('../../../services/mcp/delegation.js', () => ({ getVerifiedMcpWriteContext: jest.fn(() => undefined) }));
+jest.mock('../../../services/mcp/businessReceipts.js', () => ({ beginMcpBusinessMutation: jest.fn(), recordMcpBusinessReceipt: jest.fn() }));
 
 import type { Request, Response } from 'express';
 import FinanceCategory from '../../models/FinanceCategory';

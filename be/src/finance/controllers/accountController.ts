@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import FinanceAccount from '../models/FinanceAccount.js';
 import { ErrorWithMessage } from '../../types/ErrorWithMessage.js';
-import { recordFinanceAuditLog } from '../services/auditLogService.js';
+import { financeDirectoryMutationHandler } from '../services/directoryMutationService.js';
 
 export const listAccounts = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -30,61 +30,14 @@ export const getAccount = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
+const directory = { resource: 'accounts' as const, entity: 'finance_account', label: 'Account', model: FinanceAccount };
+
 export const createAccount = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const account = await FinanceAccount.create(req.body);
-    await recordFinanceAuditLog({
-      entity: 'finance_account',
-      entityId: account.id,
-      action: 'create',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-      changes: account.toJSON() as Record<string, unknown>,
-    });
-    res.status(201).json(account);
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'create')(req, res);
 };
-
 export const updateAccount = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const [count] = await FinanceAccount.update(req.body, { where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Account not found' }]);
-      return;
-    }
-    const updated = await FinanceAccount.findByPk(req.params.id);
-    if (updated) {
-      await recordFinanceAuditLog({
-        entity: 'finance_account',
-        entityId: updated.id,
-        action: 'update',
-        performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-        changes: req.body,
-      });
-    }
-    res.status(200).json(updated);
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'update')(req, res);
 };
-
 export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const count = await FinanceAccount.destroy({ where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Account not found' }]);
-      return;
-    }
-    await recordFinanceAuditLog({
-      entity: 'finance_account',
-      entityId: Number(req.params.id),
-      action: 'delete',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-    });
-    res.status(204).send();
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'delete')(req, res);
 };
-

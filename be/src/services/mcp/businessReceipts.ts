@@ -25,6 +25,10 @@ export const RECEIPT_CAPABILITIES: ReadonlySet<string> = new Set([
   'partners.enable_tracking',
   'partners.save_tracking_link',
   'meta.prepare_operation','meta.prepare_workflow',
+  'finance.accounts.create','finance.accounts.update','finance.accounts.delete',
+  'finance.categories.create','finance.categories.update','finance.categories.delete',
+  'finance.vendors.create','finance.vendors.update','finance.vendors.delete',
+  'finance.clients.create','finance.clients.update','finance.clients.delete',
 ]);
 type Cipher = ReturnType<typeof encryptSecret>;
 export type BusinessReceipt = {

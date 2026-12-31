@@ -17,6 +17,7 @@ import {withCapabilityAccess} from './accessPolicies.js';
 import {schedulingCapabilities} from './schedulingCapabilities.js';
 import {schedulingRequestCapabilities} from './schedulingRequestCapabilities.js';
 import {financeReadCapabilities} from './financeReadCapabilities.js';
+import {financeDirectoryCapabilities} from './financeDirectoryCapabilities.js';
 import {staffPayoutReadCapabilities} from './staffPayoutReadCapabilities.js';
 import {messageCapabilities} from './messageCapabilities.js';
 import {messageWorkflowCapabilities} from './messageWorkflowCapabilities.js';
@@ -54,6 +55,7 @@ const capabilities:Capability[]=[
   ...schedulingCapabilities,
   ...schedulingRequestCapabilities,
   ...financeReadCapabilities,
+  ...financeDirectoryCapabilities,
   ...staffPayoutReadCapabilities,
   ...messageCapabilities,
   ...messageWorkflowCapabilities,

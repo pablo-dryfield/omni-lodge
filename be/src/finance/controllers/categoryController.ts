@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import FinanceCategory from '../models/FinanceCategory.js';
-import { recordFinanceAuditLog } from '../services/auditLogService.js';
+import { financeDirectoryMutationHandler } from '../services/directoryMutationService.js';
 
 export const listCategories = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -53,61 +53,14 @@ export const getCategory = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
+const directory = { resource: 'categories' as const, entity: 'finance_category', label: 'Category', model: FinanceCategory };
+
 export const createCategory = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const category = await FinanceCategory.create(req.body);
-    await recordFinanceAuditLog({
-      entity: 'finance_category',
-      entityId: category.id,
-      action: 'create',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-      changes: category.toJSON() as Record<string, unknown>,
-    });
-    res.status(201).json(category);
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'create')(req, res);
 };
-
 export const updateCategory = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const [count] = await FinanceCategory.update(req.body, { where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Category not found' }]);
-      return;
-    }
-    const updated = await FinanceCategory.findByPk(req.params.id);
-    if (updated) {
-      await recordFinanceAuditLog({
-        entity: 'finance_category',
-        entityId: updated.id,
-        action: 'update',
-        performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-        changes: req.body,
-      });
-    }
-    res.status(200).json(updated);
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'update')(req, res);
 };
-
 export const deleteCategory = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const count = await FinanceCategory.destroy({ where: { id: req.params.id } });
-    if (!count) {
-      res.status(404).json([{ message: 'Category not found' }]);
-      return;
-    }
-    await recordFinanceAuditLog({
-      entity: 'finance_category',
-      entityId: Number(req.params.id),
-      action: 'delete',
-      performedBy: (req as { authContext?: { id?: number } }).authContext?.id ?? null,
-    });
-    res.status(204).send();
-  } catch (error) {
-    res.status(500).json([{ message: (error as Error).message }]);
-  }
+  await financeDirectoryMutationHandler(directory, 'delete')(req, res);
 };
-
