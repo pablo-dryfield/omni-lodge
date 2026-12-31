@@ -10,9 +10,9 @@ test('authenticated webhook history/configuration remain eligible staff operatio
   assert.equal(isWebhookTransport({resolvedPaths:['/api/meta-api/resources'],inheritedGuards:[],handlers:[]}),false);
 });
 
-test('staff payout report refreshes are financial mutations despite their GET method',()=>{
-  for(const path of ['/api/reports/getCommissionByDateRange','/api/reports/staffPayouts/bootstrap'])assert.equal(isLedgerRefreshReport({method:'GET',resolvedPaths:[path]}),true);
-  for(const path of ['/api/reports/staffPayouts/calculation-preview','/api/reports/staffPayouts/receipts/history','/api/reports/staffPayouts/receipts/:id'])assert.equal(isLedgerRefreshReport({method:'GET',resolvedPaths:[path]}),false);
+test('staff and venue payout report refreshes are financial mutations despite their GET method',()=>{
+  for(const path of ['/api/reports/getCommissionByDateRange','/api/reports/staffPayouts/bootstrap','/api/nightReports/metrics/venue-summary'])assert.equal(isLedgerRefreshReport({method:'GET',resolvedPaths:[path]}),true);
+  for(const path of ['/api/reports/staffPayouts/calculation-preview','/api/reports/staffPayouts/receipts/history','/api/reports/staffPayouts/receipts/:id','/api/venueNumbers/summary-snapshot'])assert.equal(isLedgerRefreshReport({method:'GET',resolvedPaths:[path]}),false);
 });
 
 test('coverage never understates a declared registered mutation risk and preserves pure previews',()=>{
