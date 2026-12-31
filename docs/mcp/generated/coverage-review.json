@@ -1,5 +1,5 @@
 {
-  "sourceDigest": "546f46595e3809fd565416b3775458060c661bf9c875988c6a83cd70be3cf43d",
+  "sourceDigest": "02ca15c0b263a370463a2871e77febcc912030a50c1b8b9a8161de8a46addc68",
   "disclaimer": "Candidate UI mappings are static dependency matches, not proof of authorization or tool implementation.",
   "routes": [
     {
@@ -2725,7 +2725,7 @@
         "catalog.addons.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -2766,7 +2766,7 @@
         "catalog.addons.update"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -3257,7 +3257,7 @@
         "tasks.reassign_staff_followup"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -8945,7 +8945,7 @@
         "counters.prepare_event_routes"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -8985,7 +8985,7 @@
         "counters.assign_event_route"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -9200,7 +9200,7 @@
         "counters.create_or_load"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -10018,7 +10018,7 @@
         "catalog.currencies.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -10052,7 +10052,7 @@
         "catalog.currencies.update"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -16683,7 +16683,7 @@
         "messages.send_saved_email"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -16714,7 +16714,7 @@
         "messages.cancel_dispatch"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "destructive",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -16742,13 +16742,15 @@
         "run(inline:getMetaControlStatus,json)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.status"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:34"
     },
     {
@@ -16803,13 +16805,15 @@
         "run(inline:json,ktkGalleryCachePlan)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.gallery_cache_plan"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:36"
     },
     {
@@ -16864,13 +16868,15 @@
         "run(inline:json,listMetaResources,str)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.resources"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:38"
     },
     {
@@ -16928,7 +16934,7 @@
       "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
@@ -16959,7 +16965,7 @@
       "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
@@ -17235,13 +17241,15 @@
         "run(inline:json,listMetaOperations,page,str)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.operations"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:56"
     },
     {
@@ -17265,13 +17273,15 @@
         "run(inline:getMetaOperation,json)"
       ],
       "fields": [],
-      "mcpTool": [],
+      "mcpTool": [
+        "meta.operation"
+      ],
       "eligibility": "eligible",
       "risk": "read",
       "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
       "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
-      "status": "audited; implementation pending",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:57"
     },
     {
@@ -17329,7 +17339,7 @@
       "fields": [],
       "mcpTool": [],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "audited; implementation pending",
@@ -17357,13 +17367,15 @@
         "run(inline:json,listMetaWebhooks,page)"
       ],
       "fields": [],
-      "mcpTool": [],
-      "eligibility": "protocol",
-      "risk": "protocol",
-      "reason": "Provider callback, public checkout/protocol, telemetry or health transport; not an authenticated staff action.",
-      "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
-      "status": "accounted; not an MCP business tool",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "mcpTool": [
+        "meta.webhooks"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:67"
     },
     {
@@ -17387,13 +17399,15 @@
         "run(inline:json,readMetaWebhook)"
       ],
       "fields": [],
-      "mcpTool": [],
-      "eligibility": "protocol",
-      "risk": "protocol",
-      "reason": "Provider callback, public checkout/protocol, telemetry or health transport; not an authenticated staff action.",
-      "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
-      "status": "accounted; not an MCP business tool",
-      "tests": "Existing tests inventoried separately; MCP contract not verified.",
+      "mcpTool": [
+        "meta.webhook"
+      ],
+      "eligibility": "eligible",
+      "risk": "read",
+      "reason": "Existing authenticated data operation; preserve row scope and redact secrets.",
+      "resolution": "Register typed contract, permission/object-scope checks and tested redacted output before enablement.",
+      "status": "registered locally; complete contract/live verification pending",
+      "tests": "OAuth/gateway/approval/idempotency harness verified; each module and live ChatGPT operation still requires final verification.",
       "source": "be/src/routes/metaApiRoutes.ts:68"
     },
     {
@@ -21734,11 +21748,11 @@
       ],
       "fields": [],
       "mcpTool": [],
-      "eligibility": "protocol",
-      "risk": "protocol",
-      "reason": "Provider callback, public checkout/protocol, telemetry or health transport; not an authenticated staff action.",
-      "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
-      "status": "accounted; not an MCP business tool",
+      "eligibility": "eligible",
+      "risk": "high-impact",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
       "source": "be/src/routes/partnerRoutes.ts:354"
     },
@@ -23293,7 +23307,7 @@
         "catalog.product_types.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -23323,7 +23337,7 @@
         "catalog.product_types.update"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -28472,7 +28486,7 @@
         "schedules.assign_staff"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -28606,7 +28620,7 @@
         "schedules.create_change_request"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -28634,7 +28648,7 @@
         "schedules.respond_change_request"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -28691,7 +28705,7 @@
         "schedules.decide_change_request"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -31574,7 +31588,7 @@
         "bank_transfer.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -32906,7 +32920,7 @@
         "payment_links.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -34036,7 +34050,7 @@
         "catalog.venues.create"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -34074,7 +34088,7 @@
         "catalog.venues.update"
       ],
       "eligibility": "eligible",
-      "risk": "write",
+      "risk": "high-impact",
       "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
       "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
       "status": "registered locally; complete contract/live verification pending",
@@ -35224,11 +35238,11 @@
         "body.password"
       ],
       "mcpTool": [],
-      "eligibility": "protocol",
-      "risk": "protocol",
-      "reason": "Provider callback, public checkout/protocol, telemetry or health transport; not an authenticated staff action.",
-      "resolution": "Reuse the associated authenticated management workflow and existing provider verification.",
-      "status": "accounted; not an MCP business tool",
+      "eligibility": "eligible",
+      "risk": "high-impact",
+      "reason": "Existing authenticated workflow; use existing validation, object scope and service transaction semantics.",
+      "resolution": "Register typed contract, preview, permission recheck, durable action/idempotency and outcome-specific recovery before enablement.",
+      "status": "audited; implementation pending",
       "tests": "Existing tests inventoried separately; MCP contract not verified.",
       "source": "be/src/routes/whatsappAdminRoutes.ts:235"
     },
